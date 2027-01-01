@@ -1,51 +1,66 @@
 # The moves of each body type
 
-Every attack that a creature can make, by its body type. It is a table to look things up in.
+This page lists every attack that a creature can make, sorted by body type. It is a table to look things up in.
 
 Part of [combat](README.md), which lists the other pages on the subject.
 
-The routine that starts an attack (`0042cbb0`, Steam `004389d0`) picks the attack of a creature by
-its **body type**: its entry in the [body table](../../formats/tables/body-table.md), which is a model with
-its animations. Many records of the monster table share one: body type 20 is that of the goblins.
-Both releases have the same attacks with the same times for every body type of a monster. An
-attack has
+The game picks the attack of a creature by its **body type** (`0042cbb0`, Steam `004389d0`). The body type is the
+creature's entry in the [body table](../../formats/tables/body-table.md): a model with its animations. Many records of
+the monster table share one body type. For example, body type 20 is the body type of the goblins.
+
+Both versions have the same attacks with the same times for every body type of a monster. An attack has these parts:
 
 - a **style**, which sets the action that plays, [what the attack adds](README.md#an-attack) and which
   attack can follow it;
 - one or more **hits**, each with the seconds after the start of the attack at which it lands;
-- for some, the seconds for which the creature **cannot walk**, and it starts nothing else
-  before they are over;
+- for some attacks, the seconds for which the creature **cannot walk**. The creature starts nothing else before they are
+  over;
 - for an attack of a combo, the seconds after which the **next** can follow, and for how long.
 
-**The wait.** After an attack a creature waits for [the attack delay](README.md#the-attack-delay), and at least for
-as long as it cannot walk and as its attack of a combo takes.
+**The wait.** After an attack, a creature waits for [the attack delay](README.md#the-attack-delay). It waits at least as
+long as it cannot walk, and at least as long as its attack of a combo takes.
 
-**A sweep** is a hit that meets everybody inside an arc, where a plain hit meets the one in
-front (`004181f0`). It has two angles, counted from where the attacker faces as its heading
-counts, 1,024 to a turn, and a time. The game looks for who is inside the arc when the attack
-starts. Each of them is hit later by the share of that time that the arc has gone when it comes
-to them: of a hit after 0.5 seconds with a sweep from 0 to 1,023 in 0.58, one straight ahead is
-hit after 0.5 seconds and one right behind after 0.79. An arc whose second angle is the smaller
-goes the other way round. The reach is that of the weapon by the rule of a plain hit, without
-what the style adds, and the heights and the clear line are asked for alike.
+**A sweep** is a hit that meets everybody inside an arc. A plain hit meets only the creature in front (`004181f0`). A
+sweep has two angles and a time. The angles are counted from where the attacker faces, in the units of its heading,
+1,024 to a turn.
 
-**What a style adds**, besides those of [a player](README.md#an-attack): style 1 and 0x10 S +1; style 9 S +2;
-styles 4, 5, 0xf and 0x15 a reach of 256 more; 0xf of body types 25 and 152 also S +2 and damage
-+100 %; 0x11 of body type 79 S +4, damage +200 % and a reach of 512 more; 0x3c and 0x3d S +2, damage
-+100 % and a reach of 256 more. Of the bare hands, 0x2b has S +2, damage +400 % and a reach of 256
-more, 0x2c and 0x2d S +2, +300 % and 768 more, the kicks 0x30, 0x32, 0x34, 0x36, 0x38 and 0x3a +100
-%, and the attack of a leap, 0x3b, S +2, +50 to 99 % and 256 more.
+The game looks for who is inside the arc when the attack starts. Each of those creatures is hit later, by the share of
+the sweep's time that has passed when the arc reaches it. Take a hit after 0.5 seconds with a sweep from 0 to 1,023 in
+0.58 seconds. A creature straight ahead is hit after 0.5 seconds, and a creature right behind after 0.79.
 
-**A weapon with claws** (flag `0x8` of the attacks of its item) has an effect that the creature
-lights up before it strikes, for thirteen body types (`0042cbb0`, Steam `004389d0`, the same in
-both). Each hand has its own, at sockets 0 and 1, and a claw is lit for as long as the creature
-carries that effect at its socket (`00529650`, Steam `0054e7b0`). An attack lights the claws
-that are out, by its style. With some styles the try that lights one starts no attack: the
-creature waits 0.4 seconds and half the delay of its record (field 0x128), 0.3 and half for body
-types 69, 72 and 74, its combo stays where it was, and its next try starts that attack with the
-claws lit. Every attack that starts has both claws go out 1 second after its first hit, or 0.25
-seconds after it for some styles, so a creature that strikes on and on loses a try now and then
-alone. Death puts them out as well, and a stagger does not.
+An arc whose second angle is smaller than the first goes the other way round. The reach is the reach of the weapon by
+the rule of a plain hit, without what the style adds. The heights and the clear line are checked as for a plain hit.
+
+**What a style adds**, besides what the styles of [a player](README.md#an-attack) add:
+
+| Style | Adds |
+|---|---|
+| 1 and 0x10 | S +1 |
+| 9 | S +2 |
+| 4, 5, 0xf and 0x15 | a reach of 256 more |
+| 0xf of body types 25 and 152 | also S +2 and damage +100 % |
+| 0x11 of body type 79 | S +4, damage +200 % and a reach of 512 more |
+| 0x3c and 0x3d | S +2, damage +100 % and a reach of 256 more |
+| 0x2b, bare hands | S +2, damage +400 % and a reach of 256 more |
+| 0x2c and 0x2d, bare hands | S +2, damage +300 % and a reach of 768 more |
+| The kicks 0x30, 0x32, 0x34, 0x36, 0x38 and 0x3a | damage +100 % |
+| 0x3b, the attack of a leap | S +2, damage +50 to 99 % and a reach of 256 more |
+
+**A weapon with claws** (flag `0x8` of the attacks of its item) has an effect that the creature lights up before it
+strikes. This is so for thirteen body types, in the same way in both versions (`0042cbb0`, Steam `004389d0`). Each hand
+has its own claw, at sockets 0 and 1. A claw is lit for as long as the creature carries that effect at its socket
+(`00529650`, Steam `0054e7b0`).
+
+An attack lights the claws that are not lit, depending on its style. With some styles, the try that lights a claw starts
+no attack:
+
+- The creature waits 0.4 seconds and half the delay of its record (field 0x128). For body types 69, 72 and 74 it waits
+  0.3 seconds and half that delay.
+- Its combo stays where it was.
+- Its next try starts that attack with the claws lit.
+
+Every attack that starts makes both claws go out 1 second after its first hit, or 0.25 seconds after it for some styles.
+So a creature that keeps striking loses a try only now and then. Death puts the claws out too. A stagger does not.
 
 | Body types | Socket 0 is lit by style | Socket 1 by style | The try is lost with | Out 0.25 seconds after the hit of | Emitter, with its textures |
 |---|---|---|---|---|---|
@@ -57,15 +72,19 @@ alone. Death puts them out as well, and a stagger does not.
 | 85 | any | any | 0xc, 0x15 | 0xe, 0x18 | 74, with 9, 10 and 11 |
 | 156, 157 | any | any | 0xc, 0x15 | 0xe, 0x18 | 85, with 126 |
 
-Body types 10, 12 and 13 wait their whole wait after an attack for a lost try, and their claw
-goes out 0.7 seconds after an attack starts, so each of their attacks costs a try first.
+Body types 10, 12 and 13 are different. After a lost try they wait as long as after an attack. Their claw goes out 0.7
+seconds after an attack starts, so each of their attacks costs a try first.
 
-The table has the attacks of each body type. A line without a style before it is a first attack,
-and one with it is the attack that follows that style in a combo. Where a body type has several
-to pick from, each has its chance. Under a condition only the attacks that differ are listed,
-all first attacks together or all that follow one style together; the others are as without it.
-The times are in seconds. A sweep is written with its two angles and its time after the time of
-its hit, and "waits" is the least wait before the next attack.
+The next table has the attacks of each body type. Read it like this:
+
+- A line with nothing under "After style" is a first attack. A line with a style there is the attack that follows that
+  style in a combo.
+- Where a body type has several attacks to pick from, each has its chance.
+- Under a condition, only the attacks that differ are listed: either all first attacks, or all attacks that follow one
+  style. The other attacks are the same as without the condition.
+- The times are in seconds.
+- A sweep is written after the time of its hit, with its two angles and its time.
+- "waits" is the least wait before the next attack.
 
 | Body types | When | After style | Chance | Style | Action | Hits after | Cannot walk for | Next after | For |
 |---|---|---|---|---|---|---|---|---|---|
@@ -333,7 +352,13 @@ its hit, and "waits" is the least wait before the next attack.
 |  |  | 0x39 |  | 0x2d | 136 | 1.03 sweep 1792 to 769 in 0.36 | 1.7 |  |  |
 |  | in a leap |  |  | 0x3b | 160 | 0.23 |  |  |  |
 
-"In a leap" is a creature that is in the air from its leap, and "in flight" one that flies. A
-record is that of [the monster table](../../formats/tables/data-tables.md), an instance the number of the
-creature in its level, and a weapon the number of its item. A bite is flag `0x4` of the attacks
-of the item, and the target's distance is in world units. Body types 4 and 5 play no action.
+Some terms in the table:
+
+- "In a leap" means that the creature is in the air from its leap. "In flight" means that it flies.
+- A record is a record of [the monster table](../../formats/tables/data-tables.md).
+- An instance is the number of the creature in its level.
+- A weapon is given by the number of its item.
+- A bite is flag `0x4` of the attacks of the item.
+- The target's distance is in world units.
+
+Body types 4 and 5 play no action.

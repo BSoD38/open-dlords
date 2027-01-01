@@ -18,7 +18,7 @@
 
 namespace odl::data {
 
-// The slots of Steam's pack (docs/systems/inventory.md#the-slots-of-steams-pack).
+// The slots of Steam's pack (docs/systems/inventory.md#steams-inventory-slots).
 struct PackSlot {
     enum : std::uint16_t {
         // The first slot of each bag of 20.

@@ -1,27 +1,24 @@
 # The sky-model table
 
-The Steam release draws [a model of the sky](../../systems/sky-drawing.md#the-steam-releases-sky-of-models)
-behind the stars, the moon and the clouds, and chooses it by the clock and the weather. Its
-executable holds the names of those models in a table of their own. The Collector's Edition
-has no such table and no such models.
+In Steam the game draws [a model of the sky](../../systems/sky-drawing.md#steams-sky-models) behind the
+stars, the moon and the clouds. The clock and the weather decide which model it draws. The Steam executable holds the
+names of those models in a separate table. The Collector's Edition has no such table and no such models.
 
-In the Steam release the table is at `0078b080`: 20 pointers to file names of the install's
-`grn_model` folder, four for each of five skies. The routine that chooses a model
-(`00533680`) reads the pointer at `weather + 4 × sky`.
+In Steam the table is at `0078b080`. It has 20 pointers to file names in the install's `grn_model` folder: four for each
+of five skies. The routine that chooses a model reads the pointer at `weather + 4 × sky` (`00533680`).
 
 | Sky | Shown |
 |---|---|
 | 0 | By day |
 | 1 | At dusk |
 | 2 | At night |
-| 3 | Never: the routine has no way to it. Its four names are those of the dusk |
+| 3 | Never: the routine cannot choose it. Its four names are the same as for dusk |
 | 4 | Under [the red sky](../../systems/terrain-drawing.md#the-red-sky) |
 
-The weather goes from 0, fair, to 3, overcast. The 20 entries name eight files; a ninth dome
-of the folder is in no entry. Under the red sky every weather has the same model.
+The weather goes from 0, fair, to 3, overcast. The 20 entries name eight files. The folder has a ninth dome that no
+entry names. Under the red sky every weather uses the same model.
 
-What follows the table in the executable is not a pointer to a name, which is how its end is
-known.
+The table ends where the next value in the executable is not a pointer to a name.
 
 ## Getting the table
 
@@ -35,23 +32,23 @@ dltool skymodels <out-dir>/sky_models.odl       # a line for each sky: its numbe
 
 The importer (`extract_sky_models`) finds the table without fixed addresses:
 
-1. It looks through the code for the number 1,800, the clock at which the dusk starts, as
-   hours times 100 plus minutes, and for the routines around each place it is named.
-2. It follows each such routine and keeps the one that also compares with 600 and 2,000,
-   where the day and the night start.
-3. Of the tables which that routine reads by an index, the first whose entries point to
-   plain file names of models is the table. It ends at the first entry that does not.
-4. The names have to be four for each sky; anything else stops the import.
+1. It looks through the code for the number 1,800, and for the routines around each place that names this number. 1,800
+   is the time on the clock at which dusk starts, written as hours times 100 plus minutes.
+2. It follows each of these routines and keeps the one that also compares with 600 and 2,000, the times at which day and
+   night start.
+3. That routine reads several tables by an index. The first of them whose entries point to plain file names of models is
+   the sky table. The table ends at the first entry that does not.
+4. There have to be four names for each sky. Anything else stops the import.
 
-An executable without such a routine gives an empty table: the Collector's Edition does.
+An executable without such a routine gives an empty table. The Collector's Edition does.
 
 `odl::data::SkyModelTable` reads the imported file, and `odl::sky` holds [the rules that
-choose among its models](../../systems/sky-drawing.md#what-the-code-here-does).
+choose among its models](../../systems/sky-drawing.md#what-this-engine-does).
 
 ### The imported file
 
-`sky_models.odl` is little-endian: a 28-byte header, then the file names sky by sky, four to
-a sky in the order of the weather.
+`sky_models.odl` is little-endian: a 28-byte header, then the file names sky by sky. Each sky has four names, in the
+order of the weather.
 
 | Offset | Type | Meaning |
 |---|---|---|
@@ -59,7 +56,7 @@ a sky in the order of the weather.
 | 0x04 | u32 | Format version, 1. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
-| 0x18 | u32 | Number of skies, 64 at the most; 0 for a release without models of the sky |
+| 0x18 | u32 | Number of skies, 64 at the most; 0 for the Collector's Edition, which has no models of the sky |
 
 A name:
 

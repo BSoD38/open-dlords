@@ -1,6 +1,6 @@
 #version 450
 
-// docs/systems/sky-drawing.md#the-steam-releases-sky-of-models
+// docs/systems/sky-drawing.md#steams-sky-models
 layout(push_constant) uniform Frame {
     mat4 view_projection;
     vec4 viewer; // xyz: the viewer's camera-relative position

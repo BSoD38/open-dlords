@@ -63,7 +63,7 @@ At the end of this phase the whole game can be played in either version.
   [spells](systems/spells.md), [statuses](systems/statuses.md), drowning and healing.
 - **Creatures:** they fight, leap, fly, swim, fall, steal, and [follow or fight other
   creatures](systems/creature-behaviour.md) when a script asks for it.
-- **Items:** [treasure](systems/treasure.md), [the pack and worn gear](systems/inventory.md), wear, potions, scrolls, crystals,
+- **Items:** [treasure](systems/treasure.md), [the pack and worn gear](systems/inventory.md), item wear, potions, scrolls, crystals,
   runes and reagents.
 - **Conversations:** [questions, replies and topics](systems/npc-scripts.md), and items, gold, quests and experience given by
   scripts. The story can be played from the messenger at the start to the sewer under Fargrove.
@@ -82,28 +82,28 @@ At the end of this phase the whole game can be played in either version.
 - [ ] **Death and rest:** resting, coming back from death, and the spell Resurrection
 - [ ] **The map**, which fills in as the player explores ([details](formats/saved-games.md#the-maps))
 - [ ] **NPC scripts:** giving attributes and heraldries, healing the NPC, further classes, the world's flags and timers,
-      changing an NPC's gear, turning it at once, moving props, asking whether a player is fighting or in a given level,
-      and the riddle of script 84. Unknown instructions are skipped silently, so a quest can go wrong
+      changing an NPC's gear, turning the NPC at once, moving props, asking whether a player is fighting or in a given
+      level, and the riddle of script 84. Unknown instructions are skipped silently, so a quest can go wrong
       unnoticed ([details](systems/npc-scripts.md#instructions))
 - [ ] **Melee skills:** Sneak, Backstab, Critical Strike, Inflict Wounds and Crushing Blow
       ([details](systems/combat/engine.md))
 - [ ] **Bows and throwing:** the arrow in the player's hand, missiles that stick in their target, and the sounds
       ([details](systems/combat/engine.md))
-- [ ] **Creatures:** footsteps, the text and the fade when one steals, and fighting other creatures without a script
-      asking for it ([details](systems/creature-behaviour.md#what-the-code-here-does))
+- [ ] **Creatures:** footsteps, the text and the fade when a creature steals, and fighting other creatures without a
+      script asking for it ([details](systems/creature-behaviour.md#what-this-engine-does))
 - [ ] **Items:** revival, ammunition, repairs, the texts of items, what gear adds to critical hits, power and influence,
-      and items that fly to where they fall ([details](systems/treasure.md#what-the-code-here-does))
+      and items that fly to where they fall ([details](systems/treasure.md#what-this-engine-does))
 - [ ] **Stealing from NPCs**, and their scripts' answers to it ([details](systems/character-growth.md#the-skills))
-- [ ] **Levelling:** further classes, skill experience from other deeds than fighting, and awards and heraldries won in
-      play ([details](systems/character-growth.md#what-the-code-here-does))
+- [ ] **Levelling:** further classes, skill experience from deeds other than fighting, and awards and heraldries won in
+      play ([details](systems/character-growth.md#what-this-engine-does))
 - [ ] **Status effects on the body:** flames, frost and stone. For Steam, also its own numbers for [the
       models](systems/effects/kinds.md#models) and for [the fog](formats/tables/segment-table.md#open-points) after a change of view distance
-- [ ] **Events:** the film at the end ([details](systems/event-instructions.md#what-the-code-here-does)), the lock screen
-      for items that lie in the world ([details](systems/scene-logic.md#what-the-code-here-does)), and creatures that an
+- [ ] **Events:** the film at the end ([details](systems/event-instructions.md#what-this-engine-does)), the lock screen
+      for items that lie in the world ([details](systems/scene-logic.md#what-this-engine-does)), and creatures that an
       event sends to a level where the player is not
-      ([details](systems/random-encounters.md#what-the-code-here-does))
+      ([details](systems/random-encounters.md#what-this-engine-does))
 - [ ] **Saved games:** NPCs and what they carry, saving under a name, and an autosave
-- [ ] **Sound:** animations, attacks, spells, effects and voices ([details](systems/audio.md#the-steps))
+- [ ] **Sound:** animations, attacks, spells, effects and voices ([details](systems/audio.md#what-is-done-and-what-is-not))
 - [ ] **Video playback**
 - [ ] **More than one player character**
 - [ ] **[Multiplayer](systems/multiplayer.md)** between copies of this engine
@@ -121,20 +121,20 @@ Each part of [the interface](systems/ui/README.md) can be shown in the look of e
 
 The keys of the quick slots already work, but the player cannot see or fill the slots yet.
 
-- [ ] Put the drawn parts in the game, and build those that were read
+- [ ] Put the drawn parts in the game, and build the parts that were read
 - [ ] Read and build the rest: spells, loot, a new character, the map, the shop and the options
 
 ## Phase 4: beyond the original
 
 - [ ] **Mix the versions freely.** Movement, random encounters, locks and loot can already follow
-      either version's rules ([details](systems/rulesets.md)). Combat, spells and levelling are left
+      either version's rules ([details](systems/rulesets.md)). Combat, spells and levelling cannot yet
 - [ ] **Fix the original's faults**, each with a setting. [The list](original-faults.md) says what is wrong and what is
       fixed so far
-- [ ] **See further on the overworld.** The viewer can already draw the ground and the water to any distance. Left are
-      simpler ground far away, for slower GPUs, and the scenery and creatures out there
-      ([details](systems/terrain-drawing.md#what-the-code-here-does))
+- [ ] **See further on the overworld.** The viewer can already draw the ground and the water to any distance. Still to
+      do are simpler ground far away (for slower GPUs), and the scenery and creatures in the distance
+      ([details](systems/terrain-drawing.md#what-this-engine-does))
 - [ ] **A wider view on wide screens** ([details](systems/camera.md))
-- [ ] **Light:** a setting for the original's two lights per model ([details](systems/model-drawing.md#what-the-code-here-does)),
+- [ ] **Light:** a setting for the original's two lights per model ([details](systems/model-drawing.md#what-this-engine-does)),
       a sun in the sky ([details](systems/sky-drawing.md#no-sun)), lamps and fires that light the ground of the overworld
       ([details](systems/terrain-drawing.md#lights)), and towns that look like daytime by day
       ([details](formats/tables/segment-table.md#the-colour-of-the-fog))

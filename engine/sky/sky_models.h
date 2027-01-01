@@ -13,7 +13,7 @@
 #include <span>
 #include <vector>
 
-// docs/systems/sky-drawing.md#the-steam-releases-sky-of-models
+// docs/systems/sky-drawing.md#steams-sky-models
 namespace odl::sky {
 
 // Indices into data::SkyModelTable of the skies that the game shows (Steam `00533680`).

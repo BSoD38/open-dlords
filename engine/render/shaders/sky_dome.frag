@@ -16,7 +16,7 @@ layout(location = 2) in vec3 normal;
 layout(location = 0) out vec4 colour;
 
 void main() {
-    // The main light of docs/systems/model-drawing.md#the-sums, alone and without an ambient term.
+    // The main light of docs/systems/model-drawing.md#lighting-formulas, alone and without an ambient term.
     vec3 to_light = frame.light.xyz - position;
     float distance_to_light = length(to_light);
     vec3 incoming = frame.colour.rgb * (max(frame.light.w - distance_to_light, 0.0) / frame.light.w);

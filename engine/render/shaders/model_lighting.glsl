@@ -1,4 +1,4 @@
-// The lighting sums of the game's shaders for a model: docs/systems/model-drawing.md#the-sums.
+// The lighting sums of the game's shaders for a model: docs/systems/model-drawing.md#lighting-formulas.
 struct Lighting {
     vec4 ambient;
     vec4 specular;

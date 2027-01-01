@@ -1,61 +1,60 @@
 # Mixing the rules of both versions
 
-The Collector's Edition and Steam have different rules. A game uses the rules of the version that is played, but four
-groups of them can be taken from the other version. They are under `rules` in
-[`settings.json`](../formats/configuration.md#what-the-code-here-does), and the window that Pause opens has a list for each.
+The Collector's Edition and Steam have different rules. A game uses the rules of the version that is played, but the
+player can take four groups of rules from the other version. The groups are under `rules` in
+[`settings.json`](../formats/configuration.md#what-this-engine-does), and the window that Pause opens has a list for
+each group.
 
-| Group | What it covers | Asked of the other version |
+| Group | What it covers | What it needs from the other version |
 |---|---|---|
-| `movement` | [The speeds, the jumps, the rolls, the swimming and the way the keys turn the player](player-movement.md#the-steam-release) | Nothing |
-| `encounters` | [How many creatures a random encounter brings, how strong they are and of which monsters](random-encounters.md#the-steam-release) | Its folder, for the rules of the Collector's Edition in a game of Steam |
-| `locks` | [The attempt at a lock or a trap, the button BASH, and what an attempt comes to](scene-logic.md#the-steam-release) | Nothing |
+| `movement` | [The speeds, the jumps, the rolls, the swimming and the way the keys turn the player](player-movement.md#the-steam-version) | Nothing |
+| `encounters` | [How many creatures a random encounter brings, how strong they are and of which monsters](random-encounters.md#the-steam-version) | Its folder, for the rules of the Collector's Edition in a game of Steam |
+| `locks` | [The attempt at a lock or a trap, the button BASH, and what an attempt comes to](scene-logic.md#the-steam-version) | Nothing |
 | `loot` | [What the dead leave, on the ground or on the body, and how long the body lies there](treasure.md#what-the-dead-leave) | Nothing |
 
 A change applies at once. Changing the rules for locks closes the lock screen if it is open. Saved games do not store
 the rules, so a loaded game uses the current settings.
 
-## The folders of both versions
+## Giving the game both folders
 
 ```sh
 open-dlords "/path/to/the version that is played" "/path/to/the other version"
 ```
 
-The order says which one is played: its levels, items, monsters, saved games and characters. The
-program tells the versions by their executables, and refuses two folders of the same one. The
-other folder is [imported](../viewer/README.md#the-import) as the first is, into a folder of its own, and
-only its tables are read. A rule that needs it and does not have it gives way to that of the
-version in play. The setting stays as it is, and the window of the settings says that it is not in use.
+The order of the folders says which version is played: the first folder gives the levels, items, monsters, saved games
+and characters. The program tells the versions apart by their executables, and refuses two folders of the same version.
 
-**Monsters have other numbers in the two versions.** The Steam release put new monsters in the
-place of old ones: 391 is an Occult Adept in the Collector's Edition and a Deadly Asp in Steam's, 398
-a Town Guard and a Venom Stinger. So the encounter tables cannot simply be exchanged:
+The program [imports](../viewer/README.md#data-imported-from-the-game) the other folder as it does the first, into a folder of its own,
+and reads only its tables. If a rule needs the other folder and the program does not have it, the rule of the version in
+play is used instead. The setting stays as it is, and the window of the settings says that it is not in use.
 
-- The tables of the Collector's Edition name monsters that a game of Steam has too, under the same
-  numbers. With both folders, its encounters in a game of Steam are drawn from them.
-- [Five tables](../formats/tables/encounter-table.md#the-tables) of the Steam release name its new
-  monsters. A game of the Collector's Edition keeps its own tables under the rules of Steam, with or
-  without the other folder.
+**Monsters have other numbers in the two versions.** Steam put new monsters in the place of old ones. For example, 391
+is an Occult Adept in the Collector's Edition and a Deadly Asp in Steam, and 398 is a Town Guard and a Venom Stinger. So
+the encounter tables cannot simply be exchanged:
 
-## What the groups leave out
+- The tables of the Collector's Edition name monsters that a game of Steam has too, under the same numbers. With both
+  folders, a game of Steam draws the encounters of the Collector's Edition from these tables.
+- [Five tables](../formats/tables/encounter-table.md#the-tables-of-monsters) of Steam name its new monsters. A game of the
+  Collector's Edition keeps its own tables under the rules of Steam, with or without the other folder.
 
-- A character keeps the skills of the version that it was made in, by their numbers there. The Collector's
-  Edition has no Bash, so its character forces a lock under the rules of Steam as one without the
-  skill does: with 10 % at level 1 and 5 % from level 2 on.
-- What a fall costs goes with the fight, not with `movement`.
-- [How a find is made](treasure.md#how-a-find-is-made) goes with the items of the version in play. Those
-  of the Collector's Edition have no quality to roll.
+## What the settings do not change
 
-**Not to choose yet**: the fight, the spells, the statuses, the growth of a character and what it can
-wear. They rest on the character sheet and on the tables of the items and the monsters, which
-the versions number and fill in differently: a point buys a skill in Steam, and a skill costs
-thousands of them in the Collector's Edition. A character would have to be converted, or keep
-the rules that it was made by.
+- A character keeps the skills of the version that it was made in, by their numbers in that version. The Collector's
+  Edition has no Bash. So under the rules of Steam, its character forces a lock like a character without the skill: with
+  10 % at level 1 and 5 % from level 2 on.
+- What a fall costs belongs to the rules of the fight, not to `movement`.
+- [How a find is made](treasure.md#quality-and-bonuses-of-found-items) belongs to the items of the version in play. The items of the
+  Collector's Edition have no quality to roll.
 
-## What the code here does
+**Not to choose yet**: the fight, the spells, the statuses, the growth of a character and what a character can wear.
+These rules rest on the character sheet and on the tables of the items and the monsters, and the two versions number and
+fill in these tables differently. For example, a point buys a skill in Steam, but a skill costs thousands of points in
+the Collector's Edition. A character would have to be converted, or keep the rules that it was made by.
 
-`odl::data::RuleChoice` is what the player asks for. `rules_of` (`game/rulesets.h`) says which version
-a group goes by, and `can_go_by` whether it can. `Play::set_rules` gives the outcome to every scene that is
-loaded: `Simulation::set_rulesets` for the movement, the locks and the loot, and
-`Simulation::set_encounter_rules` with the tables. The tables of the other version are
-`Game::other_version`. Without these calls a simulation goes by the version of its combat rules, as
-the viewer does.
+## What this engine does
+
+`odl::data::RuleChoice` is what the player asks for. `rules_of` (`game/rulesets.h`) says which version a group follows,
+and `can_go_by` whether it can. `Play::set_rules` passes the result to every scene that is loaded:
+`Simulation::set_rulesets` for the movement, the locks and the loot, and `Simulation::set_encounter_rules` with the
+tables. `Game::other_version` holds the tables of the other version. Without these calls a simulation follows the
+version of its combat rules, as it does in the viewer.

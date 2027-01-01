@@ -1,8 +1,7 @@
 # The pages of the Collector's Edition
 
-One routine (1.5C `004ecf40`) runs a page after the other until one closes for good. A page
-runs the frame of the game in its loop, as [the lock screen](lock-screen.md)
-does.
+One routine runs one page after another until a page closes for good (1.5C `004ecf40`). In its loop a page runs the
+frame of the game, as [the lock screen](lock-screen.md) does.
 
 | Page | Routine | Opens with |
 |---|---|---|
@@ -10,13 +9,13 @@ does.
 | The pack alone, on any other tab | `004dd550` | A click on that tab; the button INVENTORY of a lock |
 | The character | `004ec760` | The key of the character |
 
-The key of the character on the page of the gear goes to the character, and the key of the
-equipment on that of the character goes to the gear. The key of the page itself, Esc and the
-cross close it, and so does the key of the equipment on any tab of the pack.
+On the gear page, the key of the character goes to the character page. On the character page, the key of the equipment
+goes to the gear page. The key of the page itself, Esc and the cross close the page, and so does the key of the
+equipment on any tab of the pack.
 
-From a lock the pack opens on the tab KEYS and lists nothing but the items of category 20 that
-were not put away. Its tabs do not answer then, and the key of the character only closes it. When
-it closes without a click on an item, the lockpick that was chosen before is put back.
+From a lock the pack opens on the tab KEYS and lists only the items of category 20 that were not put away. Its tabs do
+not answer then, and the key of the character only closes the pack. When the pack closes without a click on an item, the
+lockpick that was chosen before is put back.
 
 The bitmaps are in `interface/`:
 
@@ -30,23 +29,23 @@ The bitmaps are in `interface/`:
 | `class_skillspage_05` | 399 × 470 | The classes and the skills |
 | `inventorytabbuttonsilver`, `inventorytabbuttongold` | 76 × 23 | A tab, and the open one |
 | `invscrollup`, `invscrolldown` | 21 × 12 | The arrows of the scroll bar |
-| `invscrollskull` | 11 × 14 | Its skull |
+| `invscrollskull` | 11 × 14 | The skull of the scroll bar |
 | `hsliderleft`, `hsliderright` | 13 × 22 | The arrows of the slider of a quantity |
-| `hsliderskull` | 10 × 10 | Its skull |
+| `hsliderskull` | 10 × 10 | The skull of that slider |
 | `nethermixbutton` | 66 × 23 | A button of the box or of the mixture |
-| `redxglow` | 20 × 20 | The cross while the pointer is on it, but for the page of the character |
-| `REDXCLASS` | 20 × 20 | The same on the page of the character |
+| `redxglow` | 20 × 20 | The cross while the pointer is on it, except on the character page |
+| `REDXCLASS` | 20 × 20 | The same on the character page |
 | `stat_add` | | An attribute that can be raised |
 
 ## The pack
 
-(1.5C `004e21f0`, `004e2070`.) L is W − 355, the left edge of the page.
+L is W − 355, the left edge of the page (1.5C `004e21f0`, `004e2070`).
 
 | What | Font slot | Where |
 |---|---|---|
 | The page | | L, 32 |
 | GOLD (5120) | 5 | L + 135, 458 |
-| How much | 13 | Ends at L + 280, 458 |
+| The amount of gold | 13 | Ends at L + 280, 458 |
 | The title of the tab, 7250 + its number | 13 | Centred on L + 208, 65 |
 | The tabs | | L + 9, 95 and 27 more for each |
 | The caption of a tab, 7200 + its number | 13 | Centred on its button, 6 below its top |
@@ -55,7 +54,7 @@ The bitmaps are in `interface/`:
 | The skull | | L + 323, 103 + s, with s from 0 to 311 |
 | The lit cross, while the pointer is on it | | L + 317, 49 |
 
-What answers a click, with w and h for the size of the arrows:
+These areas answer a click. w and h are the width and height of the arrows:
 
 | What | Rectangle |
 |---|---|
@@ -65,11 +64,11 @@ What answers a click, with w and h for the size of the arrows:
 | Down | w × (h + 313 − s) at L + 318, 118 + s |
 | A tab, an icon | Its bitmap |
 
-A click of the scroll bar goes on by a row. The wheel and the keys do not scroll: the wheel
-moves the camera behind the page. With n items there are r = (n − 16) / 3 + 1 rows more than
-fit when n is above 15, and the skull stands at the row times 311 / r.
+A click on the scroll bar moves the list by a row. The wheel and the keys do not scroll: the wheel moves the camera
+behind the page. With n items, when n is above 15, there are r = (n − 16) / 3 + 1 more rows than fit, and the skull
+stands at the current row times 311 / r.
 
-**The tabs.** An item that was put away (flag 0x100 of its record) is only in the tabs 3 and 4:
+**The tabs.** An item that was put away (flag 0x100 of its record) is only in tabs 3 and 4:
 
 | Tab | Caption | Lists |
 |---|---|---|
@@ -86,39 +85,45 @@ fit when n is above 15, and the skull stands at the row times 311 / r.
 | 10 | POTION | Potions, scrolls and food (8, 9, 13) |
 | 11 | INVOKE | Lights (16) and everything with an `invoke` above 0 |
 
-**The order** (1.5C `004dbcd0`) is by category, 0, 1, 2, 3, 4, 5, 17, 8, 9, 7, 12, 21, 10, 22,
-11, 15, 6, 20, 16, 13, 14, 19, 18, and in a category by kind: weapons 3, 0, 2, 1; armour 5, 0,
-7, 9, 8, 1, 2, 3, 4, 10, 11, 6; jewellery 2, 0, 1; ammunition 4, 5, 3, 2, 1, 0.
+**The order** of the items is by category: 0, 1, 2, 3, 4, 5, 17, 8, 9, 7, 12, 21, 10, 22, 11, 15, 6, 20, 16, 13, 14, 19,
+18 (1.5C `004dbcd0`). Within a category the order is by kind:
+
+| Category | Order of the kinds |
+|---|---|
+| Weapons | 3, 0, 2, 1 |
+| Armour | 5, 0, 7, 9, 8, 1, 2, 3, 4, 10, 11, 6 |
+| Jewellery | 2, 0, 1 |
+| Ammunition | 4, 5, 3, 2, 1, 0 |
 
 **An icon**
 
-- is the bitmap of [the icon table](../../formats/tables/icon-table.md), 34 for a number that is not in
-  it, at its own size;
-- has the wear of armour, belts and shields over it (1.5C `004e1f40`): red 240 at an alpha
-  of 64, 4 inside the icon at the left, the right and the bottom, and as high as the part
-  that is worn off of the height less 8;
-- of a crystal or a rune shows its charge by two bitmaps (1.5C `004dc3d0`): with c of the
-  most m left, the rows from 47 − 28 × c / m on, or 55 − 37 × c / m for a rune, are of its
-  own icon, and those above of the next number, which is the empty one. One row at the
-  least while anything is left. The numbers are cut to whole ones;
-- of an item that is worn has the golden frame of icon 35 over all (1.5C `004e1fa0`). On the
-  page of the gear only what shows this icon has it, not what shows its `worn_icon`.
+- is the bitmap of [the icon table](../../formats/tables/icon-table.md), at its own size, with icon 34 for a number that
+  is not in the table;
+- for armour, belts and shields, has the wear drawn over it (1.5C `004e1f40`): red 240 at an alpha of 64, 4 inside the
+  icon at the left, the right and the bottom. The height of the red area is the worn-off part of the icon's height less
+  8;
+- for a crystal or a rune, shows its charge by two bitmaps (1.5C `004dc3d0`). With c charges left of at most m, the rows
+  from 47 − 28 × c / m on, or 55 − 37 × c / m for a rune, come from the item's own icon. The rows above come from the
+  next icon number, which is the empty item. At least one row is shown while anything is left. The numbers are cut to
+  whole ones;
+- for an item that is worn, has the golden frame of icon 35 over everything (1.5C `004e1fa0`). On the gear page the
+  frame is only on a slot that shows this icon, not on a slot that shows the item's `worn_icon`.
 
 **What a click does**
 
 | Click | On the page of the gear | On another tab |
 |---|---|---|
-| Left, on an item | Puts it on, or takes it off | Closes the page and uses or casts it. In the tab JUNK it takes it out of there, in the tab NETHER it puts a reagent into the mixture, eight at the most. From a lock, it is the lockpick |
-| Right, on an item | Opens [the quantity box](#the-quantity-box). A worn item, and one with a flag of 0x40001, gives a sound and no more | The same |
-| The pointer over it | Its description | The same |
+| Left, on an item | Puts it on, or takes it off | Closes the page and uses or casts the item. In the tab JUNK it takes the item out of the junk. In the tab NETHER it puts a reagent into the mixture, eight at the most. From a lock, the item is the chosen lockpick |
+| Right, on an item | Opens [the quantity box](#the-quantity-box). A worn item, and an item with a flag of 0x40001, only gives a sound | The same |
+| The pointer over it | The description of the item | The same |
 
-While the quantity box is open, the worn gear and the player are not drawn, and nothing answers
-a click but the box: the tabs, the scroll bar and the cross of the pack do not. Esc and the key
-of the equipment do nothing either. The key of the character still goes to that page.
+While the quantity box is open, the worn gear and the player are not drawn, and only the box answers a click. The tabs,
+the scroll bar and the cross of the pack do not answer. Esc and the key of the equipment do nothing either. The key of
+the character still goes to the character page.
 
 ## The worn gear
 
-(1.5C `004e1950`.) The page is at 10, 59. The places, from there:
+The page is at 10, 59 (1.5C `004e1950`). The places in the table are measured from there:
 
 | At | Across 21 | 54 | 119 | 215 | 248 |
 |---|---|---|---|---|---|
@@ -129,12 +134,16 @@ of the equipment do nothing either. The key of the character still goes to that 
 | 246 | Trousers | | | Main weapon | |
 | 317 | Boots | | | Second or ranged weapon | |
 
-- Which place an item takes (1.5C `004e1600`): armour of the kinds 0, 1, 3, 4, 5 and 7 the
-  armour, the trousers, the gloves, the boots, the helmet and the shoulders; jewellery of
-  the kinds 0, 1 and 2 the trinkets, the rings and the belt. The main weapon is one of kind
-  0, or of kind 3 with the flag 0x20000; the other weapons are in the last place.
+- Which place an item takes (1.5C `004e1600`):
+
+  | Item | Kinds | Places |
+  |---|---|---|
+  | Armour | 0, 1, 3, 4, 5, 7 | The armour, the trousers, the gloves, the boots, the helmet and the shoulders |
+  | Jewellery | 0, 1, 2 | The trinkets, the rings and the belt |
+
+  The main weapon is a weapon of kind 0, or of kind 3 with the flag 0x20000. The other weapons are in the last place.
 - The trinkets, the rings and the belt show the `worn_icon`, when it is not 0.
-- A click takes the item off. Its description is at 318, level with the top of its place.
+- A click takes the item off. The description of the item is at 318, level with the top of its place.
 
 | Text | Label, font slot 5 | Value, ending at | Font slot of the value |
 |---|---|---|---|
@@ -145,31 +154,28 @@ of the equipment do nothing either. The key of the character still goes to that 
 | DAMAGE (5118), with its sign | 177, 496 | 277 | 13 |
 | SPEED (5119), with its sign | 177, 518 | 277 | 10 |
 
-The numbers are those of the fight with everything that is worn, and ARMOR is the armour that a
-hit meets. The speed is 100 × 724 / the
-attack interval − 100, cut to a whole number, and what the heraldries add. 724 is the interval
-at an Agility of 12. The delays of the gear and 25 ms for each point that the wearer falls short
-count in the interval, which is 200 at the least. When the gear asks for more than its wearer
-has, PENALTY −n (5049) is centred on 160, 178, in the font slot 10.
+The numbers are the ones used in a fight, with everything that is worn, and ARMOR is the armour that a hit meets. The
+speed is 100 × 724 / the attack interval − 100, cut to a whole number, plus what the heraldries add. 724 is the attack
+interval at an Agility of 12. The attack interval includes the delays of the gear and 25 ms for each point that the
+wearer falls short, and is 200 at the least. When the gear asks for more than its wearer has, PENALTY −n (5049) is
+centred on 160, 178, in font slot 10.
 
-**The player** shows through the hole in the middle of the page (1.5C `004e32a0`). A black
-rectangle of 113 × 266 at 104, 173 at an alpha of 144 darkens the world there, and over it is the
-model of the player in the pose of the moment. The page, its icons and its texts are over both,
-PENALTY too: the bitmaps go to a surface of their own, which is copied over the scene when the
-frame is shown (1.5C `0048bca0`, `0040f840`).
+**The player** shows through the hole in the middle of the page (1.5C `004e32a0`). A black rectangle of 113 × 266 at
+104, 173 at an alpha of 144 darkens the world there, and the model of the player in its current pose is drawn over the
+rectangle. The page, its icons and its texts are over both, PENALTY too: the bitmaps go to a surface of their own, which
+is copied over the scene when the frame is shown (1.5C `0048bca0`, `0040f840`).
 
-- **The camera** (1.5C `004e2fc0`) stands 3,712 in front of the feet, 1,728 to the left of the
-  player and 928 up. It looks level and straight back against the way the player faces, with the
-  view of the whole screen: a focal length of 500 pixels on a screen 800 wide. So the feet are at
-  167, 425. For other sizes of the screen it has other distances (1.5C `004e30e0`), by which the
-  player keeps its size in pixels, as the page does.
+- **The camera** (1.5C `004e2fc0`) stands 3,712 in front of the player's feet, 1,728 to the left of the player and 928
+  up. It looks level and straight back against the way the player faces, with the view of the whole screen: a focal
+  length of 500 pixels on a screen 800 wide. So the feet are at 167, 425. For other screen sizes the camera has other
+  distances (1.5C `004e30e0`), so that the player keeps its size in pixels, as the page does.
 - **The player** is turned to face the camera and 24 units past it.
 - **The light** is that of [the portrait of Steam](player-frame.md#the-portrait-on-the-player-frame), 3,712
   in front of the feet and 2,976 up (1.5C `0048d480`).
 
 ## The quantity box
 
-(1.5C `004e47b0`.) Drawn at 10, 174 in place of the worn gear.
+The quantity box is drawn at 10, 174 in place of the worn gear (1.5C `004e47b0`).
 
 | What | Font slot | Where |
 |---|---|---|
@@ -185,21 +191,22 @@ frame is shown (1.5C `0048bca0`, `0040f840`).
 | The item | First label | VALUE | Upper button |
 |---|---|---|---|
 | Not identified | ID CHANCE (5168), [the chance](../inventory.md#identifying) in percent | ??? | IDENTIFY (5055) |
-| Worn off, and the character has the skill Repair | REPAIR (5169), how much of it would be whole again, in percent | $n | REPAIR (5056) |
+| Worn off, and the character has the skill Repair | REPAIR (5169), how much of the item would be whole again, in percent | $n | REPAIR (5056) |
 | Any other | QUANTITY (5137), as many as the slider says | $n | CANCEL (5052) |
 
-- The amount is p × most / 90 + 1, and the most at the most. An item that is no stack, a
-  crystal, a rune and a rune spell are one, and of spellbooks the most is how many have their
-  charge. The price is that of the amount, but of crystals and runes it is always that of all.
-  The arrows go on by 1 and show for 200 ms.
-- The arrows answer from their own place to that of the skull: 103 to 103 + their width + p,
-  and 128 + p to the right end. The cross is 20 × 20 at 279, 191.
-- Every button closes the box. So does the cross, and that alone does nothing else.
-- The same box is that of a shop, with other captions.
+- The amount is p × most / 90 + 1, and never above the most.
+  - For an item that is no stack, a crystal, a rune and a rune spell, the most is 1.
+  - For spellbooks, the most is the number of books that have their charge.
+  - The price is the price of that amount, except for crystals and runes, where it is always the price of all.
+  - The arrows change the amount by 1 and are shown for 200 ms.
+- The left arrow answers from 103 to 103 + its width + p, and the right arrow from 128 + p to its right end. The cross
+  is 20 × 20 at 279, 191.
+- Every button closes the box. The cross also closes it, and does nothing else.
+- A shop uses the same box, with other captions.
 
 ## The mixture
 
-(1.5C `004dcc30`.) On the tab NETHER while no quantity box is open: `alchemist2` at 10, 174.
+The mixture panel is shown on the tab NETHER while no quantity box is open: `alchemist2` at 10, 174 (1.5C `004dcc30`).
 
 | What | Font slot | Where |
 |---|---|---|
@@ -207,15 +214,15 @@ frame is shown (1.5C `0048bca0`, `0040f840`).
 | The reagents that were clicked, four in a row | | 29 and 71 more, 232 and 71 more |
 | What they make | | 29, 389 |
 | QUANTITY (5105), and how many, 0 while they make nothing | 5, 13 | 111, 394; ends at 223 |
-| The slider of the quantity box | | 161 lower than there |
+| The slider of the quantity box | | 161 lower than in that box |
 | The button CLEAR (5015) | 5 | 242, 389; centred on 275, 395 |
 | The button MIX (5016) | 5 | 242, 422; centred on 275, 428 |
 
-A click on a reagent takes it out. CLEAR takes out all of them. MIX does that as well, and answers
-only while the reagents make something. The [spells](../spells.md) say what comes of it.
+A click on a reagent takes it out of the mixture. CLEAR takes out all of them. MIX also takes out all of them, and only
+answers while the reagents make something. The page about [spells](../spells.md) says what comes of it.
 
-**The descriptions** of what is on the panels start right of them, 14 from the mixture and 20 from
-the quantity box, at the top of the icon.
+**The descriptions** of the items on the panels start to the right of the panel, 14 from the mixture and 20 from the
+quantity box, at the top of the icon.
 
 ## The character page
 
@@ -236,8 +243,8 @@ the quantity box, at the top of the icon.
 | Two values of each | 13 | Centred on 119 and on 160, 385 + 23 × i |
 
 - The glow is `intf_efx/att_efxa%02d`, 8 bitmaps of 66 ms each.
-- The six numbers are LIFE, STRIKE, DAMAGE, SPEED, PARRY and INFLUENCE. The first has the hit
-  points and the most; the others the number without the gear and with it. What the gear adds to
+- The six numbers are LIFE, STRIKE, DAMAGE, SPEED, PARRY and INFLUENCE. The two values of LIFE are the hit points and
+  the maximum. The two values of each other number are the number without the gear and with it. What the gear adds to
   the attributes counts in both. DAMAGE and SPEED have their sign.
 - An attribute answers over 160 × 19 at 23, 111 + 23 × i.
 
@@ -253,33 +260,31 @@ the quantity box, at the top of the icon.
 | The class in place i of the sheet | | R + 88 + 47 × i, 68 |
 | The group g of the skills (8150 + g) | 13 | Centred on R + 55, 130 + 58 × g |
 | The skill n of the group g | | R + 20 + 37 × n, 146 + 58 × g |
-| Its level, when above 0 | 13 | Ends 8 before the right edge of the icon, 18 above its lower one |
+| The level of the skill, when above 0 | 13 | Ends 8 before the right edge of the icon, 18 above its lower edge |
 | The glow of a skill that can be raised | | 2 left of the icon and 2 above it |
 
-- The icons of the classes are in `ClassIcons/`, of the skills in `skills/` and of the
-  heraldries in `heraldry/`, all in `interface/`. Their names are tables of the program at
-  `00607634`, `006076c0` and `00607c48`. A class whose quest is not done, and a skill of level
-  0, has the bitmap with `_bw` after its name.
-- The skills stand in the order of a table of 45 rows of 10 bytes at `00659140`: the skill, its
-  icon, room for flags, whether it needs a class, and the group, −1 for none. A skill that
-  needs a class is shown only when a class of the character gives it or it has a level in it.
+- The icons of the classes are in `ClassIcons/`, of the skills in `skills/` and of the heraldries in `heraldry/`, all in
+  `interface/`. Their names are tables of the program at `00607634`, `006076c0` and `00607c48`. A class whose quest is
+  not done, and a skill of level 0, has the bitmap with `_bw` after its name.
+- The skills stand in the order of a table of 45 rows of 10 bytes at `00659140`. A row holds the skill, its icon, room
+  for flags, whether the skill needs a class, and the group, −1 for none. A skill that needs a class is only shown when
+  a class of the character gives it or the character has a level in it.
 - The groups are WEAPONRY, DEFENSE, GENERAL, MAGIC, THIEF and DIABOLIC.
-- The glow is `intf_efx/skill_efxa%02d`, 11 bitmaps of 66 ms each. A skill that cannot be raised
-  now, and that a class of the character [learns for less](../character-growth.md), has a golden frame
-  over its icon instead, the last bitmap of the table of the skills (`00657f28`). A class whose
-  quest is not done does not count.
+- The glow is `intf_efx/skill_efxa%02d`, 11 bitmaps of 66 ms each. A skill that a class of the character
+  [learns for less](../character-growth.md), but that cannot be raised now, has a golden frame over its icon instead,
+  the last bitmap of the table of the skills (`00657f28`). A class whose quest is not done does not count.
 - The cross is 23 × 22 at R + 373, 25, and lit at R + 374, 26.
 
-**The clicks**: an attribute or a skill with the glow is raised at once, for [its
-price](../character-growth.md), and sparks fly from it. Nothing takes that back.
+**The clicks**: a click on an attribute or a skill with the glow raises it at once, for
+[its price](../character-growth.md), and sparks fly from it. This cannot be taken back.
 
-**The sparks** (1.5C `0052a570`, `0052a320`, `0052a5d0`) are 48 at once and one more each 20 ms for
-200 ms. Each lives for 0.6 to 1.2 s and falls ever faster. It has the two textures of
-`efxgfx/twinkle.al8`, one after the other, which add their light to what is below.
+**The sparks** are 48 at once and then one more every 20 ms for 200 ms (1.5C `0052a570`, `0052a320`, `0052a5d0`). Each
+spark lives for 0.6 to 1.2 s and falls faster and faster. It has the two textures of `efxgfx/twinkle.al8`, one after the
+other, which add their light to what is below.
 
-**The texts under the pointer** are in [the frame of a
-description](item-description.md#the-frame-in-the-collectors-edition). The first line is the title, and the lines
-go on until an empty string:
+**The texts under the pointer** are in
+[the frame of a description](item-description.md#the-frame-in-the-collectors-edition). The first line is the title, and
+the lines go on until an empty string:
 
 | Over | Strings from | Where |
 |---|---|---|
@@ -289,39 +294,40 @@ go on until an empty string:
 | A heraldry h | 2400 + h, then those of 7800 + 3 × h and the two after it that are not empty | 201, at the height of its icon |
 | The upper left corner, 176 × 60 | PERSONAL STATS (5154), then below | 12, 202 |
 
-The personal stats (1.5C `004e14d0`) are a line for each resistance, `name: a% (b%)` with the names
-from 9900, a with the gear and b without, then an empty line, DEATHS (5155) and KILLS (5156). They
-cover the attributes.
+The personal stats cover the attributes (1.5C `004e14d0`). They are:
 
-## What the code here does
+- a line for each resistance, `name: a% (b%)` with the names from 9900, where a is the value with the gear and b
+  without,
+- then an empty line,
+- then DEATHS (5155) and KILLS (5156).
 
-**The pack** of the Collector's Edition is four such parts, each with `under` and `add`:
-`ui::PackPage`, `ui::GearPage`, `ui::QuantityBox` and `ui::MixturePanel`, in files of these names.
-They share `ui::PackIcon`, an item with its wear, its charge and its frame, and `ui::AmountSlider`.
-`rules::listed_in` says what a tab lists, and `Ui::use_the_pack` (`game/ui_pack.cpp`) does what a
-press asks. For a lock the page lists the lockpicks alone; closed without a press, it leaves the
-choice as it was. `rules::worn_on_the_page` says what is at which place of the page of the gear, and
-its six numbers and the penalty are those of `rules::CombatRules`.
+## What this engine does
+
+**The pack** of the Collector's Edition is made of four parts, each with `under` and `add`: `ui::PackPage`,
+`ui::GearPage`, `ui::QuantityBox` and `ui::MixturePanel`, in files of these names. They share `ui::PackIcon`, which is
+an item with its wear, its charge and its frame, and `ui::AmountSlider`. `rules::listed_in` says what a tab lists, and
+`Ui::use_the_pack` (`game/ui_pack.cpp`) does what a press asks. For a lock the page lists only the lockpicks, and
+closing it without a press leaves the choice as it was. `rules::worn_on_the_page` says which item is at which place of
+the gear page. The six numbers and the penalty of that page are those of `rules::CombatRules`.
 
 Not as in the game:
 
 - The wheel scrolls the pack.
-- The player on the page of the gear is a still, standing at ease, taken anew when the scene has
-  dressed it in something else. The page grows with the screen, and the player with it.
-- The arrows of a slider reach every amount. In the game they do nothing for a stack of more than
-  90, where a step of the skull is more than one item.
-- The most of a mixture is what the reagents allow. In the game the recipes that it compares with
-  the reagents before it finds theirs can lower it.
+- The player on the gear page is a still image, standing at ease. It is taken again when the scene has dressed the
+  player in something else. The page grows with the screen, and the player with it.
+- The arrows of a slider can reach every amount. In the game they do nothing for a stack of more than 90, where one step
+  of the skull is more than one item.
+- The largest quantity of a mixture is what the reagents allow. In the game, the recipes that it compares with the
+  reagents before it finds the matching one can lower that quantity.
 - The keys of the quick slots do nothing on a page, and nothing makes a sound.
 
-`ui::CharacterPage` (`engine/ui/character_page.h`) draws the page as sprites, from a plain account
-of the player (`CharacterPage::State`). It is scaled by the height of the screen over 600: the left
-half stays at the left edge and the right half at the right one. `under` says what is at a place of
-the screen, and `pressed` what a press there asks for: an attribute or a skill to raise, or the
-cross. `Ui::shown_character` fills the account, with the numbers of `rules::CombatRules::sheet` and
-the prices of `rules::Growth`, and `Ui::press_the_character_page` does what the press asks. A player
-who is dead raises nothing. The page takes the place of the plain window in a game of the
-Collector's Edition alone, as [the rules differ](README.md#which-parts-can-be-exchanged).
+`ui::CharacterPage` (`engine/ui/character_page.h`) draws the character page as sprites, from a plain account of the
+player (`CharacterPage::State`). The page is scaled by the height of the screen over 600: the left half stays at the
+left edge and the right half at the right edge. `under` says what is at a place of the screen, and `pressed` what a
+press there asks for: an attribute or a skill to raise, or the cross. `Ui::shown_character` fills the account, with the
+numbers of `rules::CombatRules::sheet` and the prices of `rules::Growth`, and `Ui::press_the_character_page` does what
+the press asks. A player who is dead cannot raise anything. The page takes the place of the plain window in a game of
+the Collector's Edition only, because [the rules differ](README.md#which-parts-can-be-exchanged).
 
-Not as in the game: the personal stats have no DEATHS and KILLS, which the engine does not count,
-and the fight does not count all that the heraldries add to the numbers of the page.
+Not as in the game: the personal stats have no DEATHS and KILLS, because the engine does not count them, and the fight
+does not count everything that the heraldries add to the numbers of the page.

@@ -19,12 +19,12 @@ installs under test.
 | `npccode/CODEFILE.NNN` | Script source listings with bytecode offsets | [text-and-scripts.md](text-and-scripts.md#code-file) | `CodeFile` |
 | Bytecode inside `NPCDATA.PAK` | NPC behaviour and dialogue logic | [npc-script.md](npc-script.md) | `disassemble_npc_script` |
 | `*.al8`, `*.al4` | Effect, sprite and sky textures | [al-texture.md](al-texture.md) | `AlTexture` |
-| `DAKFNTnn.FNT`, `D6FNT49.FNT`, `dakfntnn.p16`, `DEEP6.PAL`, `Fonts/DLII_Fontnn.FNT` | Fonts and their palettes, and what the executables give each font: its slot and its palette, or the spacing of an atlas font | [fonts.md](fonts.md) | `BitmapFont`, `FontPalette`, `AtlasFont`; the last imported with `odl::importer::import_game`, read with `odl::data::FontTable` |
-| `interface/icons/*.bmp`, `interface/ClassIcons/*.bmp`, `interface/skills/*.bmp`, `interface/heraldry/*.bmp`, `interface/spellicons/*.bmp` | The icons of the items, the classes, the skills and the heraldries and the small icons of the quick keys of the Collector's Edition, and which file each number is, which its executable says | [icon-table.md](tables/icon-table.md) | `read_art`; the file names imported with `odl::importer::import_game`, read with `odl::data::IconTable` |
+| `DAKFNTnn.FNT`, `D6FNT49.FNT`, `dakfntnn.p16`, `DEEP6.PAL`, `Fonts/DLII_Fontnn.FNT` | Fonts and their palettes, and what the executables set for each font: its slot and its palette, or the spacing of an atlas font | [fonts.md](fonts.md) | `BitmapFont`, `FontPalette`, `AtlasFont`; the last imported with `odl::importer::import_game`, read with `odl::data::FontTable` |
+| `interface/icons/*.bmp`, `interface/ClassIcons/*.bmp`, `interface/skills/*.bmp`, `interface/heraldry/*.bmp`, `interface/spellicons/*.bmp` | The icons of the items, classes, skills and heraldries, and the small icons of the quick keys of the Collector's Edition. The executable says which file each number stands for | [icon-table.md](tables/icon-table.md) | `read_art`; the file names imported with `odl::importer::import_game`, read with `odl::data::IconTable` |
 | `interface/MPointers/*.PTR`, with their `*.bmp` | The animated pointers of the mouse | [the mouse pointer](../systems/ui/hud.md#the-mouse-pointer) | `ui::PointerFile` |
 | `gameopt.dat`, `config.dat`, `*.kbd`, `SSPATH.DAT`, `language.txt` | The player's options and keys, and the console scripts that bind them | [configuration.md](configuration.md) | `GameOptions`, `KeyScript` |
 | `D6NPC.DAT`, `D6MONS.DAT`, `D6TREAS.DAT`, `D6TRLIST.DAT`, `D6MONSND.DAT` | NPCs, monsters, treasure and monster sounds | [data-tables.md](tables/data-tables.md) | `RecordTable` and one type per table |
-| `MONSOUND.DAT` | The file and the rate of each sound effect | [data-tables.md](tables/data-tables.md#monsounddat) | `SoundTable` |
+| `MONSOUND.DAT` | The file and the rate of each sound effect | [data-tables.md](tables/data-tables.md#sound-list-monsounddat) | `SoundTable` |
 | `*.bsp` | Level geometry, collision, visibility, entities | [level.md](level.md#geometry-bsp) | `LevelBsp` |
 | `*.twd` | Level textures | [level.md](level.md#textures-twd) | `LevelTextures` |
 | `*.lf`, `*.ls` | Level lightmaps | [level.md](level.md#lightmaps-lf-and-ls) | `LevelLightmaps` |
@@ -48,8 +48,8 @@ Two more kinds of file belong to those tables:
 
 | Files | Purpose | Document | Reader |
 |---|---|---|---|
-| `grn_texture/*/*.bmp` | The substitute textures of a body, 24-bit BMP | [body-texture-table.md](tables/body-texture-table.md#a-swap) | `read_bmp` |
-| `D6PROP.DAT` | Props, decoded in part | [data-tables.md](tables/data-tables.md#d6propdat) | `RecordTable` |
+| `grn_texture/*/*.bmp` | The substitute textures of a body, 24-bit BMP | [body-texture-table.md](tables/body-texture-table.md#how-a-texture-swap-works) | `read_bmp` |
+| `D6PROP.DAT` | Props, decoded in part | [data-tables.md](tables/data-tables.md#props-d6propdat) | `RecordTable` |
 
 Language variants carry a one-letter prefix, for example `fnpcdata.pak` or `gd6string.dat`.
 The encodings were confirmed by decoding every message of each script pak.

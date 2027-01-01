@@ -1,10 +1,11 @@
 # The quest log, and the text of a letter or a book
 
-The quest log, and the window for the text of a letter or a book, in both versions: where everything goes, and what a click
-or a key does. Where the quests' values come from is in [NPC scripts](../npc-scripts.md#state-a-script-can-read-and-write) and
-[event instructions](../event-instructions.md#quests). How a part of the interface is built is in [the UI](README.md).
+This page describes the quest log, and the window for the text of a letter or a book, in both versions: where everything
+goes, and what a click or a key does. [NPC scripts](../npc-scripts.md#state-a-script-can-read-and-write) and [event
+instructions](../event-instructions.md#quests) explain where the values of the quests come from. [The UI](README.md)
+explains how a part of the interface is built.
 
-**Source:** the code and the texts of both versions; not compared with the running games.
+**Source:** the code and the texts of both versions. Nothing was compared with the running games.
 
 | | Collector's Edition | Steam version |
 |---|---|---|
@@ -12,23 +13,22 @@ or a key does. Where the quests' values come from is in [NPC scripts](../npc-scr
 | A quest that is done | Is not in it | Is not in it |
 | A new quest in a conversation | The same page with that quest alone | [A popup](#the-popup-of-steam) over the game |
 | The text of an item | [A page over the game](#the-text-of-an-item-in-the-collectors-edition) | [The panel of the popup](#the-text-of-an-item-in-steam) |
-| Behind them | [The creatures and the random encounters stand still](message-box.md#what-stands-still-meanwhile) | Nothing stops |
+| Behind them | [The creatures and the random encounters stand still](message-box.md#what-pauses-while-a-box-or-page-is-open) | Nothing stops |
 | Texts | `TEXTPAK.000` | `QUESTTEXT.PAK` |
 | Sounds | None | None |
 
-Positions of the Collector's Edition are in pixels of the screen: W is its width, and a number
-in brackets is the place at 800 × 600. Those of Steam are in [the layout of
-1,280 × 1,024](drawing.md#how-large-it-is-on-the-screen). A text of the Collector's Edition is at its
-top left corner, and one of Steam stands on the line that is given. "Centred on 457" gives the
-middle of its width. A record is one of the table at `007883c8`. The Collector's Edition asks for
-a colour with each text, which changes nothing: [the
-fonts](../../formats/fonts.md#the-colours-of-text) of these slots have colours of their own. All
-texts of Steam here are white, at the size of their font.
+Positions in the Collector's Edition are in pixels of the screen. W is the width of the screen, and a number in brackets
+is the position at 800 × 600. Positions in Steam are in [the layout of 1,280 ×
+1,024](drawing.md#size-on-the-screen). In the Collector's Edition, a position of a text is its top left
+corner. In Steam, a text stands on the line that is given. "Centred on 457" gives the middle of the width of a text. A
+record is a record of the table at `007883c8`. The Collector's Edition asks for a colour with each text, but this
+changes nothing: [the fonts](../../formats/fonts.md#the-colours-of-text) of these slots have colours of their own. All
+texts of Steam on this page are white, at the size of their font.
 
 ## The texts
 
-Both versions read a [text pak](../../formats/text-and-scripts.md#text-pak): 116 texts in the
-Collector's Edition, 240 in Steam. The English Steam install has no `TEXTPAK.000`.
+Both versions read a [text pak](../../formats/text-and-scripts.md#text-pak). It has 116 texts in the Collector's Edition
+and 240 in Steam. The English Steam install has no `TEXTPAK.000`.
 
 | Number | Collector's Edition | Steam version |
 |---|---|---|
@@ -40,35 +40,34 @@ Collector's Edition, 240 in Steam. The English Steam install has no `TEXTPAK.000
 | 10002 + 10 × quest | | The task |
 
 - Quests 1 to 81 and 177 to 199 have a text in both, and 82 to 91 in Steam alone.
-- Ten quests have an empty task in Steam. They are the ten that [no log
-  lists](#which-quests-are-listed).
-- No script shows a quest from 177 on, and no log lists one, so those texts are never seen.
+- Ten quests have an empty task in Steam. They are the ten quests that [no log lists](#which-quests-are-listed).
+- No script shows a quest from 177 on, and no log lists one, so the player never sees those texts.
 
 ### The markers
 
 | Marker | In the Collector's Edition | In Steam |
 |---|---|---|
 | `%` around a text, at the start of a line | A title. The first line of a page is on the plate of the frame, and any other is centred | The first is the title of the panel, and any other is centred |
-| `@` | A new paragraph, with room above it | The same |
+| `@` | A new paragraph, with space above it | The same |
 | `]` | A new line | The same |
 
-The quests of the Collector's Edition begin with `@`, but for 73 and 74. The names and the tasks
-of Steam have no marker.
+The texts of the quests in the Collector's Edition begin with `@`, except quests 73 and 74. The names and the tasks of
+Steam have no marker.
 
 ### How a text is broken into lines
 
-Both versions do the same (1.5C `004e7d00` for the log and `004e7580` for an item, with
-`004602d0`; steam `00502450`, with `00461750`). For each line:
+Both versions break a text into lines in the same way (1.5C `004e7d00` for the log and `004e7580` for an item, with
+`004602d0`; Steam `00502450`, with `00461750`). For each line:
 
-1. Spaces at its start are skipped.
-2. It gets as many characters of the rest of the text as [fit](../../formats/fonts.md) in the width.
-   The markers are measured with the others, and do not end the line yet.
-3. If not all of the rest fits, the line ends at the last space in it. So a word that ends just at
-   the width goes to the next line, and so does the last word before a marker when what follows the
-   marker does not fit with it. Without a space the line is cut where it is full. The spaces at its
-   end are dropped.
-4. After its own `@` or `]` and its own `%`, the line ends before the next marker. If it has a `%`
-   of its own and that next marker is one too, this one is left out.
+1. Spaces at the start of the line are skipped.
+2. The line gets as many characters of the remaining text as [fit](../../formats/fonts.md) in the width. The markers are
+   measured with the other characters, and do not end the line yet.
+3. If not all of the remaining text fits, the line ends at the last space in the line. So a word that ends just at the
+   width goes to the next line. The last word before a marker also goes to the next line when what follows the marker
+   does not fit with that word. A line without a space is cut where it is full. Spaces at the end of the line are
+   dropped.
+4. Apart from its own `@` or `]` and its own `%`, the line ends before the next marker. If the line has a `%` of its own
+   and the next marker is also a `%`, that next marker is left out.
 
 | | Width | Measured in | Lines at most |
 |---|---|---|---|
@@ -78,14 +77,13 @@ Both versions do the same (1.5C `004e7d00` for the log and `004e7580` for an ite
 | The task in the popup | 370 | Font 35 | 32 |
 | An item in Steam | 370 | Font 34 | 32, with the title and the empty ones |
 
-In Steam an `@` puts an empty line before itself **and before every line that follows it**, to
-the end of the text. The panel of an item makes up for it with [half the
-step](#the-text-of-an-item-in-steam).
+In Steam an `@` puts an empty line before itself **and before every line that follows it**, to the end of the text. The
+panel of an item makes up for this with [half the step](#the-text-of-an-item-in-steam).
 
 ## Which quests are listed
 
-1.5C `004e7ed0`, steam `00502620`. In the order of their numbers, in one list, with nothing for
-what is new. Quests from 120 on never are: [two of those values are no
+The log lists the quests in one list, in the order of their numbers, and nothing marks what is new (1.5C `004e7ed0`,
+Steam `00502620`). Quests from 120 on are never listed: [two of those values are not
 quests](../event-instructions.md#quests).
 
 | Quest | Listed when its value is |
@@ -96,12 +94,12 @@ quests](../event-instructions.md#quests).
 | 81 | 1, and in Steam 2 or 3 too |
 | Any other up to 119 | 1 |
 
-The code of the Collector's Edition means to list quest 81 at 2 and 3 too, but compares an address
-in place of the value, which never holds.
+The code of the Collector's Edition means to list quest 81 at the values 2 and 3 too, but it compares an address instead
+of the value, so the condition is never true.
 
-### Opening the log settles three quests
+### Opening the log changes three quests
 
-Each goes from 1 to 2, and the other players of a network game are told:
+When the log is opened, each of these quests goes from 1 to 2, and the game tells the other players of a network game:
 
 | Quest | When |
 |---|---|
@@ -109,18 +107,18 @@ Each goes from 1 to 2, and the other players of a network game are told:
 | 71 | Quest 67 is 2 or more |
 | 73 | The player's [`pflag`](../npc-scripts.md#state-a-script-can-read-and-write) 2 of NPC 43 is set |
 
-- **The Collector's Edition** does it as the page opens, before it makes the list (`004e8100`). The
-  quest is gone from the log at once.
-- **Steam** does it with each frame of the window (`00502770`), and makes the list once, as the
-  window opens. The quest is still in the log that first time.
+- **The Collector's Edition** does this as the page opens, before it makes the list (`004e8100`). The quest is gone from
+  the log at once.
+- **Steam** does this in each frame of the window (`00502770`), and makes the list only once, as the window opens. So
+  the quest is still in the log the first time.
 
-**Nothing else makes them 2 in a game alone**: no other routine, script or event. Two scripts ask
-for it: script 16 tests whether quest 4 is at 2, and script 1 whether quest 73 is. So what these two
-NPCs say depends on whether the player has looked at the log.
+**In a single-player game, nothing else sets these quests to 2**: no other routine, script or event. Two scripts test
+for the value: script 16 tests whether quest 4 is at 2, and script 1 whether quest 73 is. So what these two NPCs say
+depends on whether the player has looked at the log.
 
 ## The quest log of the Collector's Edition
 
-`004e8100` is the page, and `004e7940` draws it. It is page 10 of `004ecf40`.
+The quest log is page 10 of `004ecf40` (the page `004e8100`, its drawing `004e7940`).
 
 ### What opens and closes it
 
@@ -132,7 +130,7 @@ NPCs say depends on whether the player has looked at the log.
 | Key code 7, which seems to be the key that jumps | Closes it. *Inferred*, as [for the other pages](menus.md#open-points) |
 | The player leaves play, or the segment changes (`004dbbe0`) | Closes it |
 
-The scripts show 21 quests this way, all of them below 82.
+The scripts use `showquest` for 21 quests, all of them below 82.
 
 ### Where everything goes
 
@@ -146,23 +144,21 @@ With n lines, of which p start with `@`, H = 15 × n + 8 × p + 11. The title co
 | The lines | See below | W/2 − 240 (160). The first at 80, each 15 lower, and 8 more before a line with `@` |
 | A line between `%` | Font slot 11 | Centred on W/2 |
 | The cross, while the pointer is not on it | `interface/redxbutton.bmp`, 31 × 27, green shows nothing | W/2 + 225 (625), H + 38 |
-| The cross, while the pointer is on it | `interface/redxbutton_glow.bmp`, the same size, over the other | The same |
+| The cross, while the pointer is on it | `interface/redxbutton_glow.bmp`, the same size, drawn over the other | The same |
 
-- **A line that has a colon** is in font slot 13 up to and with its first colon, and in slot 11
-  after it. A line without one is all in slot 11. So the giver of a quest stands out. Every line
-  was measured in slot 13.
-- The first quest is at 88, for its `@`.
-- Without a quest the page has the title and text 10005.
-- The pointer is put at W/2 + 232, H + 64 as the page opens. A click counts on the whole bitmap of
-  the cross.
-- There is no scrolling and there are no pages. What comes after line 28 is not shown. The texts
-  are one to three lines long, two on average, so 13 or 14 open quests fill the page. With 28 lines
-  of 14 quests H is 543, and the cross ends 8 below the edge of a screen of 600: *worked out, not
-  seen*.
+- **A line that has a colon** is in font slot 13 up to and including its first colon, and in slot 11 after it. A line
+  without a colon is all in slot 11. So the name of who gave a quest stands out. The game measures every line in slot
+  13.
+- The first quest is at 88, because it begins with `@`.
+- Without a quest, the page has the title and text 10005.
+- The game puts the pointer at W/2 + 232, H + 64 as the page opens. A click counts on the whole bitmap of the cross.
+- There is no scrolling and there are no further pages. What comes after line 28 is not shown. The texts are one to
+  three lines long, two on average, so 13 or 14 open quests fill the page. With 28 lines of 14 quests, H is 543, and the
+  cross ends 8 below the edge of a screen of 600: *worked out, not seen*.
 
 ## The quest log of Steam
 
-`00502770` draws it, and `0050b5c0` opens it. It is window 3 of those that open one at a time.
+The quest log is window 3 of the windows that open one at a time (drawn by `00502770`, opened by `0050b5c0`).
 
 ### What opens and closes it
 
@@ -173,18 +169,18 @@ With n lines, of which p start with `@`, H = 15 × n + 8 × p + 11. The title co
 | A click on its cross (`00455277`) | Closes it |
 | Escape (`00456226`) | Closes the windows in their usual order |
 
-Opening it closes every other window (`00453cd0`), and ends a conversation or a trade
-(`00452ff0`). The game goes on behind it, and the pointer is free while it is open.
+Opening the quest log closes every other window (`00453cd0`), and ends a conversation or a trade (`00452ff0`). The game
+goes on behind the window, and the pointer is free while the window is open.
 
 ### Where everything goes
 
-All pieces are of texture 22, `interface_DL2012/QuestLog_DL2012_GUI_V04_RM.bmp`, 1,024 × 768 with
-an alpha channel. Each record is moved by 16, 152, which the places here have in them.
+All pieces come from texture 22, `interface_DL2012/QuestLog_DL2012_GUI_V04_RM.bmp`, 1,024 × 768 with an alpha channel.
+Each record is moved by 16, 152. The places below already include this.
 
 | What | Record, and its place in the texture | Where |
 |---|---|---|
 | The window | 129: 612 × 557 at 0, 0 | 16, 152 |
-| The cross, while the pointer is on it. The window has it unlit | 130: 17 × 17 at 5, 608 | 572, 174 |
+| The cross, while the pointer is on it. The art of the window has the cross unlit | 130: 17 × 17 at 5, 608 | 572, 174 |
 | The plate of the page number | 135: 213 × 25 at 359, 600 | 353, 661 |
 | The arrow back | 131: 22 × 16 at 187, 651 | 362, 665 |
 | The arrow on | 132: 22 × 16 at 217, 651 | 534, 665 |
@@ -200,8 +196,8 @@ an alpha channel. Each record is moved by 16, 152, which the places here have in
 | Its task, in lines of 240 | 35 | 58, at 282 + 20 × line |
 | The page, string 5216 with `n/m` after it | 32 | Centred on 457, at 677 |
 
-The title and the names have a capital for each word (`004a2210`). The tasks are as written, of
-at most 8 lines.
+In the title and the names, each word begins with a capital (`004a2210`). The tasks are shown as written, and have at
+most 8 lines.
 
 ### What a click does
 
@@ -211,26 +207,26 @@ at most 8 lines.
 | An arrow (`00455417`) | The page before or after, as far as there is one |
 | The cross | Closes the window |
 
-- Nothing is chosen as the window opens, and the left side is empty.
-- The page is kept from one opening to the next (`008bf18c`), and is the last one if there are fewer
-  now.
-- The number of pages is the number of quests / 16, and 1 more. So 16 quests have a second page with
-  nothing on it.
-- Without a quest the list is empty, and no text says so.
-- The list is made as the window opens. A quest that comes meanwhile is in it the next time.
+- Nothing is chosen when the window opens, and the left side is empty.
+- The window remembers the page from one opening to the next (`008bf18c`). If there are fewer pages now, it shows the
+  last one.
+- The number of pages is the number of quests / 16, plus 1. So with 16 quests there is a second page with nothing on it.
+- Without a quest, the list is empty, and no text says so.
+- The list is made when the window opens. A quest that the player gets while the window is open is in the list the next
+  time.
 - No key turns a page, and neither does the wheel.
 
 ## The popup of Steam
 
-`00502df0`, with the quest in `007dabf8`. Only `showquest` in the script of an NPC opens it
-(`004c4ab0`). A quest that opens in another way, such as by an event, shows nothing. It shows any
-quest that the script names, whatever its value.
+Only `showquest` in the script of an NPC opens the popup (`004c4ab0`). A quest that opens in another way, such as by an
+event, shows nothing. The popup shows any quest that the script names, whatever the value of the quest. The number of
+the quest is in `007dabf8` (`00502df0`).
 
 ### Where everything goes
 
-Texture 23, `interface_DL2012/QuestPopup_DL2012_GUI_V05_RM.bmp`, 512 × 512 with an alpha channel.
-The panel is in the middle across. Down, it is in the middle too, but ends at 564 at the lowest
-and starts at 152 at the highest, which for its size gives 241.
+The popup uses texture 23, `interface_DL2012/QuestPopup_DL2012_GUI_V05_RM.bmp`, 512 × 512 with an alpha channel. The
+panel is centred horizontally. It is centred vertically too, but its bottom is at 564 at the lowest and its top at 152
+at the highest. For a panel of this size, the top is at 241.
 
 | What | Record, its place in the texture, or font | Where |
 |---|---|---|
@@ -244,7 +240,7 @@ A task has 5 lines at most here.
 
 ### How long it stays
 
-There is no time limit. These end it, and the text of an item with it:
+There is no time limit. These things close the popup, and the text of an item with it:
 
 | What | Where |
 |---|---|
@@ -254,11 +250,11 @@ There is no time limit. These end it, and the text of an item with it:
 | A conversation that becomes a trade | `0044cb30` |
 | A segment that loads, and the start of a game | `0044e0b0`, `004516b0` |
 
-- Another `showquest` takes its place.
-- Escape closes it only by ending the conversation.
-- A click anywhere else on it does nothing.
-- It is drawn over the windows (`00453d80`). Of the choice of a heraldry, the popup and the text of
-  an item only the first that is open is drawn, in this order.
+- Another `showquest` replaces the popup.
+- Escape closes the popup only by ending the conversation.
+- A click anywhere else on the popup does nothing.
+- The popup is drawn over the windows (`00453d80`). Of the choice of a heraldry, the popup and the text of an item, the
+  game draws only the first that is open, in this order.
 
 ## The items that have a text
 
@@ -272,14 +268,14 @@ versions. All of them are of category 15.
 | 130, orders | 1030 | | 327, a book of runes | 1060 |
 | 250, a letter | 1040 | | 947, a codex | 1080 |
 
-Item 255, a package, is of the same category and has no text. Text 1000 belongs to no item.
+Item 255, a package, is of the same category but has no text. Text 1000 belongs to no item.
 
-**Reading does nothing to the item.** It is not used up, and no flag, quest or mark of having been
-read is set.
+**Reading does nothing to the item.** The item is not used up, and the game sets no flag, quest or mark that says it has
+been read.
 
 ## The text of an item in the Collector's Edition
 
-`004e7750` is the page, page 9 of `004ecf40`, and `004e7260` draws it.
+The text is on page 9 of `004ecf40` (the page `004e7750`, its drawing `004e7260`).
 
 ### What opens and closes it
 
@@ -288,11 +284,11 @@ read is set.
 | Picking the item up (`0042a810`) | Opens it |
 | A left click on the item in the pack (`00443fbf`) | Closes the pack and opens it. The item is not used |
 | Its quick slot (`00443f69`) | Opens it |
-| [Event 28](../event-instructions.md#the-text-and-the-end) (`004abd70`) | Opens it. No event of the game does |
+| [Event 28](../event-instructions.md#showing-a-text-and-ending-the-game) (`004abd70`) | Opens it. No event of the game does |
 | Escape, key code 7, a left click on the cross, leaving play | Closes it, as the quest log. L does not |
 
-An item that an NPC gives does not open it: *inferred*, as none of the writers of the number is on
-that way. There is one text at a time.
+An item that an NPC gives does not open the page: this is *inferred*, as none of the code that writes the number of the
+text runs when an NPC gives an item. There is one text at a time.
 
 ### Where everything goes
 
@@ -306,15 +302,15 @@ With n lines, of which p start with `@`, H = 15 × (n + p) + 11.
 | A line between `%` | Font slot 11 | Centred on W/2 |
 | The cross | As in the quest log | W/2 + 177 (577), H + 38 |
 
-- The first paragraph is at 95, for its `@`.
-- The pointer is put at W/2 + 184, H + 64.
-- The longest text has 19 lines, so every one fits.
-- The automap toggle does nothing while the page is open: the switch (`00612830`) is turned off,
-  and is put back as the page closes.
+- The first paragraph is at 95, because it begins with `@`.
+- The game puts the pointer at W/2 + 184, H + 64.
+- The longest text has 19 lines, so every text fits.
+- The automap toggle does nothing while the page is open: the game turns the switch off and restores it when the page
+  closes (`00612830`).
 
 ## The text of an item in Steam
 
-`005030e0`, with the number of the text in `007dac00`.
+The number of the text is in `007dac00` (`005030e0`).
 
 ### What opens and closes it
 
@@ -325,13 +321,13 @@ With n lines, of which p start with `@`, H = 15 × (n + p) + 11.
 | Event 28 (`004c5ef0`) | Opens it. No event of the game does |
 | [What ends the popup](#how-long-it-stays) | Closes it |
 
-Neither this nor the popup frees the pointer. A text that opens as an item is picked up in play can
-be closed with its cross only once something else frees the pointer, such as a bag. Else the key of
-the quest log closes it, and opens the log.
+Neither this panel nor the popup frees the pointer. When a text opens because the player picks an item up during play,
+the player can click its cross only after something else frees the pointer, such as a bag. Otherwise the key of the
+quest log closes the text, and opens the log.
 
 ### Where everything goes
 
-The panel, its place and its cross are [those of the popup](#the-popup-of-steam).
+The panel, its place and its cross are the same as [those of the popup](#the-popup-of-steam).
 
 | What | Font | Where |
 |---|---|---|
@@ -339,18 +335,18 @@ The panel, its place and its cross are [those of the popup](#the-popup-of-steam)
 | The lines | 34 | 454, see below |
 | Another line between `%` | 34 | Centred on 639. The pen does not move for it |
 
-- **The pen** starts at 301. It moves 8 down before a line with `@`, and 8 after every line, of which
-  the empty ones are half. So lines are 16 apart, paragraphs 24, and the first line is at 317.
-- **A long text starts higher.** The step is 8 × the number of lines, the title and the empty ones
-  counted. What this has over 244 is taken from the 301, down to 277 at the lowest.
-- The longest text, 1020, has 31 lines of the 32 and starts 4 higher. The others have 19 at most. So
-  every one fits.
+- **The pen** starts at 301. It moves 8 down before a line with `@`, and 8 down after every line. Half of the lines are
+  empty lines. So lines of text are 16 apart, paragraphs 24, and the first line is at 317.
+- **A long text starts higher.** The game takes 8 × the number of lines, counting the title and the empty lines. The
+  amount by which this is over 244 is subtracted from 301, and the result is 277 at the lowest.
+- The longest text, 1020, has 31 of the 32 lines and starts 4 higher. The other texts have 19 lines at most. So every
+  text fits.
 
-## What one version's part can show of the other
+## Using one version's windows in the other
 
 | Part | In a game of the other version |
 |---|---|
-| The page of the quest log of the Collector's Edition | Yes: a Steam install has the art. The text has to be put together, as `@`, name, colon, task. It is no longer so: three lines at most, two on average |
+| The page of the quest log of the Collector's Edition | Yes: a Steam install has the art. The text has to be put together, as `@`, name, colon, task. The result is not longer than the Collector's Edition's texts: three lines at most, two on average |
 | The quest log and the popup of Steam | Not in a game of the Collector's Edition: the art is not there, and its texts have no names |
 | The text of an item of the Collector's Edition | Yes: the texts are the same |
 | The text of an item of Steam | Not in a game of the Collector's Edition: the art is not there |
@@ -364,20 +360,18 @@ The panel, its place and its cross are [those of the popup](#the-popup-of-steam)
 | The settling of quest 73 | The player's `pflag` of NPC 43 | Yes |
 | The page, the chosen quest, the popup, the text of an item | Nothing: neither version keeps them | No |
 
-## What the code here does
+## What this engine does
 
-- `rules::listed_quests` (`engine/rules/quest_log.h`) has [the quests of the
-  list](#which-quests-are-listed) for each version, and `rules::settle_quests_of_the_log` ends [the
-  three quests](#opening-the-log-settles-three-quests).
-- `Play::open_quest_log` does both as the log opens, in the order of the version in play. `Ui` keeps
-  the list until the log closes, whatever skin shows it. A quest whose goal is reached while the
-  window of Steam is open ends the next time that it opens: Steam ends it at once, and its list shows
-  it all the same.
-- `ui::lines_of` (`engine/ui/marked_text.h`) [breaks a text into
-  lines](#how-a-text-is-broken-into-lines) for both versions. What limits them, and the empty lines of
-  Steam, are left to the part that draws them. No part uses it yet.
-- `ui::ItemFrame::add_frame` draws the frame of the Collector's Edition around any text. So far only the
-  description of an item has it.
+- `rules::listed_quests` (`engine/rules/quest_log.h`) has [the quests of the list](#which-quests-are-listed) for each
+  version, and `rules::settle_quests_of_the_log` changes [the three quests](#opening-the-log-changes-three-quests).
+- `Play::open_quest_log` does both when the log opens, in the order of the version in play. `Ui` keeps the list until
+  the log closes, whatever skin shows it. A quest whose goal is reached while the window of Steam is open ends the next
+  time that the window opens. Steam ends such a quest at once, and its list still shows the quest.
+- `ui::lines_of` (`engine/ui/marked_text.h`) [breaks a text into lines](#how-a-text-is-broken-into-lines) for both
+  versions. The limit on the number of lines, and the empty lines of Steam, are left to the part that draws them. No
+  part uses `ui::lines_of` yet.
+- `ui::ItemFrame::add_frame` draws the frame of the Collector's Edition around any text. So far only the description of
+  an item uses it.
 
 The window of the quests (`Ui::show_quests` in `game/ui.cpp`) and the window of a letter
 (`Ui::show_letter`) are plain ones. What they lack:
@@ -394,5 +388,5 @@ The window of the quests (`Ui::show_quests` in `game/ui.cpp`) and the window of 
 ## Open points
 
 - Whether key code 7 is the key that jumps, as [for the other pages](menus.md#open-points).
-- How the full log of the Collector's Edition looks on a screen of 600.
-- Whether an item that an NPC gives shows its text. Neither executable has a way to it that was found.
+- How the full log of the Collector's Edition looks on a screen of 600 lines.
+- Whether an item that an NPC gives shows its text. No way to the text is known in either executable.

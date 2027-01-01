@@ -1,8 +1,9 @@
 # The menu in play, and saving and loading
 
-The menu that opens during play, and saving and loading, in both versions: where everything goes, and what a click or a key
-does. Questions and errors are on the page about [the message box](message-box.md). How a part of the interface is built is
-in [the UI](README.md), and what the files hold is in [saved games](../../formats/saved-games.md).
+This page is about the menu that opens during play, and about saving and loading, in both versions: where everything
+goes on the screen, and what a click or a key does. Questions and errors are on the page about
+[the message box](message-box.md). How a part of the interface is built is in [the UI](README.md), and what the files
+hold is in [saved games](../../formats/saved-games.md).
 
 **Source:** the code of both versions; not compared with the running games.
 
@@ -14,22 +15,26 @@ in [the UI](README.md), and what the files hold is in [saved games](../../format
 | Loading | [A screen of its own](#the-load-screen-of-the-collectors-edition), from the main menu only | The same screen, from the main menu and from the menu in play |
 | Saved games | 10 slots, `save/game00.sav` to `game09.sav` | As many files in `Save/` as the player makes |
 | Name of a saved game | Typed by the player | Number, a tag that the player may type, day and hour, hero and level |
-| A row shows | A picture, the name, the date | Name, day and hour, hero and level. The picture, the place and the party of one of them are above the list |
+| A row shows | A picture, the name, the date | Name, day and hour, hero and level. The picture, the place and the party of one saved game are above the list |
 | Overwriting | At once | After a question |
 | Deleting | Not possible | With a right click, after a question |
 | Leaving for the main menu | At once, and nothing is saved | After a question, and with an [autosave](#when-steam-saves-by-itself) |
 
-Positions of the Collector's Edition are in pixels of the screen: W and H are its width and
-height, and a number in brackets is the place at 800 × 600. Those of Steam are in [the layout of
-1,280 × 1,024](drawing.md#how-large-it-is-on-the-screen). A text of the Collector's Edition is at its
-top left corner, and one of Steam stands on the line that is given. "Centred on 615" gives the
-middle of its width. A record is one of the table at `007883c8`. Numbers of texts are those of
-`D6STRING.DAT`. The Collector's Edition asks for a colour with each text, which changes nothing:
-[the fonts](../../formats/fonts.md#the-colours-of-text) of all these slots have colours of their own.
+How to read the positions and texts on this page:
+
+- Positions of the Collector's Edition are in pixels of the screen. W and H are the width and height of the screen, and
+  a number in brackets is the place at 800 × 600.
+- Positions of Steam are in [the layout of 1,280 × 1,024](drawing.md#size-on-the-screen).
+- A text of the Collector's Edition is placed by its top left corner, and a text of Steam stands on the line that is
+  given. "Centred on 615" gives the middle of the text's width.
+- A record is a record of the table at `007883c8`.
+- Numbers of texts are those of `D6STRING.DAT`.
+- The Collector's Edition asks for a colour with each text, which changes nothing:
+  [the fonts](../../formats/fonts.md#the-colours-of-text) of all these slots have colours of their own.
 
 ## The menu in play of the Collector's Edition
 
-`004e9590`, page 19 of `004ecf40`. It lies over the running game and has no backdrop.
+The menu lies over the running game and has no backdrop (`004e9590`, page 19 of `004ecf40`).
 
 ### Opening and closing it
 
@@ -37,11 +42,11 @@ middle of its width. A record is one of the table at `007883c8`. Numbers of text
 |---|---|
 | Opens | The command `quit_game`, Escape unless the player has set another key (`00415860`, read in `00443e00` at `00444281`). It has no condition of its own |
 | Closes | Escape, the same command, RESUME PLAY, SAVE GAME once it has saved or was given up, QUIT PLAYING |
-| Blocked meanwhile | All other pages and commands: the menu runs in a loop of its own. The keys that walk too, as behind [any page](message-box.md#what-stands-still-meanwhile) |
-| A conversation, the lock screen, another page | The menu cannot open. Each empties the commands when it opens and when it closes (`004dbaa0`, `00415060`), so the Escape that closes one does not open the menu |
+| Blocked meanwhile | All other pages and commands, because the menu runs in a loop of its own. The keys that walk are blocked too, as behind [any page](message-box.md#what-pauses-while-a-box-or-page-is-open) |
+| A conversation, the lock screen, another page | The menu cannot open. Each of these empties the commands when it opens and when it closes (`004dbaa0`, `00415060`), so the Escape that closes one of them does not open the menu |
 
-On opening, and before it draws anything of its own, it makes the picture for a new saved game: 64 × 64
-pixels of the screen, picked without smoothing (`0052cb10`).
+When the menu opens, and before it draws anything of its own, it makes the picture for a new saved game: 64 × 64 pixels
+of the screen, picked without smoothing (`0052cb10`).
 
 ### Where everything goes
 
@@ -54,8 +59,8 @@ pixels of the screen, picked without smoothing (`0052cb10`).
 | Slots 0 to 4 | See below | (19, 140), and each next one 77 lower: 217, 294, 371, 448 |
 | Slots 5 to 9 | | (517, 140), and the same |
 
-The slots are moved with the middle of the screen: W/2 − 400 and H/2 − 300 are added. The
-table is at `006642e8`, and that of their texts at `00664298`.
+The slots move with the middle of the screen: W/2 − 400 and H/2 − 300 are added to their positions. The table of the
+slot positions is at `006642e8`, and the table of their texts at `00664298`.
 
 | Of a slot | Where, from its corner |
 |---|---|
@@ -65,30 +70,28 @@ table is at `006642e8`, and that of their texts at `00664298`.
 | The date, font slot 1 | 83, 24 |
 | An outline of 1 pixel in colour 15 of the palette around the chosen slot, 266 × 66 | 0, 0 |
 
-- An empty slot has the black rectangle and, where its picture would be, an opaque black square of 64 ×
-  64: its picture is all 0 (`0052c1b0`).
+- An empty slot has the black rectangle and, where its picture would be, an opaque black square of 64 × 64, because its
+  picture is all 0 (`0052c1b0`).
 - The date is `month day, year  hour:minute AM` in the 12 hours of the clock (`0052bf80`, 3004 to
   3007).
-- A slot does not show the place, the level or the party. They are in the file, and the program
-  reads them.
-- A player who has joined a network game has no SAVE GAME, and the other two buttons stay where
-  they are.
+- A slot does not show the place, the level or the party. The file holds them, and the program reads them.
+- A player who has joined a network game has no SAVE GAME button, and the other two buttons stay where they are.
 
 ### What a click does
 
 | Click | Does |
 |---|---|
-| A slot | Chooses it. The game keeps the choice until it ends (`0077c55c`) |
-| SAVE GAME | Opens [the naming box](#the-naming-box) for the chosen slot. With Enter it writes the file, over the one that is there, **without a question** (`004e92c0`). The menu closes after it, also when nothing was saved |
+| A slot | Chooses the slot. The game keeps the choice until the program ends (`0077c55c`) |
+| SAVE GAME | Opens [the naming box](#the-naming-box) for the chosen slot. Enter in that box writes the file, over an existing one **without a question** (`004e92c0`). The menu closes after the box, also when nothing was saved |
 | RESUME PLAY | Closes the menu |
 | QUIT PLAYING | Ends the game and goes to the main menu at once. **It neither asks nor saves** |
 
-Before it writes, the game puts the hero in `ROSTER.DAT` as well (`004d7740`).
+Before it writes the file, the game also puts the hero in `ROSTER.DAT` (`004d7740`).
 
 ### The naming box
 
-`004db680`, called by `004e8fb0`. The game goes on behind it, [but for the
-creatures](message-box.md#what-stands-still-meanwhile).
+The game goes on behind the box, [except for the creatures](message-box.md#what-pauses-while-a-box-or-page-is-open) (`004db680`,
+called by `004e8fb0`).
 
 | What | Art or font | Where, at 800 × 600 |
 |---|---|---|
@@ -96,15 +99,15 @@ creatures](message-box.md#what-stands-still-meanwhile).
 | The title, 3009 | Font slot 13 | Centred on 400, at 242 |
 | What is typed, and a cursor that comes and goes every 200 ms | Font slot 13 | Centred on 400, at 324 |
 
-- At most 28 characters, and 140 pixels wide in font slot 13.
-- Backspace takes the last character away, and Clear, which is 5 on the number pad without Num Lock,
-  all of them. Enter ends with the text, and Escape without.
-- It begins with the name that the slot has. Enter with nothing typed keeps that name.
+- The name has at most 28 characters, and is at most 140 pixels wide in font slot 13.
+- Backspace takes the last character away, and Clear, which is 5 on the number pad without Num Lock, takes all of them
+  away. Enter ends the box with the text, and Escape ends it without.
+- The box begins with the name that the slot has. Enter with nothing typed keeps that name.
 
 ## The load screen of the Collector's Edition
 
-`0052ccc0`, opened from the main menu (state 9 of `00448c40`, at `00448e99`) and by the host of a
-network game (`0049fa60`). There is no way to it from the game that is played.
+The load screen is opened from the main menu (state 9 of `00448c40`, at `00448e99`) and by the host of a network game
+(`0049fa60`). It cannot be reached from a game that is being played (`0052ccc0`).
 
 | What | Art or font | Where, at 800 × 600 |
 |---|---|---|
@@ -116,17 +119,15 @@ network game (`0049fa60`). There is no way to it from the game that is played.
 | 4048, to click the button | Font slot 6 | Centred on 405, at 569 |
 | The slots | As in the menu | The same places |
 
-- A click on a slot chooses it. LOAD GAME loads the chosen one, and does nothing for an empty
-  slot. MAIN MENU goes back.
-- **No key does anything**, Escape neither: the routine that would tell of it, `0043a020`, always
-  gives 0.
-- The routine has a second mode, for saving, with the texts 4049 to 4051 and the question 3008.
-  Both of its callers ask for loading.
+- A click on a slot chooses it. LOAD GAME loads the chosen slot, and does nothing for an empty slot. MAIN MENU goes
+  back.
+- **No key does anything**, not even Escape: the routine that would report a key, `0043a020`, always gives 0.
+- The routine of the screen has a second mode, for saving, with the texts 4049 to 4051 and the question 3008. Both of
+  its callers ask for loading.
 
 ## The menu and the saved games of Steam
 
-One screen (`0050b8a0`, drawn by `00505f30`) is the menu in play, the way to save and the way to
-load.
+Steam uses one screen as the menu in play, for saving and for loading (`0050b8a0`, drawn by `00505f30`).
 
 | | In play | From the main menu |
 |---|---|---|
@@ -140,19 +141,19 @@ load.
 
 ### Opening and closing it
 
-The command `game_menu` (`0041b0d0`), Escape unless the player has set another key, does the first
-of these that there is something for (`00456226`):
+The command `game_menu` (`0041b0d0`) is on Escape unless the player has set another key. It does only the first of these
+that applies (`00456226`):
 
 1. closes the window of loot;
 2. ends a trade or a conversation;
 3. closes all windows and bags;
-4. lets go of the chosen target;
+4. drops the chosen target;
 5. opens the menu.
 
-The menu button of the action bar opens it as well (`00455096`), and closes all windows first. The
-command closes the menu, and so does Resume.
+The menu button of the action bar also opens the menu (`00455096`), and closes all windows first. The command
+`game_menu` closes the menu, and so does Resume.
 
-### The panel
+### The panel of Steam's menu
 
 Texture 28 is `DL2012_LoadSave_1280x1024_RM_V02.bmp`, 1,280 × 1,024, and texture 26 is
 `DL2012_MainMenu_Button_RM_V06.bmp`, 768 × 512. Both have an alpha channel. All texts are white.
@@ -168,8 +169,8 @@ Texture 28 is `DL2012_LoadSave_1280x1024_RM_V02.bmp`, 1,280 × 1,024, and textur
 | Five rows | 28, 176 | 423 × 56 at 21, 933 | 404, 343, and each next one 60 lower |
 | The frame around the chosen row, over its texts | 28, 175 | 538 × 66 at 16, 857 | 347, 5 above the row |
 | The thumb of the scroll bar | 28, 172 | 29 × 22 at 623, 132 | 904, 163 to 602 |
-| The upper arrow, while the pointer is over it or over the way from it to the thumb | 28, 173 | 20 × 30 at 629, 26 | 909, 131 |
-| The lower arrow, the same from below | 28, 174 | 20 × 30 at 629, 517 | 909, 622 |
+| The upper arrow, while the pointer is over it or over the space between it and the thumb | 28, 173 | 20 × 30 at 629, 26 | 909, 131 |
+| The lower arrow, in the same way for the space below the thumb | 28, 174 | 20 × 30 at 629, 517 | 909, 622 |
 | The buttons | 26, from 146 | 169 × 52 at 256, 43, and each next one lower: 100, 156, 212 | 531, 695, and each next one 50 lower |
 | The button under the pointer | 26, from 152 | The same at 436 across | In its place |
 | The word of a button | Font 31, and 32 while the pointer is over it | | Centred on 615, 24 below the top |
@@ -179,16 +180,16 @@ Texture 28 is `DL2012_LoadSave_1280x1024_RM_V02.bmp`, 1,280 × 1,024, and textur
 | Save Game, Load Game | 3030, 3031 | A game alone, and the host |
 | Resume, Quit Game | 3032, 3034 | Everyone in play |
 | Setup | 3033 | Never drawn |
-| Main Menu | 3037 | The screen from the main menu, which has no other |
+| Main Menu | 3037 | The screen from the main menu, which has no other button |
 
 Buttons that are left out leave no gap.
 
-The thumb has 439 to go, in as many equal steps as there are saved games beyond five. Each place
-for a click is as large as its piece, but for these:
+The thumb travels 439, in as many equal steps as there are saved games beyond five. The area that takes a click is as
+large as the piece of art, with these exceptions:
 
-- a row has 435 × 56 from 398, and a row without a saved game has none;
-- the upper arrow has all from its top to 2 above the thumb, and the lower one all from 20 below
-  the top of the thumb to its own lower edge.
+- a row has an area of 435 × 56 from 398, and a row without a saved game has none;
+- the area of the upper arrow goes from its top to 2 above the thumb, and the area of the lower arrow from 20 below the
+  top of the thumb to the lower edge of that arrow.
 
 ### The texts of a row and of the preview
 
@@ -200,36 +201,35 @@ for a click is as large as its piece, but for these:
 | Place | | Font 34, line 197 |
 | Each of the party, `name - Llevel` (3046) | | Font 36, from line 222, each next one 15 lower, or 18 in the preview of a new game |
 
-- **The preview shows** the row under the pointer; without one, the chosen row; without one, in
-  play, the game that would be saved: a picture made when the menu opened, its name, 3047 or with
-  a tag 3048, the day and the hour, the place and the party.
-- The day and the hour are those of the game, `Day n - h:mm am` (3044, 3040, 3041, `00505350`), and
-  not those of the calendar.
-- The place is string 1700 and the number of the segment, with a capital at the start of each word.
-- **The three texts of a row come from the name of the file** (`00505850`), which is made of 3045,
-  or of 3049 with a tag: `Save n tag - Day d - h.mm am - Hero - Lvl l.svg`. The `:` of the hour is a
-  `.` there. The place, the party and the picture are read from the file that the preview shows.
-- **The list** has every file of `Save/` that begins with the first word of 3045, the highest number
-  first. A new saved game gets the highest number and one more, so a number does not come
-  back while a later one is there.
+- **The preview shows** the row under the pointer. Without one, it shows the chosen row. Without either, in play, it
+  shows the game that would be saved: a picture made when the menu opened, its name (3047, or 3048 with a tag), the day
+  and the hour, the place and the party.
+- The day and the hour are those of the game and not those of the calendar, written as `Day n - h:mm am` (3044, 3040,
+  3041, `00505350`).
+- The place is the string with the number 1700 plus the number of the segment, with a capital at the start of each word.
+- **The three texts of a row come from the name of the file** (`00505850`). The name is made of string 3045, or of
+  string 3049 with a tag: `Save n tag - Day d - h.mm am - Hero - Lvl l.svg`. The `:` of the hour is a `.` there. The
+  place, the party and the picture are read from the file that the preview shows.
+- **The list** has every file of `Save/` that begins with the first word of string 3045, the highest number first. A new
+  saved game gets the highest number plus one, so a number is not used again while a higher one is there.
 
 ### What a click and a key do
 
 | | In play | From the main menu |
 |---|---|---|
-| Left click on a row | Chooses it to be overwritten. On the chosen one: chooses none | Chooses it. On the chosen one: **loads it** |
+| Left click on a row | Chooses it to be overwritten. On the chosen row: no row is chosen any more | Chooses it. On the chosen row: **loads it** |
 | Right click on a row | Chooses it, and asks whether to delete it | The same |
-| Save Game | With no row chosen, writes a new saved game at once and closes. Else asks whether to overwrite | |
+| Save Game | With no row chosen, writes a new saved game at once and closes. With a chosen row, asks whether to overwrite | |
 | Load Game | Asks (5281), then goes to the screen from the main menu | |
-| Quit Game | Asks (5282), then saves by itself and goes to the main menu | |
+| Quit Game | Asks (5282), then autosaves and goes to the main menu | |
 | Resume, Main Menu | Closes | Goes back |
-| The wheel, the arrows and the way beside them, the keys up and down | Move the list by one row | The same |
-| The thumb | Its top goes to the pointer and follows it while the left button is down, and the list with it. Let go, it goes to the place of the first row that shows | The same |
+| The wheel, the arrows and the space beside them, the keys up and down | Move the list by one row | The same |
+| The thumb | While the left button is down, the top of the thumb follows the pointer, and the list moves with it. When the button is let go, the thumb goes to the place of the first row that shows | The same |
 | Escape | Closes | Goes back |
 
-### The tag
+### Naming a saved game in Steam (the tag)
 
-`004f4700`, opened by the button at the right of the preview, in play only.
+The box for the tag is opened by the button at the right of the preview, in play only (`004f4700`).
 
 | What | Record or font | Where |
 |---|---|---|
@@ -239,45 +239,43 @@ for a click is as large as its piece, but for these:
 | What is typed | Font 35, white | Centred on 640, line 509 |
 | The cursor, a `<` that comes and goes every 200 ms | Font 35, white | 1 to the right of what is typed |
 
-- The box is 11 right of where the one of a question is. Its art has more room at the right than at
-  the left, and its text is at 640 in both.
-- It types as [the naming box of the Collector's Edition](#the-naming-box) does, with the same
-  keys, but takes at most 18 characters and a width of 240. It begins with the tag that there is.
-- Enter and Escape both take over what is typed: the menu does not look at how the box was closed
-  (`0050c54d`). With nothing typed there is no tag.
-- The letters a to z, digits and spaces only, which is checked when the box has closed. With
-  anything else a sound is played, and the tag stays as it was.
+- The box is 11 to the right of where the box of a question is. Its art has more room at the right than at the left, and
+  the text of both boxes is at 640.
+- Typing works as in [the naming box of the Collector's Edition](#the-naming-box), with the same keys, but the box takes
+  at most 18 characters and a width of 240. It begins with the existing tag.
+- Enter and Escape both keep what was typed, because the menu does not look at how the box was closed (`0050c54d`). With
+  nothing typed there is no tag.
+- A tag may only have the letters a to z, digits and spaces. This is checked after the box has closed. With any other
+  character a sound is played, and the tag stays as it was.
 - The tag is for the next saved game of this visit to the menu. It is empty each time the menu opens.
 
 ### When Steam saves by itself
 
-`0050b690` writes a new saved game with the tag of string 3050. It does so when the player quits
-to the main menu (`0050c6bf`) and at **every change of the segment** (`00456c8c`), in a game alone and for
-the host. Nothing deletes the older ones.
+Steam writes a new saved game by itself, with the tag of string 3050 (`0050b690`). It does so when the player quits to
+the main menu (`0050c6bf`) and at **every change of the segment** (`00456c8c`), in a game alone and for the host.
+Nothing deletes the older autosaves.
 
 ### Notices of saving
 
-3042 when the game was saved, and 3043 when it was not, for 2 seconds, among [the
-notices](notices.md) (`0056a750`, `0056aaf0`). The Collector's Edition says nothing when it has
-saved.
+The game shows text 3042 when it was saved, and text 3043 when it was not, for 2 seconds, among
+[the notices](notices.md) (`0056a750`, `0056aaf0`). The Collector's Edition says nothing when it has saved.
 
 ## When saving is refused
 
 | | Collector's Edition | Steam version |
 |---|---|---|
 | A player who has joined a network game | No button | No button |
-| A dead player | Not refused: nothing on the way to the file asks | The same |
-| In a conversation, at a lock, on another page | The menu cannot open | Escape ends that first |
+| A dead player | Not refused: nothing on the way to writing the file checks for it | The same |
+| In a conversation, at a lock, on another page | The menu cannot open | Escape ends or closes that first |
 | Near enemies, in the middle of a fight | Not refused | Not refused |
 
-## The main menu leads here
+## Loading from the main menu
 
-The entry for loading sets state 9 of the program (1.5C `00448645`, steam `0045a37b`), which opens
-the load screen. When it closes without a choice, the main menu is there again. After a
-game has ended, state 0 is the main menu, and in Steam state 10, set by Load Game in play, is the load
-screen (`0045abb0`).
+The load entry of the main menu sets state 9 of the program, which opens the load screen (1.5C `00448645`, steam
+`0045a37b`). When the load screen closes without a choice, the main menu is there again. After a game has ended, state 0
+is the main menu. In Steam, Load Game in play sets state 10, which is the load screen (`0045abb0`).
 
-## What one version's part can show of the other
+## Using one version's menus in the other
 
 | Part | In a game of the other version |
 |---|---|
@@ -297,16 +295,15 @@ screen (`0045abb0`).
 | The hero, the level, the party | The players | `players` |
 | The picture | 64 × 64, or 256 × 256 | 400 × 320, [beside the file](../../formats/engine-saves.md#the-files-of-the-saved-games) |
 
-## What the code here does
+## What this engine does
 
 ### The menu of the Collector's Edition
 
-`ui::GameMenu` (`engine/ui/game_menu.h`) draws [the menu that lies over the
-game](#the-menu-in-play-of-the-collectors-edition) (1.5C `004e9390`, `0052c0e0`,
-`0052c1b0`, `00540a60`) from ten slots, each with a name, a date and a picture or empty, and
-the number of the chosen one. The game program does not show it yet. The layout is 600 high,
-and the places across are from its left edge where it is 800 wide. On a wider screen they
-keep their distance from the middle.
+`ui::GameMenu` (`engine/ui/game_menu.h`) draws
+[the menu that lies over the game](#the-menu-in-play-of-the-collectors-edition) (1.5C `004e9390`, `0052c0e0`,
+`0052c1b0`, `00540a60`). It is given ten slots, each either empty or with a name, a date and a picture, and the number
+of the chosen slot. The game program does not show it yet. The layout is 600 high, and the horizontal positions are
+measured from its left edge where it is 800 wide. On a wider screen they keep their distance from the middle.
 
 | What | Where |
 |---|---|
@@ -318,12 +315,11 @@ keep their distance from the middle.
 | The name and the date, in the bitmap font of slot 1 | 83, at 8 and 24 |
 | A white outline of 1 pixel around the chosen slot | 0, 0 |
 
-An empty slot is black where the picture would be: the game copies the picture of a slot
-without asking whether it has one, and that of an empty one is all 0. There are no more than
-ten slots, and nothing scrolls.
+An empty slot is black where the picture would be: the game copies the picture of a slot without asking whether the slot
+has one, and the picture of an empty slot is all 0. There are no more than ten slots, and nothing scrolls.
 
-`GameMenu::pressed` says which button or slot a press is on. It does not choose the slot:
-that is for who holds the state.
+`GameMenu::pressed` says which button or slot a press is on. It does not choose the slot: that is the job of whoever
+holds the state.
 
 ### The naming box of the Collector's Edition
 
@@ -339,50 +335,49 @@ it). The game program does not show it yet.
 | The cursor, the glyph of that font for the character code 3 | 1 to the right of the name |
 
 - The cursor comes and goes every 200 ms, and does not show for the first 200.
-- `NameBox::type` adds the characters of a text one by one. One that the font has no glyph
-  for, neither its own nor one of [the fallback font](drawing.md#the-fallback-font), is left out, and so
-  is one that would make the name longer than 28 characters or wider than 140 pixels of the
-  layout. The game takes the characters of an American keyboard alone.
-- `NameBox::State::press` takes the four other keys that the box answers to. Backspace takes
-  the last character away, and Clear, which is 5 on the number pad without Num Lock, all of
-  them. Enter ends with the name and Escape without.
+- `NameBox::type` adds the characters of a text one by one. It leaves out a character that has no glyph, neither in the
+  font nor in [the fallback font](drawing.md#the-fallback-font). It also leaves out a character that would make the name
+  longer than 28 characters or wider than 140 pixels of the layout. The game takes only the characters of an American
+  keyboard.
+- `NameBox::State::press` takes the four other keys that the box answers to. Backspace takes the last character away,
+  and Clear, which is 5 on the number pad without Num Lock, takes all of them away. Enter ends with the name and Escape
+  without.
 - The state is a `ui::TypedName` (`engine/ui/typed_name.h`), which [the box of
   Steam](#the-naming-box-of-steam) has too.
 
 ### The menu of Steam
 
-`ui::SteamGameMenu` (`engine/ui/steam_game_menu.h`) draws [the menu with the saved
-games](#the-menu-and-the-saved-games-of-steam) (steam `00505f30`, `00505e00`), and with
-`State::in_play` false the screen that loads one. The game program does not show it yet. It has the
-pieces, the fonts and the places of [the panel](#the-panel) and of [its
-texts](#the-texts-of-a-row-and-of-the-preview), in the middle area of a wide screen. It
-is given finished texts: the rows, and the preview of one game.
+`ui::SteamGameMenu` (`engine/ui/steam_game_menu.h`) draws
+[the menu with the saved games](#the-menu-and-the-saved-games-of-steam) (steam `00505f30`, `00505e00`). With
+`State::in_play` false it draws the screen that loads a game. The game program does not show it yet. It has the pieces,
+the fonts and the places of [the panel](#the-panel-of-steams-menu) and of [its texts](#the-texts-of-a-row-and-of-the-preview), in the
+middle area of a wide screen. It is given finished texts: the rows, and the preview of one game.
 
-- `SteamGameMenu::previewed` says of which row the preview has to be: of that under the pointer, or
-  else of the chosen one. Without either it is of the game that would be saved.
-- `SteamGameMenu::pressed` says what a press is on, and what the pointer is over. It changes nothing:
-  choosing a row is for who holds the state.
-- `State::scroll` moves the list, for the wheel, the arrows and the keys, and no further than its
-  ends. `State::hold_thumb` puts the top of the thumb at the pointer. The list goes to the row of that
-  place, and nothing else is under the pointer until `held_thumb` is empty again.
+- `SteamGameMenu::previewed` says which row the preview has to show: the row under the pointer, or else the chosen row.
+  Without either, the preview is of the game that would be saved.
+- `SteamGameMenu::pressed` says what a press is on, and what the pointer is over. It changes nothing: choosing a row is
+  the job of whoever holds the state.
+- `State::scroll` moves the list, for the wheel, the arrows and the keys, and no further than its ends.
+  `State::hold_thumb` puts the top of the thumb at the pointer. The list goes to the row of that place, and nothing else
+  counts as under the pointer until `held_thumb` is empty again.
 - A player who joined a network game would have neither Save Game nor Load Game. This is not built.
 
 ### The naming box of Steam
 
 `ui::SteamNameBox` (`engine/ui/steam_name_box.h`) is [the box for the tag of a saved
-game](#the-tag) (steam `004f4700`). The game program does not show it yet. The field
+game](#naming-a-saved-game-in-steam-the-tag) (steam `004f4700`). The game program does not show it yet. The field
 around the name is drawn by `ui::add_steam_frame` (`engine/ui/item_frame.h`), as is the frame of a
 description.
 
-- It types as [the naming box of the Collector's Edition](#the-naming-box-of-the-collectors-edition) does, with room for 18
-  characters and 240 pixels of the layout.
-- `SteamNameBox::takes` says whether a name can be a tag: the letters a to z, digits and spaces. The
-  box lets the player type others too, and the game refuses them when it has closed.
+- Typing works as in [the naming box of the Collector's Edition](#the-naming-box-of-the-collectors-edition), with room
+  for 18 characters and 240 pixels of the layout.
+- `SteamNameBox::takes` says whether a name can be a tag: only the letters a to z, digits and spaces. The box lets the
+  player type other characters too, and the game refuses them when the box has closed.
 
 ## Open points
 
-- The page loops of both versions also close at key code 7 of the routine that gives them their
-  keys (1.5C `0043dc20`), which seems to be the key that jumps. *Inferred.*
+- Whether key code 7 is the key that jumps, as it seems to be. The page loops of both versions also close at this key
+  code of the routine that gives them their keys (1.5C `0043dc20`). *Inferred.*
 - Which sounds the boxes and the buttons play.
-- What the picture of a saved game shows of the interface: it is a copy of the screen, taken before
-  the menu is drawn, so the bars should be on it. *Inferred.*
+- What the picture of a saved game shows of the interface. It is a copy of the screen, taken before the menu is drawn,
+  so the bars should be on it. *Inferred.*

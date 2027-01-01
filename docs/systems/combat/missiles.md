@@ -1,84 +1,82 @@
 # Shooting and throwing
 
-How creatures and players use bows and thrown weapons, and how a missile flies and hits.
+This page explains how creatures and players use bows and thrown weapons, and how a missile flies and hits.
 
 Part of [combat](README.md), which lists the other pages on the subject.
 
-## A missile
+## How a missile hits
 
-As an attack, with these changes:
+A missile's hit works like an attack, with these changes:
 
-- The arrow counts and not the bow: its damage, its accuracy, its effects.
-- S is the skill with the bow or the throw and what the gear adds, less one for each 3,072
-  that the target is beyond the range of the item that flies, the arrow's and not the bow's,
-  and 1,024 a level of the skill.
-- The Parry skill counts once, and the heraldries of the defender by half. A creature has
-  parry and armour 10 less.
-- An attacker that is blind has S −15. Its statuses count for nothing, nor do statuses 9 and 12 of
-  the target; vines do. The rest of what is wrong with the target counts as in an attack.
-- **The damage is the roll alone.** Strength, the damage of the gear, statuses, the type of
-  the target and Backstab add nothing. The Hunter's 25 % is all there is.
-- Beyond 2,048 the aim is off by up to ((distance − 2,048) − 512 × k) / 8 on each axis,
-  with k twice the skill, or a creature's level + 2.
+- The damage, accuracy and effects are those of the arrow, not those of the bow.
+- S is the skill with the bow or the throw, plus what the gear adds. It is one less for each 3,072 units that the target
+  is too far away. "Too far" means beyond the range of the item that flies (the arrow's range, not the bow's) plus 1,024
+  for each level of the skill.
+- The Parry skill counts once, and the defender's heraldries count by half. A creature that is the target has parry and
+  armour 10 less.
+- A blind attacker has S −15. The attacker's statuses count for nothing. Statuses 9 and 12 of the target count for
+  nothing either, but vines count. The other things that are wrong with the target count as in an attack.
+- **The damage is the roll alone.** Strength, the damage of the gear, statuses, the type of the target and Backstab add
+  nothing. The only addition is the 25 % of The Hunter.
+- Beyond 2,048 units the aim is off by up to ((distance − 2,048) − 512 × k) / 8 on each axis. Here k is twice the skill
+  for a player, and the level + 2 for a creature.
 
-A missile wears nothing: not the shield that blocks it, and not the armour that it reaches
-([wear](damage.md#wear)). The Steam release wears both.
+A missile causes no [wear](damage.md#wear): neither to the shield that blocks it nor to the armour that it reaches. In
+Steam a missile wears both.
 
-Only two missiles push: items 324 and 356, the second being the spear of the goblin ballista.
-One that is blocked or stopped makes its target stagger and [pushes](damage.md#the-push) it by the
-roll of its damage, and one that hits pushes by half of that.
+Only two missiles push: items 324 and 356. Item 356 is the spear of the goblin ballista. When one of these two is
+blocked or stopped, it makes its target stagger and [pushes](damage.md#knockback) it by the roll of its damage. When it
+hits, it pushes by half of that.
 
 ## Which weapon a creature holds
 
-A creature has a melee weapon, of gear placement 1, and may have a ranged one beside it, of
-placement 6: a bow or a weapon to throw. Every time that it is about to pick what it does
-to its target, the game settles which of the two is in its hand (`00419360`, Steam
-`0041f6c0`):
+A creature has a melee weapon (gear placement 1). It may also have a ranged weapon (placement 6): a bow or a weapon to
+throw. Every time the creature is about to pick what it does to its target, the game decides which of the two weapons is
+in its hand (`00419360`, Steam `0041f6c0`).
 
-- **The ranged weapon** can be used on a target that is no nearer than the reach of the
-  item (0x4E) and no farther than its range (0x56). Item flag `0x20000` drops the first of
-  the two. A bow whose arrows are counted needs one at least, and nothing takes an arrow
-  from a creature. A creature with flag 8 of its flags at `+0x400` (Steam `+0x5E8`) cannot
-  use it; what sets that flag was not followed.
-- **The melee weapon** can be used on a target that is [near
-  enough](../creature-behaviour.md#going-after-somebody) to strike, by a test of its own
-  (`0053afd0`, Steam `0056e050`) that takes 960 off in both releases. Item 365 cannot be
-  used on a target that is nearer than its own range.
-- The ranged weapon is in the hand when it can be used and the melee weapon cannot. In
-  every other case the melee weapon is. A creature with no melee weapon keeps the ranged
-  one from when it first took it.
+**The ranged weapon** can be used if all of this is true:
 
-A short bow has a reach of 2,560 and a range of 16,384, so a goblin with one shoots from
-between the two, and has its blade in its hand again for whoever comes nearer.
+- The target is no nearer than the reach of the item (field 0x4E). Item flag `0x20000` removes this condition.
+- The target is no farther than the range of the item (field 0x56).
+- A bow whose arrows are counted has at least one arrow. Nothing takes an arrow away from a creature.
+- The creature does not have flag 8 in its flags at `+0x400` (Steam `+0x5E8`). It is not known what sets that flag.
 
-**A second melee weapon**, of gear placement 2, is carried by 65 of the [records of this
-game](../../formats/tables/data-tables.md): the bite of a hound, a rat or a ghoul beside its claws, for
-one. The creature strikes with it in place of the first one time in three (`0042cbb0`, Steam
-`004389d0`): when it starts a combo, and when it is near enough to strike with it by the test
-above, with the reach of that item. The game rolls for it then alone. Body type 16 never takes
-it for the attack of its leap. The attack is that item's (`00426d60`): its roll of damage, its
-reach, its claws or its bite, its stance and what a hit of it shows. The accuracy is the
-creature's own with either weapon; the 10 less of a second weapon is a player's alone. Body
-types 69, 72 and 74 start their combos [by other styles](moves.md) when
-they have one.
+**The melee weapon** can be used on a target that is [near
+enough](../creature-behaviour.md#going-after-somebody) to hit. This has a test of its own (`0053afd0`, Steam
+`0056e050`), which takes 960 off in both versions. Item 365 also cannot be used on a target that is nearer than the
+item's own range.
 
-The change (`00418f80`, Steam `0041f170`) shows the weapon in the hand at once, if the item
-has flag `0x200`, and drops the actions that were to show an item in socket 0 or 1. The
-hand is socket 0; for a weapon to throw it is socket 1 with body type 77 and socket 7 with
-body type 61, and body types 40 and 79 are not shown one, since their throw brings it out.
+The ranged weapon is in the hand when it can be used and the melee weapon cannot. In every other case the melee weapon
+is in the hand. A creature with no melee weapon keeps the ranged weapon in its hand from the first time it took it.
+
+For example, a short bow has a reach of 2,560 and a range of 16,384. So a goblin with a short bow shoots at a target
+between those two distances, and takes its blade again when somebody comes nearer.
+
+**A second melee weapon** (gear placement 2) is carried by 65 of the [records of this
+game](../../formats/tables/data-tables.md). An example is the bite of a hound, a rat or a ghoul, beside its claws. The
+creature attacks with the second weapon instead of the first one time in three (`0042cbb0`, Steam `004389d0`). The game
+rolls for this only when the creature starts a combo and is near enough to hit with the second weapon, by the test above
+with the reach of that item. Body type 16 never uses the second weapon for the attack of its leap.
+
+The attack then uses the second item (`00426d60`): its roll of damage, its reach, its claws or its bite, its stance and
+what a hit of it shows. The accuracy is the creature's own with either weapon. The 10 less of a second weapon applies to
+players only. Body types 69, 72 and 74 start their combos [with other styles](moves.md) when they have a second weapon.
+
+When the weapon changes (`00418f80`, Steam `0041f170`), the new weapon shows in the hand at once if the item has flag
+`0x200`. The change also drops the actions that were going to show an item in socket 0 or 1. The hand is socket 0. For a
+weapon to throw, the hand is socket 1 with body type 77 and socket 7 with body type 61. Body types 40 and 79 are not
+shown a weapon to throw, because their throw brings it out.
 
 ## How a creature shoots and throws
 
-The routine that starts an attack goes by the kind of the weapon in the hand: a bow
-(`0042c1e0`, Steam `00437f40`) or a weapon to throw (`0042c620`, Steam `004383c0`). The
-creature has to be free to act, and to have **a clear line** (`004299b0`, Steam `004263b0`),
-from 0.75 of its own height to 0.75 of its target's. The world blocks that line, and so does
-any object within 384 units of it that is neither the target nor a player character. With no
-clear line nothing happens, and no wait is set.
+What happens when a creature attacks depends on the kind of weapon in its hand: a bow (`0042c1e0`, Steam `00437f40`) or
+a weapon to throw (`0042c620`, Steam `004383c0`). The creature has to be free to act, and it needs **a clear line** to
+its target (`004299b0`, Steam `004263b0`). The line runs from 0.75 of the creature's height to 0.75 of the target's
+height. The world blocks the line. So does any object within 384 units of the line that is neither the target nor a
+player character. Without a clear line nothing happens, and no wait is set.
 
-**A bow.** The arrow is the projectile of the bow (0x74 of the item, Steam 0x7A), and a bow
-that names none shoots nothing. The arrow shows in socket 1, the creature plays action 61,
-and the arrow leaves:
+**A bow.** The arrow is the projectile of the bow (field 0x74 of the item, in Steam 0x7A). A bow that names no
+projectile shoots nothing. The arrow shows in socket 1, the creature plays action 61, and the arrow leaves:
 
 | Body types | The arrow shows after | Leaves after |
 |---|---|---|
@@ -86,10 +84,10 @@ and the arrow leaves:
 | 38, 57 | 0.3 s | 1.0 s |
 | Any other | 0.5 s | 0.933 s |
 
-**A throw.** The creature plays action 60. The hand is socket 26 for body type 40, 1 for 77,
-7 for 61 and 0 for the others. A weapon that the hand does not show yet shows after 0.01 s,
-and after 0.43 s with body type 79. The weapon shows again 1.0 s after the start, 2.75 s with
-body type 61, and never with body types 40 and 79.
+**A throw.** The creature plays action 60. The hand is socket 26 for body type 40, socket 1 for body type 77, socket 7
+for body type 61 and socket 0 for the others. A weapon that the hand does not show yet appears after 0.01 s, or after
+0.43 s with body type 79. The weapon appears in the hand again 1.0 s after the start of the throw, 2.75 s with body type
+61, and never with body types 40 and 79.
 
 | Body types | The weapon leaves after |
 |---|---|
@@ -101,63 +99,64 @@ body type 61, and never with body types 40 and 79.
 | 77, 78, 80 to 82, 100, 109, 114, 133 to 136, 140 to 144 | 0.43 s |
 | Any other | 0.6 s |
 
-Body type 40 takes two attacks for a throw. With no weapon in its hand, the routine that
-picks what it does lets it attack one time in ten, and asks again 500 ms later. That attack
-shows the weapon after 0.5 s, plays action 56, sets a wait of 600 ms at least and throws
-nothing; the next one throws.
+Body type 40 needs two attacks for a throw. While it has no weapon in its hand, the routine that picks what it does lets
+it attack only one time in ten, and asks again 500 ms later. That first attack makes the weapon appear after 0.5 s,
+plays action 56, sets a wait of at least 600 ms and throws nothing. The next attack throws.
 
-Sound 480 plays as the arrow shows, and 481 or 482 as it leaves. A throw has sound 483,
-0.05 to 0.1 s before the weapon leaves, and body type 40 a sound of its own.
+For a bow, sound 480 plays when the arrow appears, and sound 481 or 482 when it leaves. A throw has sound 483, which
+plays 0.05 to 0.1 s before the weapon leaves. Body type 40 has a sound of its own.
 
 ## How a player shoots and throws
 
-The same two routines serve a player, with one set of times whatever its body type:
+The same two routines handle a player's shots and throws. A player has one set of times, whatever its body type:
 
 | | Action | The item shows after | Leaves after | Added to the wait |
 |---|---|---|---|---|
 | A bow | 61 | 0.3 s, the arrow | 0.6 s | 700 ms |
 | A throw | 60 | 1.0 s, the weapon again | 0.43 s | 600 ms |
 
-A player whose sheet has body type 1 shoots in the times of any other creature, with 1,166 ms;
-no body type of the player is 1.
+A player whose character sheet has body type 1 shoots with the times of any other creature, and the bow adds 1,166 ms to
+the wait. No body type of a player is 1.
 
-**Nothing is used up.** The routine that says whether there is ammunition says yes whatever
-it is asked (`0042bb00`, Steam `00437850`), and no shot and no throw takes anything out of the
-pack. A bow shoots the arrow that its record names for as long as it is held. A weapon to
-throw is in the hand again after 1.0 s, and the one that flew lies where the world stopped it.
+**Nothing is used up.** The routine that checks for ammunition always answers yes (`0042bb00`, Steam `00437850`), and no
+shot or throw takes anything out of the pack. A bow shoots the arrow that its record names for as long as the player
+holds the bow. A weapon to throw is back in the hand after 1.0 s, and the weapon that flew lies where the world stopped
+it.
 
-**The target** is the foe ahead. The Collector's Edition takes the one that [the stance of a
-fight](swings.md#the-weapon-and-its-stance) goes by, within 24,576 units (`00494910`), as the missile leaves. In the Steam
-release it is [the target that the player has](../ui/hud.md#who-is-the-target). When a shot starts
-without a target within the range of the weapon in the hand, the foe ahead within that range
-becomes the target (`004a9e60`). With nobody there the missile flies in the direction the player
-faces, 32 units of angle above where it looks, and nothing throws its aim off.
+**The target** is the enemy ahead:
 
-A player needs no clear line. Its k for [the aim](#a-missile) is twice its skill with the item
-that flies.
+- The Collector's Edition picks the target when the missile leaves. It takes the same creature as [the stance of a
+  fight](swings.md#the-weapon-and-its-stance) does, within 24,576 units (`00494910`).
+- Steam uses [the target that the player has](../ui/hud.md#who-is-the-target). A shot may start without a target within
+  the range of the weapon in the hand. The enemy ahead within that range then becomes the target (`004a9e60`).
+
+With no target, the missile flies in the direction that the player faces, 32 units of angle above where the player
+looks. Nothing throws its aim off.
+
+A player needs no clear line. For [the aim](#how-a-missile-hits), a player's k is twice the skill with the item that flies.
 
 ## How a missile flies
 
-**It leaves** by a [delayed action](../effects/launching.md#delayed-actions) of type 5 (in
-`0044ae80`, Steam `0045d0a0`). The game takes the object that the socket shows, and when the
-socket shows nothing, nothing flies. The missile starts where it is, in the hand. It is
-aimed at the target's place, 0.75 of the target's height up, with the error
-[above](#a-missile) and then taken 512 nearer to the point at 0.75 of the creature's own
-height. It lies along its way; the models 19, 793, 825, 826 and 891 to 895 of a thrown
-weapon are pitched a quarter of a turn more, and model 1213 is turned another way. Its speed
-is 16,384 units a second, whatever shot or threw it.
+**A missile leaves** the hand through a [delayed action](../effects/launching.md#delayed-actions) of type 5 (in
+`0044ae80`, Steam `0045d0a0`). The game takes the object that the socket shows. When the socket shows nothing, nothing
+flies. The missile starts where that object is, in the hand.
 
-**It flies** straight (`0048c7c0`, Steam `004a3ae0`). Nothing pulls it down.
+The missile is aimed at the target's position, 0.75 of the target's height up, with the error [above](#how-a-missile-hits). The
+aim point is then moved 512 nearer to the point at 0.75 of the shooting creature's own height.
 
-- **The world stops it.** It lies there. An arrow, as all ammunition, is gone at once, and a
-  thrown weapon after 5 seconds. Nobody can [pick it up](../scene-logic.md#using-a-prop) meanwhile.
-- **It meets an object**, any but the creature that shot it, when its step comes within 128
-  units of the triangles of that object's model as it is posed (`0050d4f0`). The roll
-  [above](#a-missile) follows. A missile that hits or is blocked stays in its target for 15
-  seconds, at the nearest of a few bones on the side that it came from, or on the shield
-  that blocked it. Where the target is no living creature, and for items 324, 356 and 923,
-  it ends as one that the world stopped.
-- **A missile that misses**, or that the parry or the armour stops, goes back to where it
-  was before the step and flies on. It does not meet that object again, and from then on it
-  sinks: the vertical part of each step is 1,024 units a second downwards, in place of
-  what its own way has.
+The missile's model lies along its flight path. The models 19, 793, 825, 826 and 891 to 895 of thrown weapons are
+pitched a quarter of a turn more, and model 1213 is turned another way. The speed of a missile is 16,384 units a second,
+whatever shot or threw it.
+
+**A missile flies** straight (`0048c7c0`, Steam `004a3ae0`). Nothing pulls it down. Then one of these happens:
+
+- **The world stops it.** The missile lies there. An arrow, like all ammunition, disappears at once. A thrown weapon
+  disappears after 5 seconds. Nobody can [pick it up](../scene-logic.md#using-a-prop) meanwhile.
+- **It meets an object.** This is any object except the creature that shot it. The missile meets it when its step comes
+  within 128 units of the triangles of the object's posed model (`0050d4f0`). The roll [above](#how-a-missile-hits) follows.
+- **A missile that hits or is blocked** stays for 15 seconds. It sticks in the target, at the nearest of a few bones on
+  the side that it came from, or on the shield that blocked it. If the target is not a living creature, and for items
+  324, 356 and 923, the missile ends like a missile that the world stopped.
+- **A missile that misses**, or that the parry or the armour stops, goes back to where it was before the step and flies
+  on. It does not meet that object again, and from then on it sinks. The vertical part of each step is then 1,024 units
+  a second downwards, whatever the direction of its flight.

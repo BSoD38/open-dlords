@@ -1,21 +1,21 @@
 # Player movement
 
-How a player walks, runs, jumps, falls and swims, what they bump into, and what a door does to whoever is in its way. To
-just play the game, see [how to play](../playing.md).
+This page explains how a player walks, runs, jumps, falls and swims, what a player bumps into, and what a door does to
+whoever is in its way. To just play the game, see [how to play](../playing.md).
 
-Steam uses [other numbers](#the-steam-release), and the engine moves the player by the version that is played.
-`odl::simulation::PlayerMovement` and [`collision.h`](../../engine/simulation/collision.h) implement this page. The camera has [its
-own page](camera.md#following-the-player).
+Steam uses [other numbers](#the-steam-version), and the engine moves the player by the rules of the version that is
+played. `odl::simulation::PlayerMovement` and [`collision.h`](../../engine/simulation/collision.h) implement this page.
+The camera has [its own page](camera.md#following-the-player).
 
-Lengths are in world units, 16 to each unit of a level's files, and angles in 1,024ths of a turn. A player faces along (sin
-heading, 0, cos heading).
+Lengths are in world units, and there are 16 to each unit of a level's files. Angles are in units of 1,024 to the full
+turn. A player faces along (sin heading, 0, cos heading).
 
-**Source:** the code of the Collector's Edition (1.5C), which the addresses belong to.
+**Source:** the code of the Collector's Edition (1.5C), and the addresses belong to it.
 
 ## The commands
 
-A key does what the game's console has it [bound to](../formats/configuration.md#commands).
-These are the commands that move a player, with the keys the game ships with:
+A key does what the game's console has it [bound to](../formats/configuration.md#commands). These are the commands that
+move a player, with the keys that the game ships with:
 
 | Command | Keys |
 |---|---|
@@ -25,32 +25,31 @@ These are the commands that move a player, with the keys the game ships with:
 | Look up, down | Page Up and Page Down |
 | Jump | Space, Numpad 0 |
 | Use what is ahead, or speak to who is there | Either Shift (`00415810`, `00443640`) |
-| Action: strikes at who is ahead, or at a [prop that breaks](prop-animation.md#a-prop-that-breaks) | Numpad 1 |
+| Action: attacks whoever is ahead, or a [prop that breaks](prop-animation.md#a-prop-that-breaks) | Numpad 1 |
 | Block | Numpad 3 |
 | Change between the melee and the ranged weapon ([inventory.md](inventory.md#the-melee-and-the-ranged-weapon)) | Q |
 | Camera nearer, farther | Delete, End; or the wheel |
 | Swing the camera round the player | The mouse with Control held |
 
-No key has a player walk. Each press of forward sets the flag that has it run (`004152f0`,
-`00697b57`) and no command clears it, so a player that goes forward runs (`00491be0`). The
-command of the Shift keys is named after a run toggle and uses what is ahead.
+No key makes a player walk. Each press of forward sets a flag that makes the player run (`004152f0`, `00697b57`), and no
+command clears the flag. So a player that goes forward runs (`00491be0`). The command of the Shift keys is named after a
+run toggle, but it uses what is ahead.
 
-Forward and back held together cancel each other, and so do left and right. Two presses of
-forward, left or right within 300 ms, from press to press, have the player
-[roll](#the-moves-of-athletics) that way (`004152f0`, `00415410`, `004154a0`).
+Forward and back cancel each other when they are held together, and so do left and right. Two presses of forward, left
+or right within 300 ms, counted from press to press, make the player [roll](#hops-flips-and-rolls) that way
+(`004152f0`, `00415410`, `004154a0`).
 
-The mouse turns the player by 0.34 units for each count to the side, and its pitch by 0.17 for each
-count up or down, at the sensitivities the game ships with ([the
-options](../formats/configuration.md#the-mouse), `0049d6a0`). The game spreads a count over seven
-frames, half as much in each as in the one before. The keys turn it by 192 units a second, and its
-pitch by 128. The pitch goes from 192 units up to 224 down. A player that jumps does not turn until
-it lands.
+The mouse turns the player by 0.34 units for each count to the side. It changes the player's pitch by 0.17 units for
+each count up or down. These values are for the sensitivities that the game ships with
+([the options](../formats/configuration.md#the-mouse), `0049d6a0`). The game spreads a count over seven frames, and each
+frame gets half as much as the one before. The keys turn the player by 192 units a second and change the pitch by 128
+units a second. The pitch goes from 192 units up to 224 down. A player that jumps does not turn until landing.
 
-## On foot
+## Walking and running
 
-The speeds are of one without Athletics, in units a second. Four routines make them
-of the keys (`00403e70`, `00403f30`, `00404050`, `00404200`, called by `00404830`), and the
-routine that steers a player has it run and slows it in water (`00490760`):
+The speeds in this table are for a player without Athletics, in units a second. Four routines work out the speeds from
+the keys (`00403e70`, `00403f30`, `00404050`, `00404200`, called by `00404830`). The routine that steers a player makes
+the player run and slows the player in water (`00490760`).
 
 | | Speed |
 |---|---|
@@ -60,325 +59,334 @@ routine that steers a player has it run and slows it in water (`00490760`):
 | Sideways | 1650 |
 | Sideways while going forward or back | 750 |
 
-Back, and sideways alone, are 960 and 1500 times a factor of the player's skill: 1.1, and 0.1 more
-for each level of Athletics and for the heraldry of The Acrobat, 1.5 at the most.
+The speeds back and sideways alone are 960 and 1500 times a factor from the player's skill. The factor is 1.1, plus 0.1
+for each level of Athletics and for the heraldry of The Acrobat, and 1.5 at the most.
 
-A speed eases towards the one that is asked for: the difference shrinks by a factor of e in a
-fifth of a second. It starts at 480 at least, so that a player sets off at once.
+A speed eases towards the speed that the keys ask for: the difference shrinks by a factor of e in a fifth of a second.
+The speed starts at 480 at least, so that a player sets off at once.
 
-Forward and sideways together take a player some 16 degrees off straight ahead at a walk and
-9 at a run, as it goes forward at its whole speed. Its body turns a little that way: by 48
-units of angle while it also goes forward, by 64 the other way while it also goes back, and
-not at all while it goes sideways alone (`00404050`, `00404200`). The turn changes by 256
-units a second (`00404830`). It is not in the heading: the routine that draws a player adds
-it there (`0048e030`), and the camera and the way that the player goes stay as they are. The
-Steam release [runs at 45 degrees](#the-steam-release) instead.
+With forward and sideways held together, a player goes forward at full speed and ends up some 16 degrees off straight
+ahead at a walk and 9 at a run. The player's body turns a little to the side (`00404050`, `00404200`):
 
-Going up a slope the way over the ground is shorter by the cosine of the slope. Going down it
-is so in a level, and not on the overworld. Ground steeper than 45 degrees does not hold a
-player, who slides down it, faster and faster over half a second, up to 5,800 a second.
+- by 48 units of angle while the player also goes forward,
+- by 64 units the other way while the player also goes back,
+- not at all while the player goes sideways alone.
 
-A step up of 768 or less is taken without slowing. The player is there at once, and is drawn
-up to 192 lower and catches up, so that stairs do not jolt it.
+The turn changes by 256 units a second (`00404830`). The turn is not part of the heading. The routine that draws a
+player adds it (`0048e030`), so the camera and the direction in which the player goes stay as they are. The Steam
+version [runs at 45 degrees](#the-steam-version) instead.
 
-## At rest
+Going up a slope, the player covers less distance over the ground, shorter by the cosine of the slope. Going down a
+slope does the same in a level, but not on the overworld. A player cannot stand on ground that is steeper than 45
+degrees. The player slides down it, faster and faster over half a second, at up to 5,800 a second.
 
-A player that stands at ease and does nothing passes the time with an action, the first after
-two seconds and each further one after two to four (`00490760`). The actions come from a table
-of two rows, `32 37 33 39` and `38 33 32 39`: it goes through the first row, and after each
-row through either of the two at random. It passes over 37 and 38 while it has nothing in its
-hand. The Steam release has the same table.
+A player takes a step up of 768 or less without slowing. The player is on top of the step at once, but is drawn up to
+192 lower and then catches up, so that stairs do not jolt the view.
 
-Each of the five takes the whole body, so the action that the player sets off with takes its
-place at once. Action 34, which the [action table](../formats/tables/action-table.md) plays over the
-body, is not among them.
+## Idle actions
+
+A player that stands at ease and does nothing passes the time with an action. The first one starts after two seconds,
+and each further one after two to four seconds (`00490760`). The actions come from a table of two rows, `32 37 33 39`
+and `38 33 32 39`. The game goes through the first row, and after each row it goes through either of the two rows at
+random. It skips 37 and 38 while the player has nothing in hand. The Steam version has the same table.
+
+Each of the five actions in these rows takes the whole body, so the action of a player who sets off replaces it at once.
+Action 34, which the [action table](../formats/tables/action-table.md) plays over the body, is not in the rows.
 
 ## Jumps and falls
 
-A player that walks or stands rises by 2560 a second and goes forward at 2688, even one that
-stood. One that runs rises by 3200 and goes forward at 6350. The drop sets in with the jump:
+A jump from a walk or from standing rises by 2560 a second and goes forward at 2688, even if the player stood still. A
+jump from a run rises by 3200 a second and goes forward at 6350. The drop starts together with the jump:
 
 ```
 drop after t seconds = C × 4/3 × t³
 ```
 
-with `C` 3277 for a jump, 2662 for one from a run, and 12288 for a fall without a jump. A
-jump is therefore 750 units high, or 1170 from a run. While it rises, the player's speed
-eases towards that of the jump; after that, towards nothing. A head that meets something ends
-the jump, and a fall begins.
+`C` is 3277 for a jump, 2662 for a jump from a run, and 12288 for a fall without a jump. A jump is therefore 750 units
+high, or 1170 from a run. While the player rises, the speed eases towards the speed of the jump. After that it eases
+towards nothing. If the head hits something, the jump ends and a fall begins.
 
-A player can jump from the ground and from up to 256 above it. In the air it steps up onto
-what is no more than 384 over its feet.
+A player can jump from the ground and from up to 256 above it. In the air the player steps up onto anything that is no
+more than 384 above their feet.
 
-A fall looks like one, action 158's, once it is deeper than 1536, also out of a jump. It counts from
-the highest point. A landing plays an action of its own, a harder one after more than 2048, and
-from 4096 on it [costs hit points](statuses.md#falls).
+A player shows that they are falling, with action 158, once the fall is deeper than 1536, also out of a jump. The depth
+counts from the highest point. A landing plays an action of its own, a harder one after a fall of more than 2048. A fall
+of 4096 or more [costs hit points](statuses.md#falls).
 
-## The moves of Athletics
+## Hops, flips and rolls
 
-A jump goes ahead while forward is held, and also while no key is. With another key held it is
-another move, which takes a level of Athletics. Without that level the player does not jump at all
-(`004043b0`, `005419f0`):
+A jump goes ahead while forward is held, and also while no key is held. With another key held, the jump is a different
+move, which takes a level of Athletics. A player without that level does not jump at all (`004043b0`, `005419f0`):
 
 | Held | Level | Move | Rises by | `C` | Speed that it eases towards while it rises | Action |
 |---|---|---|---|---|---|---|
 | Left or right | 1 | Hops to that side | 512 a second | 1638 | 9000 | 128, 129 |
 | Back | 4 | Flips backwards | 5120 a second | 4096 | 3840 | 133 |
 
-A hop is some 95 units high and 1,400 long, and a flip 1,900 high. The speed of a hop eases by a
-factor of e in 0.29 seconds while it rises and in a tenth after that; that of a flip is eased as in
-any jump. A hop ends without the action of a landing.
+A hop is some 95 units high and 1,400 long, and a flip is 1,900 high. The speed of a hop eases by a factor of e in 0.29
+seconds while the player rises, and in a tenth of a second after that. The speed of a flip eases as in any jump. A hop
+ends without the action of a landing.
 
-**A roll** takes two quick presses of a key and Athletics 2 for forward (action 130), or 3 for a side
-(131 to the left, 132 to the right; `00404830`). It lasts a second, and is over at once when the
-player gets slower than 150 a second, as at a wall (`00490760`). Forward it goes at the speed of a
-walk, or of a run while forward is held, and to a side at 2250. The speed eases by a factor of e in a
-tenth of a second, and goes on so for a fifth after the roll. The player can turn meanwhile, but not
-jump.
+**A roll** takes two quick presses of a key. Forward needs Athletics 2 (action 130), and a side needs Athletics 3 (131
+to the left, 132 to the right; `00404830`). A roll lasts a second. It ends at once when the player gets slower than 150
+a second, as at a wall (`00490760`). A roll forward goes at the speed of a walk, or of a run while forward is held. A
+roll to a side goes at 2250. The speed eases by a factor of e in a tenth of a second, and keeps easing like this for a
+fifth of a second after the roll. The player can turn during a roll, but cannot jump.
 
-No guard goes up in a jump, in a roll or on a ledge (`00443a40`). No attack starts in a roll or on a
-ledge, but one does [in a jump](combat/swings.md#the-combos-of-a-player) (`00443af0`). Who rolls or hangs on a ledge is
-not pushed and does not stagger, but is hit as ever.
+A player cannot raise a guard in a jump, in a roll or on a ledge (`00443a40`). A player cannot start an attack in a roll
+or on a ledge, but can start one [in a jump](combat/swings.md#the-combos-of-a-player) (`00443af0`). A player who rolls
+or hangs on a ledge is not pushed and does not stagger, but can be hit as usual.
 
 ## Ledges
 
-In a level a player climbs a ledge that it jumps at (`00541140`). In a jump ahead that a wall
-stops the game looks for the ledge up to 256 over the player's head, or as high as the ceiling lets
-it: from there the way ahead has to be free for 768 units, and the ground under the end of it is the
-ledge. The player will stand 192 beyond the edge. A place that is no more than 1280 over the ground
-under the player is not climbed. No skill is asked for.
+In a level, a player climbs a ledge by jumping at it (`00541140`). When a wall stops a jump ahead, the game looks for a
+ledge. It looks up to 256 above the player's head, or as high as the ceiling allows. From that height the way ahead has
+to be free for 768 units, and the ground under the end of that way is the ledge. The player will stand 192 beyond the
+edge. A player does not climb to a place that is no more than 1280 above the ground under the player. No skill is
+needed.
 
-Then the climb (`0048ffa0`):
+Then the climb goes like this (`0048ffa0`):
 
-1. While the hands are under the ledge the player rises by 3200 a second, less the pull of a drop
-   with a `C` of 1434 that counts from the start of the jump. When that wins, the player lets go.
-2. Action 29 plays, for 1.87 seconds. The body is drawn where the player will stand, lower by the
-   height of a bone in its pose, so that this bone stays at the ledge: the left hand for 1.2 seconds,
-   the right shin until 1.4, and then the toes of the left foot.
-3. The feet, which the camera follows, come after from 0.53 seconds on.
+1. While the hands are below the ledge, the player rises by 3200 a second, less the pull of a drop with a `C` of 1434
+   that counts from the start of the jump. When the pull wins, the player lets go.
+2. Action 29 plays, for 1.87 seconds. The body is drawn where the player will stand, but lower by the height of a bone
+   in its pose, so that this bone stays at the ledge. The bone is the left hand for 1.2 seconds, then the right shin
+   until 1.4 seconds, and then the toes of the left foot.
+3. The feet, which the camera follows, move up from 0.53 seconds on.
 
-It neither turns nor steers meanwhile. One that dies falls.
+The player can neither turn nor steer during the climb. A player that dies falls.
 
-A swimmer at the surface climbs onto a bank the same way, when it swims at it and jumps.
+A swimmer at the surface climbs onto a bank the same way, by swimming at it and jumping.
 
 ## Ladders
 
-A ladder is one prop or two, one over the other, with flag `0x1000` in the [table of
-props](../formats/tables/data-tables.md). [A table](../formats/tables/scene-tables.md) in the executable says for
-each of the 22 where a player's feet are at its bottom, at its top, and beside the top, where the
-player leaves it. A prop with the flag and without a row there cannot be climbed.
+A ladder is one prop, or two with one above the other. The props have flag `0x1000` in the
+[table of props](../formats/tables/data-tables.md). There are 22 of them, and
+[a table](../formats/tables/scene-tables.md) in the executable says for each where a player's feet are at its bottom, at
+its top, and beside the top, where the player leaves it. A prop that has the flag but no row in that table cannot be
+climbed.
 
-The key that uses what is ahead gets the player onto it (`00439500`, Steam `00445e70`). The player has
-to be within the radius of its body, that of the prop and 128 of the line of the ladder, or of the
-place beside the top when it is that high. It may be up to 512 over the top, and 512 more than its
-height under the bottom. It goes down when its head is over the top, and up otherwise.
+A player gets onto a ladder with the key that uses what is ahead (`00439500`, Steam `00445e70`). The player has to be
+close to the line of the ladder, or to the place beside the top when the player is that high. Close means within the
+radius of the player's body, that of the prop and 128. The player may be up to 512 above the top, and up to the player's
+height plus 512 below the bottom. The player goes down when their head is above the top, and up otherwise.
 
-Then the climb (`0048fb00`, Steam `004aeeb0`), which plays action 80 both ways:
+Then the climb goes like this (`0048fb00`, Steam `004aeeb0`). It plays action 80 both up and down.
 
-1. The player goes to the line of the ladder at the speed of a walk, 2688, or 3072 in the Steam
-   release, and turns to the ladder.
-2. It climbs at 2560 a second.
-3. At the top it goes on to the place beside it at the speed of a walk.
+1. The player goes to the line of the ladder at the speed of a walk, 2688, or 3072 in the Steam version, and turns to
+   the ladder.
+2. The player climbs at 2560 a second.
+3. At the top the player goes on to the place beside it at the speed of a walk.
 
-The key turns it round on the way. Back, left or right lets go wherever the body has room, and the
-player falls. No guard goes up on a ladder, but attacks start there as on the ground, and a stagger
-does not stop the climb. A fall does not count from it while the player climbs.
+The key turns the player round on the way. Back, left or right lets go of the ladder wherever the body has room, and the
+player falls. A player on a ladder cannot raise a guard, but can start attacks as on the ground, and a stagger does not
+stop the climb. The height of a later fall does not count the part that the player climbed.
 
 ## In water
 
-Nobody runs in water. With its feet in it a player goes forward at 2688, the speed of a walk,
-plays action 100 of the [action table](../formats/tables/action-table.md) while it does, and jumps as
-from a walk (`00490760`, `0048f570`). Back and to the side it goes as on land.
+Nobody runs in water. With their feet in water, a player goes forward at 2688, the speed of a walk, and plays action 100
+of the [action table](../formats/tables/action-table.md) while moving. The player jumps as from a walk (`00490760`,
+`0048f570`). Going back and to the side works as on land.
 
-A player swims where the water comes up to 0.8 of its height, at 0.66 of the speeds of one that
-does not run, and goes up or down with its pitch: by its speed forward times the pitch over
-256. As long as its top is over the surface it also rises by 1500 a second until 0.8 of it is
-under (`005419f0`, Steam `00575b10`). So it stays at the surface while it looks ahead, and goes
-under only when it looks more than 143 units down, which is 50 degrees. With all of it under
-water nothing lifts it, and it sinks by 500 a second only while it does not move. A jump lifts
-it by 3072 a second, which shrinks by a factor of e in half a second.
+A player swims where the water comes up to 0.8 of the player's height (`005419f0`, Steam `00575b10`):
 
-**Under water the body leans to where the player looks** (`00490760`, Steam `004af370`), but only
-while forward is held, all of it is under the surface, and it neither strikes, shoots nor casts.
-It leans forward by its pitch and 64 more, from 0 to 256 units (248 in the Steam release), as the
-animation of swimming climbs by itself. The lean changes by 256 units a second, and by 768 during
-an attack, a shot or a cast, which end it. The body turns about its feet, so it is drawn farther
-back and higher, each by its height times the lean over 256, which keeps its head in place.
+- The speeds are 0.66 of the speeds of a player that does not run.
+- The player goes up or down with the pitch: by the forward speed times the pitch over 256.
+- While the top of the player is above the surface, the player also rises by 1500 a second until 0.8 of the player is
+  under water. So the player stays at the surface while looking ahead, and dives only when looking more than 143 units
+  down, which is 50 degrees.
+- A player that is completely under water does not float up, and sinks by 500 a second only while not moving.
+- A jump lifts the player by 3072 a second, and this speed shrinks by a factor of e in half a second.
 
-Lava holds a player up: it stands 16 over the surface. Lava is a leaf of contents −5 for the
-game, and [no level has one](../formats/level.md#leaf). The routines that ask for such a
-leaf hold the body up and stop its fall (`005419f0`), mark it as in a liquid (`0048f570`)
-and give the player a sound of its own (`00490760`); none of them hurts. A creature that
-lava holds up is drawn lower by half of its height, which it eases down to (`00497f80`,
-`0049a4a0`; the draw routine `0048e030` adds the number to its height).
+**Under water the body leans towards where the player looks** (`00490760`, Steam `004af370`). It does so only while
+forward is held, the whole body is under the surface, and the player neither attacks, shoots nor casts. The body leans
+forward by the pitch plus 64 units, from 0 to 256 units (248 in the Steam version), because the swimming animation
+climbs by itself. The lean changes by 256 units a second. An attack, a shot or a cast ends the lean, and during one the
+lean changes by 768 units a second. The body turns about its feet, which would move the head. So the body is also drawn
+farther back and higher, each by its height times the lean over 256, and the head stays in place.
 
-The lava of `dungc193` and `KhadsChamber34` is water to the game: two pools 384 and 768
-units deep in the first, and two of 1,024 and 1,536 in the second. A player wades or swims in it and hears the sound of water. Nothing was found that hurts a player for
-being in it: no area of the segment lies over a pool, no object is placed in or near one,
-and no trigger of the segment runs an event that does damage. What is left is what any
-water does. A player whose head is under and whose breath is gone loses hit points every
-four seconds (`00496ac0`).
+For the game, lava is a leaf of contents −5, and [no level has one](../formats/level.md#leaf). Lava holds a player up:
+the player stands 16 above the surface. The routines that check for such a leaf do these things, and none of them hurts:
 
-In the Steam release that lava is water too. Its level files are those of the Collector's Edition
-byte for byte, and so are the five scene tables of segment 50, which has both levels. Its routines
-ask for a leaf of lava in the same places and do the same there, with the same numbers but one:
-`00575b10` holds the body up, `004a6940` and `004a6b20` say what liquid a creature is in, `004af370`
-picks the player's sound, `004b1470` and `004b3ab0` ease the creature lower, and `004ac530` is the
-breath under water. The last differs in one number: where the head is goes by the lean of the
-player's body over 248, not over 256, as [its pitch](#the-steam-release) reaches 248.
+- hold the body up and stop its fall (`005419f0`),
+- mark the body as being in a liquid (`0048f570`),
+- give the player a sound of its own (`00490760`).
+
+A creature that lava holds up is drawn lower by half of its height, and it eases down to that depth (`00497f80`,
+`0049a4a0`; the draw routine `0048e030` adds the number to the creature's height).
+
+The lava of `dungc193` and `KhadsChamber34` is water to the game. The first has two pools that are 384 and 768 units
+deep, and the second has two of 1,024 and 1,536. A player wades or swims in this lava and hears the sound of water.
+Nothing was found that hurts a player for being in it:
+
+- no area of the segment lies over a pool,
+- no object is placed in or near a pool,
+- no trigger of the segment runs an event that does damage.
+
+So this lava does only what any water does. A player whose head is under and who has no breath left loses hit points
+every four seconds (`00496ac0`).
+
+In the Steam version this lava is water too. The level files are the same byte for byte as in the Collector's Edition,
+and so are the five scene tables of segment 50, which has both levels. The Steam routines check for a leaf of lava in
+the same places and do the same things there:
+
+- `00575b10` holds the body up,
+- `004a6940` and `004a6b20` say what liquid a creature is in,
+- `004af370` picks the player's sound,
+- `004b1470` and `004b3ab0` ease the creature lower,
+- `004ac530` handles the breath under water.
+
+The numbers are the same but one, in the last of these routines: the position of the head goes by the lean of the
+player's body over 248, not over 256, as [the pitch](#the-steam-version) reaches 248 there.
 
 ## Collisions
 
-Each frame the game moves every body by its speed and then sees where it may be
-(`00542dd0`):
+Each frame the game moves every body by its speed and then checks where the body is allowed to be (`00542dd0`):
 
-- **Walls.** In a level two lines go along the way, one from the feet and one from the top of
-  the head (`00416170`, `00406e90`). Where the first of them meets a wall the body slides on
-  along it, up to six planes to a step. So what sticks out between the feet and the head, or
-  is narrower than the body, does not stop it, and a shoulder goes into a wall that the
-  middle walks along.
-- **Props and creatures.** They have the solids that
-  [creatures](creature-behaviour.md#collisions) collide with. A body that is in one is pushed
-  out to the side: it is the one that moves that gives way.
-- **The overworld** has the ground instead of walls, and the player stays 256 from its edge.
+- **Walls.** In a level the game checks two lines along the way, one from the feet and one from the top of the head
+  (`00416170`, `00406e90`). Where the first of them meets a wall, the body slides along the wall, against up to six
+  planes in one step. So something that sticks out between the feet and the head, or is narrower than the body, does not
+  stop the body. A shoulder also goes into a wall when the middle of the body walks along it.
+- **Props and creatures.** They have the solid shapes that [creatures](creature-behaviour.md#collisions) collide with. A
+  body that is inside one is pushed out to the side: the body that moves is the one that gives way.
+- **The overworld** has the ground instead of walls, and the player stays 256 away from its edge.
 
 ## Doors
 
-An event moves a door a little each frame (`0045ae10`), and before each move the game looks
-who would be in it (`00452400`, `0050be50`):
+An event moves a door a little each frame (`0045ae10`). Before each move, the game checks who would be inside the door
+(`00452400`, `0050be50`):
 
-- A door that **slides** takes along who stands on it, as a lift, which is one with the door
-  no more than 4 level units under the feet, and pushes who is in its way. When there is no room to push somebody into, the door does not move: it has crushed
-  them. It goes all the way back, and then comes again, for as long as they stand there.
+- A door that **slides** carries along whoever stands on it, like a lift. Somebody stands on a door when the door is no
+  more than 4 level units below their feet. The door also pushes whoever is in its way. When there is no room to push
+  somebody into, the door does not move: it has crushed them. It goes all the way back, and then comes again, for as
+  long as they stand there.
 - A door that **rotates** waits until its way is clear.
 
-Being crushed costs hit points, once in half a second at most (`00497f80`): a roll of one die of
-five sides, plus 1. Six doors of one level take three dice of six sides, plus 12: doors 36 to 41 of
-`dungc193`, which three triggers drive while a creature is in one area (the queue marks them,
-`0045ae10`, and `004523b0` reads the mark). A creature that was placed with another option of its
-record loses 1000; which records have it was not settled. It goes for creatures and the player
-alike.
+Being crushed costs hit points, at most once in half a second (`00497f80`). The damage is a roll of one die of five
+sides, plus 1. Six doors of one level do more: three dice of six sides, plus 12. These are doors 36 to 41 of `dungc193`,
+which three triggers drive while a creature is in one area. The queue marks these doors (`0045ae10`), and `004523b0`
+reads the mark. A creature that was placed with another option of its record loses 1000. It was not settled which
+records have this option. Crushing applies to creatures and the player alike.
 
-What a creature does when it is hurt, and dies, is in
-[creature-behaviour.md](creature-behaviour.md#hurt).
+For what a creature does when it is hurt, and when it dies, see [creature behaviour](creature-behaviour.md#damage-and-death).
 
-## What the code here does
+## What this engine does
 
-`odl::simulation::PlayerMovement` moves the player character by what the player asks for,
-which is a `Steering`. `odl::simulation::PlayerCharacter` is one with the animations it plays,
-and `odl::simulation::Simulation` has one of them lead: it steers it, moves the doors with
-regard to who is in the way, and has creatures notice it. The same goes for a level and the
-overworld.
+`odl::simulation::PlayerMovement` moves the player character according to what the player asks for, which is a
+`Steering`. `odl::simulation::PlayerCharacter` is a player character together with the animations it plays.
+`odl::simulation::Simulation` has one of these characters as the lead: it steers that character, moves the doors
+according to who is in the way, and makes creatures notice the character. A level and the overworld work the same way.
 
-It goes by the time, not by the frame, in steps of a sixtieth of a second at most. So a jump
-goes equally far at any frame rate, and the mouse turns the player at once. A frame counts
-for 100 ms at most, as in the game, so that a pause of the program moves nobody far.
+The movement works by elapsed time, not by frames, in steps of a sixtieth of a second at most. So a jump goes equally
+far at any frame rate, and the mouse turns the player at once. As in the game, a frame counts for 100 ms at most, so
+that a pause of the program does not move anybody far.
 
-On the overworld a prop is all that a head can meet: a jump ends under one that is over the
-middle of the player, within what it would rise in that step. A push out of a prop does not
-take a player across a wall, unless it was inside that wall by more than half its radius, as
-under a gate that came down on it. So a jump under a vault does not put it behind the wall
-that the vault stands on.
+On the overworld only a prop can be in the way of a head. A jump ends under a prop that is over the middle of the
+player, within the height that the player would rise in that step. A push out of a prop does not take a player across a
+wall, unless the player was inside that wall by more than half their radius, as under a gate that came down on them. So
+a jump under a vault does not put the player behind the wall that the vault stands on.
 
 Not as in the game:
 
 - A roll begins only on the ground. In the game one also begins in the air and in the water.
-- A roll to a side goes at 2250 whatever else is held. In the game it goes at 750 while forward or
-  back is held, as the factor of a step aside counts for it.
-- A roll or a hop that sets off against the way that the player went loses the old speed at once. In
-  the game the two speeds add up, and the roll is over when they cancel each other.
-- In the Collector's Edition no roll starts behind a raised guard, as no jump does. In the game the
-  player slides along there and still looks as in its guard.
-- The end of a flip backwards does not look like a fall. In the game it does for the last 370 units,
-  as the way down is that deep.
-- It loses hit points to [the attacks of creatures](combat/engine.md), to
-  [water](statuses.md#under-water) without breath, to a [fall](statuses.md#falls) and to a door
-  that crushes it. One that is struck staggers for as long as a creature would, and stands
-  meanwhile. Without hit points it dies and stays where it fell, and no creature minds it any more.
-  An attack [pushes](combat/damage.md#the-push) it, on top of where it goes.
-- It [swings](combat/engine.md) the weapon of its kit, or its fists, at what
-  is ahead, and plays that over what its legs do. It holds its [guard](combat/swings.md#the-guard)
-  up and stands as in a fight by the rule of each release.
-- It stands and swings in the weapon stance of the weapon that it has when the scene is
-  made, and is [dressed](monsters-and-items.md#what-a-player-wears-and-holds) in what it
-  wears then. One with empty hands never passes the time with actions 37 and 38.
-- On a [ladder](#ladders) going down, the player stops at the first floor, and climbs on down to
-  one that is within its height under the lower end. From some ladders of the overworld it would fall
-  800 units otherwise. At the top it steps off onto the floor that is there.
-- Forward lets go of a ladder only beside its top. In the game it does so on the way to the ladder too,
-  so that a player who still holds the key does not get on.
-- A status that holds the player stops it on a ladder until the status ends. A ceiling or a closed
-  hatch stops it as well.
-- A game saved on a ladder starts with the player in the air there, and it falls.
-- The way to a ledge is looked for with the collision hull alone, where the game has lines without a
-  width for a part of it. The player does not climb where the ceiling over the ledge is too low to
-  stand, where the ledge is steeper than 45 degrees, or where a creature or a prop is in its place.
-- A ledge that is less than some 1,430 over the ground is climbed by a player that stands before it.
-  The game waits until the hands have come down to the ledge, and there the player lands before.
-- The feet go up first and then onto the ledge, by the time and not by the frame, so that they are
-  never in the wall. One that lets go falls from where they are.
-- On the overworld, where nobody climbs, a jump in the water takes the player straight onto a bank
-  that is no higher than the jump goes.
-- Somebody whom a door pushes does not push others.
-- With the setting `run_diagonally` of
-  [`settings.json`](../formats/configuration.md#what-the-code-here-does) forward and a sideways key
-  together run at 45 degrees, as in [the Steam release](#the-steam-release): each of the two speeds
-  is 0.7071 × 0.9 of the forward speed, so 4234 at a run in place of 4704, and the body turns by 128
-  units, by 8 times what is left a second and 256 at the least. Nothing else changes with it. A
-  player that only steps aside, one that goes back, with or without a sideways key, and one that
-  jumps go as in the Collector's Edition, and turn their bodies as it has them. It is off unless the
-  player turns it on. A player of the Steam release goes so without it.
-- Under water the shift back and up goes along with the lean, where the game eases each by itself.
-  The lean ends at 256 units a second in every case, and the camera does not look at the shifted
-  body but at where it would be upright.
-- With the setting `tilt_under_water` of `settings.json` the body leans to where the player looks
-  also while it hovers, strikes, shoots or casts under water: by the pitch itself, up as well as
-  down. Whom an attack reaches does not change. It is off unless the player turns it on, and goes
-  for whichever release is played.
-- The option `--doors-give-up` has a door that crushed somebody go back and stay there.
-  Without it whoever is stuck in a doorway is crushed until they die, as in the game.
+- A roll to a side goes at 2250 whatever else is held. In the game it goes at 750 while forward or back is held, because
+  the factor for a step to the side applies to it.
+- A roll or a hop that sets off against the direction in which the player was going loses the old speed at once. In the
+  game the two speeds add up, and the roll is over when they cancel each other.
+- In the Collector's Edition no roll starts behind a raised guard, just as no jump does. In the game the player slides
+  along in this case and still looks as if in the guard.
+- The end of a flip backwards does not look like a fall. In the game it does for the last 370 units, because the way
+  down is that deep.
+- The player loses hit points to [the attacks of creatures](combat/engine.md), to [water](statuses.md#under-water)
+  without breath, to a [fall](statuses.md#falls) and to a door that crushes the player. A player that is hit staggers
+  for as long as a creature would, and stands still meanwhile. A player without hit points dies and stays where they
+  fell, and no creature pays attention to them any more. An attack [pushes](combat/damage.md#knockback) the player, on
+  top of the player's own movement.
+- The player [swings](combat/engine.md) the weapon of their kit, or their fists, at what is ahead, and the swing plays
+  over what the legs do. The player holds the [guard](combat/swings.md#the-guard) up and stands as in a fight by the
+  rule of each version.
+- The player stands and swings in the weapon stance of the weapon that they have when the scene is made, and is
+  [dressed](monsters-and-items.md#what-a-player-wears-and-holds) in what they wear then. A player with empty hands never
+  passes the time with actions 37 and 38.
+- On a [ladder](#ladders) going down, the player stops at the first floor. The player climbs on down to a floor that is
+  below the lower end of the ladder, if it is within the player's height. Without this, the player would fall 800 units
+  from some ladders of the overworld. At the top the player steps off onto the floor that is there.
+- Forward lets go of a ladder only beside its top. In the game forward also lets go on the way to the ladder, so a
+  player who still holds the key does not get on.
+- A status that holds the player stops the player on a ladder until the status ends. A ceiling or a closed hatch stops
+  the player as well.
+- A game saved on a ladder starts with the player in the air there, and the player falls.
+- The way to a ledge is checked with the collision hull alone, where the game uses lines without a width for a part of
+  the way. The player does not climb where the ceiling over the ledge is too low to stand, where the ledge is steeper
+  than 45 degrees, or where a creature or a prop is in the place where the player would stand.
+- A player that stands before a ledge that is less than some 1,430 above the ground climbs it. The game waits until the
+  hands have come down to the ledge, and in this case the player lands before that happens.
+- The feet go up first and then onto the ledge, by elapsed time and not by frames, so that they are never in the wall. A
+  player that lets go falls from where their feet are.
+- On the overworld, where nobody climbs, a jump in the water takes the player straight onto a bank that is no higher
+  than the jump goes.
+- Somebody that a door pushes does not push others.
+- With the setting `run_diagonally` of [`settings.json`](../formats/configuration.md#what-this-engine-does), forward
+  and a sideways key together run at 45 degrees, as in [the Steam version](#the-steam-version):
+  - Each of the two speeds is 0.7071 × 0.9 of the forward speed, so a run is at 4234 in place of 4704.
+  - The body turns by 128 units, at 8 times the remaining turn a second and at 256 at the least.
 
-One that falls out of a level, through a crack between two of its walls, is put back where it
-last stood after 65,536 units.
+  Nothing else changes with this setting. A player that only steps to the side, one that goes back, with or without a
+  sideways key, and one that jumps move as in the Collector's Edition and turn their bodies as it does. The setting is
+  off unless the player turns it on. A player of the Steam version moves at 45 degrees without it.
+- Under water the shift back and up follows the lean, where the game eases each of the two by itself. The lean ends at
+  256 units a second in every case, and the camera does not look at the shifted body but at the place where the body
+  would be if it were upright.
+- With the setting `tilt_under_water` of `settings.json` the body also leans towards where the player looks while it
+  hovers, attacks, shoots or casts under water: by the pitch itself, up as well as down. This does not change whom an
+  attack reaches. The setting is off unless the player turns it on, and applies to whichever version is played.
+- The option `--doors-give-up` makes a door that crushed somebody go back and stay there. Without the option, whoever is
+  stuck in a doorway is crushed until they die, as in the game.
+
+A player that falls out of a level, through a crack between two of its walls, is put back where they last stood after
+65,536 units.
 
 ## Going from level to level
 
-The [events](scene-logic.md#going-elsewhere) take the player from level to level, into
-another segment and to the overworld and back: through the door of an inn that it uses, or
-an area that it walks into. It arrives where the event says, on the ground there, and faces
-the way it did.
+The [events](scene-logic.md#moving-to-another-place) take the player from level to level, into another segment, and to the
+overworld and back. The event starts when the player uses the door of an inn, or walks into an area. The player arrives
+where the event says, on the ground there, and faces the same way as before.
 
-The game loads all levels of a segment together. The program loads a level when the player
-first comes to it, and keeps it until the player leaves the segment. Not as in the game:
+The game loads all levels of a segment together. This program loads a level when the player first comes to it, and keeps
+it until the player leaves the segment. Not as in the game:
 
-- Nothing goes on in the levels of the segment that the player is not on.
-- An event that leads to a level that cannot be loaded is reported, and the player stays.
+- Nothing happens in the levels of the segment that the player is not on.
+- When an event leads to a level that cannot be loaded, the program reports it, and the player stays.
 
-What [became of a segment](../formats/engine-saves.md#what-became-of-a-segment) is kept when the
-player leaves it, and is there again when the player comes back: who is dead, which doors, gates
-and containers are open, and which triggers have fired. No time passes there in between. The
-game keeps the same [in a file](../formats/saved-games.md#the-state-of-a-segment).
+The program keeps [what became of a segment](../formats/engine-saves.md#what-became-of-a-segment) when the player leaves
+it, and restores it when the player comes back: who is dead, which doors, gates and containers are open, and which
+triggers have fired. No time passes there in between. The game keeps the same state
+[in a file](../formats/saved-games.md#the-state-of-a-segment).
 
-## The Steam release
+## The Steam version
 
-The Steam routines were set beside those of this page: the one that makes the speeds of the
-keys (`00406ba0`, with `00405b90`, `00405d50`, `00405f00`, `004061c0`, `004069b0`,
-`00406a50`), the one that steers a player (`004af370`), the one that moves a body
-(`00576cb0`), the one of the falls and the jumps (`00575b10`) and the slide on steep ground
-(`00574da0`). They are built the same, and the last and the move of a body do the same. The
-numbers differ:
+These Steam routines were compared with the routines of this page:
 
-| | Collector's Edition | Steam release |
+- the one that works out the speeds from the keys (`00406ba0`, with `00405b90`, `00405d50`, `00405f00`, `004061c0`,
+  `004069b0`, `00406a50`),
+- the one that steers a player (`004af370`),
+- the one that moves a body (`00576cb0`),
+- the one of the falls and the jumps (`00575b10`),
+- the slide on steep ground (`00574da0`).
+
+They are built the same way. The slide on steep ground and the move of a body also do the same. The numbers differ:
+
+| | Collector's Edition | Steam |
 |---|---|---|
-| Forward | 2688 | 3072, and 2.5% more for each level of Athletics and 10% for The Acrobat, 35% at the most. With a sideways key held, 0.7071 × 0.9 of it |
+| Forward | 2688 | 3072, plus 2.5% for each level of Athletics and 10% for The Acrobat, 35% at the most. With a sideways key held, 0.7071 × 0.9 of it |
 | Running | 1.75 times that, 4704 | 1.685 times, 5176 |
-| Back | 1056 | 1600 × 0.9 times the [factor of the skill](#on-foot), which is 1584, and 0.7071 of that with a sideways key held |
-| Sideways | 1650, and 750 while going forward or back | 3072 times the factor of the skill, which is 3379. While going forward 0.7071 × 0.9 of the forward speed, which is 1955; while going back 1700 × 0.7071 × 0.9, which is 1082 |
-| The body turns towards the side | By 48 units while going forward, by 64 the other way while going back, not at all alone; 256 units a second | By 128 units while going forward, by 128 the other way while going back, by 256 alone; by 8 times what is left a second, and 256 a second at the least |
-| A speed eases by a factor of e in | A fifth of a second | An eighth while the key is held, a sixteenth once it is let go |
+| Back | 1056 | 1600 × 0.9 times the [factor of the skill](#walking-and-running), which is 1584, and 0.7071 of that with a sideways key held |
+| Sideways | 1650, and 750 while going forward or back | 3072 times the factor of the skill, which is 3379. While going forward, 0.7071 × 0.9 of the forward speed, which is 1955; while going back, 1700 × 0.7071 × 0.9, which is 1082 |
+| The body turns towards the side | By 48 units while going forward, by 64 the other way while going back, not at all when going sideways alone; 256 units a second | By 128 units while going forward, by 128 the other way while going back, by 256 when going sideways alone; at 8 times the remaining turn a second, and 256 a second at the least |
+| A speed eases by a factor of e in | A fifth of a second | An eighth of a second while the key is held, a sixteenth once it is let go |
 | Turning by the keys | Eases towards 192 a second | 400 a second, at once |
 | The pitch | From 192 up to 224 down | 248 either way |
-| The pitch on arriving | 60 | 45. It eases back to that for half a second when a player that stands sets off ahead (`0041ac10`), or by a command of its own (`0041aed0`), but for one setting of the camera |
+| The pitch on arriving | 60 | 45. When a player that stands sets off ahead (`0041ac10`), the pitch eases back to this value for half a second. A command of its own does the same (`0041aed0`). One setting of the camera is the exception |
 | In water | 0.66 of the speeds | 0.85 |
 | `C` of a jump | 3277 | 3072 |
 | `C` of a jump from a run | 2662 | 2662 |
@@ -394,49 +402,56 @@ numbers differ:
 | `C` of the pull while the hands rise to a ledge | 1434 | 358 (`004a6ee0`) |
 | How far the hands may be over a ledge before it is climbed | 128 | 64 |
 
-Nobody runs in water there either (`004af370`, `004a6940`), and a player that goes sideways in
-shallow water plays action 100 too, where the Collector's Edition has it step as on land.
+Nobody runs in water in the Steam version either (`004af370`, `004a6940`). A player that goes sideways in shallow water
+plays action 100 there too, where the Collector's Edition has the player step as on land.
 
-The rises of 2560, 3200 and 5120 a second, the speed of a jump from a run, 1.35 times that of the
-run, the sinking of 500, the 512, 1536 and 2048 of a fall, the times of the climb onto a ledge, the
-heights of a step, the test of the walls and the slide down steep ground are the same. The Steam
-release counts the time in the air in
-seconds where the Collector's Edition counts it twice as fast, so its routine holds other
-numbers for the same `C`. It also takes a player up to a creature that it is told to go to,
-and eases the camera, in the routine of the speeds.
+These things are the same in both versions:
 
-**The Steam release runs to the side, where the Collector's Edition steps.** With forward
-and a sideways key held it goes forward and sideways at the same speed, 1955 each, which is
-45 degrees off straight ahead at 0.9 of its forward speed, and its body is turned those 45
-degrees (`00405b90`, `00405f00`, `004061c0`). With a sideways key alone it goes that way
-faster than it goes forward, with its body turned a quarter of a turn. As in the
-Collector's Edition the turn is not in the heading: the routine that draws a player adds it
-(`004a5710`), and `00406ba0` eases it. To the side it plays the action of a run too, with a
-sideways key alone as well (`004af370`).
+- the rises of 2560, 3200 and 5120 a second,
+- the speed of a jump from a run, 1.35 times the speed of the run,
+- the sinking of 500,
+- the 512, 1536 and 2048 of a fall,
+- the times of the climb onto a ledge,
+- the heights of a step,
+- the test of the walls and the slide down steep ground.
 
-What the legs play goes at a rate of its own there: a run 1.35 times as fast, 0.9 of that at 45
-degrees, and a step back 1.65 times.
+The Steam version counts the time in the air in seconds, where the Collector's Edition counts it twice as fast. So the
+Steam routine holds other numbers for the same `C`. In the routine of the speeds, the Steam version also takes a player
+up to a creature that the player is told to go to, and eases the camera.
 
-**What a player wears changes its pace there** (`0041e760`), on foot, in a jump and in a roll, and
-the rate of the legs with it. The pace is
+**The Steam version runs to the side, where the Collector's Edition steps.** With forward and a sideways key held, a
+Steam player goes forward and sideways at the same speed, 1955 each. That is 45 degrees off straight ahead at 0.9 of the
+forward speed, and the body is turned by those 45 degrees (`00405b90`, `00405f00`, `004061c0`). With a sideways key
+alone, the player goes sideways faster than forward, with the body turned a quarter of a turn. As in the Collector's
+Edition, the turn is not part of the heading: the routine that draws a player adds it (`004a5710`), and `00406ba0` eases
+it. The legs play the action of a run when going to the side too, also with a sideways key alone (`004af370`).
+
+In the Steam version the leg animations have rates of their own: a run plays 1.35 times as fast, 0.9 of that at 45
+degrees, and a step back 1.65 times as fast.
+
+**In the Steam version, what a player wears changes the player's pace** (`0041e760`). This applies on foot, in a jump
+and in a roll, and the rate of the leg animations changes with it. The pace is
 
 ```
 1 − 0.1 × max(weight − Strength / 40, 0) + 0.1 × skill
 ```
 
-and 0.75 at the least and 1.35 at the most. `weight` is the average over the pieces of armour: 0.5
-for each, and 0 for cloth up to 4 for plate by the skill that it asks for. `skill` is the average of
-the player's level in the skill of a piece, or in that of a heavier kind of armour when it is higher,
-less the grade of the piece, which counts as 1 at the least. The pace of the status Quickened takes
-its place.
+and at least 0.75 and at most 1.35.
 
-In the engine a player that goes at 45 degrees has what Athletics adds in both of its speeds. In the
-game it is in the forward speed alone, so a skilled player goes a little further ahead than aside.
-The pitch does not ease back there when a player sets off.
+- `weight` is the average over the pieces of armour. A piece counts 0.5, plus 0 for cloth up to 4 for plate, by the
+  skill that it asks for.
+- `skill` is the average, over the pieces, of the player's level in the skill of the piece, or in the skill of a heavier
+  kind of armour when that level is higher, less the grade of the piece. The grade counts as 1 at the least.
+
+The pace of the status Quickened replaces this pace.
+
+In the engine, a player that goes at 45 degrees gets the Athletics bonus in both speeds. In the game the bonus is in the
+forward speed alone, so a skilled player goes a little further ahead than to the side. In the engine the pitch also does
+not ease back when a player sets off.
 
 ## Open points
 
-- Whether the Steam release has the same slope of the overworld, and the same depth of water where a
+- Whether the Steam version has the same slope of the overworld, and the same depth of water where a
   player starts to swim.
 - Which creatures lose 1000 to a door.
 - Levitation, which makes a fall less than half as fast (a `C` of 5325). The engine only takes the cost

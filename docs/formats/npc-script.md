@@ -1,30 +1,29 @@
 # NPC script bytecode
 
-The bytecode slots of [`NPCDATA.PAK`](text-and-scripts.md#npc-pak). Reader:
-`disassemble_npc_script` in `engine/formats`; `dltool npcdis` prints a script next to its
-source listing.
+The scripts that run the NPCs are stored as bytecode in [`NPCDATA.PAK`](text-and-scripts.md#npc-pak). This page
+describes how the bytecode is encoded. `disassemble_npc_script` in `engine/formats` reads it, and `dltool npcdis` prints
+a script next to its source listing.
 
-The encoding below decodes every script of all nine paks of both releases from the first
-byte to the last, with every jump target and every source-line offset landing on an
-instruction boundary.
+The encoding below decodes every script of all nine paks of both versions from the first byte to the last. Every jump
+target and every source-line offset lands on an instruction boundary.
 
-## Where it comes from
+## The routines in the executables
 
 | | Interpreter | Expression evaluator |
 |---|---|---|
 | `1.5C` | `004caed0` | `004c9610` |
 | `steam` | `004e8950` | `004e4870` |
 
-Both interpreters accept the same 120 opcodes (`01`–`7C` except `02`, `05`, `06`, `2E`) and
-the same 57 expression functions. The compiler is not part of the game.
+The interpreters of both versions accept the same 120 opcodes (`01`–`7C` except `02`, `05`, `06`, `2E`) and the same 57
+expression functions. The compiler is not part of the game.
 
 ## Execution model
 
 - Each script is one flat code block. A jump target is a u16 offset from the start of the
   block.
-- The interpreter runs instructions one after another until one suspends the script.
-  `msg`, `blurbmsg`, `outmsg`, `qa`, `priorityqa`, `delay`, `vanish` and `end` always
-  suspend. Other instructions may do so under conditions not examined yet.
+- The interpreter runs instructions one after another until one of them suspends the script. `msg`, `blurbmsg`,
+  `outmsg`, `qa`, `priorityqa`, `delay`, `vanish` and `end` always suspend it. Other instructions may do so too, under
+  conditions that have not been examined yet.
 - Every script ends with `end` (`01`) followed by one `00` byte. `end` appears nowhere else.
 
 ## Operands
@@ -40,24 +39,22 @@ the same 57 expression functions. The compiler is not part of the game.
 | `e` | u8 function, then one i16 per argument | Expression, see [functions](#expression-functions) |
 | `v` | u8 kind, then by kind | Value: kind 0 is an i16 literal, kind 1 is an expression. Any other kind has no further bytes and reads as 0; no shipped script uses one |
 
-Every string literal in the source becomes a message, including the option texts of the
-`lexiop` instructions. Only `talkkey` refers to the keyword list.
+The compiler turns every string literal in the source into a message, including the option texts of the `lexiop`
+instructions. Only `talkkey` refers to the keyword list.
 
 ## Control flow
 
-**`if`** (`03`: `e c v`) compares the expression with the value. When the comparison holds,
-the 3 bytes after the instruction are skipped; otherwise execution continues into them. The
-compiler always puts a `goto` there that leads past the block, so `else` and `endif` produce
-no code of their own beyond that `goto`. `04` is the same with the result inverted; no
-shipped script uses it.
+**`if`** (`03`: `e c v`) compares the expression with the value. If the comparison is true, the script skips the 3 bytes
+after the instruction. If not, it runs them. The compiler always puts a `goto` in those 3 bytes that leads past the
+block, so `else` and `endif` produce no code of their own beyond that `goto`. `04` is the same with the result inverted.
+No shipped script uses it.
 
-**`talkkey`** (`20`: `k`) works the same way: it compares the keyword the player chose with
-the keyword text, ignoring case, and skips the following `goto` on a match.
+**`talkkey`** (`20`: `k`) works the same way. It compares the keyword that the player chose with the keyword text,
+ignoring case, and skips the following `goto` if they match.
 
 **`goto`** (`07`: `t`) jumps.
 
-**`onact`** (`18`: `b t`) registers the handler for a player action; it does not jump. The
-action numbers are:
+**`onact`** (`18`: `b t`) registers the handler for a player action. It does not jump. The action numbers are:
 
 | # | Name | # | Name |
 |---|---|---|---|
@@ -71,20 +68,19 @@ action numbers are:
 
 The interpreter allows numbers up to 16.
 
-**`qa`** (`09`) and **`priorityqa`** (`61`): u8 `n`, the message index of the question, then
-`n` message indices of the replies offered to the player.
+**`qa`** (`09`) and **`priorityqa`** (`61`) ask the player a question. Their operands are a u8 `n`, the message index of
+the question, then `n` message indices of the replies offered to the player.
 
-**`onreply`** (`0A`): u8 `n`, then `n` jump targets. Jumps to the target of the reply the
-player picked.
+**`onreply`** (`0A`) jumps to the target of the reply that the player picked. Its operands are a u8 `n`, then `n` jump
+targets.
 
-**`onexprgoto`** (`2D`): u8 `n`, an expression, a complete `goto` instruction, then `n` jump
-targets. When the expression is in `0 … n−1` it jumps to that target; otherwise the `goto`
-runs.
+**`onexprgoto`** (`2D`) has a u8 `n`, an expression, a complete `goto` instruction, then `n` jump targets. If the value
+of the expression is in `0 … n−1`, the script jumps to the target with that number. Otherwise the `goto` runs.
 
 ## Instructions
 
-Only opcodes that a shipped script uses are listed. The interpreters handle 31 more; apart
-from `04`, their source keywords are unknown.
+The table lists only the opcodes that a shipped script uses. The interpreters handle 31 more. Apart from `04`, the
+source keywords of these 31 are unknown.
 
 | Op | Keyword | Operands | Op | Keyword | Operands |
 |---|---|---|---|---|---|
@@ -140,8 +136,7 @@ What each instruction does is described in
 
 ## Expression functions
 
-The argument counts come from the evaluator. Functions without a name are never called by a
-shipped script.
+The argument counts come from the evaluator. No shipped script calls the functions that have no name.
 
 | Fn | Name | Args | Fn | Name | Args | Fn | Name | Args |
 |---|---|---|---|---|---|---|---|---|
@@ -169,14 +164,13 @@ shipped script.
 
 ## Source language
 
-Seen in the [code files](text-and-scripts.md#code-file):
+These are the rules of the source language, as seen in the [code files](text-and-scripts.md#code-file):
 
 - One statement per line, ending with `.`. Keywords are not case-sensitive.
 - Arguments are written in parentheses one after another: `setqflag(-1)(%QUEST_TOTEM)(1).`
-- `%NAME` is a named constant and `$NAME` a label. Both are resolved by the compiler and
-  leave no trace in the pak.
+- `%NAME` is a named constant and `$NAME` a label. The compiler resolves both, and they leave no trace in the pak.
 - Names such as `CLASS-SHADOWLORD`, `GENDER-MALE` or `act-talk` are built-in constants.
 - A string ending in `" +` continues on the next line.
 - `~word~` inside a message marks a keyword the player can ask about.
 - In many arguments negative numbers select a character by role; see
-  [systems/npc-scripts.md](../systems/npc-scripts.md#who-a-script-talks-about).
+  [systems/npc-scripts.md](../systems/npc-scripts.md#how-arguments-name-a-creature).

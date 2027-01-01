@@ -1,17 +1,17 @@
 # Survey of formats not yet decoded
 
-First observations only. Anything marked *guess* comes from file sizes and hex dumps and
-still needs confirming in Ghidra.
+This page has only first observations. Anything marked *guess* comes from file sizes and hex dumps, and still needs to
+be confirmed in Ghidra.
 
 ## Levels
 
 The files that make up a level (`.bsp`, `.twd`, `.lf`, `.ls`, `.lgt`, `.rgb`, `.int`, `.nvs`,
 `.l2n`, `.bol`) are decoded, see [level.md](level.md).
 
-The scene tables numbered by segment (`D6BOUNnn`, `D6LINKnn`, `D6SPECnn`, `D6SWITnn`,
-`D6TRAPnn`, `D6TRIGnn`) and the event scripts (`EVENTS.DCL`, `EVENTS.COD`) are decoded too,
-see [scene-tables.md](tables/scene-tables.md). Which levels make up a segment is in the executables
-and imported from them, see [segment-table.md](tables/segment-table.md).
+The scene tables numbered by segment (`D6BOUNnn`, `D6LINKnn`, `D6SPECnn`, `D6SWITnn`, `D6TRAPnn`, `D6TRIGnn`) and the
+event scripts (`EVENTS.DCL`, `EVENTS.COD`) are decoded too, see [scene-tables.md](tables/scene-tables.md). The
+executables say which levels make up a segment, and this is imported from them, see
+[segment-table.md](tables/segment-table.md).
 
 ## Overworld
 
@@ -19,13 +19,19 @@ and imported from them, see [segment-table.md](tables/segment-table.md).
 They are decoded: see [terrain.md](terrain.md), which also lists the files beside them that
 the game does not read.
 
-The engine calls a world region a "spoke" (`Spoke0/`, `maps/spoke%03d.map`), and loads the
-terrain in segments. In the original, running across a segment boundary freezes play for
-about a second under a "Loading" tooltip (string 3027 of `D6STRING.DAT`). The log strings of
-the Steam executable's `NewSpokeSegment` routine (`steam` `00452730`) describe a blocking
-sequence: hold all players, save the current segment, unload it, load the new one, resume.
-The terrain itself is read a block at a time while the player walks. What exactly stalls is
-not confirmed yet; the engine here must stream segments in the background instead.
+The original game's engine calls a region of the world a "spoke" (`Spoke0/`, `maps/spoke%03d.map`), and loads the
+terrain in segments. In the original, play freezes for about a second when a player runs across a segment boundary, and
+a "Loading" tooltip is shown (string 3027 of `D6STRING.DAT`). The log strings of the `NewSpokeSegment` routine in the
+Steam executable (`steam` `00452730`) describe a sequence that blocks the game:
+
+1. hold all players;
+2. save the current segment;
+3. unload it;
+4. load the new segment;
+5. resume.
+
+The terrain itself is read a block at a time while the player walks. It is not confirmed yet what exactly stalls. The
+engine here must stream segments in the background instead.
 
 ## Game data tables
 
@@ -41,7 +47,7 @@ The record tables (`D6NPC`, `D6MONS`, `D6TREAS`, `D6TRLIST`, `D6MONSND`, `D6PROP
 
 ## Caches written by the game
 
-These are produced at run time and need no reader:
+The game produces these files while it runs, so they need no reader:
 
 - `PathMap/M<model>Y<n>S<n>.PTH` (Steam): per-monster footprint grids. Layout: u32 width,
   u32 height, two more u32, then width × height bytes.
@@ -49,8 +55,7 @@ These are produced at run time and need no reader:
 
 ## Other
 
-- `.m3d` (6 files), `.vso`/`.pso` compiled shaders in `shaders/`, `.fx` effects in the Steam
-  release.
+- `.m3d` (6 files), `.vso`/`.pso` compiled shaders in `shaders/`, `.fx` effects in Steam.
 - Audio is `.wav` and `.mp3`; video is Bink `.bik`.
-- [Saved games](saved-games.md) are `.svg` files in `save/`, and `.sav` in the Collector's
+- [Saved games](saved-games.md) are files in `save/`: `.svg` files in Steam, and `.sav` files in the Collector's
   Edition. `savegfx/` has the images of the screens that list them.

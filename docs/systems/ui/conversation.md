@@ -1,10 +1,10 @@
 # Conversations, and what NPCs say in passing
 
-The window in which a player talks with an NPC, the text of what was said, and the box for what NPCs say in passing. What
-the scripts do is in [NPC scripts](../npc-scripts.md), the recorded voices are in [audio](../audio.md#speech), and how a part of the
-interface is built is in [the UI](README.md).
+This page describes the window in which a player talks with an NPC, the text of what was said, and the box for what NPCs
+say in passing. [NPC scripts](../npc-scripts.md) explains what the scripts do, [audio](../audio.md#speech) explains the
+recorded voices, and [the UI](README.md) explains how a part of the interface is built.
 
-**Source:** the code of both versions; not compared with the running games.
+**Source:** the code of both versions. Nothing was compared with the running games.
 
 | | Collector's Edition | Steam version |
 |---|---|---|
@@ -17,48 +17,48 @@ interface is built is in [the UI](README.md).
 | A line to type a topic | None | None |
 | Something to give | Only the script gives and takes | The same |
 
-Numbers in brackets after a text are those of `D6STRING.DAT`. Positions of the Collector's
-Edition are in pixels of a screen of 600 lines, and W is the width of that screen. Those of
-Steam are in [the layout](drawing.md#how-large-it-is-on-the-screen) of 1,280 × 1,024, where a text
-stands on the line that is given. Colours of Steam are red, green, blue in hex.
+Numbers in brackets after a text are string numbers of `D6STRING.DAT`. Positions in the Collector's Edition are in
+pixels of a screen of 600 lines, and W is the width of that screen. Positions in Steam are in [the
+layout](drawing.md#size-on-the-screen) of 1,280 × 1,024, where a text stands on the line that is given.
+Colours of Steam are red, green, blue in hex.
 
 ## When it opens and closes
 
-Two things open the window: `talkmode`, which begins a conversation, and a question (`qa`,
-`priorityqa`), also outside a conversation. For a question alone the window has only the replies,
-and it closes with the answer.
+Two things open the window: `talkmode`, which begins a conversation, and a question (`qa`, `priorityqa`), which can also
+come outside a conversation. For a question on its own, the window has only the replies, and it closes when the player
+answers.
 
 | | Collector's Edition | Steam version |
 |---|---|---|
-| Begins | `004ab750`: empties what was said, sets the activity of the player to 21 hex, the topics from the first one on | `004c5920`: the same with activity 10, and it closes the open windows (`0044c380`) |
+| Begins | Clears what was said, sets the activity of the player to 21 hex, and shows the topics from the first one (`004ab750`) | The same with activity 10, and it also closes the open windows (`004c5920`, `0044c380`) |
 | A question | `004aaf50` | `004c5180` |
-| Is run by | A loop of its own, as a page (from `004449a0`) | The loop of play (`00453d80`): it is no page |
+| Is run by | A loop of its own, as a page (from `004449a0`) | The loop of play (`00453d80`): the window is not a page |
 | The script ends it | `goodbye`, a change of the segment | `goodbye` |
 | A trade | Its page takes the place of the window (activity 13 hex), and the conversation goes on after it (`004e55c0`) | The same (activity 9, `0044cb30`) |
 | The player ends it | The cross, Escape, the keys of `jump` and `run_toggle` (`00697b70`, `006a34d4`) | The cross, Escape (`007d1904`), opening any window but that of the equipment (`00453cd0`), using or clicking another creature (`00453920`), [walking away](#walking-away-in-steam) |
 | Then | The handler of `act-donetalk` runs (`004ab6e0`) | The same (`004c58b0`) |
-| With a question open | **The last reply** is picked first (`004c8ea0`) | **The first reply** is picked first (`0044c820`). After a press on a button that scrolls it is the one at that edge of the view |
+| With a question open | **The last reply** is picked first (`004c8ea0`) | **The first reply** is picked first (`0044c820`). After a press on a scroll button, it is the reply at that edge of the view |
 
-A letter, `showquest` and `heraldry` open their page over that of the conversation in the
-Collector's Edition, and the conversation goes on after it.
+In the Collector's Edition, a letter, `showquest` and `heraldry` open their page over the page of the conversation, and
+the conversation goes on afterwards.
 
 ### What goes on meanwhile
 
 | | Collector's Edition | Steam version |
 |---|---|---|
-| The player | **Stands still**: the keys that walk work the page (`0049da00`, `004376d0`) | Walks, turns and can act as in play |
-| The camera | As in play. Nothing of a conversation moves it | The same |
-| The pointer | [Put](hud.md#where-it-starts) 48 inside the right edge of the page and 72 below its top | Free, as with any window |
-| The creatures | Stand (`00497230`), but for one whose script has `bflag` 1 set | Stand, but for the speaker (`004acd20`). Not in multiplayer |
+| The player | **Stands still**: the walking keys work the page (`0049da00`, `004376d0`) | Walks, turns and can act as in play |
+| The camera | As in play. The conversation does not move it | The same |
+| The pointer | The game [puts it](hud.md#where-the-pointer-appears) 48 inside the right edge of the page and 72 below its top | Free, as with any window |
+| The creatures | Stand still (`00497230`), except a creature whose script has `bflag` 1 set | Stand still, except the speaker (`004acd20`). Not in multiplayer |
 | Random encounters | None: their time is set to 60,000 ms each frame (`00778b94`) and to 0 at the end | The same (`008bc80c`) |
-| All else | Goes on, [as behind a page](message-box.md#what-stands-still-meanwhile) | Goes on |
+| Everything else | Goes on, [as behind a page](message-box.md#what-pauses-while-a-box-or-page-is-open) | Goes on |
 | The status bar, the compass | Are drawn | Are drawn, with the target frame of the speaker |
 | The name of what is ahead | Is not drawn | |
 
 ### Walking away in Steam
 
-The conversation ends once the player is farther from the NPC than its reach and 256 more
-(`00452ff0`). The reach (`0044b3c0`) is in world units, by the number of the script:
+The conversation ends once the player is farther from the NPC than the NPC's reach plus 256 (`00452ff0`). The reach is
+in world units and depends on the number of the script (`0044b3c0`):
 
 | Script | Reach |
 |---|---|
@@ -68,30 +68,28 @@ The conversation ends once the player is farther from the NPC than its reach and
 
 ## What the window lists
 
-Either the replies to the question that is open, in the order of the script, or the topics. The
-topics have an order of their own (`004c62a0`, Steam `004e77c0`):
+The window lists either the replies to the open question, in the order of the script, or the topics. The topics have an
+order of their own (`004c62a0`, Steam `004e77c0`):
 
-1. The ready-made ones of `addlexiop` that are switched on for this player (`004c6230`), in the
-   order of the script.
+1. The ready-made topics of `addlexiop` that are switched on for this player (`004c6230`), in the order of the script.
 2. **One empty row**, which cannot be pressed.
-3. What the player has learnt for this NPC, that the script has a `talkkey` for and that is not
-   among the ready-made ones: first **those not asked about yet, the last learnt first**, then
-   those asked about, by the alphabet. A player can know 79 for an NPC.
+3. The topics that the player has learnt for this NPC, that the script has a `talkkey` for and that are not among the
+   ready-made ones. First come **the topics not asked about yet, the last learnt first**, then the topics asked about,
+   in alphabetical order. A player can know 79 topics for an NPC.
 
-While `interrupt` is not 0 the list is empty. It is made anew in each frame. It begins with its first
-row in view and keeps its place while the player asks and answers. When the script adds ready-made
+While `interrupt` is not 0, the list is empty. The game makes the list anew in each frame. The list begins with its
+first row in view, and keeps its scroll position while the player asks and answers. When the script adds ready-made
 topics, the list scrolls so that the first of the new ones is in view.
 
-A press on a topic runs the handler of `act-talk`, and marks a topic that the player has learnt as
-asked about. A ready-made one is never marked. With an NPC that is dying or dead only the line of
-the player is added to what was said (`004c76a0`, Steam `004e3270`). A press on a reply adds it as a
-line of the player and closes the question.
+A press on a topic runs the handler of `act-talk`, and marks a topic that the player has learnt as asked about. A
+ready-made topic is never marked. With an NPC that is dying or dead, the game only adds the player's line to what was
+said (`004c76a0`, Steam `004e3270`). A press on a reply adds the reply as a line of the player and closes the question.
 
 ## The window of the Collector's Edition
 
-(`0043de70`, its place `0043de40`.) The page is 345 × 285 with its upper left corner at
-W − 353, 307. Places are from that corner. Pure green shows nothing in the art of `interface/`,
-but for `scrollBar_V3.bmp`, which has every pixel. Every text is in capitals.
+The page is 345 × 285 with its upper left corner at W − 353, 307 (`0043de70`, its place `0043de40`). The places below
+are measured from that corner. Pure green is transparent in the art of `interface/`, except in `scrollBar_V3.bmp`, which
+shows every pixel. Every text is in capitals.
 
 | What | When | Place |
 |---|---|---|
@@ -107,9 +105,9 @@ but for `scrollBar_V3.bmp`, which has every pixel. Every text is in capitals.
 | `talkDOWN.bmp`, 22 × 13 | For 200 ms after scrolling down | 303, 255 |
 | `RedXGlow.bmp` | The pointer is on the cross, which is part of the page | 311, 17 |
 
-With n topics, the empty row among them, and r the number of the first one in view, from 0, t is r
-times the whole part of 159 / (n − 13). With up to 14 of them t is 0. The thumb goes by the
-topics also while replies are listed.
+The position of the thumb, t, depends on two numbers: n, the number of topics including the empty row, and r, the number
+of the first topic in view, counted from 0. t is r times the whole part of 159 / (n − 13). With up to 14 topics, t is 0.
+The thumb follows the topics even while replies are listed.
 
 | Row | Font slot |
 |---|---|
@@ -130,14 +128,14 @@ topics also while replies are listed.
 | The scroll bar below the thumb | 303, 94 + t, 22 × (174 − t) | One row down |
 | The cross | 309, 16, 26 × 22 | Ends the conversation |
 
-The key for walking forward scrolls one row up, and that for walking back and the right mouse
-button one row down. **No key picks a row**, and the mouse wheel does nothing.
+The key for walking forward scrolls one row up. The key for walking back and the right mouse button scroll one row down.
+**No key picks a row**, and the mouse wheel does nothing.
 
 ## The window of Steam
 
-(`0044c520`.) All of it comes from `interface_DL2012/TalkLexicon_DL2012_GUI_V02_RM.bmp`, 512 ×
-512 with an alpha channel. The window is 369 × 328 with its upper left corner at 895, 600 in the
-middle part of the screen of 4:3. Places are from that corner.
+All the art of the window comes from `interface_DL2012/TalkLexicon_DL2012_GUI_V02_RM.bmp`, 512 × 512 with an alpha
+channel (`0044c520`). The window is 369 × 328 with its upper left corner at 895, 600 in the middle part of the screen,
+which has the shape 4:3. The places below are measured from that corner.
 
 | What | Source | Size | Place |
 |---|---|---|---|
@@ -150,27 +148,27 @@ middle part of the screen of 4:3. Places are from that corner.
 
 | | Topics (`004e3f30`) | Replies (`004e3d40`) |
 |---|---|---|
-| Rows | 14, 18 apart | 26 apart. From the eleventh on they would be below the window, but no shipped question has more than five |
+| Rows | 14, 18 apart | 26 apart. Replies from the eleventh on would be below the window, but no shipped question has more than five |
 | Text | Font 35, from 26, cut to a width of 288, the first on the line at 58. Each word of a topic has a capital | Font 35, from 26, cut to a width of 288, the first on the line at 58 |
 | What can be pressed | 292 × 17, from 15 above the line | 292 × 25, from 23 above the line |
 | Under the pointer | `FFFFFF` | `FFFFFF` |
 | Else | Ready-made `00FF00`, not asked about yet `FFC040`, asked about `906824` | `FFC040` |
 
-A press on a button scrolls one row (`0044c8f0`). There is no word for more rows above or below,
-the thumb cannot be dragged, and neither the wheel nor a key works the list.
+A press on a button scrolls one row (`0044c8f0`). No word says that there are more rows above or below, the thumb cannot
+be dragged, and neither the wheel nor a key moves the list.
 
 ## What was said
 
-What the NPC, the player and the game said since the conversation began is in one text of up to
-128 rows, the oldest of which are dropped. It is drawn while a question is open and during a
-conversation or a trade, with the newest row at the bottom. **It cannot be scrolled**, so what is
-older than the rows that fit is gone. It is emptied when a conversation begins (`0044c5b0`, Steam
-`0045f150`) and by `cleardialog`, and not for a question outside a conversation. A `msg` outside a
-conversation goes there too, so it is heard and not seen, unless a question follows.
+The game keeps what the NPC, the player and the game said since the conversation began in one text of up to 128 rows,
+and drops the oldest rows. It draws this text while a question is open and during a conversation or a trade, with the
+newest row at the bottom. **The player cannot scroll it**, so rows that are older than the ones that fit are gone. The
+text is emptied when a conversation begins (`0044c5b0`, Steam `0045f150`) and by `cleardialog`. It is not emptied for a
+question outside a conversation. A `msg` outside a conversation also goes into this text, so the player hears it but
+does not see it, unless a question follows.
 
 ### What a line says
 
-A control character in the text says whose each part is. The font goes by it.
+A control character in the text marks who each part belongs to, and the font depends on this mark.
 
 | Line | Text | Mark |
 |---|---|---|
@@ -179,8 +177,8 @@ A control character in the text says whose each part is. The font goes by it.
 | The reply that the player picks (`004c7c10`) | NAME: reply | 3 |
 | Of the game (`004c7a60`, Steam `004e3670`) | `^ text ^` | Carets 2, text 1 |
 
-A name is in capitals in the Collector's Edition, and has a capital for each word in Steam. The
-`~` around a topic is left out, and nothing marks the word.
+A name is in capitals in the Collector's Edition, and each word of a name begins with a capital in Steam. The `~` around
+a topic is left out, and nothing marks the word.
 
 The lines of the game come from the [instructions](../npc-scripts.md#instructions) of the script
 (`004caed0`, Steam `004e8950`):
@@ -188,21 +186,20 @@ The lines of the game come from the [instructions](../npc-scripts.md#instruction
 | Instruction | What the line says | Strings |
 |---|---|---|
 | `giveitem`, `takeitem` | The name of the item and a word (`004c7b50`, `004c7bb0`; Steam `004e3760`, `004e37f0`), also for an item that the player does not have | 5086, 5087 |
-| `givegold`, `takegold` | The amount, for `takegold` what the player had of it | 5088, 5089 |
+| `givegold`, `takegold` | The amount. For `takegold`, as much of it as the player had | 5088, 5089 |
 | `expbonus` | The amount that the script names, for each player who gets it: the living | 5191 |
 | `setpcdata` 3 and 4 | The name of the attribute and its new value | 5096, 5097 |
 | `setpcdata` 5 and 6 | The name of the heraldry | 5098, 5099 |
 | `setpcdata` 9 | The name of the skill and its new level | 5100 |
 
-The strings 5090 to 5092, of a trained attribute, skill or heraldry (`004c8900`), never come, as
-[no screen for training](../npc-scripts.md#what-has-no-effect) opens.
+The strings 5090 to 5092, for a trained attribute, skill or heraldry, are never shown, as [no screen for
+training](../npc-scripts.md#instructions-that-do-nothing) opens (`004c8900`).
 
 ### The panel of the Collector's Edition
 
-(`0044c940`, called each frame by `0044ceb0`.) It has [the frame of an
-item](item-description.md#the-frame-in-the-collectors-edition), without the plate for a title, around
-12, 360 with a width of 397 and a height of 191: on the screen from 4, 351, 437 × 232. Inside is
-black with an alpha of 128.
+The panel has [the frame of an item](item-description.md#the-frame-in-the-collectors-edition), without the plate for a
+title, around 12, 360 with a width of 397 and a height of 191. On the screen it starts at 4, 351 and is 437 × 232. The
+inside is black with an alpha of 128 (`0044c940`, called each frame by `0044ceb0`).
 
 The text starts at 31. There are up to 14 rows, 14 apart, the newest with its top at 555 and the
 oldest at 373. An empty row follows each line and takes only 4. A line is wrapped at 391.
@@ -216,8 +213,8 @@ oldest at 373. An empty row follows each line and takes only 4. A line is wrappe
 
 ### The panel of Steam
 
-(`0045f8d0`, called by `00460270`.) It is one black rectangle with an alpha of 112, without a
-frame, from 10 to 885 and with its lower edge at 909. Its height is 22 for each row and 16 more.
+The panel is one black rectangle with an alpha of 112, without a frame. It goes from 10 to 885, and its lower edge is at
+909. Its height is 22 for each row plus 16 (`0045f8d0`, called by `00460270`).
 
 | | Rows | Rectangle |
 |---|---|---|
@@ -237,15 +234,15 @@ are 22 apart. An empty row takes only 7. A line is wrapped at 863.
 
 ## The box of a remark
 
-What an NPC says with `blurbmsg` is **not over its head in either version**, but in a box at the
-top middle of the screen, wherever the NPC is. One text is shown at a time, and the others wait
-in [the queue](../audio.md#speech).
+Neither version shows what an NPC says with `blurbmsg` **over the NPC's head**. The text appears in a box at the top
+middle of the screen, wherever the NPC is. One text is shown at a time, and the others wait in [the
+queue](../audio.md#speech).
 
 - The box stays until the recording, or the time for the letters, is over, **and 2,000 ms more**,
   or until the next text comes (`0044d5c0`, Steam `00460a00`).
-- While a conversation, a trade or a question is open it is not drawn, and a text that is due is
-  dropped (`0044ceb0`, Steam `00460270`).
-- Nothing in it answers to a click or a key.
+- While a conversation, a trade or a question is open, the box is not drawn, and a text that is due is dropped
+  (`0044ceb0`, Steam `00460270`).
+- The box does not react to a click or a key.
 
 | | Collector's Edition (`004e7000`) | Steam version (`0045fb90`) |
 |---|---|---|
@@ -258,10 +255,10 @@ in [the queue](../audio.md#speech).
 
 ## What a saved game keeps
 
-A saved game has [whom each character talks with](../../formats/saved-games.md), [the state of the
-scripts](../npc-scripts.md#what-a-saved-game-has) and, with the character, the topics that it has learnt
-and which of them it asked about. The text of what was said was not found in it. *Inferred:* that text
-is empty after loading.
+A saved game holds [whom each character talks with](../../formats/saved-games.md), [the state of the
+scripts](../npc-scripts.md#what-a-saved-game-stores) and, with the character, the topics that the character has learnt and
+which of them the character has asked about. It is not known to hold the text of what was said. *Inferred:* that text is
+empty after loading.
 
 ## Where the versions differ
 
@@ -273,38 +270,35 @@ is empty after loading.
 | The name over a remark | Shown | Not shown | Part |
 | The speaker's portrait | None | By the target frame | Part, another one |
 
-Both windows show the same state, so each can show a game of the other version. The art of the
-Collector's Edition is also in the files of Steam, and not the other way round.
+Both windows show the same state, so each window can be used in a game of the other version. The files of Steam also
+have the art of the Collector's Edition, but the Collector's Edition does not have the art of Steam.
 
-## What the code here does
+## What this engine does
 
-`odl::simulation::NpcScript` has the topics in the order of the game with the kind of each, the
-replies, and the lines with whose they are, `Play::Talk` what the window shows, and `SpokenLines`
-which remark is shown and for how long. The window is a plain one with the text, the topics and the
-replies, and a remark is a plain text over the head of its speaker. Not as in the game:
+`odl::simulation::NpcScript` has the topics, in the order of the game and with the kind of each, the replies, and the
+lines with who said them. `Play::Talk` has what the window shows, and `SpokenLines` which remark is shown and for how
+long. The window is a plain one with the text, the topics and the replies, and a remark is a plain text over the head of
+its speaker. Differences from the game:
 
-- The lines of `setpcdata` do not come, as the instruction does nothing yet. An `@` begins no row.
-- The topics are buttons side by side, with no empty row among them, and those on offer look like
-  the new ones.
+- The lines of `setpcdata` do not appear, as the instruction does nothing yet. An `@` does not begin a row.
+- The topics are buttons side by side, with no empty row among them, and the topics on offer look like the new ones.
 - A `msg` outside a conversation opens the window and waits for the player.
-- A remark goes at the end of its recording or its time, without the 2,000 ms more, and one that
-  is due in a conversation is heard only.
-- The player stands during a conversation by the rules of either version, and closing at a
-  question picks the last reply.
+- A remark disappears at the end of its recording or its time, without the extra 2,000 ms. A remark that is due during a
+  conversation is only heard.
+- The player stands still during a conversation under the rules of both versions, and closing at a question picks the
+  last reply.
 
 ## Open points
 
-- The chat of multiplayer shares the lower left corner (`0044cd10`, Steam `00460060`). It has one
-  row in a conversation of the Collector's Edition and none in Steam. It was not read further.
-- The pages that come over a conversation in Steam (the quests that `showquest` opens) were not
-  followed: opening a window ends the conversation, and whether this goes for one that the script
-  opens is not settled.
-- Whether a question that is open when the game is saved is open again after loading was not
-  followed.
-- Training (activity 3a hex in the Collector's Edition) also takes the place of the window and goes
-  back to the conversation. Its page, and what Steam does, were not read.
-- The colour of the font slots 8, 10, 11 and 13 is as [the loading of the
-  fonts](../../formats/fonts.md#how-the-game-loads-and-draws-the-bitmap-fonts) has it, and was not
-  compared with a picture of the game.
-- What the two halves of `TitleBar.bmp` leave open between them for a long name is taken from the
-  calls and was not seen.
+- How the chat of multiplayer behaves beyond this: it shares the lower left corner, and has one row in a conversation of
+  the Collector's Edition and none in Steam (`0044cd10`, Steam `00460060`).
+- Whether a page that the script opens over a conversation in Steam, such as the quests of `showquest`, ends the
+  conversation. Opening a window ends a conversation.
+- Whether a question that is open when the game is saved is open again after loading.
+- What the page of training shows, and what Steam does for training. In the Collector's Edition, training (activity 3a
+  hex) also takes the place of the window and then goes back to the conversation.
+- Whether the colours of the font slots 8, 10, 11 and 13 are right. They are as [the loading of the
+  fonts](../../formats/fonts.md#how-the-game-loads-and-draws-the-bitmap-fonts) has them, and were not compared with a
+  picture of the game.
+- What the gap between the two halves of `TitleBar.bmp` looks like for a long name. The gap is taken from the calls and
+  was not seen.

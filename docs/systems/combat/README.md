@@ -1,7 +1,7 @@
 # Combat
 
-How the game decides whether an attack hits. This page has the rules of the Collector's Edition; the Steam
-version has [its own](steam.md). All of it was read from the code, and none of it has been tried in the
+This page explains how the game decides whether an attack hits. It gives the rules of the Collector's Edition. The Steam
+version has [its own rules](steam.md). All of it was read from the code, and none of it has been tried in the
 running games.
 
 | Page | What it covers |
@@ -17,62 +17,70 @@ running games.
 What a fighter brings to a fight comes from [the character sheet](../character-growth.md). [Spells](../spells.md) and
 [statuses and conditions](../statuses.md) have pages of their own.
 
-"Random below `n`" is an integer from 0 to `n − 1`. Quotients and products are cut to a whole
-number towards zero unless it says otherwise.
+"Random below `n`" is an integer from 0 to `n − 1`. Unless a rule says otherwise, the game cuts quotients and products
+to a whole number towards zero.
 
 ## The chance to hit
 
-The attacker's total A against the defender's total D:
+The game works out the chance from the attacker's total A and the defender's total D:
 
 1. c = 50 + (A − D) / 2.
 2. When A is above D, c + A / 100 × (100 − c) × (1 − D / A).
-3. Rounded, and held from 5 to 95.
+3. c is rounded, and held from 5 to 95.
 
-A number from 0 to 99 that is not above c succeeds, so the true chance is c + 1 percent. The
-second step takes away once c is above 100: against a D of 40 the chance is best for an A
-from 120 to 160, is down to 82 at 200 and to 5 from 280 on. See
-[the oddities](#oddities-of-the-original).
+The game then draws a number from 0 to 99. The attack succeeds if that number is not above c, so the true chance is
+c + 1 percent.
+
+The second step lowers the result once c is above 100. Against a D of 40, for example:
+
+- the chance is best for an A from 120 to 160,
+- it is down to 82 at an A of 200,
+- and it is down to 5 from an A of 280 on.
+
+See [the oddities](#oddities-of-the-original).
 
 ## An attack
 
-One number is drawn for the whole attack and set against two chances:
+The game draws one number for the whole attack and compares it with two chances:
 
-1. **Parry.** Above the chance of the strike against the parry: parried.
-2. **The shield.** A target that holds its guard up, has a shield and faces the attacker
-   within an eighth of a turn blocks the whole attack.
-3. **Armour.** Above the chance of the strike, plus twice the weapon's accuracy and Kung Fu,
-   against the armour: stopped.
+1. **Parry.** The chance uses the attacker's strike against the target's parry. If the number is above this chance, the
+   target parries the attack.
+2. **The shield.** The target blocks the whole attack if it holds its guard up, has a shield and faces the attacker
+   within an eighth of a turn.
+3. **Armour.** The chance uses the strike, plus twice the weapon's accuracy and Kung Fu, against the target's armour.
+   If the number is above this chance, the armour stops the attack.
 
-What gets through does all its damage. **Armour never lessens the damage**, it only decides
-whether the attack gets through, and because one number serves both chances the smaller of
-the two is the chance of the attack.
+An attack that gets through does all its damage. **Armour never lessens the damage.** It only decides whether the attack
+gets through. Because one number serves both chances, the smaller of the two is the chance that the attack gets through.
 
-The totals:
+The three totals are these:
 
-- **Strike**: the [sheet's](../character-growth.md#what-the-attributes-give) attack + 2 × S. For the
-  second of two weapons the attack is 10 less, plus the skill for two weapons.
-- **Parry**: the sheet's + what the gear adds + 2 × Parry + Sneak / 2 + the heraldries + 5 with
-  status 12. A target that is asleep, held, in vines, charmed, of stone or blind has only what its
-  gear adds. Fear halves the part of the heraldries.
-- **Armour**: the sheet's + what the gear adds − the attacker's skill with the weapon, + 5 with
-  status 9, + 5 with status 12, + 10 in vines.
+- **Strike**: the attack of the [character sheet](../character-growth.md#what-the-attributes-give) + 2 × S. For the
+  second of two weapons, the attack is 10 less, plus the skill for two weapons.
+- **Parry**: the sheet's parry + what the gear adds + 2 × Parry + Sneak / 2 + the heraldries + 5 with status 12. A
+  target that is asleep, held, in vines, charmed, of stone or blind has only what its gear adds. Fear halves the part
+  of the heraldries.
+- **Armour**: the sheet's armour + what the gear adds − the attacker's skill with the weapon, + 5 with status 9, + 5
+  with status 12, + 10 in vines.
 
-**What a player wears** (`004defe0`). The sheet's armour is the rating, 0x6A of [the
-item](../../formats/tables/item-table.md), of the armour and the belt that it wears. The rating of a
-shield is kept apart, for the guard that is held up. What the gear adds to the armour, the
-strike, the parry, the damage and the wait is the sum of 0xA6 to 0xAE over everything worn,
-and of the weapons the one in the hand alone adds anything. [Gear that asks for more than its
-wearer has](../character-growth.md#what-the-attributes-give) takes its shortfall off the strike
-and the parry.
+**What a player wears** counts like this (`004defe0`):
 
-S is the sum of these, and beside it the damage in percent:
+- The sheet's armour is the rating of the armour and the belt that the player wears. The rating is field 0x6A of [the
+  item](../../formats/tables/item-table.md).
+- The rating of a shield is kept apart. It is used when the player holds the guard up.
+- What the gear adds to the armour, the strike, the parry, the damage and the wait is the sum of fields 0xA6 to 0xAE
+  over everything worn. Of the weapons, only the one in the hand adds anything.
+- [Gear can ask for more than its wearer has](../character-growth.md#what-the-attributes-give). The shortfall is then
+  taken off the strike and the parry.
+
+S is the sum of the values in this table. The table also lists what each one adds to the damage, in percent.
 
 | What | S | Damage |
 |---|---|---|
 | The weapon's skill, half of it on the second hit | + skill | |
-| What the gear adds, less the shortfall | its sum | its sum |
+| What the gear adds, less the shortfall | the gear's sum | the gear's sum |
 | Strength of a player | | Strength − 25 |
-| Heraldries | [their own](../character-growth.md#the-heraldries) | their own |
+| Heraldries | [each has its own](../character-growth.md#the-heraldries) | each has its own |
 | Axe, for a Dwarf; for any other player | +1; −2 | +10 |
 | From behind with Sneak; from the side | + Sneak; half | 25 + 10 × Backstab, 200 at the most; a third |
 | Weapon made against the target's type | +5 | twice, at the end |
@@ -81,105 +89,113 @@ S is the sum of these, and beside it the damage in percent:
 | Target blind; afraid, when none of those | +5; +2 | |
 | Target unseen; faint | −25; −15 | |
 | Attacker unseen; faint | +4; +2 | |
-| Target that cannot act or walk yet, unless it guards | +1 for each quarter of a second left, 5 at the most | |
+| Target that cannot act or walk yet, unless it guards | +1 for each quarter of a second that it still has to wait, 5 at the most | |
 | Target staggered or held | +4 | |
 | Status 1; status 12 of the attacker | +2; +5 | ; +35 |
 | Status 3 of either; status 4 of either | | +100; +50 |
 | Status 10 of the target, last | S / 2 − 10, and the attack halved | |
-| Status 5 of the attacker, before statuses 3 and 4 | | P / 2 − 50 |
-| [A spell on the weapon](damage.md#a-spell-on-the-weapon) | its own | its own |
+| Status 5 of the attacker, before statuses 3 and 4; P is the damage in percent | | P / 2 − 50 |
+| [A spell on the weapon](damage.md#a-spell-on-the-weapon) | the spell's own | the spell's own |
 
-Backstab counts for nothing without Sneak, and neither asks for hiding.
+Backstab counts for nothing without Sneak. Neither skill requires the attacker to be hidden.
 
-**The style of an attack** adds to it: the finisher of a combo has S +4, damage +100 % and
-strikes everybody within an arc; a kick has +100 %; the finisher of bare hands +300 or
-+400 %. The finisher with a weapon needs level 5 in its skill.
+**The style of an attack** adds more:
 
-**The damage** is the roll of the weapon, 0x7A of [the item](../../formats/tables/item-table.md), and the
-damage in percent on top, with the fraction as a chance of one more. A punch or a kick of Kung
-Fu, styles 0x2b to 0x2d and 0x2f to 0x3b, adds a roll from 1 to Kung Fu + 1 and half of Kung
-Fu, once the attack is past the armour. For those styles Kung Fu also stands for the skill of
-the weapon, in S and against the armour. The plain fists, styles 0x15 and 0x16, count no skill
-at all. A creature's attack on a player does 1 less half the time.
+- The finisher of a combo has S +4 and damage +100 %, and it hits everybody within an arc. The finisher with a weapon
+  needs level 5 in that weapon's skill.
+- A kick has damage +100 %.
+- The finisher of bare hands has damage +300 or +400 %.
+
+**The damage** is the damage roll of the weapon (field 0x7A of [the item](../../formats/tables/item-table.md)), plus the
+damage in percent. A fraction of a point is the chance of one more point.
+
+Kung Fu changes this:
+
+- A punch or a kick of Kung Fu (styles 0x2b to 0x2d and 0x2f to 0x3b) adds a roll from 1 to Kung Fu + 1, and half of
+  Kung Fu. This is added once the attack is past the armour.
+- For those styles, Kung Fu also takes the place of the weapon's skill, both in S and against the armour.
+- The plain fists (styles 0x15 and 0x16) count no skill at all.
+
+When a creature attacks a player, the attack does 1 less damage half the time.
 
 ## The attack delay
 
-A player waits for the attack interval of [the sheet](../character-growth.md#what-the-attributes-give)
-with what the gear adds; the heraldries, status 12 (a quarter) and status 7 (half) take their shares
-off one after the other, and 200 ms are left at the least. A bow adds 1,166 or 700 ms, a throw 600,
-a magic weapon its time of use.
+A player has to wait between attacks. The wait starts as the attack interval of [the character
+sheet](../character-growth.md#what-the-attributes-give), with what the gear adds. Then these take their shares off, one
+after the other:
 
-A creature waits 500 ms + field 0x128 of its record for an attack, 1,166 + that for a missile,
-and no less than the time that its [shot or throw](missiles.md#how-a-creature-shoots-and-throws) keeps it
-busy. After an attack it waits no less than the time for which [that
-attack](moves.md) keeps it from walking, and than the time that an attack
-of a combo takes. While it waits it [holds back, and may step aside or
-back](../creature-behaviour.md#steps-aside-and-back).
+- the heraldries,
+- status 12 (a quarter),
+- status 7 (half).
+
+At least 200 ms are always left. After that, a bow adds 1,166 or 700 ms, a throw adds 600 ms, and a magic weapon adds
+its time of use.
+
+A creature waits 500 ms + field 0x128 of its record for an attack, and 1,166 ms + that field for a missile. It also
+waits at least as long as:
+
+- its [shot or throw](missiles.md#how-a-creature-shoots-and-throws) keeps it busy,
+- [the attack that it just made](moves.md) keeps it from walking,
+- an attack of a combo takes.
+
+While a creature waits, it [holds back, and may step aside or back](../creature-behaviour.md#holding-back-and-stepping-aside).
 
 ## Oddities of the original
 
-- Collector's Edition: **a much stronger attacker hits less often**, by the second step of the
-  chance. A player with an attack of 200 against an armour of 20 gets through two times in
-  three, and one with 260 one time in twenty.
-- Collector's Edition: one number serves for the parry and the armour.
-- Collector's Edition: Backstab does nothing without Sneak, and Drain Life nothing with an attack.
-- Collector's Edition: the skills of a trap's missile are read from the memory before the
-  first character.
-- Both: a trap's missile is always blocked by a raised shield, whatever way the shield faces.
-- Both: the creature that a level places first pushes as hard as a player, apparently from
-  an index that is one too high.
-- Steam: the sheet shows a critical bonus of the gear (0xE8 of the item) that the attack
-  never reads, and nothing reads the power bonus (0xEA).
-- Steam: the speed in the equipment window is divided as whole numbers, so nearly every player
-  has 0 or 100 there.
+- Collector's Edition: **a much stronger attacker hits less often**, because of the second step of the chance. A player
+  with an attack of 200 against an armour of 20 gets through two times in three. A player with an attack of 260 gets
+  through one time in twenty.
+- Collector's Edition: one number serves for both the parry and the armour.
+- Collector's Edition: Backstab does nothing without Sneak, and Drain Life does nothing when it comes with an attack.
+- Collector's Edition: for a trap's missile, the game reads the skills from the memory before the first character.
+- Both: a raised shield always blocks a trap's missile, whatever way the shield faces.
+- Both: the creature that a level places first pushes as hard as a player. The cause is apparently an index that is
+  one too high.
+- Steam: the character sheet shows a critical bonus of the gear (field 0xE8 of the item), but the attack never reads it.
+  Nothing reads the power bonus (field 0xEA).
+- Steam: the equipment window divides the speed as whole numbers, so nearly every player has 0 or 100 there.
 - Steam: Kung Fu counts twice for the hit.
-- Both: the monsters of body types 32, 49, 64, 66 and 75 that strike have the plain attack
-  alone, action 10, and the set of animations that the five share has none for it. This is from
-  the files; what the running game shows was not seen.
-- Both: **a missile has no weight.** It flies level for as far as the world lets it, and one
-  that has missed somebody sinks at a flat 1,024 units a second, however steeply it was shot
-  up or down.
-- Both: an arrow that the parry or the armour stops is not stopped. It flies on through its
-  target like one that missed.
-- Both: the missile of a monster hits whatever is in its way, another monster too, with the
-  whole roll of an attack.
-- Both: nothing calls a shot off. A creature that is knocked back, and apparently one that
-  dies, still lets its arrow go when the time is up, since the action that was queued is not
-  taken back.
-- Both: a creature's arrows are counted and never used up.
-- Both: a player uses nothing up either. It shoots without an arrow in its pack, and a weapon
-  to throw is back in its hand a second after it left. This is from the code; the running
-  game was not seen.
-- Both: a creature with a weapon to throw and no melee weapon has an empty hand until its
-  target first comes within range. The goblin ballista stands unloaded until then.
-- Collector's Edition: the item that leaves is whatever the hand shows by then. A creature
-  that changes weapons between the start of a throw and the moment the weapon leaves throws
-  its blade. The Steam release lets only ammunition and weapons to throw fly.
-- Collector's Edition: the bow and the throw read the weapon of the first hand, though the
-  routine before them chose by the hand that attacks.
+- Both: the monsters of body types 32, 49, 64, 66 and 75 that fight hand to hand have only the plain attack (action
+  10). The set of animations that the five body types share has no animation for it. This is from the files; what the
+  running game shows was not seen.
+- Both: **a missile has no weight.** It flies level for as far as the world lets it. A missile that has missed somebody
+  sinks at a flat 1,024 units a second, however steeply it was shot up or down.
+- Both: an arrow is not stopped when the parry or the armour stops its attack. It flies on through its target like an
+  arrow that missed.
+- Both: a monster's missile hits whatever is in its way, also another monster, with the whole roll of an attack.
+- Both: nothing calls a shot off. A creature that is knocked back, and apparently a creature that dies, still lets its
+  arrow go when the time is up. The game does not take the queued action back.
+- Both: the game counts a creature's arrows but never uses them up.
+- Both: a player uses nothing up either. The player shoots without an arrow in the pack, and a weapon to throw is back
+  in the hand a second after it left. This is from the code; the running game was not seen.
+- Both: a creature with a weapon to throw and no melee weapon has an empty hand until its target first comes within
+  range. The goblin ballista stands unloaded until then.
+- Collector's Edition: the item that flies is whatever the hand shows at the moment of release. A creature that changes
+  weapons between the start of a throw and that moment throws its blade. Steam lets only ammunition and weapons to throw
+  fly.
+- Collector's Edition: the bow and the throw read the weapon of the first hand, although the routine before them chose
+  by the hand that attacks.
 
 ## Open points
 
-- Whether the Steam release counts the time for which an attack keeps a player from walking down
-  faster with its level. The routine that starts the attack hands it over whole; the one that counts
-  it down was read for the Collector's Edition alone (`0049a4a0`).
-- The combos of a player, the attack of a held button and the skills in an attack are read from
-  the code and were not compared with the running game.
-- What gives a player the weapon stance 4, two swords: the routine that dresses it sets 3 for any
-  second weapon, so only the stance of an item could.
-- What the action button does with a prop whose kind has flag `0x4000` in front of the player: it
-  calls `004acd10` in place of a swing.
-- The attacks of the body types, the steps aside and back and the rule by which a hit makes
-  a creature step back are read from the code and were not compared with the running game.
-- The offset of the heading of a player's missile that flies at nobody (`006a3530`), which was
-  not followed.
-- Whether a creature that dies with a shot under way still lets it go. Nothing that was read takes
-  the queued action back.
-- What state 0x12 is, in which a creature of the Steam release may shoot as well.
-- The state of a target that is aimed at a quarter of its height up, not at 0.75.
-- Whether a held key presses the block button again and again, as a keyboard repeats a key.
-  The command sets the bit of a press each time that it runs (`004156f0`); the mouse sets it
-  once for a click.
+- Whether Steam counts down the time for which an attack keeps a player from walking faster for a player of a higher
+  level. The routine that starts the attack passes on the whole time. The routine that counts it down was read for the
+  Collector's Edition only (`0049a4a0`).
+- Whether the combos of a player, the attack of a held button and the skills in an attack are as the running game does
+  them. They are read from the code and were not compared with it.
+- What gives a player the weapon stance 4, two swords. The routine that dresses the player sets stance 3 for any second
+  weapon, so only the stance of an item could give stance 4.
+- What the action button does when the player faces a prop whose kind has flag `0x4000`. The button then calls
+  `004acd10` in place of a swing.
+- Whether the attacks of the body types, the steps aside and back, and the rule by which a hit makes a creature step
+  back are as the running game does them. They are read from the code and were not compared with it.
+- The offset of the heading of a player's missile that flies at nobody (`006a3530`).
+- Whether a creature that dies with a shot under way still lets it go. No code that takes the queued action
+  back is known.
+- What state 0x12 is. A creature of the Steam version may shoot in that state as well.
+- Which state of a target makes missiles aim a quarter of the way up its height, not at 0.75.
+- Whether a held key presses the block button again and again, as a keyboard repeats a key. The block command sets the
+  bit of a press each time that it runs (`004156f0`). The mouse sets the bit once for a click.
 
 ## Where it is in the code of the games
 

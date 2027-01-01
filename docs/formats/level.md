@@ -1,12 +1,11 @@
 # Level files
 
-A level is a set of files sharing one stem in the install root, for example `Inn21.bsp`,
-`Inn21.twd`, `Inn21.lf`. File names are matched without regard to case; the installs mix
-`crypt32.bsp` with `Crypt32.twd`.
+A level is a set of files in the install root that share one stem, for example `Inn21.bsp`, `Inn21.twd` and `Inn21.lf`.
+The game ignores case in file names: the installs mix `crypt32.bsp` with `Crypt32.twd`.
 
-The Collector's Edition has 40 levels. The Steam release has the same 40 plus `bsp_blank`
-and `camtestA01`. Every file of the 40 shared levels is byte-identical in both releases
-except `interior_weaponshop11.bol`, where one monster is placed elsewhere.
+The Collector's Edition has 40 levels. Steam has the same 40, plus `bsp_blank` and `camtestA01`. All files of the 40
+shared levels are byte-identical in both versions except `interior_weaponshop11.bol`, in which one monster is placed
+elsewhere.
 
 | Files | Contents | Largest | Reader |
 |---|---|---|---|
@@ -18,30 +17,28 @@ except `interior_weaponshop11.bol`, where one monster is placed elsewhere.
 | `.bol` | Props, monsters and items placed in the level | 25 KiB | `LevelObjects` |
 | `.lfs`, `.lss`, `.db` | Not read by the game, see [below](#files-the-game-does-not-read) | | none |
 
-Every reader checks the references it can check on its own (indices, offsets, counts) and
-throws `FormatError` on a file that breaks them. The readers parse all 82 levels of both
-installs.
+Each reader checks every reference that it can check on its own (indices, offsets, counts) and throws `FormatError` on a
+file that breaks one. The readers parse all 82 levels of both installs.
 
-The scene tables (`D6BOUNnn.DAT` and the like) belong to a segment, not to a level, see
-[scene-tables.md](tables/scene-tables.md). How the game draws what these files hold is in
-[level-drawing.md](../systems/level-drawing.md).
+The scene tables (`D6BOUNnn.DAT` and the like) belong to a segment, not to a level: see
+[scene-tables.md](tables/scene-tables.md). [level-drawing.md](../systems/level-drawing.md) describes how the game draws
+what the level files hold.
 
-Where a level is placed in the world, and which `.bol` file it gets, depends on the segment
-that loads it: see [segment-table.md](tables/segment-table.md).
+The segment that loads a level decides where the level is placed in the world and which `.bol` file it gets: see
+[segment-table.md](tables/segment-table.md).
 
 ## Units and axes
 
 - Y is up. Floors are planes whose normal points along Y.
-- Lengths in `.bsp`, `.lgt` and `.nvs` are in level units. The game multiplies them by 16 to
-  get world units and then adds the level's origin in the world
-  (`world_units_per_level_unit`).
+- Lengths in `.bsp`, `.lgt` and `.nvs` are in level units. To get a position in the world, the game multiplies them by
+  16, which gives world units (`world_units_per_level_unit`), and then adds the level's origin in the world.
 - Positions in `.bol` are already in world units, measured from the level's origin.
-- Angles in `.bol` count 1024 to a full turn.
+- Angles in `.bol` are counted with 1024 to a full turn.
 
 ## Geometry: `.bsp`
 
-The layout is Quake's BSP with the 16-bit indices widened to 32 bits, a few fields added and
-the texture and lighting lumps put to other uses.
+The layout is that of Quake's BSP, with these differences: the 16-bit indices are widened to 32 bits, a few fields are
+added, and the texture and lighting lumps are used for other things.
 
 | Offset | Type | Meaning |
 |---|---|---|
@@ -66,8 +63,8 @@ the texture and lighting lumps put to other uses.
 | 13 | Surface edges: i32 | 4 |
 | 14 | Models | 68 |
 
-The game refuses a level with 39,999 nodes or 79,999 faces, or more. The largest shipped
-level, `moors79`, has 32,899 and 63,924.
+The game refuses a level with 39,999 nodes or more, or with 79,999 faces or more. The largest shipped level, `moors79`,
+has 32,899 nodes and 63,924 faces.
 
 ### Plane
 
@@ -94,25 +91,24 @@ level, `moors79`, has 32,899 and 63,924.
 |---|---|---|
 | 0 | 4 floats | S axis `a, b, c` and offset `d`: with `p` a position relative to the anchor, texture s = 4 · (p.x·a + p.y·b + p.z·c) + d, in texels |
 | 16 | 4 floats | T axis and offset, likewise |
-| 32 | 3 floats | Anchor: a point on the plane of the faces that use this record, which the texture is measured from. The `.lfs` lightmaps are measured from it too, see [below](#files-the-game-does-not-read) |
+| 32 | 3 floats | Anchor: a point on the plane of the faces that use this record. The texture is measured from this point, and so are the `.lfs` lightmaps, see [below](#files-the-game-does-not-read) |
 | 44 | i32 | Texture, see below |
 | 48 | u32 | 0 in every level. The game uses it as a scratch mark while it binds textures |
 
-The texture field is −1 for a face without a texture (315 records), which the game does not
-draw. Otherwise its low 12 bits are the index of a texture in the level's `.twd`. Dividing s
-and t by the texture's size gives texture coordinates, with t counted from the texture's
-top. The axes are 0.5 long as a rule, two texels to a level unit, and the offsets are whole
-numbers. [level-drawing.md](../systems/level-drawing.md#texture-coordinates) has the rule as
-the game computes it and how it was checked on the files; `odl::level::texture_coordinates`
-applies it.
+The texture field is −1 for a face without a texture (315 records), and the game does not draw such a face. Otherwise
+the low 12 bits of the field are the index of a texture in the level's `.twd`. Dividing s and t by the size of the
+texture gives the texture coordinates, with t counted from the top of the texture. As a rule the axes are 0.5 long,
+which gives two texels to a level unit, and the offsets are whole numbers.
+[level-drawing.md](../systems/level-drawing.md#texture-coordinates) has the rule as the game computes it and how it was
+checked on the files. `odl::level::texture_coordinates` applies the rule.
 
-Higher bits of the texture field are flags:
+The higher bits of the texture field are flags:
 
 | Bit | Seen on | What the game does |
 |---|---|---|
-| `0x1000`, `0x4000`, `0x10000` | `0x1000` on 3 records: hot coals and mercury in `moors79`, rubble in `oldkeep79` | Cleared when the level is loaded. The faces with `0x1000` lie on the [leaves of contents −4](#leaf) |
-| `0x2000`, `0x8000` | `0x8000` on 58 records: water, lava, `grey` and a few others | The face is skipped when textures are bound, and is not drawn as a wall. With `0x8000` and a side field of 0 it makes [a water surface](../systems/level-drawing.md#water), which does not show the texture the record names. Such faces come in pairs, one of each side on the same vertices |
-| `0x20000` | 20 records: stained-glass windows and `bluishstonelght` | The texture is [stretched](../systems/level-drawing.md#stretched-textures): the longer its axes, the larger it is laid |
+| `0x1000`, `0x4000`, `0x10000` | `0x1000` on 3 records: hot coals and mercury in `moors79`, rubble in `oldkeep79` | The game clears these bits when it loads the level. The faces with `0x1000` lie on the [leaves of contents −4](#leaf) |
+| `0x2000`, `0x8000` | `0x8000` on 58 records: water, lava, `grey` and a few others | The game skips the face when it binds textures, and does not draw it as a wall. A face with `0x8000` and a side field of 0 makes [a water surface](../systems/level-drawing.md#water), which does not show the texture that the record names. Such faces come in pairs on the same vertices, one face for each side |
+| `0x20000` | 20 records: stained-glass windows and `bluishstonelght` | The texture is [stretched](../systems/level-drawing.md#stretched-textures): the longer the texture's axes are, the larger the texture is laid |
 
 ### Face
 
@@ -126,13 +122,12 @@ Higher bits of the texture field are flags:
 | 18 | 4 × u8 | Quake's light styles; 255 everywhere |
 | 22 | i32 | Quake's lightmap offset; −1 everywhere. Lighting is in `.lf` and `.ls` |
 
-A face's vertices come from its surface edges in order. A surface edge `e` ≥ 0 gives the
-first vertex of edge `e`; a negative one gives the second vertex of edge `−e`. Faces have 3
-to 28 vertices, wound clockwise as seen from the front of the face.
+The surface edges of a face give its vertices in order. A surface edge `e` ≥ 0 gives the first vertex of edge `e`. A
+negative surface edge gives the second vertex of edge `−e`. A face has 3 to 28 vertices, wound clockwise as seen from
+the front of the face.
 
-After loading, the game computes one bit per vertex of each face from the cross product of
-the two edges that meet there. It appears to tell real corners from collinear vertices on a
-straight edge.
+After loading a level, the game computes one bit for each vertex of each face, from the cross product of the two edges
+that meet at the vertex. The bit appears to tell real corners from vertices that lie collinear on a straight edge.
 
 ### Clip node
 
@@ -153,33 +148,35 @@ straight edge.
 | 24 | u32 | Number of mark surfaces |
 | 28 | 4 × u8 | See [open points](#open-points) |
 
-Leaf 0 is the one solid leaf: every solid side of a node points to it, and every other leaf
-is the child of exactly one node. Contents −3 marks 2,877 leaves, −4 marks 11 and −5 none.
+Leaf 0 is the only solid leaf. Every solid side of a node points to it, and every other leaf is the child of exactly one
+node. 2,877 leaves have contents −3, 11 have −4 and none has −5.
 
-The game asks what a point is in (`00405470`, Steam `00407c90`), and of the liquids it knows
-two: −3 is water and −5 is lava. No level has a leaf of lava. The lava of the two levels that
-have any, `dungc193` and `KhadsChamber34`, lies in leaves of contents −3 as water does, and
-[is water](../systems/player-movement.md#in-water) to a player that walks into it.
+The game can ask what the contents at a point are (`00405470`, Steam `00407c90`). It knows two liquids: −3 is water and
+−5 is lava. No level has a leaf of lava. Two levels have lava, `dungc193` and `KhadsChamber34`. Their lava lies in
+leaves of contents −3, as water does, and for a player who walks into it the lava
+[is water](../systems/player-movement.md#in-water).
 
-The 11 leaves of contents −4 are in two levels: a bed of hot coals and a pool of mercury in
-`moors79`, and the rubble that lies across `oldkeep79`. The faces on top of each have
-[texture flag `0x1000`](#texture-info), and come in pairs as the faces of water do with
-`0x8000`. It is the value that Quake's format has for slime, a third liquid of the level
-compiler. Neither release asks for it anywhere: every caller of the routine above compares
-with −3, −5 or −1. So a body in such a leaf is in the open, and does not swim, and a
-[waypoint](#waypoints-nvs-and-l2n) there gets no flag. Only two line traces meet these
-leaves, by what they are not. The one that ends at whatever is not open (`00406280`), which
-the effects ask for (`00416f10`), ends at one as at water. The one that goes through a
-liquid to where it ends (`00406430`), by which the game finds the surface of water
-(`004172f0`), goes through one as through water.
+The 11 leaves of contents −4 are in two levels: a bed of hot coals and a pool of mercury in `moors79`, and the rubble
+that lies across `oldkeep79`. The faces on top of each of these have [texture flag `0x1000`](#texture-info), and come in
+pairs, as the faces of water do with `0x8000`.
+
+In Quake's format, −4 is the value for slime, a third liquid of the level compiler. Neither version of the game asks for
+it anywhere: every caller of the routine above compares with −3, −5 or −1. So a body in such a leaf counts as being in
+the open and does not swim, and a [waypoint](#waypoints-nvs-and-l2n) there gets no flag.
+
+Only two line traces treat these leaves as anything special, and only because the leaves are not something else:
+
+- One trace ends at whatever is not open (`00406280`). The effects use it (`00416f10`). It ends at such a leaf as it
+  does at water.
+- The other trace goes through a liquid to where the liquid ends (`00406430`). The game finds the surface of water with
+  it (`004172f0`). It goes through such a leaf as it does through water.
 
 ### Visibility
 
-A leaf's visibility data is its potentially visible set (PVS), a bit vector with one bit per
-leaf starting with leaf 1, least significant bit first. The vector covers as many leaves as
-the first model's visible leaf count. It is run-length coded as in Quake: a zero byte is
-followed by a count of zero bytes it stands for; any other byte is copied. In every level
-each leaf that has visibility data can see itself.
+The visibility data of a leaf is its potentially visible set (PVS). The set is a bit vector with one bit per leaf,
+starting with leaf 1, least significant bit first. The vector covers as many leaves as the visible leaf count of the
+first model. It is run-length coded as in Quake: a zero byte is followed by the number of zero bytes that it stands for,
+and any other byte is copied. In every level, each leaf that has visibility data can see itself.
 
 `LevelBsp::visible_leaves` expands one bit vector. A leaf without data is treated as seeing
 everything.
@@ -197,10 +194,9 @@ everything.
 | 60 | u32 | Number of faces |
 | 64 | u32 | Kind: 0 the level itself, 1 a sliding door, 2 a rotating door |
 
-Model 0 is the level. Every other model belongs to exactly one `func_door` entity, and its
-kind equals that entity's `d6type`. The game does not read the kind: when it reads the
-entities it writes in its place the number of the door that the model belongs to
-(`00408e70`).
+Model 0 is the level. Every other model belongs to exactly one `func_door` entity, and the kind of the model equals the
+`d6type` of that entity. The game does not read the kind. When it reads the entities, it overwrites the kind field with
+the number of the door that the model belongs to (`00408e70`).
 
 ### Entities
 
@@ -213,61 +209,62 @@ Three classes occur.
 | `func_door` | `model`, `d6entid`, `d6type`, `d6axis`, `d6maxmove`, `d6rotx`, `d6roty`, `d6rotz`, `d6flags`: see [below](#doors) |
 | `light` | `origin`, `d6light` (radius), `d6entid`, `d6type` (always `3`) |
 
-The `light` entities are only a part of the level's lights. The full list is in `.lgt`, where
-2,193 of the 2,282 light entities appear with the same position, radius and id.
+The `light` entities are only some of the lights of a level. The full list is in `.lgt`. Of the 2,282 light entities,
+2,193 appear there with the same position, radius and id.
 
 ### Doors
 
-The game makes a door of every entity that has a `model` key, whatever its class, and keeps
-nothing of the others (`00408e70`). A door is any model of the level that the game's events
-move, whether it looks like a door or not.
+The game makes a door of every entity that has a `model` key, whatever the class of the entity, and keeps nothing of the
+other entities (`00408e70`). A door is any model of the level that the events of the game move, whether or not it looks
+like a door.
 
 | Key | Meaning |
 |---|---|
 | `model` | `*N`: the model the door is made of |
-| `d6entid` | The door's id. An event names a door by the level's slot × 100000 + this id. The game's table of ids has room for 2,048 |
+| `d6entid` | The id of the door. An event names a door by the slot of the level × 100000 + this id. The game's table of ids has room for 2,048 |
 | `d6type` | 1 for a door that slides, 2 for one that rotates |
 | `d6axis` | 0, 1 or 2 for x, y or z: the axis the door slides along or rotates about |
-| `d6maxmove` | Where the door is when open, counted from where the file has it: in level units along the axis for a door that slides, in 1024ths of a turn about it for one that rotates. Its sign is the direction the door moves in |
-| `d6rotx`, `d6roty`, `d6rotz` | For a door that rotates, a point on its axis of rotation, in level units. Zero for one that slides |
+| `d6maxmove` | Where the door is when it is open, counted from where the file has it. For a door that slides, it is in level units along the axis. For a door that rotates, it is in 1024ths of a turn about the axis. The sign is the direction in which the door moves |
+| `d6rotx`, `d6roty`, `d6rotz` | For a door that rotates, a point on its axis of rotation, in level units. Zero for a door that slides |
 | `d6flags` | `0` in every level |
-| `d6string` | Up to 15 characters that the game keeps with the door. No level has the key |
+| `d6string` | Up to 15 characters that the game keeps with the door. No level has this key |
 
-The vertices of a door are in its shut position, in the level's own coordinates like every
-other vertex of the file, and its model's origin is zero. A rotating door whose `d6maxmove`
-is 1024 or −1024 has no open and no shut position: it rotates on, one way.
-[level-drawing.md](../systems/level-drawing.md#doors) has how the game moves a door and
-draws it where it has moved to.
+The file has the vertices of a door in the shut position of the door, in the level's own coordinates like every other
+vertex. The origin of the door's model is zero. A rotating door with a `d6maxmove` of 1024 or −1024 has no open and no
+shut position: it keeps rotating in one direction. [level-drawing.md](../systems/level-drawing.md#doors) describes how
+the game moves a door and draws it in its new position.
 
-Either release has 493 doors, in 35 of its levels. 322 slide, 60 along x, 211 along y and 51
-along z, by 8 to 1,312 units. 171 rotate, 159 of them about y: 162 by a quarter turn one way
-or the other, seven by 308, 384 or 480, and two of `moors79` without end. Every number is an
-integer. The ids of a level's doors differ and run from 0 to 115.
+Each version has 493 doors, in 35 of its levels. All their numbers are integers, and the ids of the doors in a
+level differ from each other and run from 0 to 115.
 
-`odl::level::doors_of` reads them, and `dltool levelents <file.bsp>` lists them.
+- 322 doors slide: 60 along x, 211 along y and 51 along z, by 8 to 1,312 units.
+- 171 doors rotate, 159 of them about y. 162 rotate by a quarter turn one way or the other, seven by 308, 384 or 480,
+  and two doors of `moors79` rotate without end.
+
+`odl::level::doors_of` reads the doors, and `dltool levelents <file.bsp>` lists them.
 
 ## Textures: `.twd`
 
 | Offset | Type | Meaning |
 |---|---|---|
-| 0 | i32 | −666 when every texture has 4 mip levels. Without it this field is the count and textures have one mip level |
+| 0 | i32 | −666 when every texture has 4 mip levels. In a file without this marker, this field is the number of textures and each texture has one mip level |
 | 4 | u32 | Number of textures |
 
 Then for each texture:
 
 | Offset | Type | Meaning |
 |---|---|---|
-| 0 | char[80] | The source bitmap's path with its dot replaced by a NUL, for example `dungmain\bluishstonelght`, NUL, `bmp`, NUL. Bytes after that are leftovers |
+| 0 | char[80] | The path of the source bitmap, with the dot replaced by a NUL, for example `dungmain\bluishstonelght`, NUL, `bmp`, NUL. The bytes after that are leftovers |
 | 80 | u32 | Width |
 | 84 | u32 | Height |
-| 88 | u16[] | Pixels of each mip level, largest first, each level half the size of the one before. Rows run top to bottom |
+| 88 | u16[] | The pixels of each mip level, largest level first, each level half the size of the one before. Rows run from top to bottom |
 
-Pixels are RGB565. Width and height must be equal and 512, 256 or 128; the game stops with
-"Invalid Texture Size in WADFILE" otherwise. Every shipped file has the −666 marker. Across
-both installs there are 2,891 textures: 2,275 of 256, 398 of 512, 218 of 128.
+Pixels are RGB565. A texture has to be square, 512, 256 or 128 on each side. Otherwise the game stops with "Invalid
+Texture Size in WADFILE". Every shipped file has the −666 marker. The two installs have 2,891 textures between them:
+2,275 of size 256, 398 of size 512 and 218 of size 128.
 
-The game identifies a texture by the part of the name before the NUL and shares one copy
-between levels that are loaded together.
+The game identifies a texture by the part of the name before the NUL. Levels that are loaded together share one copy of
+it.
 
 ## Lightmaps: `.lf` and `.ls`
 
@@ -283,18 +280,18 @@ between levels that are loaded together.
 | Offset | Type | Meaning |
 |---|---|---|
 | 0 | i32 | Position of the first sample along the lightmap's s axis, in level units |
-| 4 | i32 | Likewise along its t axis |
+| 4 | i32 | The same along the lightmap's t axis |
 | 8 | i32 | Width in samples |
 | 12 | i32 | Height in samples |
 | 16 | u32 | Width × height |
 | 20 | i32 | Byte offset of the face's samples in `.ls`, after its 4-byte header |
 
-A face without lighting has all six fields at zero. The game keeps the first four fields as
-16-bit integers. While loading it brightens every sample a little (red +2, green +4, blue
-+3, each clamped), and converts to RGB555 when the display needs that.
+A face without lighting has zero in all six fields. The game keeps the first four fields as 16-bit integers. While
+loading, it brightens every sample a little (red +2, green +4, blue +3, each clamped), and converts the samples to
+RGB555 when the display needs that.
 
-Samples lie on a grid of 64 level units (`LevelLightmaps::luxel_size`) along two coordinate
-axes chosen from the face's plane (`lightmap_axes`). The game keeps that size in a global
+The samples lie on a grid with a spacing of 64 level units (`LevelLightmaps::luxel_size`). The grid runs along two
+coordinate axes, which are chosen by the plane of the face (`lightmap_axes`). The game keeps the spacing in a global
 (1.5C `0060070c`), which the segment loader sets to 64 for every segment with levels.
 
 | Plane type | s axis | t axis |
@@ -305,37 +302,38 @@ axes chosen from the face's plane (`lightmap_axes`). The game keeps that size in
 | 4, normal's Y at least 0.95 | X | Z |
 | 4 otherwise | Z and Y when the normal's X outweighs its Z, else X and Y | |
 
-The rectangle reaches one sample beyond the face on every side. With `lo` and `hi` the
-smallest and largest coordinate of the face's vertices on an axis, the first sample is at
-`floor(lo / 64) × 64 − 64` and the last at `ceil(hi / 64) × 64 + 64`.
+The rectangle of samples reaches one sample beyond the face on every side. Let `lo` and `hi` be the smallest and the
+largest coordinate of the face's vertices on an axis. The first sample on that axis is at `floor(lo / 64) × 64 − 64` and
+the last one at `ceil(hi / 64) × 64 + 64`.
 
-The rule of the rectangle was derived from the files, not from the level compiler, and
-reproduces the rectangle of all 507,002 lit faces of the Collector's Edition. The axes are
-those the game's drawing code takes from a plane (1.5C `00404cd0`).
+This rule for the rectangle was worked out from the files, not from the level compiler. It reproduces the rectangle of
+all 507,002 lit faces of the Collector's Edition. The axes are those that the drawing code of the game takes from a
+plane (1.5C `00404cd0`).
 
 ### Where the samples were taken
 
-The files do not say at which point of the face the level compiler computed a sample. The
-light itself does: under a light of the `.lgt` that lies over the interior of a face, the
-samples are brightest at the light's foot and darken with the distance from it. On some two
-hundred such faces of the Collector's Edition, the samples fit best when sample `k` is taken
-to lie a quarter of a step past grid point `k`, on both axes:
+The files do not say at which point of the face the level compiler computed a sample, but the light itself does. Where a
+light of the `.lgt` lies over the interior of a face, the samples are brightest at the foot of the light and get darker
+with the distance from the foot. On some two hundred such faces of the Collector's Edition, the samples fit best when
+sample `k` is taken to lie a quarter of a step past grid point `k`, on both axes:
 
 ```
 position of sample k = first sample + 64 × (k + 0.25)
 ```
 
-With the samples taken to lie on the grid points instead, the brightest spot, computed from
-the brightest sample and the two beside it, falls a median 0.26 steps short of the light's
-foot on either axis. And of offsets an eighth of a step apart, a quarter makes the
-brightness of the samples around the foot follow the distance best, for nearly half of the
-faces and on average. This is a measurement. Averaging four points taken half a step apart
-would give such a quarter, but the level compiler has not been seen.
+This is a measurement, made in two ways:
+
+- The brightest spot on a face can be computed from the brightest sample and the two samples beside it. If the samples
+  are taken to lie on the grid points, that spot falls a median 0.26 steps short of the foot of the light on either
+  axis.
+- Offsets were compared in steps of an eighth. With a quarter, the brightness of the samples around the foot follows the
+  distance best, both for nearly half of the faces and on average.
+
+Averaging four points taken half a step apart would give such a quarter, but the level compiler has not been seen.
 
 ## Lights: `.lgt`, `.rgb`, `.int`
 
-The three files list the same lights in the same order. The number of lights is the size of
-`.lgt` divided by 16.
+The three files list the same lights in the same order. The number of lights is the size of `.lgt` divided by 16.
 
 `.lgt`, 16 bytes per light:
 
@@ -347,23 +345,23 @@ The three files list the same lights in the same order. The number of lights is 
 `.rgb`, 4 bytes per light: red, green, blue, and a zero byte. Without the file every light
 is white.
 
-`.int` starts with a u32 the game skips. It is not the number of lights; it looks like the
-editor's count of entities. Then 12 bytes per light:
+`.int` starts with a u32 that the game skips. It is not the number of lights; it looks like the editor's count of
+entities. Then follow 12 bytes per light:
 
 | Offset | Type | Meaning |
 |---|---|---|
 | 0 | u32 | Intensity: 0 to 250 for most lights, at most 12,000. Without the file it is 0 |
-| 4 | u32 | Entity id, unique in the level; equals `d6entid` of the matching `light` entity |
-| 8 | u32 | Zero except on 20 lights each of `dungC180at512` and `dungC193` and one of `swampinterior_south_only14`, see [open points](#open-points) |
+| 4 | u32 | Entity id, unique in the level; equals the `d6entid` of the matching `light` entity |
+| 8 | u32 | Zero except on 20 lights each of `dungC180at512` and `dungC193` and on one light of `swampinterior_south_only14`, see [open points](#open-points) |
 
-Followed down the BSP tree, 6,109 of the 6,265 lights land in an open or liquid leaf whose
-bounding box contains them. The other 156 sit inside solid geometry.
+When the position of each light is followed down the BSP tree, 6,109 of the 6,265 lights land in an open or liquid leaf
+whose bounding box contains them. The other 156 sit inside solid geometry.
 
-Besides the lightmaps, which were made from them, these lights are what lights the props
-and creatures of the level. For that the game keeps position, radius and colour and does
-not use the intensity: [model-drawing.md](../systems/model-drawing.md#the-light). The
-radius times 20 is the light's range in world units, so times 1.25 in level units. The
-radii go from 0 to 12,000; half the lights have 250 or less.
+The lightmaps were made from these lights. The lights also light the props and creatures of the level. For that, the
+game keeps position, radius and colour, and does not use the intensity: see
+[model-drawing.md](../systems/model-drawing.md#the-light). The range of a light in world units is its radius times 20,
+which is the radius times 1.25 in level units. The radii go from 0 to 12,000, and half of the lights have a radius of
+250 or less.
 
 ## Waypoints: `.nvs` and `.l2n`
 
@@ -372,7 +370,7 @@ radii go from 0 to 12,000; half the lights have 250 or less.
 | Offset | Type | Meaning |
 |---|---|---|
 | 0 | i32 | −666 |
-| 4 | u32 | Skipped by the game. At least the number of waypoints, usually the highest id plus one |
+| 4 | u32 | The game skips it. It is at least the number of waypoints, usually the highest id plus one |
 | 8 | u32 | Number of waypoints |
 
 Then 32 bytes per waypoint:
@@ -380,145 +378,147 @@ Then 32 bytes per waypoint:
 | Offset | Type | Meaning |
 |---|---|---|
 | 0 | 3 floats | Position, in level units |
-| 12 | f32 | 0. Any other number would keep out creatures wider than it |
+| 12 | f32 | 0. With any other number, creatures that are wider than that number would be kept out |
 | 16 | 6 × i16 | Linked waypoints by index, −1 for an unused slot |
-| 28 | u16 | Flags; bits `0x01`, `0x02`, `0x08`, `0x10`, `0x20` occur. [creature-behaviour.md](../systems/creature-behaviour.md#wandering) has what creatures do by them. An event that moves a [door](#doors) sets bit `0x01` of the waypoint it names when the door has shut and clears it when the door has opened (`0045ae10`) |
-| 30 | u16 | Id, unique in the level and below 20,000. The game builds a table from id to waypoint, by which the events that move doors find theirs |
+| 28 | u16 | Flags; the bits `0x01`, `0x02`, `0x08`, `0x10` and `0x20` occur. [creature-behaviour.md](../systems/creature-behaviour.md#wandering) describes what creatures do according to them. An event that moves a [door](#doors) names a waypoint. The game sets bit `0x01` of that waypoint when the door has shut, and clears it when the door has opened (`0045ae10`) |
+| 30 | u16 | Id, unique in the level and below 20,000. The game builds a table from id to waypoint. The events that move doors find their waypoint in this table |
 
-`.l2n` has one i32 per leaf of the `.bsp`: the index of that leaf's waypoint, or −1.
+`.l2n` has one i32 per leaf of the `.bsp`: the index of the waypoint of that leaf, or −1.
 
-In memory the game numbers waypoints from 1 and keeps 0 for "none", so it adds 1 to every
-link and every `.l2n` entry while loading.
+In memory, the game numbers waypoints from 1 and uses 0 for "none". So while loading it adds 1 to every link and to
+every `.l2n` entry.
 
 ## Objects: `.bol`
 
-64-byte records. The first one only holds the total number of records as a u32, itself
-included. The others each place one object:
+The file is a series of 64-byte records. The first record only holds the total number of records, itself included, as a
+u32. Each of the other records places one object:
 
 | Offset | Type | Meaning |
 |---|---|---|
 | 0 | char | Kind: `P` prop, `M` monster, `I` item |
 | 1 | char[3] | Number, three decimal digits: a `D6PROP.DAT` record, a `D6MONS.DAT` record, or an item |
 | 4 | 3 floats | Position, in world units from the level's origin |
-| 16 | 3 floats | Angles about X, Y and Z, 1024 to the turn; whole numbers in every file. How they rotate a prop is in [model-drawing.md](../systems/model-drawing.md#the-transform-of-a-prop) |
+| 16 | 3 floats | Angles about X, Y and Z, 1024 to the turn; whole numbers in every file. [model-drawing.md](../systems/model-drawing.md#the-transform-of-a-prop) describes how they rotate a prop |
 | 28 | u32 | 0 |
-| 32 | 4 × u8 | Options, by kind, below |
+| 32 | 4 × u8 | Options, which depend on the kind, see below |
 | 36 | 28 bytes | 0 |
 
 The game skips records of any other kind. 21 records of kind `B` exist, all numbered 000.
 
-The game keeps a handle for each object under its record number, counted from 1 and offset
-by the objects of the levels loaded before.
+The game keeps a handle for each object under its record number. The number is counted from 1 and offset by the number
+of objects of the levels that were loaded before.
 
 Options:
 
 | Kind | Byte | Meaning |
 |---|---|---|
-| Prop | 0 | Non-zero hides the prop: the game makes it and does not draw it. 64 props |
-| Prop | 1 | Non-zero sets object flag `0x20000`: the prop can only be [used](../systems/scene-logic.md#using-a-prop) from its front |
-| Prop | 2 | Non-zero sets object flag `0x40000`: the prop [cannot be used](../systems/effects/carried-emitters.md#the-changes). 4 props |
-| Prop | 3 | Bit `0x01` sets object flag `0x100000`: using the prop takes no clear line. Bit `0x02` keeps the prop from being set down on the ground, see below |
-| Monster | 0 | [Spawn flags](../systems/monsters-and-items.md#a-monster): `0x01` has the monster wait, `0x08` keeps it where it is stored, `0x10` has it hide |
-| Monster | 1 | Its instance number: 0 to 5, or 98 and 99 for [statues](../systems/creature-behaviour.md#who-does-anything) |
-| Item | 0 | Bit `0x02` gives an item that has no emitter of its own [a column of smoke](../systems/effects/carried-emitters.md#an-item-that-lies-in-the-world). One item of each release has 2, the others 0 |
+| Prop | 0 | A value other than zero hides the prop: the game makes the prop and does not draw it. 64 props |
+| Prop | 1 | A value other than zero sets object flag `0x20000`: the prop can only be [used](../systems/scene-logic.md#using-a-prop) from its front |
+| Prop | 2 | A value other than zero sets object flag `0x40000`: the prop [cannot be used](../systems/effects/carried-emitters.md#the-changes-to-a-prop). 4 props |
+| Prop | 3 | Bit `0x01` sets object flag `0x100000`: the prop can be used without a clear line to it. Bit `0x02` keeps the prop from being set down on the ground, see below |
+| Monster | 0 | [Spawn flags](../systems/monsters-and-items.md#a-monster): with `0x01` the monster waits, with `0x08` it stays where it is stored, with `0x10` it hides |
+| Monster | 1 | The instance number of the monster: 0 to 5, or 98 and 99 for [statues](../systems/creature-behaviour.md#which-creatures-are-active) |
+| Item | 0 | Bit `0x02` gives [a column of smoke](../systems/effects/carried-emitters.md#an-item-that-lies-in-the-world) to an item that has no emitter of its own. One item of each version has 2, the others have 0 |
 
-The props, monsters and items of all levels: 3,200, 254 and 33 in the Collector's Edition;
-3,290, 256 and 40 in the Steam release, the difference being its two extra levels. Counted
-over every `.bol` of an install, those without a `.bsp` of their name too, the props are
-3,650 and 3,740.
+All levels together have 3,200 props, 254 monsters and 33 items in the Collector's Edition, and 3,290, 256 and 40 in
+Steam. The difference comes from the two extra levels of Steam. Counted over every `.bol` of an install, including those
+without a `.bsp` of the same name, there are 3,650 props in the Collector's Edition and 3,740 in Steam.
 
 ### Props
 
-The loader (`005100c0`) adds the level's origin to a record's position and makes a prop of
-it (`0050e7e0`):
+To make a prop, the game adds the level's origin to the position in the record (`005100c0`, `0050e7e0`):
 
-- The number picks a record of [`D6PROP.DAT`](tables/data-tables.md#d6propdat), and that record's
-  model number a model of the [model table](tables/model-table.md). The prop gets an object of
-  that model at the model's scale. A record without a model number makes a prop with nothing
-  to draw; no placed prop is of such a record.
-- A prop whose record has flag `0x20` is **set down on the ground** when it is placed in
-  open space, unless bit `0x02` of its option byte 3 is set. Open space is that of the
-  second hull of the level's first model, the one that does not move: the clip nodes are
-  followed from that hull's first node, and a point on a plane goes behind it (`004173f0`,
-  `00417440`). Its floor lies 2 level units above the floor that is drawn, under each of the
-  1,351 props it was measured for. The game then sets the prop down with its code for moving
-  objects through a level (`00445d80`, `00416170`), without raising it afterwards: see
-  [monsters-and-items.md](../systems/monsters-and-items.md#setting-an-object-down). It does
-  so before it makes the prop's [lights](tables/prop-lights.md), which are so where the prop comes
-  to rest. The Steam release has the same rule (`00533980`).
-- A prop with option byte 0 set is made and never drawn, and an emitter that its kind names
-  is stopped. It is [in the world all the same](../systems/effects/carried-emitters.md#the-changes):
-  it collides, plays its animations and can be worked.
-- A prop whose record has flag `0x40000` **starts switched off**: the routine that draws a
-  prop (`0048e030`) does not draw its model. For a kind without an emitter the game clears
-  the byte of the prop that says it is shown. Something has to switch such a prop on, and a
-  saved game keeps for each prop whether it is shown (`00512f80`). For a kind with an emitter
-  it marks the emitter, and the [emitter](tables/prop-lights.md#the-emitter-of-a-kind) emits all
-  the same: such a prop is an emitter without a model. 283 of the 3,650 props of the
-  Collector's Edition are of nine such kinds, and 236 of them, of seven kinds, have an
-  emitter: 213 gates of shadow, and fires and vapours. None of them has option byte 0 set.
-  Most of these records name the model of a padlock, which so is not seen where they are
-  placed.
+- The number picks a record of [`D6PROP.DAT`](tables/data-tables.md#props-d6propdat), and the model number in that record
+  picks a model of the [model table](tables/model-table.md). The prop gets an object of that model at the scale of the
+  model. A record without a model number makes a prop with nothing to draw. No placed prop has such a record.
+- A prop whose record has flag `0x20` is **set down on the ground** when it is placed in open space, unless bit `0x02`
+  of its option byte 3 is set.
+  - Open space means the open space of the second hull of the level's first model, the model that does not move. The
+    game follows the clip nodes from the first node of that hull, and a point that lies on a plane goes behind the plane
+    (`004173f0`, `00417440`).
+  - The floor of that hull lies 2 level units above the floor that is drawn, under each of the 1,351 props it was
+    measured for.
+  - The game then sets the prop down with its code for moving objects through a level, and does not raise it afterwards
+    (`00445d80`, `00416170`): see [monsters-and-items.md](../systems/monsters-and-items.md#setting-an-object-down).
+  - The game does this before it makes the [lights](tables/prop-lights.md) of the prop, so the lights are where the prop
+    comes to rest.
+  - Steam has the same rule (`00533980`).
+- A prop with option byte 0 set is made and never drawn, and an emitter that its kind names is stopped. The prop is
+  [in the world all the same](../systems/effects/carried-emitters.md#the-changes-to-a-prop): it collides, plays its animations and
+  can be used.
+- A prop whose record has flag `0x40000` **starts switched off**: the game does not draw its model (the routine that
+  draws a prop is at `0048e030`).
+  - For a kind of prop without an emitter, the game clears the byte of the prop that says that the prop is shown.
+    Something has to switch such a prop on, and a saved game keeps for each prop whether it is shown (`00512f80`).
+  - For a kind with an emitter, the game marks the emitter, and the
+    [emitter](tables/prop-lights.md#particle-emitters-of-props) emits all the same: such a prop is an emitter without a
+    model.
+  - 283 of the 3,650 props of the Collector's Edition are of nine kinds that have this flag. 236 of them, of seven
+    kinds, have an emitter: 213 gates of shadow, and fires and vapours. None of the 283 has option byte 0 set.
+  - Most of the records of these kinds name the model of a padlock, so that model is not seen where these props are
+    placed.
 
-Most props are stored on that ground already. 1,875 props in the levels of the Collector's
-Edition are of such a kind, and the option byte keeps 15 of them in their places. 502 of the
-other 1,860 are inside the hull's solid space and stay where they are. All of the other
-1,358 have a floor under them: 1,082 are stored where they come to rest, to the last bit, 76
-within a ten-thousandth of a world unit of it, and 130 more than one level unit above it.
-Those are crates for the most part, with chests, beds, tables and a trap's blades, none of
-them over another prop, and the farthest falls 32 level units. None moves sideways. The
-models allow for the 2 level units: the lowest point of a chest, a table, a bed or a crate
+Most props are already stored on the ground of that hull. In the levels of the Collector's Edition, 1,875 props are of a
+kind that is set down, and the option byte keeps 15 of them in their places. Of the other 1,860, 502 are inside the
+solid space of the hull and stay where they are. All of the remaining 1,358 have a floor under them:
+
+- 1,082 are stored exactly where they come to rest, to the last bit.
+- 76 are stored within a ten-thousandth of a world unit of that place.
+- 130 are stored more than one level unit above it. Those are crates for the most part, with chests, beds, tables and
+  the blades of a trap. None of them is over another prop, and the farthest falls 32 level units.
+
+No prop moves sideways. The models allow for the 2 level units: the lowest point of a chest, a table, a bed or a crate
 is 2.7 to 5.6 level units below its origin.
 
-In the Steam release 1,948 props are of such a kind, 15 are kept in place, 530 are in the
-solid and 1,403 are set down: 1,100 stay where they are stored and 151 fall by more than a
-level unit, the farthest by 120.
+In Steam, 1,948 props are of a kind that is set down. 15 are kept in place, 530 are in the solid space and 1,403 are set
+down. Of these, 1,100 stay where they are stored and 151 fall by more than a level unit, the farthest by 120.
 
-Every placed prop of the Collector's Edition has a model whose file the install holds. The
-Steam release has a level `BSP_BLANK` with 11 props named `DLII MON TEST`, whose models it
-has no files for.
+Every placed prop of the Collector's Edition has a model whose file the install holds. Steam has a level `BSP_BLANK`
+with 11 props named `DLII MON TEST`, and it has no files for their models.
 
-`odl::level::placed_props` gives the props of an object file with their models and
-transforms, each where the game puts it: `in_open_space` is the test above, and
-`resting_position` where a prop that passes it comes to rest. The game sets a prop of the
-one kind with flag `0x2000000` down wherever it is and then raises it to a height that it
-computes (`0048f760`); no level places one, and the code here has no rule for it.
+`odl::level::placed_props` gives the props of an object file with their models and transforms, each where the game puts
+it. `in_open_space` is the test for open space above, and `resting_position` gives the place where a prop that passes
+the test comes to rest. There is one kind of prop with flag `0x2000000`. The game sets such a prop down wherever it is,
+and then raises it to a height that it computes (`0048f760`). No level places a prop of this kind, and the engine has no
+rule for it.
 
 ### Monsters and items
 
-What the game makes of an `M` and of an `I` record, and where it puts it, is in
-[monsters-and-items.md](../systems/monsters-and-items.md). A monster is drawn as the body type
-of its `D6MONS.DAT` record, an item as the model that its record of the
-[item table](tables/item-table.md) names in the [item-model table](tables/item-model-table.md).
+[monsters-and-items.md](../systems/monsters-and-items.md) describes what the game makes of an `M` record and of an `I`
+record, and where it puts the monster or item. A monster is drawn as the body type of its `D6MONS.DAT` record. An item
+is drawn as the model that its record of the [item table](tables/item-table.md) names in the
+[item-model table](tables/item-model-table.md).
 
-The levels' monsters are of 74 body types. 138 of the Collector's Edition's 254 are rotated from
-the heading 0, and 8 are made unseen. Its 33 items lie as 23 models; the 40 of the Steam
-release as 30.
+The monsters of the levels are of 74 body types. Of the 254 monsters of the Collector's Edition, 138 are rotated away
+from the heading 0, and 8 are unseen when they are made. The 33 items of the Collector's Edition use 23 models, and the
+40 items of Steam use 30.
 
-`odl::level::placed_creatures` and `placed_items` give the monsters and the items of an
-object file, each with what it is drawn as and where.
+`odl::level::placed_creatures` and `placed_items` give the monsters and the items of an object file, each with what it
+is drawn as and where it is.
 
 ## Files the game does not read
 
 Neither executable contains the names of these extensions.
 
-- `.lfs` and `.lss` are a second set of lightmaps: the layout of `.lf` and `.ls`, but one
-  byte per sample, an intensity from 0 to 31. They hold the same lighting without its colour.
-  On a face the values follow the brightest channel of the colour lightmap closely (median
-  correlation 0.89 over the 7,943 larger axis-aligned faces of four levels).
+- `.lfs` and `.lss` are a second set of lightmaps. The two files are laid out like `.lf` and `.ls`, but each sample is
+  one byte, an intensity from 0 to 31. They hold the same lighting without its colour. On a face, the values follow the
+  brightest channel of the colour lightmap closely (median correlation 0.89 over the 7,943 larger axis-aligned faces of
+  four levels).
 
-  Their rectangles lie in the face's texture space instead of on coordinate axes. Positions
-  are measured from the texture info's anchor point along the S and T axes taken at unit
-  length. With `lo` and `hi` the extent of the face's vertices, the first sample is at
-  `floor((lo − 1) / 64) × 64` and the last at `ceil(hi / 64) × 64`. This reproduces 506,068
-  of the 507,002 rectangles of the Collector's Edition.
+Their rectangles lie in the texture space of the face instead of on coordinate axes. Positions are measured from the
+anchor point of the texture info, along the S and T axes taken at unit length. Let `lo` and `hi` be the extent of the
+face's vertices. The first sample is at `floor((lo − 1) / 64) × 64` and the last one at `ceil(hi / 64) × 64`. This
+reproduces 506,068 of the 507,002 rectangles of the Collector's Edition.
 
-  Why the level compiler writes them is not known. Two readings fit. They may be a cheaper
-  lighting option that never got its switch: over all levels the set has 42% of the samples
-  of the colour one and a fifth of its size, 5.1 against 24.2 MiB. Or they may be the format
-  the engine used before it had coloured lighting, since a single-channel lightmap in texture
-  space is what Quake's tools produce. The Collector's Edition loader opens `.ls` and `.lf`
-  whatever the settings; when either is missing it loads the level without lightmaps.
+Why the level compiler writes these files is not known. Two explanations fit:
+
+- They may be a cheaper lighting option that never got a setting to switch it on. Over all levels, this set has 42% of
+  the samples of the colour set and a fifth of its size, 5.1 against 24.2 MiB.
+- They may be the format that the engine used before it had coloured lighting, since a single-channel lightmap in
+  texture space is what Quake's tools produce.
+
+The loader of the Collector's Edition opens `.ls` and `.lf` whatever the settings are. When either file is missing, it
+loads the level without lightmaps.
 - `.db` is the level compiler's log, plain text. Only the Collector's Edition ships it.
 
 ## Where the game loads them
@@ -543,20 +543,20 @@ The Steam executable opens the same extensions.
 - `dltool level <file.bsp>` prints the size of everything in a level.
 - `dltool levelents <file.bsp>` lists its entities, models, textures, lights, waypoints and
   objects.
-- `dltool levelobj <file.bsp> <out-dir>` writes the geometry as Wavefront OBJ with one
-  material per texture, and the textures as TGA. Positions are written as stored, and
-  every face is written, those the game does not draw as walls too.
-- `dlview <game-dir> --level <name>` shows the walls of a level with their textures and
-  their light, to fly through ([the viewer](../viewer/levels.md)).
+- `dltool levelobj <file.bsp> <out-dir>` writes the geometry as Wavefront OBJ with one material per texture, and the
+  textures as TGA. Positions are written as they are stored. Every face is written, also the faces that the game does
+  not draw as walls.
+- `dlview <game-dir> --level <name>` shows the walls of a level with their textures and their light, and lets you fly
+  through the level ([the viewer](../viewer/levels.md)).
 
 ## Open points
 
-- Lump 8 of the `.bsp`: a u16 per surface edge, 0 to 30, the same for every use of a vertex.
-  The game keeps the lump in memory; nothing that reads it has been found.
-- The last four bytes of a leaf. The first is a small number that varies from leaf to leaf;
-  the others are 255, or 0 in a few thousand leaves.
-- What texture flag `0x2000` was for. The game takes a face that has it for a liquid of a
-  second kind and makes no water surface of it; no shipped face has it.
-- The third field of an `.int` record.
+- What lump 8 of the `.bsp` is for. It holds a u16 per surface edge, 0 to 30, the same for every use of a vertex. The
+  game keeps the lump in memory, and whether anything reads it is not known.
+- What the last four bytes of a leaf are. The first byte is a small number that varies from leaf to leaf. The other
+  three are 255, or 0 in a few thousand leaves.
+- What texture flag `0x2000` was for. The game treats a face with this flag as a liquid of a second kind and makes no
+  water surface for it. No shipped face has the flag.
+- What the third field of an `.int` record is.
 - What the game does with a door's `d6flags` and `d6string`.
-- The `B` objects, and the option bytes of props beyond the bits listed.
+- What the `B` objects are, and what the option bytes of props mean beyond the bits listed.

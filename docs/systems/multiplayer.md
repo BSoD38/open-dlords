@@ -14,16 +14,16 @@ a goal.
 
 ## Joining and loading
 
-Both are the same step. The host sends the whole state as a saved game (`odl::data::Save`), and the player
-starts from it with `Play::load`: one player when somebody joins, all of them when the host loads. The host can load in
-the middle of a session, and everyone follows without being asked.
+Joining and loading are the same step. The host sends the whole state as a saved game (`odl::data::Save`), and the
+player starts from it with `Play::load`: one player does so when somebody joins, and all players do when the host loads.
+The host can load in the middle of a session, and everyone follows without being asked.
 
 - The host checks the file first. If it cannot be used, the session simply goes on.
 - Each load gives the session a new number, and every message carries it. Messages with an old number are
   dropped, so an attack or a pick-up from before the load has no effect afterwards.
 - The game pauses, with a notice, until everyone has loaded. It does not wait forever: a player who takes too long
   comes in later, like someone who joins.
-- A player who is already on the right map keeps its walls and models.
+- A player who is already on the right map keeps the walls and models of that map.
 
 ## Who decides
 

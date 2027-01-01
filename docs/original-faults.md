@@ -12,8 +12,8 @@ When you come across a new one, add a line here and explain it on the page of it
 
 | Setting | What is wrong without it | Version |
 |---|---|---|
-| `run_diagonally` | Holding forward and a sideways key makes the player run almost straight ahead and slide sideways. With the setting the body turns 45 degrees, as in Steam ([details](systems/player-movement.md#what-the-code-here-does)) | Collector's Edition |
-| `tilt_under_water` | A player who hovers and fights under water does not lean towards where they look ([details](systems/player-movement.md#what-the-code-here-does)) | Both |
+| `run_diagonally` | Holding forward and a sideways key makes the player run almost straight ahead and slide sideways. With the setting the body turns 45 degrees, as in Steam ([details](systems/player-movement.md#what-this-engine-does)) | Collector's Edition |
+| `tilt_under_water` | A player who hovers and fights under water does not lean towards where they look ([details](systems/player-movement.md#what-this-engine-does)) | Both |
 | `orbit_camera` | The camera cannot circle a player who stands still ([details](systems/camera.md#the-two-settings)) | Both |
 | `stiff_camera` | The camera lags behind the mouse ([details](systems/camera.md#the-two-settings)) | Both |
 | `damage_stops_healing` | Players keep healing while they drown, burn or bleed, so they hardly ever drown ([details](systems/statuses.md#healing-by-itself)) | Steam |
@@ -27,7 +27,7 @@ doorway. The game program has the option `--doors-give-up` for it, which still h
 The fix would be Steam's rule.
 
 - A trap still goes off after the automatic attempt has opened it
-  ([details](systems/scene-logic.md#the-steam-release)).
+  ([details](systems/scene-logic.md#the-steam-version)).
 - On the lock screen, choosing an item that is no lockpick keeps the bonus of the lockpick chosen before it
   ([details](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap)).
 - A creature that changes weapons in the middle of a throw throws its sword
@@ -46,9 +46,9 @@ Steam also moves differently, and it is not settled which of these are fixes:
 
 - The keys turn the player at once instead of gradually.
 - Running sideways turns the body by 90 degrees instead of sidestepping, and the player can walk backwards at an
-  angle ([details](systems/player-movement.md#the-steam-release)).
+  angle ([details](systems/player-movement.md#the-steam-version)).
 - A lift looks for its rider from 1 unit above the feet to 32 below, instead of 4 below
-  ([details](systems/scene-logic.md#the-steam-release)).
+  ([details](systems/scene-logic.md#the-steam-version)).
 
 ## Wrong in the Collector's Edition
 
@@ -88,13 +88,13 @@ Steam also moves differently, and it is not settled which of these are fixes:
   ([details](systems/creature-behaviour.md#leaping)).
 - A thief that steals 501 to 1,000 gold carries a scroll instead of a pile of gold
   ([details](systems/creature-behaviour.md#stealing)).
-- An explosion pushes less far at a higher frame rate ([details](systems/event-instructions.md#a-blast)).
+- An explosion pushes less far at a higher frame rate ([details](systems/event-instructions.md#pushing-creatures-away)).
 - The event that needs the Totem of the Tree may not find it again after the player has been away
   ([details](systems/event-instructions.md#items)).
 - Closing a conversation at a question picks an answer for the player: the last one in the Collector's Edition,
   the first one in Steam ([details](systems/ui/conversation.md#when-it-opens-and-closes)).
 - Quests 4, 71 and 73 end only when the player opens the quest log after reaching the goal, and two NPCs talk
-  differently until then ([details](systems/ui/quests.md#opening-the-log-settles-three-quests)).
+  differently until then ([details](systems/ui/quests.md#opening-the-log-changes-three-quests)).
 - A conversation cannot be scrolled back ([details](systems/ui/conversation.md#what-was-said)).
 
 ## Drawn wrongly
@@ -102,9 +102,9 @@ Steam also moves differently, and it is not settled which of these are fixes:
 Each of these would be a setting too.
 
 - Transparent triangles are sorted front to back instead of back to front. The renderer can already sort them
-  correctly ([details](systems/model-drawing.md#the-second-pass)).
+  correctly ([details](systems/model-drawing.md#drawing-transparent-groups)).
 - Lightmaps are shifted by a quarter of a sample. The renderer can already correct it
-  ([details](systems/level-drawing.md#coordinates)).
+  ([details](systems/level-drawing.md#lightmap-coordinates)).
 - The light that a prop paints on walls also reaches the far side of the wall, and is off by half a step
   ([details](systems/level-drawing.md#the-light-that-props-paint)).
 - Levels under the open sky have no moon and no stars in the Collector's Edition, and their clouds are not lit by
