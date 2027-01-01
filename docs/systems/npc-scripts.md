@@ -154,9 +154,9 @@ and trade.
 | Keyword | Effect |
 |---|---|
 | `msg "text"` | Shows a dialogue message; suspends until its [recording](audio.md#speech) has started or is found missing, a frame or two |
-| `blurbmsg "text"` | Shows a short overhead line; suspends until it [is over](audio.md#speech) |
+| `blurbmsg "text"` | Shows a short line in [a box at the top of the screen](ui-conversation.md#the-box-of-a-remark); suspends until it [is over](audio.md#speech) |
 | `newmsg`, `addmsg`, `outmsg` | Build one message from several pieces; `outmsg` adds the last piece, shows it and suspends |
-| `qa "question" "reply"…` | Shows a question with up to 16 replies; suspends. A `msg` is a question without replies (`004c77d0`). The reply that the player picks is added to the dialogue as a line of their character's, `NAME: reply` with the name in capitals (`004c7c10`). Closing the dialogue while a question is open picks its last reply, and then ends the conversation (`0043e300`) |
+| `qa "question" "reply"…` | Shows a question with up to 16 replies; suspends. A `msg` is a question without replies (`004c77d0`). The reply that the player picks is added to the dialogue as a line of their character's, `NAME: reply` with the name in capitals (`004c7c10`). Closing the dialogue while a question is open picks its last reply, and then ends the conversation (`0043e300`); in Steam it picks the first (`0044c820`) |
 | `priorityqa` | The same, queued with priority |
 | `onreply $label…` | Jumps to the label matching the chosen reply. Most scripts give one label more than the question has replies |
 | `talkkey "keyword"` | Tests the keyword the player used, ignoring case. A `&` in the keyword ends it and makes the rest of what the player typed irrelevant; no shipped keyword uses this |
@@ -165,7 +165,7 @@ and trade.
 | `talkmode(n)` | Non-zero puts the NPC into conversation |
 | `cleardialog` | Empties the dialogue text buffers |
 | `goodbye` | Ends the conversation with the current player character once the script has stopped: what is still queued for them is dropped, their dialogue closes and the [link](#who-is-greeted) goes (`004d0ba0`, called by `004d0d80`; Steam `004e71a0`, `004ed1c0`) |
-| `showquest(q)` | Opens the player's quest log at quest `q` alone (`004aa840`, `004e7ed0`; Steam `004c4af0`) |
+| `showquest(q)` | Shows quest `q` alone: in the player's [quest log](ui-quests.md) in the Collector's Edition (`004aa840`, `004e7ed0`), in [a popup](ui-quests.md#the-popup-of-steam) in Steam (`004c4ab0`, `00502df0`) |
 | `maptag(spoke)(tag)` | Marks a place of the map as told of, with [nothing to see](#what-has-no-effect) |
 
 ### Variables

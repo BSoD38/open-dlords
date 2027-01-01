@@ -51,9 +51,10 @@ In a game alone. In a network game everything goes on.
   pack is open over it.
 - **All else goes on**, as a page runs the same frame as play (1.5C `00442a80`, steam `0044b830`): the
   player with its statuses, its poison and its healing, missiles, spells, streams, scripts of NPCs,
-  areas, events, spawners, doors, effects, things on the ground and the hour. The frame of a page also
-  reads the keys that walk (1.5C `00442420`, steam `0044ab40`), so the player can walk behind a page.
-  *Inferred from the code.*
+  areas, events, spawners, doors, effects, things on the ground and the hour. Behind a page of the
+  Collector's Edition the player stands still, as the keys that walk work the page (`0041531d`). The
+  frame of a page of Steam reads them as play does (`0044ab40`), so the player can walk there: *inferred
+  from the code*.
 
 ### What a creature still does
 
@@ -198,7 +199,7 @@ The [naming of a saved game](#the-tag) is.
 |---|---|
 | Opens | The command `quit_game`, Escape unless the player has set another key (`00415860`, read in `00443e00` at `00444281`). It has no condition of its own |
 | Closes | Escape, the same command, RESUME PLAY, SAVE GAME once it has saved or was given up, QUIT PLAYING |
-| Blocked meanwhile | All other pages and commands: the menu runs in a loop of its own. Not the keys that walk |
+| Blocked meanwhile | All other pages and commands: the menu runs in a loop of its own. The keys that walk too, as behind [any page](#what-stands-still-meanwhile) |
 | A conversation, the lock screen, another page | The menu cannot open. Each empties the commands when it opens and when it closes (`004dbaa0`, `00415060`), so the Escape that closes one does not open the menu |
 
 On opening, and before it draws anything of its own, it makes the picture for a new saved game: 64 × 64

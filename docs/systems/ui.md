@@ -410,7 +410,7 @@ The UI is made of **parts**. A part shows one **role**, which is what it is for,
 |---|---|---|
 | `Vitals` | `vitals` | The name, the hit points, the mana and the death of the player |
 | `Notices` | `notices` | What the player has just received, lost, learned or cannot do |
-| `OverheadTexts` | `overhead_texts` | The text over the head of a character |
+| `OverheadTexts` | `overhead_texts` | What a character says in passing. The plain part shows it over its head, and the games in [a box](ui-conversation.md#the-box-of-a-remark) |
 | `Conversation` | `conversation` | A talk with a character |
 | `Loot` | `loot` | What is on a body that the player searches |
 | `NewCharacter` | `new_character` | The making of a new character |

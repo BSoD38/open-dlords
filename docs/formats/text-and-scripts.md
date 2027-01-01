@@ -15,7 +15,8 @@ Offsets are from the start of the file and ascend with the index. Ids are sparse
 
 ## Text pak
 
-`TEXTPAK.000` (books, letters, signs) and, in the Steam release, `QUESTTEXT.PAK`.
+`TEXTPAK.000` (books, letters, signs, quests) of the Collector's Edition, and `QUESTTEXT.PAK` of the Steam
+release, which has the texts of books and letters too. The English Steam install has no `TEXTPAK.000`.
 
 | Offset | Type | Meaning |
 |---|---|---|
@@ -23,10 +24,10 @@ Offsets are from the start of the file and ascend with the index. Ids are sparse
 | 4 | `n` × { u32 id, u32 offset, u32 size } | Index |
 | 4 + 12`n` | bytes | Texts, back to back |
 
-`size` includes the terminating NUL. The texts use in-band markup that is observed but not
-yet confirmed against the original code:
+`size` includes the terminating NUL. The texts use in-band markup, which [the quest log and the page of an
+item](../systems/ui-quests.md#the-markers) read:
 
-- `%TITLE%` at the start gives the title.
+- `%TITLE%` at the start gives the title. At the start of a later line it is centred.
 - `@` starts a new paragraph.
 - `]` breaks a line.
 

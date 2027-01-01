@@ -117,6 +117,8 @@ module includes a header of a module it does not use.
 - [The quick slots, the action bar and the cast bar](docs/systems/ui-quick-slots.md)
 - [The target, the compass and the mouse pointer](docs/systems/ui-hud.md)
 - [The message box, the menu in play, and saving and loading](docs/systems/ui-menus.md)
+- [The quest log, and the text of a letter or a book](docs/systems/ui-quests.md)
+- [The conversation, and what an NPC says in passing](docs/systems/ui-conversation.md)
 - [How the game's camera sees, and how it follows the player](docs/systems/camera.md)
 - [How the game animates a creature](docs/systems/creature-animation.md)
 - [What a creature does by itself](docs/systems/creature-behaviour.md)

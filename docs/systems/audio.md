@@ -296,8 +296,9 @@ What the NPCs have to say waits in one queue for all of them (1.5C `0044d5c0`, S
 
 - A message is over as soon as its recording has started, so its script goes on at once, and a
   conversation does not wait for the voice. A question waits for its reply.
-- A line over a head stays, and holds up the queue and its script, until its recording has ended.
-  Without one it takes 50 ms for each letter and 41 more (`004c6a50`).
+- [A remark](ui-conversation.md#the-box-of-a-remark), which is a `blurbmsg`, holds up the queue and its
+  script until its recording has ended. Without one it takes 50 ms for each letter and 41 more
+  (`004c6a50`). Its box stays for 2 seconds longer, or until the next text.
 - While a conversation is open the lines over heads are not shown and hold up nothing, but are
   heard (`0044ceb0`).
 
