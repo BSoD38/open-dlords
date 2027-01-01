@@ -307,7 +307,7 @@ The personal stats cover the attributes (1.5C `004e14d0`). They are:
 `ui::GearPage`, `ui::QuantityBox` and `ui::MixturePanel`, in files of these names. They share `ui::PackIcon`, which is
 an item with its wear, its charge and its frame, and `ui::AmountSlider`. `rules::listed_in` says what a tab lists, and
 `Ui::use_the_pack` (`game/ui_pack.cpp`) does what a press asks. For a lock the page lists only the lockpicks, and
-closing it without a press leaves the choice as it was. `rules::worn_on_the_page` says which item is at which place of
+closing it without a press on one leaves none chosen. `rules::worn_on_the_page` says which item is at which place of
 the gear page. The six numbers and the penalty of that page are those of `rules::CombatRules`.
 
 Not as in the game:

@@ -685,6 +685,10 @@ void Ui::show(Play& play) {
     }
     const auto* lock = play.lock();
     at_a_lock_ = lock != nullptr;
+    // 1.5C `0043f9c0`: a pack that closes without a press on a lockpick leaves none chosen.
+    if (at_a_lock_ && shows_pack()) {
+        play.choose_for_lock({});
+    }
     if (lock != nullptr && plain(Role::Lock)) {
         show_lock(*lock, play);
     }

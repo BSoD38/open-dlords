@@ -3925,11 +3925,11 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, takes off, 
         open_tab(PackTab::Equip);
         pressed_at(560.0F, 100.0F);
         CHECK(play->lock()->helper == lockpick);
-        // Closed without a press, it leaves that lockpick.
+        // Closed without a press on a lockpick, it puts that one back.
         pressed_at(225.0F + 287.0F, 347.0F + 165.0F);
         pressed_at(445.0F + 320.0F, 60.0F);
         REQUIRE(play->lock() != nullptr);
-        CHECK(play->lock()->helper == lockpick);
+        CHECK(play->lock()->helper == 0);
         CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
         CHECK(play->lock() == nullptr);
         CHECK(graphics->validation_messages() == 0);
