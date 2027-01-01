@@ -338,17 +338,21 @@ TEST_CASE("IconTable file") {
     table.class_icons = {"class_baker"};
     table.skill_icons = {"skill_kneading", "skill_whistling"};
     table.heraldry_icons = {"crest_oven"};
+    table.small_icons = {"small_broth_clr"};
+    table.grey_small_icons = {"small_broth_bw"};
     const auto file = table.serialize();
 
     SUBCASE("survives a round trip, with the file of each icon under its number") {
         CHECK(file.size() == 24 + 4 + (1 + 16) + (1 + 15) + (1 + 16) + 4 + (1 + 11) + 4 + (1 + 14) + (1 + 15) + 4 +
-                                 (1 + 10));
+                                 (1 + 10) + 4 + (1 + 15) + 4 + (1 + 14));
         const auto loaded = IconTable::parse(file);
         CHECK(loaded.source == table.source);
         CHECK(loaded.item_icons == table.item_icons);
         CHECK(loaded.class_icons == table.class_icons);
         CHECK(loaded.skill_icons == table.skill_icons);
         CHECK(loaded.heraldry_icons == table.heraldry_icons);
+        CHECK(loaded.small_icons == table.small_icons);
+        CHECK(loaded.grey_small_icons == table.grey_small_icons);
     }
     SUBCASE("can be without icons, as that of the Steam version") {
         const IconTable empty;
@@ -379,6 +383,11 @@ TEST_CASE("IconTable file") {
         auto too_many = table;
         too_many.item_icons.resize(IconTable::max_icons + 1, "icon_tin_cup.bmp");
         CHECK_THROWS_WITH_AS(too_many.serialize(), "icons: too many icons", FormatError);
+        auto without_grey = file;
+        without_grey.resize(file.size() - (1 + 14));
+        without_grey[without_grey.size() - 4] = std::byte{0};
+        CHECK_THROWS_WITH_AS(IconTable::parse(without_grey), "icons: a small icon that is not there in both colours",
+                             FormatError);
     }
     SUBCASE("holds only names of files that stay in the folder of the icons") {
         const std::string too_long(IconTable::max_file_length + 1, 'a');

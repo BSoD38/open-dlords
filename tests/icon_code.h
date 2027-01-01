@@ -14,6 +14,8 @@ struct TestIcons {
     std::vector<std::string_view> classes;
     std::vector<std::string_view> skills;
     std::vector<std::string_view> heraldries;
+    // A name in colour and one in grey for each.
+    std::vector<std::string_view> small_icons;
 };
 
 struct TestIconCode {
@@ -22,13 +24,16 @@ struct TestIconCode {
     bool names_the_table = true;
     // A second loop, over a second table of the same names.
     bool loads_a_second_table = false;
+    // How far the names of the grey small icons are from those in colour, in bytes of the table.
+    std::uint32_t grey_after = 4;
 };
 
 inline TestIcons test_icons() {
     return {{"icon_tin_cup.bmp", "Salt&Pepper.BMP", "icon_rope_coil.bmp", "icon_tin_cup.bmp"},
             {"class_baker", "class_tinker", "class_nothing"},
             {"skill_kneading", "skill_whistling", "skill_soldering", "skill_nothing"},
-            {"crest_oven", "crest_kettle"}};
+            {"crest_oven", "crest_kettle"},
+            {"small_unknown_clr", "small_unknown_clr", "small_broth_clr", "small_broth_bw"}};
 }
 
 // Builds test code and data. The code has a loop like the game's for each kind of icon: it builds the path of each
@@ -90,6 +95,18 @@ inline TestTables build_icon_code(std::uint32_t code_address, std::uint32_t data
         code.hex("83 C6 04 83 C7 08 81 FE").u32(end); // ADD ESI, 4; ADD EDI, 8; CMP ESI, end
         jump_back_to(next);
     };
+    const auto loop_over_pairs = [&](std::uint32_t pattern, std::uint32_t table, std::uint32_t size) {
+        code.hex("33 F6"); // XOR ESI, ESI
+        const auto next = code.here();
+        code.hex("8B 96").u32(table); // MOV EDX, [ESI + table]
+        load(pattern);
+        code.hex("89 86").u32(kept_at); // MOV [ESI + the loaded icons], EAX
+        code.hex("8B 96").u32(table + shape.grey_after); // MOV EDX, [ESI + the grey names]
+        load(pattern);
+        code.hex("89 86").u32(kept_at + 4); // MOV [ESI + the loaded icons + 4], EAX
+        code.hex("83 C6 08 81 FE").u32(size); // ADD ESI, 8; CMP ESI, size
+        jump_back_to(next);
+    };
     const auto end_of = [](std::uint32_t table, const std::vector<std::string_view>& names) {
         return table + static_cast<std::uint32_t>(4 * names.size());
     };
@@ -106,6 +123,9 @@ inline TestTables build_icon_code(std::uint32_t code_address, std::uint32_t data
         const auto table = table_of(icons.skills);
         loop_by_address(text("interface/skills/%s.bmp"), text("interface/skills/%s_bw.bmp"), table,
                         end_of(table, icons.skills));
+    }
+    if (!icons.small_icons.empty()) {
+        loop_over_pairs(text("interface/spellicons/%s.bmp"), table_of(icons.small_icons), end_of(0, icons.small_icons));
     }
     const auto pattern = text("interface/icons/%s");
     for (int loop = 0; loop < (shape.loads_a_second_table ? 2 : 1); ++loop) {

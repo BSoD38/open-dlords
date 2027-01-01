@@ -1295,6 +1295,8 @@ TEST_CASE("extract_icons") {
         CHECK(table.class_icons == Names{"class_baker", "class_tinker", "class_nothing"});
         CHECK(table.skill_icons == Names{"skill_kneading", "skill_whistling", "skill_soldering", "skill_nothing"});
         CHECK(table.heraldry_icons == Names{"crest_oven", "crest_kettle"});
+        CHECK(table.small_icons == Names{"small_unknown_clr", "small_broth_clr"});
+        CHECK(table.grey_small_icons == Names{"small_unknown_clr", "small_broth_bw"});
         CHECK(table.source == odl::data::SourceId{});
     }
     SUBCASE("finds no icon in a game that builds no such path") {
@@ -1303,6 +1305,26 @@ TEST_CASE("extract_icons") {
         CHECK(table.class_icons.empty());
         CHECK(table.skill_icons.empty());
         CHECK(table.heraldry_icons.empty());
+        CHECK(table.small_icons.empty());
+        CHECK(table.grey_small_icons.empty());
+    }
+    SUBCASE("reports small icons that do not come in pairs of two colours") {
+        const char* no_pairs =
+            "icons: the game loads the icons of its quick keys in a way that the importer does not know";
+        TestIconCode shape;
+        shape.grey_after = 0;
+        CHECK_THROWS_WITH_AS(extract_icons(image_with_icons(test_icons(), shape)), no_pairs, FormatError);
+        shape.grey_after = 8;
+        CHECK_THROWS_WITH_AS(extract_icons(image_with_icons(test_icons(), shape)),
+                             "icons: the game loads the icons of its quick keys from more than one table", FormatError);
+        auto icons = test_icons();
+        icons.small_icons.push_back("small_stew_clr");
+        CHECK_THROWS_WITH_AS(extract_icons(image_with_icons(icons)), no_pairs, FormatError);
+        icons = test_icons();
+        icons.small_icons[3] = "../broth";
+        CHECK_THROWS_WITH_AS(extract_icons(image_with_icons(icons)),
+                             "icons: the game loads more of the icons of its quick keys than its table names",
+                             FormatError);
     }
     SUBCASE("reports a loop that names no table of files") {
         TestIconCode no_table;
@@ -2557,6 +2579,7 @@ TEST_CASE("import") {
         REQUIRE(icons.item_icons.size() == 4);
         CHECK(icons.item_icons[1] == "Salt&Pepper.BMP");
         CHECK(icons.skill_icons.size() == 4);
+        CHECK(icons.small_icons.size() == 2);
 
         const auto sky_models = SkyModelTable::parse(odl::formats::read_file(imported.path / SkyModelTable::file_name));
         CHECK(sky_models.source == odl::data::SourceId::of(executable));

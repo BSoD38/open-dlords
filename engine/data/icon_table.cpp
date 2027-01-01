@@ -14,11 +14,11 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'O'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 2;
+constexpr std::uint32_t format_version = 3;
 
 // The lists of names in the order of the file.
-constexpr std::array lists{&IconTable::item_icons, &IconTable::class_icons, &IconTable::skill_icons,
-                           &IconTable::heraldry_icons};
+constexpr std::array lists{&IconTable::item_icons,     &IconTable::class_icons, &IconTable::skill_icons,
+                           &IconTable::heraldry_icons, &IconTable::small_icons, &IconTable::grey_small_icons};
 
 void require_valid(const IconTable& table) {
     for (const auto list : lists) {
@@ -28,6 +28,9 @@ void require_valid(const IconTable& table) {
         if (!std::ranges::all_of(table.*list, IconTable::valid_file)) {
             throw FormatError("icons: a file name that makes no sense");
         }
+    }
+    if (table.small_icons.size() != table.grey_small_icons.size()) {
+        throw FormatError("icons: a small icon that is not there in both colours");
     }
 }
 

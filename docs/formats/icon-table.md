@@ -4,7 +4,7 @@ An [item record](item-table.md#record-layout-in-the-executable) names its icons 
 the icon on the page of what is carried, and another for while the item is worn. Which file
 an icon number is, no data file says. The program of the Collector's Edition holds the file
 names as initialised data. It holds those of the icons of the classes, the skills and the
-heraldries in the same way.
+heraldries, and those of [the small icons](#the-small-icons-of-the-quick-keys) in the same way.
 
 | | Collector's Edition (1.5C) | Steam Edition |
 |---|---|---|
@@ -19,6 +19,13 @@ heraldries in the same way.
 | File names | `00607634`, 35 pointers | `006076c0`, 46 pointers | `00607c48`, 40 pointers |
 | Pattern of their paths, `interface/` and | `ClassIcons/%s.bmp` | `skills/%s.bmp` | `heraldry/%s.bmp` |
 | Loop in `00446630` | `00446d97` | `00446e04` | `00446d49` |
+
+| Collector's Edition (1.5C) | Small icons |
+|---|---|
+| File names | `00607778`, 154 pairs of pointers |
+| Pattern of their paths | `interface/spellicons/%s.bmp`, at `0060ff70` |
+| Loop in `00446630` | `00446e69` |
+| Keeps the loaded icons | `006aa888`, in the same pairs |
 
 ## The icons of the items in the Collector's Edition
 
@@ -55,6 +62,24 @@ The Steam Edition has none of the three tables. Its window has the icons of clas
 skills in an atlas, at places that
 [follow from the number](../systems/ui-pages.md#the-class-and-skill-window).
 
+## The small icons of the quick keys
+
+The Collector's Edition has eight quick keys for items and spells, and a panel that shows what
+is on them (1.5C `004de9d0`). An item record names the small icon that stands for it there, at
+0x26. The names lack their `.bmp`.
+
+- Each number has a pair of names: the first is the icon in colour, and the second the one in
+  grey, for an item that has no charge left (1.5C `004dc7f0`).
+- The two names of a pair differ in their end, `_clr` and `_bw`, but for icon 0,
+  `magic_unknown_clr`, which is its own grey one.
+- An icon is 25 × 25 pixels. The loader is the one that lets nothing show through (1.5C
+  `004024e0`), so green is a colour like the others.
+- The small icon numbers of the item records all lie in the table: 0 to 153. For a number
+  outside it the panel shows icon 0.
+
+The Steam Edition has neither the pattern nor the names, and shows the large icons of its
+atlases on its action bar. Its install still has the folder `interface/spellicons`.
+
 ## The icons of the items in the Steam Edition
 
 The Steam Edition has neither the pattern nor the names. It draws the icons of its items
@@ -89,7 +114,7 @@ dltool import <game-dir> <out-dir>   # writes <out-dir>/icons.odl among others
 dltool icons <out-dir>/icons.odl     # the path of each icon, by its number
 ```
 
-The importer (`extract_icons`) finds the four tables without fixed addresses, each by the
+The importer (`extract_icons`) finds the five tables without fixed addresses, each by the
 pattern of its paths:
 
 1. It looks for the string of the pattern. An executable without it has no such icons in its
@@ -98,23 +123,28 @@ pattern of its paths:
    of code before it for the address of a table in the data: one that starts with a pointer
    to the name of a file.
 3. In the 96 bytes of code after that place, the loop ends with a compare and a jump back.
-   The loops over items and heraldries compare their offset into the table with its size,
-   and those over classes and skills compare their pointer with the end of the table. That
-   gives the number of names.
-4. The import fails when a loop names no such table or does not end like that, when two
-   loops name two tables, and when a pointer of the table is none to the name of a file.
+   The loops over items, heraldries and small icons compare their offset into the table with
+   its size, and those over classes and skills compare their pointer with the end of the
+   table. That gives the number of names.
+4. The loop over the small icons holds the address of its pattern twice, for the icon in
+   colour and the grey one. Before the second it names its table 4 bytes further on.
+5. The import fails when a loop names no such table or does not end like that, when two
+   loops name two tables, and when a pointer of the table is none to the name of a file. For
+   the small icons it also fails when the loop does not name the grey ones like that, and
+   when the names are no pairs.
 
 `odl::data::IconTable` reads the imported file.
 
 ### The imported file
 
-`icons.odl` is little-endian: a 24-byte header, then four lists of names: the icons of the
-items, the classes, the skills and the heraldries, each in the order of the numbers.
+`icons.odl` is little-endian: a 24-byte header, then six lists of names: the icons of the
+items, the classes, the skills and the heraldries, the small icons in colour and the grey
+ones, each in the order of the numbers. The last two are equally long.
 
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLO` |
-| 0x04 | u32 | Format version, 2. A file of another version is imported again |
+| 0x04 | u32 | Format version, 3. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
 
@@ -126,10 +156,3 @@ A list:
 | names | Each a u8 with the length of the name, then the name as the executable spells it, 64 characters at the most. A name of an item's icon has its `.bmp`, the others do not. The game's files differ from the names in letter case |
 
 Imported files are original data and stay out of the repository.
-
-## Open points
-
-- The small icons of the quick slots, which an item record names too. The Collector's
-  Edition loads them in the loop before this one (1.5C `00446e69`): 154 pairs of names at
-  `00607778`, one in colour and one in grey, by the pattern `interface/spellicons/%s.bmp`.
-  Spells and items share the table. Not imported.

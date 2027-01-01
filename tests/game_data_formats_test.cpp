@@ -691,6 +691,7 @@ TEST_CASE("game data: the import has the bitmap of each icon of the Collector's 
         CHECK(table.class_icons.empty());
         CHECK(table.skill_icons.empty());
         CHECK(table.heraldry_icons.empty());
+        CHECK(table.small_icons.empty());
     }
     for (const auto& root : install_dirs<CollectorsEdition>()) {
         const auto table = IconTable::parse(read_file(imported_from(root) / IconTable::file_name));
@@ -709,6 +710,7 @@ TEST_CASE("game data: the import has the bitmap of each icon of the Collector's 
             CAPTURE(number);
             CHECK(items.item(number).icon < table.item_icons.size());
             CHECK(items.item(number).worn_icon < table.item_icons.size());
+            CHECK(items.item(number).small_icon < table.small_icons.size());
         }
 
         const auto size_of = [&](std::string_view folder, const std::string& name, bool grey) {
@@ -734,6 +736,9 @@ TEST_CASE("game data: the import has the bitmap of each icon of the Collector's 
         check(IconTable::class_icon_folder, table.class_icons, 41, 39, true);
         check(IconTable::skill_icon_folder, table.skill_icons, 35, 35, true);
         check(IconTable::heraldry_icon_folder, table.heraldry_icons, 25, 36, false);
+        CHECK(table.small_icons.size() == 154);
+        check(IconTable::small_icon_folder, table.small_icons, 25, 25, false);
+        check(IconTable::small_icon_folder, table.grey_small_icons, 25, 25, false);
     }
 }
 

@@ -945,6 +945,8 @@ int cmd_icons(std::span<const std::string> args) {
     print("class", 1, IconTable::class_icon_folder, table.class_icons);
     print("skill", 0, IconTable::skill_icon_folder, table.skill_icons);
     print("heraldry", 0, IconTable::heraldry_icon_folder, table.heraldry_icons);
+    print("small", 0, IconTable::small_icon_folder, table.small_icons);
+    print("small grey", 0, IconTable::small_icon_folder, table.grey_small_icons);
     return 0;
 }
 

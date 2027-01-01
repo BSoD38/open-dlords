@@ -26,6 +26,8 @@ struct Loop {
     std::string_view pattern;
     std::string what;
     std::vector<std::string> IconTable::* names;
+    // For a table of pairs, a name in colour and then one in grey. The loop loads both icons of a pair in one round.
+    std::vector<std::string> IconTable::* grey_names = nullptr;
 };
 
 // In bytes of code, from where a loop hands its pattern to the formatter: how far back it names its table, and how
@@ -57,11 +59,16 @@ std::vector<std::string> names_loaded_by(const Loop& loop, const PeImage& image)
     const X86Machine memory(image);
     std::optional<std::uint32_t> table;
     std::vector<std::string> names;
+    bool loads_pairs = false;
     const auto take_the_table_of = [&](const PeImage::Section& code, std::uint32_t mention) {
         for (auto at = mention - std::min(mention - code.address, named_before); at < mention; ++at) {
             const auto address = image.number_at(at);
             const auto* section = image.section_at(address);
             if (section == nullptr || section->executable || table == address || !name_at(memory, address)) {
+                continue;
+            }
+            if (loop.grey_names != nullptr && table && address == *table + 4) {
+                loads_pairs = true;
                 continue;
             }
             if (table) {
@@ -92,7 +99,8 @@ std::vector<std::string> names_loaded_by(const Loop& loop, const PeImage& image)
             }
         }
     }
-    if (!patterns.empty() && names.empty()) {
+    const bool lacks_the_grey = loop.grey_names != nullptr && (!loads_pairs || names.size() % 2 != 0);
+    if (!patterns.empty() && (names.empty() || lacks_the_grey)) {
         throw FormatError("icons: the game loads " + icons + " in a way that the importer does not know");
     }
     return names;
@@ -104,10 +112,20 @@ IconTable extract_icons(const PeImage& image) {
     const std::array loops{Loop{"interface/icons/%s", "items", &IconTable::item_icons},
                            Loop{"interface/ClassIcons/%s.bmp", "classes", &IconTable::class_icons},
                            Loop{"interface/skills/%s.bmp", "skills", &IconTable::skill_icons},
-                           Loop{"interface/heraldry/%s.bmp", "heraldries", &IconTable::heraldry_icons}};
+                           Loop{"interface/heraldry/%s.bmp", "heraldries", &IconTable::heraldry_icons},
+                           Loop{"interface/spellicons/%s.bmp", "quick keys", &IconTable::small_icons,
+                                &IconTable::grey_small_icons}};
     IconTable table;
     for (const auto& loop : loops) {
-        table.*loop.names = names_loaded_by(loop, image);
+        auto names = names_loaded_by(loop, image);
+        if (loop.grey_names == nullptr) {
+            table.*loop.names = std::move(names);
+            continue;
+        }
+        for (std::size_t i = 0; i < names.size(); i += 2) {
+            (table.*loop.names).push_back(std::move(names[i]));
+            (table.*loop.grey_names).push_back(std::move(names[i + 1]));
+        }
     }
     return table;
 }

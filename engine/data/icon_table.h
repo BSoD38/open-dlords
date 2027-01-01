@@ -19,6 +19,7 @@ struct IconTable {
     static constexpr std::string_view class_icon_folder = "interface/ClassIcons";
     static constexpr std::string_view skill_icon_folder = "interface/skills";
     static constexpr std::string_view heraldry_icon_folder = "interface/heraldry";
+    static constexpr std::string_view small_icon_folder = "interface/spellicons";
     // The icon that the Collector's Edition shows for an icon number that its table does not have.
     static constexpr std::size_t unknown_item_icon = 34;
     // The frame that the pages of the Collector's Edition put around an item that is worn.
@@ -35,8 +36,12 @@ struct IconTable {
     std::vector<std::string> class_icons;
     std::vector<std::string> skill_icons;
     std::vector<std::string> heraldry_icons;
+    // Those of the items on the quick keys, by the small icon number of an item record. The names of the grey ones do
+    // not all follow from the others.
+    std::vector<std::string> small_icons;
+    std::vector<std::string> grey_small_icons;
 
-    // The path of one of the last three from the folder of the game.
+    // The path of an icon from the folder of the game, for all but those of the items.
     static std::string bitmap_of(std::string_view folder, std::string_view name, bool grey = false);
     // Whether a name is one of a file in a folder, and cannot lead out of it.
     static bool valid_file(std::string_view name);
