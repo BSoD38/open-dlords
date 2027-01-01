@@ -79,7 +79,9 @@ any whose script has [`bflag`](npc-scripts.md) 1 set. Only the latter then go ab
 - The game program says so by `OpenWindows::has_a_page`. In a game of the Collector's Edition each
   window counts, whatever its skin: the quests, the pack, the spells, the character. In a game of
   Steam none of these does. In both the saved games and the new character count, as they stand in for
-  the menu.
+  the menu, and so does a message box.
+- While `Ui::stops_play` says so, the game program does not move the play on at all, nor its clock.
+  That is at any message box but a question of Steam.
 - The window of the settings that Pause opens holds nobody, as the keys stay with the player.
 
 ## The boxes of the Collector's Edition
@@ -110,8 +112,11 @@ such as a colon and a space.
 - The words are in the bitmaps: strings 5142 to 5144 are not used.
 - The table of the buttons at `0311d780` has a second bitmap of each for a button that is down,
   and it is the same bitmap. So a button does not change.
-- A press plays a sound, and the box closes 500 ms later.
-- No key answers.
+- A message plays sound 25 as it opens, and a question is silent. A press on a button plays sound 24,
+  and the box closes 500 ms later. More presses do nothing meanwhile.
+- No key answers, neither Enter nor Escape, and a press beside the buttons does nothing. The loop of
+  the box takes only the mouse (1.5C `0049d6a0`, steam `004b5b00`, `004b5fb0`).
+- The pointer is the arrow (1.5C `0049def0`, steam `004b64a0`). The box does not move it.
 - Steam has the same box with the same art (steam `004b76e0`, `004b7200`) and opens it for its
   errors.
 
@@ -128,6 +133,36 @@ such as a colon and a space.
 
 Texts that are in the file and that neither version uses: 3010 and 3018, which ask before
 deleting, 3017, which asks before leaving without saving, and 3020, that the game is paused.
+
+### What the code here does with a box
+
+`Ui::ask` opens the box of the version with a text, and with YES and NO or with OK alone. Who asks
+can give a function that gets the answer once the box has closed. `OpenWindows` keeps the box, and a
+second one waits until the first has closed.
+
+| | A message, and a question of the Collector's Edition | A question of Steam |
+|---|---|---|
+| Play | [Stops](#what-stands-still-meanwhile) | Goes on, but for the creatures and the encounters |
+| Answers | A left press on a button | The same, and Escape for NO |
+| Closes | 0.5 seconds after the press | At once |
+| Sounds | 25 as a message opens, 24 at the press | None |
+
+- While a box is open it has the mouse and the keys. The plain windows are hidden until it closes,
+  as they would be drawn over it, and Pause still opens the settings.
+- The plain part is a window in the middle of the screen with the same buttons, and closes at once.
+
+The game program tells of these, and goes on as it was:
+
+| What failed | Text |
+|---|---|
+| A saved game is of another version of the engine, or of the other version of the game | String 3002 |
+| A saved game cannot be read, is damaged, or its level cannot be loaded | String 3001, with the name of the file |
+| A saved game cannot be written | String 3003, with the name of the file |
+| The player is dead | "A dead player cannot save the game", in English: the game has no text for it |
+| The level belongs to no segment, as one that `--level` names may | "The game cannot be saved in this level", the same |
+
+What exactly was wrong goes to the terminal, and so does all that fails before the window is open.
+A saved game that cannot be loaded leaves the window open in which the player chose it.
 
 ### The naming box
 

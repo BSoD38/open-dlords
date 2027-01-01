@@ -529,8 +529,8 @@ TEST_CASE("a saved game that this engine did not make, or of another version, is
         return changed.replace(at, old.size(), fresh);
     };
     CHECK_THROWS_WITH_AS(parsed(with(R"("version": 3)", R"("version": 4)")),
-                         "saved game: version 4, and this program reads version 3", FormatError);
-    CHECK_THROWS_AS(parsed(with(R"("version": 3)", R"("version": 0)")), FormatError);
+                         "saved game: version 4, and this program reads version 3", odl::data::SaveVersionError);
+    CHECK_THROWS_AS(parsed(with(R"("version": 3)", R"("version": 0)")), odl::data::SaveVersionError);
     for (const auto& wrong :
          {std::string(), std::string("{"), std::string("[]"), std::string("{}"), json.substr(0, json.size() / 2),
           with(R"("steam")", R"("other")"), with("21.25", "24.5"), with("21.25", "-1"), with("21.25", R"("late")"),

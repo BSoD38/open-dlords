@@ -422,6 +422,7 @@ The UI is made of **parts**. A part shows one **role**, which is what it is for,
 | `Breath` | `breath` | How much breath the player has left under water |
 | `Lock` | `lock` | The lock or the trap that the player is at |
 | `Compass` | `compass` | Where the player faces |
+| `MessageBox` | `message_box` | A question, or an error that the player is told of |
 
 The skins are `plain`, `collectors`, `steam` and `custom`. A plain part is a window of Dear
 ImGui, in English, that takes nothing from the game:
@@ -451,6 +452,9 @@ own, which neither game has, made of the art of the install.
 - the two windows of Steam for the character, in a game of Steam: [the equipment, and the classes and
   the skills](ui-pages.md#what-the-code-here-does);
 - [the notices of Steam](#the-notices-of-steam), in a game of Steam;
+- [the message box](#the-message-box) of the Collector's Edition, in a game of either version;
+- [the message box of Steam](#the-message-box-of-steam), in a game of Steam. It shows the questions. A
+  message has the box of the Collector's Edition there too, as in the game;
 - [the custom breath meter](#the-custom-breath-meter), in a game of either version.
 
 ### Which part shows a role
@@ -483,7 +487,8 @@ A role that no part can show is not shown. A test keeps every role shown in both
 one at a time (a new character, the saved games, the quests, what is carried, the spells,
 the character) are kept by their role, whatever skin shows them. `OpenWindows`
 (`game/ui_windows.h`) has which one is open: [what the pages are built
-on](ui-pages.md#what-the-code-here-does).
+on](ui-pages.md#what-the-code-here-does). It also has [the message
+box](ui-menus.md#what-the-code-here-does-with-a-box), which opens over them.
 
 ### Which parts can be exchanged
 
@@ -791,10 +796,10 @@ does what the answer says. A press on the place of a lockpick chooses that lockp
 
 `ui::MessageBox` (`engine/ui/message_box.h`) draws the box of the Collector's Edition that
 says something, with OK (1.5C `0049eed0`), or asks something, with YES and NO (1.5C
-`0049f2d0`). The game program does not show it yet. The layout is 600 high, and the left
-edge of the box is 166 left of the middle of the screen, its top at 395. The 320 × 155 of
-the box and the 35 × 35 of each button are `interface/msgreq00.bmp`, `msgbuttyes.bmp`,
-`msgbuttno.bmp` and `msgbuttok.bmp`, where pure green shows nothing.
+`0049f2d0`). [Who opens it, and what closes it](ui-menus.md#what-the-code-here-does-with-a-box).
+The layout is 600 high, and the left edge of the box is 166 left of the middle of the screen, its
+top at 395. The 320 × 155 of the box and the 35 × 35 of each button are `interface/msgreq00.bmp`,
+`msgbuttyes.bmp`, `msgbuttno.bmp` and `msgbuttok.bmp`, where pure green shows nothing.
 
 | What | From the top left corner of the box |
 |---|---|
@@ -818,9 +823,10 @@ it is pressed, as in the game.
 
 `ui::SteamMessageBox` (`engine/ui/steam_message_box.h`) draws [the question box of
 Steam](ui-menus.md#the-question-box-of-steam) (steam `00507c70`) from the same `Message` as
-`ui::MessageBox`, and gives the same `Answer`. The game program does not show it yet. Its
-pieces are in `interface_DL2012/PopUp_DL2012_GUI_V01_RM.bmp`, and the places are in [the
-layout](#how-large-it-is-on-the-screen), in the middle area of a wide screen.
+`ui::MessageBox`, and gives the same `Answer`. Nothing in the game program asks a question yet:
+the menus will. Its pieces are in `interface_DL2012/PopUp_DL2012_GUI_V01_RM.bmp`, and the
+places are in [the layout](#how-large-it-is-on-the-screen), in the middle area of a wide
+screen.
 
 | What | Atlas font | Where |
 |---|---|---|
@@ -1065,9 +1071,9 @@ its sprites.
 ## Not there yet
 
 - The widgets, and every part that is not a plain one, but for the status bar, the player
-  frame, the compass, the two lock screens, the pack and the character page of the Collector's
-  Edition, the bags, the two windows of the character, the cast bar and the notices of Steam,
-  and the custom breath meter.
+  frame, the compass, the two lock screens, the two message boxes, the pack and the character page
+  of the Collector's Edition, the bags, the two windows of the character, the cast bar and the
+  notices of Steam, and the custom breath meter.
 - The rest of the player frame of Steam: the frame of another creature and the entries of
   the other players.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the
@@ -1080,8 +1086,7 @@ its sprites.
   font: the box where a name is typed does not show the letters that this font lacks. The
   name itself keeps them.
 - Roles that are still to come: the quick actions (the hot menu, the action bar), the
-  minimap, the map, the shop, the message box, the text of an item, the main menu, the options
-  and the keys.
+  minimap, the map, the shop, the text of an item, the main menu, the options and the keys.
 - `Inventory` is one role for what is carried and what is worn, and `Character` one role for
   the attributes and the skills. Both versions have a page for each.
 - The art of the Steam skin for a game of the Collector's Edition, from a second install.

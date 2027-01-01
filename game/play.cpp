@@ -537,14 +537,14 @@ void Play::travel(const SceneEvents::SegmentChange& change) {
 
 data::Save Play::save() {
     if (player().dead()) {
-        throw std::runtime_error("the game cannot be saved once " + character_.name + " is dead");
+        throw std::runtime_error("a dead player cannot save the game");
     }
     data::Save save;
     save.steam_version = steam_version_;
     if (level_ != nullptr) {
         const auto& place = level_->level().place;
         if (!place) {
-            throw std::runtime_error("the game cannot be saved in " + level_->level().name + ", which no segment has");
+            throw std::runtime_error("the game cannot be saved in this level");
         }
         save.segment = place->segment;
         save.level = place->number;
@@ -568,7 +568,7 @@ data::Save Play::save() {
 
 void Play::load(const data::Save& save) {
     if (save.steam_version != steam_version_) {
-        throw std::runtime_error("the saved game is of the other release of the game");
+        throw data::SaveVersionError("the saved game is of the other version of the game");
     }
     const auto& saved = save.players.front();
     auto character = saved.character ? *saved.character : new_character({.name = "Adventurer"});

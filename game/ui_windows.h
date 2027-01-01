@@ -1,17 +1,22 @@
 #pragma once
 
 #include "engine/data/settings.h"
+#include "engine/ui/message_box.h"
 
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
-// What is open of the windows that open one at a time, and beside it the bags when Steam's part shows the pack:
-// docs/systems/ui-pages.md.
+// What is open of the windows that open one at a time, beside it the bags when Steam's part shows the pack, and over
+// them the message box: docs/systems/ui-pages.md.
 class OpenWindows {
 public:
     using Role = odl::data::UiRole;
+    using Message = odl::ui::MessageBox::Message;
+    using Answer = odl::ui::MessageBox::Answer;
 
     // The pages of `Role::Inventory` are the tabs of the Collector's Edition. The tab EQUIP has the worn gear beside it.
     static constexpr std::size_t equip_tab = 0;
@@ -27,10 +32,38 @@ public:
     // In the order in which they were opened.
     std::span<const std::size_t> bags() const { return bags_; }
     bool any() const { return window_ || !bags_.empty(); }
-    // Whether the window is a full page of the game or stands in for one. Of a game of Steam only the menu is, which
-    // the saved games and the new character stand in for.
+    // Whether the window is a full page of the game or stands in for one, or a message box is open. Of a game of Steam
+    // only the menu is a page, which the saved games and the new character stand in for.
     bool has_a_page(bool steam_version) const {
-        return window_ && (!steam_version || window_ == Role::SavedGames || window_ == Role::NewCharacter);
+        return box() != nullptr ||
+               (window_ && (!steam_version || window_ == Role::SavedGames || window_ == Role::NewCharacter));
+    }
+
+    // Opens the message box, after any that is open. Once it has closed, `answered` gets the answer.
+    void ask(Message message, std::function<void(Answer)> answered = {}) {
+        boxes_.push_back({std::move(message), std::move(answered), {}, 0.0F});
+    }
+    // What the message box shows, or null when none is open.
+    const Message* box() const { return boxes_.empty() ? nullptr : &boxes_.front().message; }
+    // Closes the message box at the next `advance`, or after `seconds`. Returns false when it already has an answer.
+    bool answer_the_box(Answer answer, float seconds = 0) {
+        auto& box = boxes_.front();
+        if (box.answer) {
+            return false;
+        }
+        box.answer = answer;
+        box.seconds_left = seconds;
+        return true;
+    }
+    void advance(float seconds) {
+        if (boxes_.empty() || !boxes_.front().answer || (boxes_.front().seconds_left -= seconds) > 0.0F) {
+            return;
+        }
+        const auto closed = std::move(boxes_.front());
+        boxes_.erase(boxes_.begin());
+        if (closed.answered) {
+            closed.answered(*closed.answer);
+        }
     }
 
     // Whether Steam's parts show the pack and the character. A window whose part changes is closed.
@@ -97,6 +130,13 @@ public:
     }
 
 private:
+    struct Box {
+        Message message;
+        std::function<void(Answer)> answered;
+        std::optional<Answer> answer;
+        float seconds_left = 0;
+    };
+
     // No key closes a page of the Collector's Edition while its quantity box is open (1.5C `004e3480`).
     void close_by_a_key() {
         if (!quantity_of_) {
@@ -108,6 +148,8 @@ private:
     std::size_t page_ = 0;
     std::optional<std::size_t> quantity_of_;
     std::vector<std::size_t> bags_;
+    // The first one is shown.
+    std::vector<Box> boxes_;
     bool steam_pack_ = false;
     bool steam_character_ = false;
 };

@@ -435,6 +435,8 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   [bends over the prop](scene-logic.md#the-screen-of-a-lock-or-a-trap) meanwhile. This window is
   for who asks for the plain part in the settings: unasked, a game has [the lock
   screen](ui.md#the-lock-screen) of its version.
+- **A message box** with what is asked or told, and YES and NO or OK. Unasked, a game has [the box of
+  its version](ui-menus.md#what-the-code-here-does-with-a-box).
 - **The settings**, with Pause: fullscreen and the resolution, the volumes, a button that plays a
   [sound](audio.md) by its number, a box for each of the fixes, the version
   that each [group of rules](rulesets.md) is of, the

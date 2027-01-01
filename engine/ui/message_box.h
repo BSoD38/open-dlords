@@ -21,6 +21,8 @@ struct MessageBox {
     static constexpr const char* ok_file = "interface/msgbuttok.bmp";
     // The slot of the bitmap font.
     static constexpr std::size_t text_font_slot = 13;
+    // From the answer until it closes.
+    static constexpr float closing_seconds = 0.5F;
 
     struct Message {
         // In UTF-8. A `~` starts a new line: a question has two at most, any other message three.

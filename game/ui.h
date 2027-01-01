@@ -16,6 +16,7 @@
 #include "engine/ui/gear_page.h"
 #include "engine/ui/item_frame.h"
 #include "engine/ui/lock_screen.h"
+#include "engine/ui/message_box.h"
 #include "engine/ui/mixture_panel.h"
 #include "engine/ui/pack_page.h"
 #include "engine/ui/player_frame.h"
@@ -26,6 +27,7 @@
 #include "engine/ui/steam_classes.h"
 #include "engine/ui/steam_equipment.h"
 #include "engine/ui/steam_lock_screen.h"
+#include "engine/ui/steam_message_box.h"
 #include "engine/ui/steam_notices.h"
 
 #include <SDL3/SDL.h>
@@ -33,7 +35,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -69,8 +73,12 @@ std::string text_of(const odl::simulation::Notice& notice, std::string_view name
 std::string text_of(const odl::simulation::NpcScript::Line& line, std::string_view item,
                     const std::map<std::uint32_t, std::string>& strings);
 
+// What the message box says of the saved game in `file` that `error` keeps from loading. `strings` are as above.
+std::string text_of(const std::exception& error, const std::filesystem::path& file,
+                    const std::map<std::uint32_t, std::string>& strings);
+
 // The player-facing UI: character creation, saved games, conversations, quests, the inventory, the spells, notices,
-// a corpse's loot, a lock or a trap, hit points, the character page, and the text over NPCs' heads.
+// a corpse's loot, a lock or a trap, hit points, the character page, the message box, and the text over NPCs' heads.
 // Each is a role of docs/systems/ui.md, shown by the part that `ui_skin_of` picks for it. The plain parts are drawn
 // with Dear ImGui between `begin_frame` and `draw` of an `odl::platform::Overlay`, the others as sprites by `draw`.
 // shortcut: nearly every part is a plain one, an English stand-in with nothing of the game's own interface; the UI
@@ -97,6 +105,14 @@ public:
     void choose_a_save(std::vector<SavedGame> saves) { open(Role::SavedGames, std::move(saves)); }
     // The file of the saved game that the player has chosen since the last call.
     std::optional<std::filesystem::path> take_chosen_save() { return std::exchange(chosen_save_, std::nullopt); }
+    // To be called once a saved game is loaded: the window that it was chosen in stays open until then.
+    void close_window() { windows_.close(); }
+    // Opens the message box. Once it has closed, `answered` gets the answer.
+    void ask(OpenWindows::Message message, std::function<void(OpenWindows::Answer)> answered = {});
+    void tell_not_loaded(const std::filesystem::path& file, const std::exception& error) {
+        ask({.text = text_of(error, file, strings_with_places_)});
+    }
+    void tell_not_saved(const std::filesystem::path& file);
     // The sounds that the interface asks for, which the main loop takes once a frame.
     UiSounds& sounds() { return sounds_; }
     // Returns true when a window consumes the event, so that the game must ignore it.
@@ -128,12 +144,16 @@ public:
     bool is_open() const { return takes_keys() || searches_ || settings_open_; }
     // For `Play::set_behind_a_page`. A conversation and a lock are not among them.
     bool shows_a_page() const { return windows_.has_a_page(steam_version_); }
+    // Whether the message box stops the whole play, with its clock: 1.5C `0049eed0`, `0049f2d0`, steam `004b76e0`.
+    // Behind a question of Steam it goes on as behind a page.
+    bool stops_play() const { return windows_.box() != nullptr && !is_steam_question(); }
 
 private:
     using Role = odl::data::UiRole;
     using Names = std::map<std::uint32_t, std::string>;
 
-    bool takes_keys() const { return windows_.any() || talks_ || at_a_lock_; }
+    bool takes_keys() const { return windows_.any() || talks_ || at_a_lock_ || windows_.box() != nullptr; }
+    bool is_steam_question() const { return steam_version_ && windows_.box() != nullptr && windows_.box()->asks; }
     bool plain(Role role) const { return ui_skin_of(role, skins_, steam_version_) == odl::data::UiSkin::Plain; }
     // Reads the bitmap font that the game has in `slot`, in the colours that the game draws it in, and gives its
     // sheet to the renderer, with the glyphs of the fallback font.
@@ -158,11 +178,15 @@ private:
     void show_character(Play& play);
     void show_body(const odl::simulation::Actor& body, Play& play);
     void show_letter();
+    void show_message_box();
     void show_lock(const Play::Lock& lock, Play& play);
     // In ui_pages.cpp, for the pages with the game's own art: reads the art that `skins_` asks for, and adds the sprites
     // of the pages that are open, for a screen of `width` by `height` pixels.
     void load_pages(const Game& game);
     void add_pages(const Play& play, float width, float height);
+    void load_message_box(const Game& game);
+    void add_message_box(float width, float height);
+    void press_the_message_box(float x, float y);
     void load_lock_screen(const Game& game);
     bool shows_lock_screen(const Play& play) const {
         return play.lock() != nullptr && (lock_screen_ || steam_lock_screen_);
@@ -357,6 +381,11 @@ private:
     odl::render::OffscreenTarget portrait_target_;
     ImageOfThePlayer portrait_;
     odl::formats::Image frame_art_;
+    // There when the part of either version shows the message box: a message of Steam has the box of the Collector's
+    // Edition too.
+    std::optional<odl::ui::MessageBox> message_box_;
+    // There when Steam's part shows the message box.
+    std::optional<odl::ui::SteamMessageBox> steam_message_box_;
     // There when the Collector's Edition's part shows a lock or a trap, and when Steam's does.
     std::optional<odl::ui::LockScreen> lock_screen_;
     std::optional<odl::ui::SteamLockScreen> steam_lock_screen_;

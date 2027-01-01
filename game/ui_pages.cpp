@@ -134,6 +134,7 @@ void Ui::load_pages(const Game& game) {
     };
     windows_.set_steam_parts(by_steam(Role::Inventory), by_steam(Role::Character));
     item_icons_.clear();
+    load_message_box(game);
     load_lock_screen(game);
     load_character_page(game);
     load_steam_bags(game);
@@ -179,6 +180,12 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
     if (drawn_on_.height == 0) {
         return;
     }
+    if (windows_.box() != nullptr) {
+        if (pointer.pressed == Pointer::Button::Left) {
+            press_the_message_box(pointer.x, pointer.y);
+        }
+        return;
+    }
     if (shows_pack()) {
         use_the_pack(pointer, play);
         return;
@@ -195,6 +202,62 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
         press_the_steam_classes(pointer.x, pointer.y, play);
     } else if (shows_lock_screen(play)) {
         press_the_lock_screen(pointer.x, pointer.y, play);
+    }
+}
+
+void Ui::load_message_box(const Game& game) {
+    message_box_.reset();
+    steam_message_box_.reset();
+    const auto skin = ui_skin_of(Role::MessageBox, skins_, steam_version_);
+    if (skin == data::UiSkin::Plain) {
+        return;
+    }
+    using ui::MessageBox;
+    using ui::Transparency;
+    message_box_ = MessageBox{.box = art(game, MessageBox::box_file, Transparency::GreenKey),
+                              .yes = art(game, MessageBox::yes_file, Transparency::GreenKey),
+                              .no = art(game, MessageBox::no_file, Transparency::GreenKey),
+                              .ok = art(game, MessageBox::ok_file, Transparency::GreenKey),
+                              .text_font = bitmap_font(game, MessageBox::text_font_slot)};
+    if (skin == data::UiSkin::Steam) {
+        using ui::SteamMessageBox;
+        steam_message_box_ =
+            SteamMessageBox{.texture = art(game, SteamMessageBox::texture_file, Transparency::Alpha),
+                            .text_font = atlas_font(game, SteamMessageBox::text_font_number, true),
+                            .word_font = atlas_font(game, SteamMessageBox::word_font_number, true),
+                            .lit_word_font = atlas_font(game, SteamMessageBox::lit_word_font_number, true),
+                            .yes_word = name_of(strings_, SteamMessageBox::yes_string),
+                            .no_word = name_of(strings_, SteamMessageBox::no_string),
+                            .ok_word = name_of(strings_, SteamMessageBox::ok_string)};
+    }
+}
+
+void Ui::add_message_box(float width, float height) {
+    const auto* message = windows_.box();
+    if (message == nullptr) {
+        return;
+    }
+    if (message->asks && steam_message_box_) {
+        const auto lit = ui::SteamMessageBox::pressed(*message, pointer_.x, pointer_.y, width, height);
+        steam_message_box_->add(sprites_, *message, lit, width, height);
+    } else if (message_box_) {
+        message_box_->add(sprites_, *message, width, height);
+    }
+}
+
+void Ui::press_the_message_box(float x, float y) {
+    const auto& message = *windows_.box();
+    const auto width = static_cast<float>(drawn_on_.width);
+    const auto height = static_cast<float>(drawn_on_.height);
+    if (message.asks && steam_message_box_) {
+        if (const auto answer = ui::SteamMessageBox::pressed(message, x, y, width, height)) {
+            windows_.answer_the_box(*answer);
+        }
+    } else if (message_box_) {
+        const auto answer = message_box_->pressed(message, x, y, width, height);
+        if (answer && windows_.answer_the_box(*answer, ui::MessageBox::closing_seconds)) {
+            sounds_.answered();
+        }
     }
 }
 

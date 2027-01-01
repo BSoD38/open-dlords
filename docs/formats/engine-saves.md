@@ -276,7 +276,9 @@ Home loads the quick save of the character that is played. If it has none, a win
 all characters, the newest first, and so does the window in which a new game begins. `--load <file>`
 starts from any file of either format, wherever it is. A character without an `id`, as one of the
 original has, gets one when it is saved, so that loading its file again and saving makes another
-folder. A game that cannot be loaded is reported, and the one that is going on stays.
+folder. When a game cannot be loaded or saved, [the message
+box](../systems/ui-menus.md#what-the-code-here-does-with-a-box) says so, and the game that is going
+on stays.
 
 A game that was saved on the map where the player is loads in a few milliseconds: the walls or the
 blocks of the overworld and the models stay (`LevelScene::restart`, `OverworldScene::restart`), and

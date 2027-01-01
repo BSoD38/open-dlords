@@ -3,11 +3,13 @@
 #include "game/ui_windows.h"
 
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 namespace {
 
 using Role = odl::data::UiRole;
+using Answer = OpenWindows::Answer;
 using Bags = std::vector<std::size_t>;
 
 Bags bags_of(const OpenWindows& windows) { return {windows.bags().begin(), windows.bags().end()}; }
@@ -132,6 +134,61 @@ TEST_CASE("Steam has one window at a time and beside it the bags in the order in
     windows.toggle_bag(5);
     windows.open(Role::Inventory);
     CHECK(bags_of(windows) == Bags{5});
+}
+
+TEST_CASE("whoever opens the message box gets the first answer, once the box has closed") {
+    OpenWindows windows;
+    std::optional<Answer> answer;
+    const auto ask = [&] { windows.ask({.text = "Eat it?", .asks = true}, [&](Answer given) { answer = given; }); };
+    ask();
+    REQUIRE(windows.box() != nullptr);
+    CHECK(windows.box()->text == "Eat it?");
+    CHECK(windows.box()->asks);
+    windows.advance(100.0F);
+    CHECK(windows.box() != nullptr);
+
+    CHECK(windows.answer_the_box(Answer::No, 0.5F));
+    CHECK(!windows.answer_the_box(Answer::Yes, 0.5F));
+    windows.advance(0.25F);
+    CHECK(windows.box() != nullptr);
+    CHECK(!answer);
+    windows.advance(0.25F);
+    CHECK(windows.box() == nullptr);
+    CHECK(answer == Answer::No);
+
+    ask();
+    CHECK(windows.answer_the_box(Answer::Yes));
+    windows.advance(0.0F);
+    CHECK(windows.box() == nullptr);
+    CHECK(answer == Answer::Yes);
+}
+
+TEST_CASE("one message box is open at a time, and an answer can open the next one") {
+    OpenWindows windows;
+    windows.ask({.text = "first"}, [&](Answer) { windows.ask({.text = "third"}); });
+    windows.ask({.text = "second"});
+    for (const auto* const text : {"first", "second", "third"}) {
+        REQUIRE(windows.box() != nullptr);
+        CHECK(windows.box()->text == text);
+        windows.answer_the_box(Answer::Yes);
+        windows.advance(0.0F);
+    }
+    CHECK(windows.box() == nullptr);
+}
+
+TEST_CASE("the message box is a page over the window that is open, which stays") {
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        OpenWindows windows;
+        windows.ask({.text = "Hot"});
+        CHECK(windows.has_a_page(steam));
+        CHECK(!windows.any());
+        windows.open(Role::Quests);
+        windows.answer_the_box(Answer::Yes);
+        windows.advance(0.0F);
+        CHECK(windows.window() == Role::Quests);
+        CHECK(windows.has_a_page(steam) != steam);
+    }
 }
 
 TEST_CASE("a window closes when another part comes to show it, and no other window does") {

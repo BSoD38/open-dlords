@@ -686,8 +686,8 @@ Save Save::parse(std::span<const std::byte> json, const ItemTable* items) {
         rename_old_keys(file);
         const auto of_the_file = file.at("version").get<std::int32_t>();
         if (of_the_file < version_without_characters || of_the_file > version) {
-            throw formats::FormatError("saved game: version " + std::to_string(of_the_file) +
-                                       ", and this program reads version " + std::to_string(version));
+            throw SaveVersionError("saved game: version " + std::to_string(of_the_file) +
+                                   ", and this program reads version " + std::to_string(version));
         }
         Save save;
         const auto release = file.at("release").get<std::string>();

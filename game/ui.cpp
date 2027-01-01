@@ -2,6 +2,7 @@
 #include "ui.h"
 
 #include "engine/formats/font.h"
+#include "engine/formats/io.h"
 #include "engine/formats/string_table.h"
 #include "engine/formats/text.h"
 #include "engine/formats/text_pak.h"
@@ -287,6 +288,15 @@ std::string text_of(const simulation::NpcScript::Line& line, std::string_view it
     return {};
 }
 
+std::string text_of(const std::exception& error, const std::filesystem::path& file,
+                    const std::map<std::uint32_t, std::string>& strings) {
+    constexpr std::uint32_t cannot_open = 3001;
+    constexpr std::uint32_t other_version = 3002;
+    return dynamic_cast<const data::SaveVersionError*>(&error) != nullptr
+               ? name_of(strings, other_version)
+               : formats::filled(name_of(strings, cannot_open), {formats::text_of(file.filename())});
+}
+
 Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass, data::UiChoice skins,
        VkFormat colour_format)
     : item_table_(&game.tables.items), character_rules_(&game.tables.character_rules),
@@ -419,7 +429,24 @@ ui::Texture Ui::texture(const formats::Image& image) {
     return {textures_++, static_cast<float>(image.width), static_cast<float>(image.height)};
 }
 
+void Ui::ask(OpenWindows::Message message, std::function<void(OpenWindows::Answer)> answered) {
+    if (!message.asks) {
+        sounds_.told();
+    }
+    windows_.ask(std::move(message), std::move(answered));
+}
+
+void Ui::tell_not_saved(const std::filesystem::path& file) {
+    constexpr std::uint32_t cannot_write = 3003;
+    ask({.text = formats::filled(name_of(strings_with_places_, cannot_write), {formats::text_of(file.filename())})});
+}
+
 void Ui::advance(float seconds, const Play& play) {
+    const bool stopped = stops_play();
+    windows_.advance(seconds);
+    if (stopped) {
+        return;
+    }
     std::erase_if(notices_, [seconds](Notice& notice) { return (notice.seconds_left -= seconds) <= 0.0F; });
     if (steam_notices_) {
         steam_notices_->advance(seconds);
@@ -544,6 +571,7 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
                              static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
     add_pages(play, static_cast<float>(extent.width), static_cast<float>(extent.height));
+    add_message_box(static_cast<float>(extent.width), static_cast<float>(extent.height));
     drawn_on_ = extent;
     renderer_.draw(commands, extent, sprites_);
 }
@@ -556,6 +584,13 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
         const auto asked_for = window_of(key);
         if (key == SDL_SCANCODE_PAUSE || (key == SDL_SCANCODE_ESCAPE && settings_open_)) {
             settings_open_ = !settings_open_;
+            return true;
+        }
+        if (windows_.box() != nullptr) {
+            // The one key that answers a box: steam `0050b8a0`.
+            if (key == SDL_SCANCODE_ESCAPE && is_steam_question()) {
+                windows_.answer_the_box(OpenWindows::Answer::No);
+            }
             return true;
         }
         if (key == SDL_SCANCODE_ESCAPE && windows_.escape()) {
@@ -603,6 +638,13 @@ void Ui::press_quick_slot(std::size_t slot, Play& play) const {
 }
 
 void Ui::show(Play& play) {
+    // The plain windows are drawn over the sprites, so they wait for the box to close.
+    if (windows_.box() != nullptr) {
+        if (plain(Role::MessageBox)) {
+            show_message_box();
+        }
+        return;
+    }
     sounds_.cast(play.use_pressed_quick_slot());
     if (play.take_shown_quest() && !windows_.window()) {
         windows_.open(Role::Quests);
@@ -804,7 +846,6 @@ void Ui::list_saves() {
         if (ImGui::Button(save.label.c_str())) {
             sounds_.chose_a_save();
             chosen_save_ = save.file;
-            windows_.close();
         }
         ImGui::PopID();
     }
@@ -977,6 +1018,28 @@ void Ui::show_letter() {
     if (!open) {
         letter_ = 0;
     }
+}
+
+void Ui::show_message_box() {
+    const auto& message = *windows_.box();
+    auto text = message.text;
+    std::ranges::replace(text, '~', '\n');
+    const auto& display = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos({display.x / 2.0F, display.y / 2.0F}, ImGuiCond_Always, {0.5F, 0.5F});
+    ImGui::Begin("###message box", nullptr, in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::TextUnformatted(text.c_str());
+    const auto button = [&](std::uint32_t word, OpenWindows::Answer answer) {
+        if (ImGui::Button(name_of(strings_, word).c_str()) && windows_.answer_the_box(answer) && !is_steam_question()) {
+            sounds_.answered();
+        }
+    };
+    using ui::SteamMessageBox;
+    button(message.asks ? SteamMessageBox::yes_string : SteamMessageBox::ok_string, OpenWindows::Answer::Yes);
+    if (message.asks) {
+        ImGui::SameLine();
+        button(SteamMessageBox::no_string, OpenWindows::Answer::No);
+    }
+    ImGui::End();
 }
 
 void Ui::show_items(Play& play) {

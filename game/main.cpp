@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <functional>
 #include <iostream>
 #include <optional>
 #include <span>
@@ -185,13 +186,16 @@ std::string text_of(std::chrono::sys_seconds saved_at) {
     return text.data();
 }
 
-// A failed save or load is reported, and the game continues.
+// A failure is reported, given to `tell`, and the game continues.
 template <typename Work>
-void or_say_why_not(const Work& work) {
+void or_say_why_not(const Work& work, const std::function<void(const std::exception&)>& tell = {}) {
     try {
         work();
     } catch (const std::exception& error) {
         std::cerr << "open-dlords: " << error.what() << '\n';
+        if (tell) {
+            tell(error);
+        }
     }
 }
 
@@ -278,6 +282,30 @@ int play(const Options& options) {
     if (!start.save) {
         ui.create_character(saved_games(saves, report));
     }
+    const auto load = [&](const std::filesystem::path& file) {
+        or_say_why_not(
+            [&] {
+                play.load(saved_in(file, game));
+                ui.close_window();
+            },
+            [&](const std::exception& error) { ui.tell_not_loaded(file, error); });
+    };
+    const auto save_quickly = [&] {
+        std::optional<data::Save> save;
+        or_say_why_not([&] { save = play.save(); },
+                       [&](const std::exception& refusal) { ui.ask({.text = refusal.what()}); });
+        if (!save) {
+            return;
+        }
+        std::optional<formats::Image> screenshot;
+        or_say_why_not([&] {
+            screenshot = screenshots.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw(commands, extent); }, play.clear_colour());
+        });
+        const data::SaveSlot quick_save{play.character().id};
+        or_say_why_not([&] { data::write_save(saves, quick_save, std::move(*save), screenshot); },
+                       [&](const std::exception&) { ui.tell_not_saved(data::save_file(saves, quick_save)); });
+    };
     // True while a window has the mouse cursor. Otherwise the mouse turns the player.
     bool mouse_is_free = true;
 
@@ -317,23 +345,14 @@ int play(const Options& options) {
                 play.cycle_target();
                 break;
             case Controls::Command::Save:
-                or_say_why_not([&] {
-                    auto save = play.save();
-                    std::optional<formats::Image> screenshot;
-                    or_say_why_not([&] {
-                        screenshot = screenshots.render(
-                            [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw(commands, extent); },
-                            play.clear_colour());
-                    });
-                    data::write_save(saves, {play.character().id}, std::move(save), screenshot);
-                });
+                save_quickly();
                 break;
             case Controls::Command::Load:
                 or_say_why_not([&] {
                     const data::SaveSlot quick_save{play.character().id};
                     if (!quick_save.character_id.empty() &&
                         std::filesystem::exists(data::save_file(saves, quick_save))) {
-                        play.load(saved_in(data::save_file(saves, quick_save), game));
+                        load(data::save_file(saves, quick_save));
                     } else {
                         ui.choose_a_save(saved_games(saves, report));
                     }
@@ -356,8 +375,12 @@ int play(const Options& options) {
         if (pointers) {
             pointers->arrow.advance(passed, window.handle);
         }
-        play.set_behind_a_page(ui.shows_a_page());
-        play.advance(passed, controls.take(passed));
+        if (ui.stops_play()) {
+            controls.let_go();
+        } else {
+            play.set_behind_a_page(ui.shows_a_page());
+            play.advance(passed, controls.take(passed));
+        }
         // shortcut: the film and the credits are left out; play them once the engine plays films, and go back to a
         // main menu once there is one.
         running = running && !play.is_over();
@@ -402,7 +425,7 @@ int play(const Options& options) {
         }
         if (const auto file = ui.take_chosen_save()) {
             show_hourglass();
-            or_say_why_not([&] { play.load(saved_in(*file, game)); });
+            load(*file);
         }
         if (std::exchange(mouse_is_free, ui.is_open()) != ui.is_open()) {
             SDL_SetWindowRelativeMouseMode(window.handle, !mouse_is_free);

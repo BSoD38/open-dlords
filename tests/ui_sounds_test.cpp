@@ -36,6 +36,9 @@ TEST_CASE("the interface answers an action by a bell or an error, and gives each
         sounds.play(500);
         CHECK(sounds.take() == Numbers{25, 22, 500});
         CHECK(sounds.take().empty());
+        sounds.told();
+        sounds.answered();
+        CHECK(sounds.take() == Numbers{25, 24});
     }
 }
 

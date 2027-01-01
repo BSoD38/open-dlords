@@ -216,7 +216,7 @@ that plays nothing there.
 `UiSounds` (`game/ui_sounds.h`) has the cues of what the engine does so far. The interface tells it
 what the rules made of an action, and the main loop gives the cues to `GameAudio::play_sound`. The
 plain windows have them too, but offer little that can fail. Not heard yet, because the engine does
-not have them: the boxes, the options, the quick keys, the shops and the mounts.
+not have them: the options, the quick keys, the shops and the mounts.
 
 ### Ambience
 

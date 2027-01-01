@@ -55,6 +55,9 @@ public:
     // The player picks something else for the character of a new game.
     void chose(bool changed) { play_in_collectors(skill, changed); }
     void chose_a_save() { play_in_collectors(save_button, true); }
+    // Both versions have these for the message box of the Collector's Edition.
+    void told() { play(bell); }
+    void answered() { play(box_button); }
     // To be called before the press of BASH reaches `attempt`.
     void bash(const odl::rules::LockAttempt& attempt, std::minstd_rand& random) {
         if (attempt.is_steam_version() && attempt.can_start()) {
@@ -65,6 +68,7 @@ public:
 
 private:
     static constexpr std::int32_t error = 22;
+    static constexpr std::int32_t box_button = 24;
     static constexpr std::int32_t bell = 25;
     static constexpr std::int32_t save_button = 26;
     static constexpr std::int32_t skill = 27;

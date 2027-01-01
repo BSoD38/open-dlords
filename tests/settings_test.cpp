@@ -65,7 +65,8 @@ TEST_CASE("Settings") {
         settings.ui.parts = {{UiRole::Vitals, UiSkin::Collectors},
                              {UiRole::SavedGames, UiSkin::Plain},
                              {UiRole::Breath, UiSkin::Custom},
-                             {UiRole::Compass, UiSkin::Collectors}};
+                             {UiRole::Compass, UiSkin::Collectors},
+                             {UiRole::MessageBox, UiSkin::Plain}};
         settings.keys["use"] = {"E"};
         settings.keys["camera"] = {};
         const auto json = settings.serialize();

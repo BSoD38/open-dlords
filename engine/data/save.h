@@ -4,6 +4,7 @@
 #include "engine/data/item_table.h"
 #include "engine/data/segment_state.h"
 #include "engine/data/segment_table.h"
+#include "engine/formats/byte_reader.h"
 #include "engine/formats/saved_game.h"
 #include "engine/formats/vec3.h"
 
@@ -16,6 +17,12 @@
 #include <vector>
 
 namespace odl::data {
+
+// A saved game of another version of this program, or of the other version of the game.
+class SaveVersionError : public formats::FormatError {
+public:
+    using FormatError::FormatError;
+};
 
 // A game saved by this engine, as JSON (docs/formats/engine-saves.md). It stores only what differs from the game's
 // files, and the original game cannot read it.

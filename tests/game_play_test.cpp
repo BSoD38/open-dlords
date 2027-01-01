@@ -635,6 +635,13 @@ TEST_CASE("each kind of line of a conversation has its text, with the name of it
     CHECK(text(Line::Kind::Cleared).empty());
 }
 
+TEST_CASE("the message box names the file that does not load, and not one of another version") {
+    const std::map<std::uint32_t, std::string> strings{{3001, "No way in~%s"}, {3002, "Too new"}};
+    const std::filesystem::path file = "saves/abc/quick.json";
+    CHECK(text_of(formats::FormatError("damaged"), file, strings) == "No way in~quick.json");
+    CHECK(text_of(data::SaveVersionError("version 9"), file, strings) == "Too new");
+}
+
 RELEASE_TEST_CASE("game data: the play scene has the player go about with the camera behind it") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
@@ -693,7 +700,7 @@ RELEASE_TEST_CASE("game data: the play scene has the player go about with the ca
             CHECK(play->save().flags == saved.flags);
             auto elsewhere = saved;
             elsewhere.steam_version = !saved.steam_version;
-            CHECK_THROWS_AS(play->load(elsewhere), std::runtime_error);
+            CHECK_THROWS_AS(play->load(elsewhere), data::SaveVersionError);
             elsewhere = saved;
             elsewhere.segment = 63;
             elsewhere.level = 1;
@@ -3277,7 +3284,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(!ui.is_open());
         CHECK(settings_shown() == 0);
 
-        // A click on a saved game shuts the window and is reported once.
+        // A click on a saved game is reported once. The window stays until that game is loaded.
         ui.choose_a_save({{"quick.json", "Brom, level 3"}});
         CHECK(shown_after(2) > 0);
         CHECK(!ui.take_chosen_save());
@@ -3288,10 +3295,12 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
             shown_after(1);
         }
-        CHECK(!ui.is_open());
         CHECK(ui.take_chosen_save() == "quick.json");
         CHECK(ui.sounds().take().size() == (game.install.is_steam_version() ? 0 : 1));
         CHECK(!ui.take_chosen_save());
+        CHECK(ui.is_open());
+        ui.close_window();
+        CHECK(!ui.is_open());
 
         // A conversation opens its window by itself. Space goes to it, and Escape ends the conversation.
         stand_before(*play, 37);
@@ -5133,6 +5142,170 @@ RELEASE_TEST_CASE("game data: in the play scene the compass of the Collector's E
         CHECK(light() == nothing);
         ui.set_compass(true);
         CHECK(light() == to_the_east);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: the message box over the play scene closes by its buttons alone, and by Esc for a "
+                  "question of Steam, and whoever asks gets the answer") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        const auto window = hidden_window(800, 600);
+        const LoadedGame game(root);
+        const bool is_steam_version = game.install.is_steam_version();
+        render::OffscreenTarget target(*graphics, {800, 600});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        platform::Overlay overlay(window.get(), *graphics, target.render_pass());
+        Ui ui(game, *graphics, target.render_pass());
+
+        using Answer = OpenWindows::Answer;
+        struct At {
+            float x = 0;
+            float y = 0;
+        };
+        constexpr At beside{100.0F, 100.0F};
+        // Of the box of the Collector's Edition.
+        constexpr At left_button{288.0F, 468.0F};
+        constexpr At right_button{513.0F, 468.0F};
+        // Of the sprites, where no other part draws.
+        const auto light = [&] {
+            const auto drawn = target.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                {0.0F, 0.0F, 0.0F, 1.0F});
+            return light_of(drawn, 200, 200, 400, 345);
+        };
+        const auto plain_windows = [&] {
+            for (int i = 0; i < 2; ++i) {
+                overlay.begin_frame();
+                ui.show(*play);
+                ImGui::Render();
+            }
+            return ImGui::GetIO().MetricsRenderWindows;
+        };
+        const auto takes_the_key = [&](SDL_Scancode scancode) { return ui.handle(key(scancode, true), *play); };
+        const auto move_to = [&](At at) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_MOUSE_MOTION;
+            event.motion.x = at.x;
+            event.motion.y = at.y;
+            return ui.handle(event, *play);
+        };
+        const auto press = [&](At at, std::uint8_t button = SDL_BUTTON_LEFT) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+            event.button.button = button;
+            event.button.down = true;
+            event.button.x = at.x;
+            event.button.y = at.y;
+            return ui.handle(event, *play);
+        };
+        // The place of an answer in Steam's own box.
+        const auto place_of = [](Answer answer) {
+            for (float y = 0; y < 600.0F; y += 4.0F) {
+                for (float x = 0; x < 800.0F; x += 4.0F) {
+                    if (ui::SteamMessageBox::pressed({.text = {}, .asks = true}, x, y, 800.0F, 600.0F) == answer) {
+                        return At{x, y};
+                    }
+                }
+            }
+            return At{};
+        };
+        using Sounds = std::vector<std::int32_t>;
+        light();
+        plain_windows();
+        CHECK(light() == 0);
+        CHECK(!ui.stops_play());
+
+        // A message has the box of the Collector's Edition in both versions, over a window that waits under it.
+        ui.choose_a_save({{"quick.json", "Brom, level 3"}});
+        CHECK(plain_windows() > 0);
+        ui.tell_not_loaded("quick.json", data::SaveVersionError("version 9"));
+        CHECK(ui.sounds().take() == Sounds{25});
+        CHECK(ui.is_open());
+        CHECK(ui.stops_play());
+        CHECK(ui.shows_a_page());
+        CHECK(plain_windows() == 0);
+        CHECK(light() > 0);
+        for (const auto scancode : {SDL_SCANCODE_ESCAPE, SDL_SCANCODE_RETURN, SDL_SCANCODE_I, SDL_SCANCODE_W}) {
+            CAPTURE(scancode);
+            CHECK(takes_the_key(scancode));
+        }
+        CHECK(move_to(beside));
+        CHECK(press(beside));
+        CHECK(press(right_button, SDL_BUTTON_RIGHT));
+        ui.advance(1.0F, *play);
+        CHECK(ui.stops_play());
+        CHECK(ui.sounds().take().empty());
+        CHECK(press(right_button));
+        CHECK(press(right_button));
+        CHECK(ui.sounds().take() == Sounds{24});
+        ui.advance(0.4F, *play);
+        CHECK(ui.stops_play());
+        ui.advance(0.2F, *play);
+        CHECK(!ui.stops_play());
+        CHECK(light() == 0);
+        CHECK(plain_windows() > 0);
+        ui.close_window();
+        CHECK(!ui.is_open());
+        CHECK(plain_windows() == 0);
+
+        std::optional<Answer> answer;
+        const auto ask = [&] {
+            answer.reset();
+            ui.ask({.text = "Overwrite?", .asks = true}, [&](Answer given) { answer = given; });
+        };
+        ask();
+        CHECK(ui.sounds().take().empty());
+        CHECK(ui.is_open());
+        CHECK(ui.shows_a_page());
+        // The scene goes on behind a question of Steam.
+        CHECK(ui.stops_play() != is_steam_version);
+        move_to(beside);
+        const int unlit = light();
+        CHECK(unlit > 0);
+        CHECK(press(beside));
+        CHECK(takes_the_key(SDL_SCANCODE_RETURN));
+        ui.advance(1.0F, *play);
+        CHECK(!answer);
+        CHECK(takes_the_key(SDL_SCANCODE_ESCAPE));
+        ui.advance(1.0F, *play);
+        if (is_steam_version) {
+            CHECK(answer == Answer::No);
+            for (const auto wanted : {Answer::Yes, Answer::No}) {
+                ask();
+                move_to(place_of(wanted));
+                CHECK(light() != unlit);
+                CHECK(press(place_of(wanted)));
+                ui.advance(0.0F, *play);
+                CHECK(answer == wanted);
+            }
+            CHECK(ui.sounds().take().empty());
+        } else {
+            CHECK(!answer);
+            CHECK(press(right_button));
+            ui.advance(0.4F, *play);
+            CHECK(!answer);
+            ui.advance(0.2F, *play);
+            CHECK(answer == Answer::No);
+            ask();
+            CHECK(press(left_button));
+            ui.advance(0.6F, *play);
+            CHECK(answer == Answer::Yes);
+            CHECK(ui.sounds().take() == Sounds{24, 24});
+        }
+        CHECK(!ui.is_open());
+
+        ui.set_skins(game, {.skin = data::UiSkin::Plain, .parts = {}});
+        const int plain_before = plain_windows();
+        ui.tell_not_saved("quick.json");
+        CHECK(light() == 0);
+        CHECK(plain_windows() > 0);
+        CHECK(plain_before == 0);
         CHECK(graphics->validation_messages() == 0);
     }
 }
