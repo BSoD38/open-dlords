@@ -459,6 +459,7 @@ bool PlayerCharacter::shoot(const rules::Shot& shot, float wait) {
 void PlayerCharacter::use_item(float seconds) {
     starts_action_ = Start{action::use_item};
     swings_ = false;
+    guards_ = false;
     combo_state_ = 0;
     until_ready_ = seconds;
 }
@@ -468,6 +469,7 @@ void PlayerCharacter::cast(const rules::Cast& cast) {
         starts_action_ = Start{*cast.action, cast.rate};
     }
     swings_ = false;
+    guards_ = false;
     combo_state_ = 0;
     until_ready_ = cast.ready_after;
     until_free_ = cast.busy;

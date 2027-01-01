@@ -96,6 +96,8 @@ struct UiChoice {
 struct Settings {
     // The actions that a key can be bound to.
     static std::span<const std::string_view> actions();
+    // That of the key of a slot of `Character::quick_slots`, counted from 0.
+    static std::string quick_slot_action(std::size_t slot) { return "quick_slot_" + std::to_string(slot + 1); }
 
     formats::GameOptions options;
     Display display;

@@ -594,7 +594,16 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
     }
 }
 
+// 1.5C `00443e00`, Steam `00453d80`.
+void Ui::press_quick_slot(std::size_t slot, Play& play) const {
+    const bool talks = talks_ && !steam_version_;
+    if (!shows_a_page() && !at_a_lock_ && !talks && !ImGui::GetIO().WantTextInput) {
+        play.press_quick_slot(slot);
+    }
+}
+
 void Ui::show(Play& play) {
+    sounds_.cast(play.use_pressed_quick_slot());
     if (play.take_shown_quest() && !windows_.window()) {
         windows_.open(Role::Quests);
     }

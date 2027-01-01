@@ -313,6 +313,29 @@ TEST_CASE("the keys that turn the player reach their full rate at once in the St
     }
 }
 
+TEST_CASE("each quick slot has a key, which any other action of the same key takes from it") {
+    const Controls controls{data::Settings()};
+    CHECK(controls.quick_slot_of(key(SDL_SCANCODE_1, true)) == 0);
+    CHECK(controls.quick_slot_of(key(SDL_SCANCODE_0, true)) == 9);
+    CHECK(controls.quick_slot_of(key(SDL_SCANCODE_EQUALS, true)) == 11);
+    CHECK(controls.quick_slot_of(key(SDL_SCANCODE_F5, true)) == 16);
+    CHECK(controls.quick_slot_of(key(SDL_SCANCODE_F12, true)) == 23);
+    CHECK(!controls.quick_slot_of(key(SDL_SCANCODE_1, true, true)));
+    CHECK(!controls.quick_slot_of(key(SDL_SCANCODE_1, false)));
+    CHECK(!controls.quick_slot_of(key(SDL_SCANCODE_W, true)));
+    CHECK(!controls.quick_slot_of(mouse(1.0F, 1.0F)));
+
+    data::Settings settings;
+    settings.keys["use"] = {"1"};
+    settings.keys["quick_slot_2"] = {"E", "Q"};
+    Controls others(settings);
+    CHECK(!others.quick_slot_of(key(SDL_SCANCODE_1, true)));
+    CHECK(others.handle(key(SDL_SCANCODE_1, true)) == Controls::Command::Use);
+    CHECK(others.quick_slot_of(key(SDL_SCANCODE_E, true)) == 1);
+    CHECK(!others.quick_slot_of(key(SDL_SCANCODE_2, true)));
+    CHECK(others.handle(key(SDL_SCANCODE_Q, true)) == Controls::Command::SwapWeapon);
+}
+
 TEST_CASE("two quick presses of a movement key ask for one roll that way") {
     using simulation::Roll;
     Controls controls{data::Settings()};
@@ -4673,6 +4696,172 @@ RELEASE_TEST_CASE("game data: in the play scene a goblin mage throws its missile
         CHECK(play->character().hit_points < 30000);
         CHECK(!thrown.empty());
         CHECK(mage().pool != pool);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slot holds, when the game would") {
+    using data::ItemRecord;
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        SteamScreen screen(*graphics, root);
+        const auto& play = screen.play;
+        auto& ui = screen.ui;
+        const bool is_steam_version = screen.game.install.is_steam_version();
+        const Controls controls{data::Settings()};
+        const auto potion = screen.first_item([](const ItemRecord& item) {
+            return item.category == ItemRecord::Potion && item.use_effect == ItemRecord::RestoreHealth &&
+                   item.has(ItemRecord::Stackable);
+        });
+        const auto amount = [&] {
+            const auto& carried = play->character().carried;
+            const auto found = std::ranges::find(carried, potion, &data::Character::Carried::item);
+            return found != carried.end() ? found->amount : 0;
+        };
+        const auto press = [&](SDL_Scancode scancode) {
+            const auto slot = controls.quick_slot_of(key(scancode, true));
+            REQUIRE(slot);
+            ui.press_quick_slot(*slot, *play);
+            screen.shown();
+        };
+        const auto wait = [&] {
+            for (int i = 0; i < 180; ++i) {
+                play->advance(frame, {});
+            }
+            screen.shown();
+        };
+
+        auto ready = play->save();
+        ready.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        auto& character = *ready.players.front().character;
+        character.hit_points = 1;
+        character.level = 30;
+        character.mana = 1000;
+        for (std::uint8_t skill = 1; skill < 50; ++skill) {
+            character.skills[skill] = 15;
+        }
+        character.carried = {{.item = potion, .amount = 3}};
+        character.quick_slots = {potion};
+        // Whether the key has the player drink, who stands anew as in `save`.
+        const auto drinks_in = [&](const data::Save& save, const auto& before_the_press) {
+            play->load(save);
+            before_the_press();
+            const auto had = amount();
+            press(SDL_SCANCODE_1);
+            return amount() == had - 1;
+        };
+        const auto drinks = [&](const auto& before_the_press) { return drinks_in(ready, before_the_press); };
+
+        CHECK(drinks([] {}));
+        CHECK(play->character().hit_points > 1);
+        CHECK(ui.sounds().take().empty());
+        // While the player drinks, a press waits in the Collector's Edition and is lost in Steam.
+        press(SDL_SCANCODE_1);
+        CHECK(amount() == 2);
+        wait();
+        CHECK(amount() == (is_steam_version ? 2 : 1));
+        // An empty slot, and one that the version does not have.
+        press(SDL_SCANCODE_2);
+        press(SDL_SCANCODE_F12);
+        CHECK(ui.sounds().take().empty());
+
+        CHECK(drinks([&] { screen.press_key(SDL_SCANCODE_L); }) == is_steam_version);
+        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
+        CHECK(!drinks([&] { ui.create_character({}); }));
+        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
+        const bool drinks_in_a_conversation = drinks([&] {
+            stand_before(*play, 37);
+            screen.shown();
+            play->use_what_is_ahead();
+            screen.shown();
+            REQUIRE(play->talk() != nullptr);
+        });
+        CHECK(drinks_in_a_conversation == is_steam_version);
+        play->end_talk();
+        screen.shown();
+        const bool drinks_at_a_lock = drinks_in(before_a_trapped_chest(screen.game, ready), [&] {
+            play->use_what_is_ahead();
+            screen.shown();
+            REQUIRE(play->lock() != nullptr);
+        });
+        CHECK(!drinks_at_a_lock);
+        play->leave_lock();
+        screen.shown();
+        auto dead = ready;
+        dead.players.front().character->hit_points = 0;
+        CHECK(!drinks_in(dead, [] {}));
+        ui.sounds().take();
+
+        // Steam lowers the guard for it, and refuses a player that rolls.
+        const auto after = [&](const simulation::Steering& steering) {
+            play->load(ready);
+            Controls::Input input;
+            input.steering = steering;
+            play->advance(frame, input);
+            play->advance(frame, input);
+            play->press_quick_slot(0);
+            play->use_pressed_quick_slot();
+            return amount() == 2;
+        };
+        CHECK(after({.blocks = true}) == is_steam_version);
+        CHECK(play->player().guards() != is_steam_version);
+        const bool used = after({.forward = true, .rolls = simulation::Roll::Forward});
+        REQUIRE(play->player().movement.stands_firm());
+        CHECK(used != is_steam_version);
+
+        // The last one leaves its slot empty in the Collector's Edition alone, used or dropped.
+        auto with_the_last = ready;
+        with_the_last.players.front().character->carried.front().amount = 1;
+        for (const bool drops : {false, true}) {
+            CAPTURE(drops);
+            play->load(with_the_last);
+            if (drops) {
+                REQUIRE(play->drop(0, 1));
+            } else {
+                press(SDL_SCANCODE_1);
+            }
+            screen.shown();
+            CHECK(amount() == 0);
+            CHECK(play->character().quick_slots.front() == (is_steam_version ? potion : 0));
+        }
+
+        // A spell is cast, and is heard to fail without a charge or mana.
+        const auto page = screen.first_item([&](const ItemRecord& item) {
+            return item.category == ItemRecord::ArcaneSpell && item.use_effect == ItemRecord::AttackSpell &&
+                   item.use_parameter == 1;
+        });
+        character.carried = {{.item = page, .amount = 1, .learned = is_steam_version}};
+        character.quick_slots = {page};
+        play->load(ready);
+        const auto& spent = play->character();
+        press(SDL_SCANCODE_1);
+        CHECK(!play->player().can_use_items());
+        CHECK((is_steam_version ? spent.mana < 1000 : spent.carried.front().spent == 1));
+        CHECK(ui.sounds().take().empty());
+        character.carried.front().spent = 1;
+        character.mana = 0;
+        play->load(ready);
+        press(SDL_SCANCODE_1);
+        CHECK(play->player().can_use_items());
+        CHECK(ui.sounds().take() == std::vector<std::int32_t>{22});
+
+        // Charge does nothing without a target.
+        if (is_steam_version) {
+            const auto charge = screen.first_item([](const ItemRecord& item) {
+                return item.category == ItemRecord::ClassAbility && item.use_parameter == 142;
+            });
+            character.carried = {{.item = charge, .learned = true}};
+            character.quick_slots = {charge};
+            play->load(ready);
+            press(SDL_SCANCODE_1);
+            CHECK(play->character().carried.front().cooldown == 0.0F);
+            CHECK(ui.sounds().take().empty());
+        }
         CHECK(graphics->validation_messages() == 0);
     }
 }

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <map>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -96,6 +97,29 @@ TEST_CASE("Settings") {
         CHECK(!ui.skin);
         CHECK(ui.parts == std::map<UiRole, UiSkin>{{UiRole::NewCharacter, UiSkin::Collectors}});
         CHECK(parsed(R"({"ui": {"skin": "plain"}})").ui.skin == UiSkin::Plain);
+    }
+    SUBCASE("have no key that does two things by default") {
+        std::set<std::string> taken;
+        for (const auto& [action, keys] : Settings().keys) {
+            CAPTURE(action);
+            CHECK(std::ranges::all_of(keys, [&](const auto& key) { return taken.insert(key).second; }));
+        }
+        CHECK(Settings().keys["quick_slot_1"] == Keys{"1"});
+        CHECK(Settings().keys["quick_slot_12"] == Keys{"="});
+        CHECK(Settings().keys["quick_slot_13"] == Keys{"F1"});
+        CHECK(Settings().keys["quick_slot_24"] == Keys{"F12"});
+    }
+    SUBCASE("give the quick slots F5 and F9 when the file is older than them") {
+        auto old = parsed(R"({"keys": {"quick_save": ["F5"], "quick_load": ["F9"], "use": ["E"]}})");
+        CHECK(old.keys["use"] == Keys{"E"});
+        old.keys["use"] = Settings().keys["use"];
+        CHECK(old == Settings());
+        // What the player has chosen stays.
+        auto chosen = parsed(R"({"keys": {"quick_save": ["F6"], "quick_load": ["F9", "Home"]}})");
+        CHECK(chosen.keys["quick_save"] == Keys{"F6"});
+        CHECK(chosen.keys["quick_load"] == Keys{"F9", "Home"});
+        chosen.keys["quick_save"] = {"F5"};
+        CHECK(parsed(chosen.serialize()) == chosen);
     }
     SUBCASE("refuse a file that is not theirs") {
         CHECK_THROWS_WITH_AS(parsed(R"({"keys": {"fly": ["F"]}})"), "settings: no action is called fly", FormatError);

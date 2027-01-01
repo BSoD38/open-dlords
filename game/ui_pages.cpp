@@ -964,12 +964,8 @@ void Ui::use_from_the_pack(std::size_t place, Play& play) {
         }
     } else if (item.category == ItemRecord::Tool && item.kind == repair_kit) {
         held_item_.mend_with(*carried.slot, character);
-    } else if (is_used && play.inventory().can_use(character, place)) {
-        play.use_item(place);
     } else if (is_used) {
-        if (item.use_effect != 0) {
-            sounds_.cast(play.cast(place));
-        }
+        sounds_.cast(play.use_or_cast(place));
     } else if (item.pickup_text != 0) {
         letter_ = letter_ != item.pickup_text ? item.pickup_text : 0;
     }

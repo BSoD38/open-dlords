@@ -1,5 +1,7 @@
 #include "controls.h"
 
+#include "engine/data/character.h"
+
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -24,9 +26,26 @@ constexpr float ease_of_keys = 5.0F;
 
 Controls::Controls(const odl::data::Settings& settings, bool steam_version)
     : fixes_(settings.fixes), steam_version_(steam_version) {
+    const auto bind = [&](std::string_view name, Action action, std::size_t quick_slot = 0) {
+        const auto keys = settings.keys.find(name);
+        if (keys == settings.keys.end()) {
+            return;
+        }
+        for (const auto& key : keys->second) {
+            const auto scancode = SDL_GetScancodeFromName(key.c_str());
+            if (scancode == SDL_SCANCODE_UNKNOWN) {
+                throw std::runtime_error("the settings give " + std::string(name) + " a key that there is not: " + key);
+            }
+            action_of_[scancode] = action;
+            quick_slot_of_[scancode] = quick_slot;
+        }
+    };
+    // The actions without a command in the originals come first, so that any other action wins a key that is bound to
+    // both: an action that the settings file leaves out keeps its default key.
+    for (std::size_t slot = 0; slot < odl::data::Character::quick_slot_count; ++slot) {
+        bind(odl::data::Settings::quick_slot_action(slot), Action::QuickSlot, slot);
+    }
     constexpr std::array<std::pair<std::string_view, Action>, 21> actions{{
-        // Listed first, so that any other action wins a key that is bound to both: an action that the settings file
-        // leaves out keeps its default key.
         {"cycle_target", Action::CycleTarget},
         {"quick_save", Action::QuickSave},
         {"quick_load", Action::QuickLoad},
@@ -50,18 +69,16 @@ Controls::Controls(const odl::data::Settings& settings, bool steam_version)
         {"menu", Action::Menu},
     }};
     for (const auto& [name, action] : actions) {
-        const auto keys = settings.keys.find(name);
-        if (keys == settings.keys.end()) {
-            continue;
-        }
-        for (const auto& key : keys->second) {
-            const auto scancode = SDL_GetScancodeFromName(key.c_str());
-            if (scancode == SDL_SCANCODE_UNKNOWN) {
-                throw std::runtime_error("the settings give " + std::string(name) + " a key that there is not: " + key);
-            }
-            action_of_[scancode] = action;
-        }
+        bind(name, action);
     }
+}
+
+std::optional<std::size_t> Controls::quick_slot_of(const SDL_Event& event) const {
+    if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat || event.key.scancode >= SDL_SCANCODE_COUNT ||
+        action_of_[event.key.scancode] != Action::QuickSlot) {
+        return std::nullopt;
+    }
+    return quick_slot_of_[event.key.scancode];
 }
 
 bool Controls::held(Action action) const {

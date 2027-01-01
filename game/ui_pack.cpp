@@ -376,14 +376,7 @@ void Ui::press_an_item(std::size_t place, Pointer::Button button, Play& play) {
         }
     } else {
         windows_.close();
-        if (play.spell_book().spell_of(carried) != nullptr) {
-            sounds_.cast(play.cast(place));
-        } else {
-            if (record_of(*item_table_, carried.item).use_effect != 0 && !play.inventory().can_use(character, place)) {
-                sounds_.tried(false);
-            }
-            play.use_item(place);
-        }
+        sounds_.cast(play.use_or_cast(place));
     }
 }
 

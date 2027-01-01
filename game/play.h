@@ -202,6 +202,12 @@ public:
     }
     odl::rules::Refusal cast(std::size_t place);
     odl::rules::Refusal cast_again();
+    // Casts the spell of an item, or uses an item without one.
+    odl::rules::Refusal use_or_cast(std::size_t place);
+    // The key of a slot of `Character::quick_slots` was pressed. `use_pressed_quick_slot`, to be called once a frame,
+    // then uses or casts what it holds. In the Collector's Edition the press waits until the player is free to act.
+    void press_quick_slot(std::size_t slot) { pressed_quick_slot_ = slot; }
+    odl::rules::Refusal use_pressed_quick_slot();
     void mix(const odl::data::SpellRecipe& recipe, int amount);
     void learn(std::size_t place);
     // Swaps the melee weapon in hand for the ranged weapon, or back, once the player is done with what it is doing.
@@ -348,6 +354,7 @@ private:
     // Gives the simulation of a scene what the player has set, and the clock of the encounters.
     void set_up(odl::simulation::Simulation& simulation);
     bool swaps_weapons_ = false;
+    std::optional<std::size_t> pressed_quick_slot_;
     bool behind_a_page_ = false;
     // The item whose spell was cast last. 0 for none.
     std::int32_t last_cast_ = 0;

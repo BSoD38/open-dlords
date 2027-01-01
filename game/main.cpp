@@ -83,7 +83,8 @@ int usage() {
                  "doors of a level. Insert saves the game and Home goes back to where the character was\n"
                  "saved, or shows the saved games of all characters if it has none. L shows the quests and\n"
                  "I what the player carries. Escape shuts a window, ends a conversation or, in the Steam\n"
-                 "release, clears the target before it leaves. Tab makes the next foe the target there.\n\n"
+                 "release, clears the target before it leaves. Tab makes the next foe the target there.\n"
+                 "1 to 8 use what is on the quick slots, and with Steam's 1 to = and F1 to F12 do.\n\n"
                  "settings.json also has the fixes, each off until it is set to true: run_diagonally has\n"
                  "forward and a sideways key together run at 45 degrees, as in the Steam release, and\n"
                  "tilt_under_water has the body lean to where the player looks also while it hovers and\n"
@@ -292,6 +293,10 @@ int play(const Options& options) {
                 pointers->arrow.press();
             }
             overlay.handle(event);
+            if (const auto slot = controls.quick_slot_of(event)) {
+                ui.press_quick_slot(*slot, play);
+                continue;
+            }
             if (ui.handle(event, play)) {
                 continue;
             }

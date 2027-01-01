@@ -369,11 +369,17 @@ and `saves`. `odl::data::Settings` reads and writes it:
 
 The actions are `forward`, `back`, `left`, `right`, `turn_left`, `turn_right`, `look_up`,
 `look_down`, `jump`, `attack`, `block`, `use`, `camera`, `camera_nearer`, `camera_farther`,
-`menu`, `swap_weapon`, `cycle_target`, `cast`, `quick_save` and `quick_load`. `attack` is the action
-button and `block` the block button. The game has no command for the last three, which are R, Insert
-and Home unless the file says otherwise, and the Collector's Edition has none for `cycle_target`, which
-is Tab and does nothing in its games. A key of one of these four that has another action as well does
+`menu`, `swap_weapon`, `cycle_target`, `cast`, `quick_save`, `quick_load`, and `quick_slot_1` to
+`quick_slot_24`. `attack` is the action button and `block` the block button. The game has no command for
+`cast`, `quick_save` and `quick_load`, which are R, Insert and Home unless the file says otherwise, nor
+for the [quick slots](../systems/ui-quick-slots.md), whose keys are fixed in both versions: 1 to 9, 0, -
+and =, then F1 to F12. The Collector's Edition has the first 8 slots, and no command for `cycle_target`,
+which is Tab and does nothing in its games. A key of one of these that has another action as well does
 that one.
+
+A file that names no quick slot is from before they were there, when F5 and F9 were the keys of
+`quick_save` and `quick_load`. Where it still has exactly these two, they count as left out and give way
+to Insert and Home. Any other keys stay as they are written.
 
 The game program writes the file when there is none (`odl::importer::settings_in`): the
 options of `gameopt.dat` or `config.dat`, and for each action the keys that `default.kbd`

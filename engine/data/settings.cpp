@@ -1,5 +1,6 @@
 #include "engine/data/settings.h"
 
+#include "engine/data/character.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/image.h"
 
@@ -29,12 +30,12 @@ namespace {
 using Json = nlohmann::ordered_json;
 
 struct DefaultKeys {
-    std::string_view action;
+    std::string action;
     std::vector<std::string> keys;
 };
 
-const std::array<DefaultKeys, 21>& default_keys() {
-    static const std::array<DefaultKeys, 21> keys{{
+std::vector<DefaultKeys> make_default_keys() {
+    std::vector<DefaultKeys> keys{
         {"forward", {"W", "Up"}},
         {"back", {"S", "Down"}},
         {"left", {"A", "Left"}},
@@ -56,7 +57,19 @@ const std::array<DefaultKeys, 21>& default_keys() {
         {"menu", {"Escape"}},
         {"quick_save", {"Insert"}},
         {"quick_load", {"Home"}},
-    }};
+    };
+    // 1.5C `004376d0`, Steam `00443c30`.
+    constexpr std::array<const char*, Character::quick_slot_count> of_the_slots{
+        "1",  "2",  "3",  "4",  "5",  "6",  "7",  "8",  "9",  "0",   "-",   "=",
+        "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"};
+    for (std::size_t slot = 0; slot < of_the_slots.size(); ++slot) {
+        keys.push_back({Settings::quick_slot_action(slot), {of_the_slots[slot]}});
+    }
+    return keys;
+}
+
+const std::vector<DefaultKeys>& default_keys() {
+    static const auto keys = make_default_keys();
     return keys;
 }
 
@@ -87,9 +100,9 @@ std::string_view name_of(UiRole role) { return role_names[static_cast<std::size_
 
 std::span<const std::string_view> Settings::actions() {
     static const auto names = [] {
-        std::array<std::string_view, 21> all;
-        for (std::size_t i = 0; i < all.size(); ++i) {
-            all[i] = default_keys()[i].action;
+        std::vector<std::string_view> all;
+        for (const auto& [action, its_keys] : default_keys()) {
+            all.emplace_back(action);
         }
         return all;
     }();
@@ -134,12 +147,24 @@ Settings Settings::parse(std::span<const std::byte> json) {
         if (!keys_of_the_file.is_object()) {
             throw formats::FormatError("settings: the keys are not listed by action");
         }
+        bool names_a_quick_slot = false;
         for (const auto& [action, its_keys] : keys_of_the_file.items()) {
             const auto known = settings.keys.find(action);
             if (known == settings.keys.end()) {
                 throw formats::FormatError("settings: no action is called " + action);
             }
             known->second = its_keys.get<std::vector<std::string>>();
+            names_a_quick_slot = names_a_quick_slot || action.starts_with("quick_slot_");
+        }
+        // A file that names no quick slot may have F5 and F9 as the defaults of these two, which the slots have now.
+        if (!names_a_quick_slot) {
+            const Settings defaults;
+            for (const auto& [action, old_key] : {std::pair{"quick_save", "F5"}, std::pair{"quick_load", "F9"}}) {
+                auto& its_keys = settings.keys.find(action)->second;
+                if (its_keys == std::vector<std::string>{old_key}) {
+                    its_keys = defaults.keys.find(action)->second;
+                }
+            }
         }
         return settings;
     } catch (const Json::exception& error) {

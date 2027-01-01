@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 
@@ -35,6 +36,8 @@ public:
     };
     // The input for the last `seconds`.
     Input take(float seconds);
+    // The slot of `Character::quick_slots` whose key the event presses.
+    std::optional<std::size_t> quick_slot_of(const SDL_Event& event) const;
     void set_fixes(const odl::data::Fixes& fixes) { fixes_ = fixes; }
     void turn_as_in(bool steam_version) { steam_version_ = steam_version; }
     // Releases all held keys, because something else now receives the keyboard.
@@ -69,6 +72,7 @@ private:
         Menu,
         QuickSave,
         QuickLoad,
+        QuickSlot,
     };
 
     bool held(Action action) const;
@@ -77,6 +81,8 @@ private:
     void turn(float by);
 
     std::array<Action, SDL_SCANCODE_COUNT> action_of_{};
+    // For a key whose action is `QuickSlot`.
+    std::array<std::size_t, SDL_SCANCODE_COUNT> quick_slot_of_{};
     std::array<bool, SDL_SCANCODE_COUNT> held_{};
     bool holds_the_block_button_ = false;
     // The attack button of the mouse: whether it is held since the second press of a double click, and the SDL

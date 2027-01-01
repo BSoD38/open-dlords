@@ -1776,13 +1776,17 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
             {data::ActionTable::PlaybackMode::Overlay, 152, 152, std::nullopt, 0.0F, 0.0F}};
         Fighting fighting(table, world);
         auto& player = fighting.player;
-        fighting.live(1.0F, steam.guard(), blocks);
+        fighting.live(1.0F, collectors.guard(), blocks);
         CHECK(player.guards());
         CHECK(!player.can_use_items());
-        fighting.live(1.0F, steam.guard());
+        fighting.live(frame, collectors.guard());
+        // In Steam the use lowers the guard.
+        fighting.live(1.0F, steam.guard(), blocks);
+        CHECK(player.guards());
         REQUIRE(player.can_use_items());
         player.use_item(1.8F);
-        fighting.live(frame, steam.guard());
+        fighting.live(frame, steam.guard(), blocks);
+        CHECK(!player.guards());
         CHECK(fighting.plays(Role::Overlay) == 152);
         CHECK(!player.can_use_items());
         player.strike(wait, 1.0F);

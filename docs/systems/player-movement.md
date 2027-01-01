@@ -389,6 +389,7 @@ block button `block`, and the change of weapons `swap_weapon`. It has these besi
 | L, I, B | Open and shut the list of quests, of what the character carries, and of [its spells](#the-windows) |
 | R | Casts the spell that it cast last (`cast` in the settings) |
 | Tab | Makes the next foe ahead [the target](ui-hud.md#who-is-the-target) in Steam (`cycle_target` in the settings) |
+| 1 to 8; with Steam's 1 to 9, 0, - and =, F1 to F12 | Use or cast what is on [the quick slot](ui-quick-slots.md#what-the-code-here-does) |
 | Pause | Opens and shuts [the window of the settings](#the-windows) |
 | Escape | Shuts a window or ends a conversation, clears [the target](ui-hud.md#who-is-the-target) in Steam, and leaves when there is none |
 

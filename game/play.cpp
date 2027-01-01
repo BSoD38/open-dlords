@@ -8,6 +8,7 @@
 #include "engine/rules/combat.h"
 #include "engine/rules/lock_attempt.h"
 #include "engine/rules/quest_log.h"
+#include "engine/rules/quick_slots.h"
 #include "engine/rules/steam_rules.h"
 #include "engine/scene/view.h"
 #include "engine/simulation/collision.h"
@@ -371,6 +372,57 @@ rules::Refusal Play::cast_again() {
     return refusal;
 }
 
+rules::Refusal Play::use_or_cast(std::size_t place) {
+    const auto& carried = character_.carried[place];
+    // Steam `0044c050`: a player that rolls or climbs uses nothing.
+    if (steam_version_ && player().movement.stands_firm()) {
+        return rules::Refusal::Busy;
+    }
+    if (spell_book_.spell_of(carried) != nullptr) {
+        return cast(place);
+    }
+    if (game_.tables.items.item(static_cast<std::size_t>(carried.item)).use_effect == 0) {
+        return rules::Refusal::None;
+    }
+    if (player().can_use_items() && !inventory_.can_use(character_, place)) {
+        return rules::Refusal::NoCharge;
+    }
+    return simulation().use_item(place) ? rules::Refusal::None : rules::Refusal::Busy;
+}
+
+rules::Refusal Play::use_pressed_quick_slot() {
+    using enum rules::Refusal;
+    constexpr std::uint16_t charge = 142;
+    if (!pressed_quick_slot_) {
+        return None;
+    }
+    const auto& items = game_.tables.items;
+    const auto slot = *std::exchange(pressed_quick_slot_, std::nullopt);
+    const auto place = rules::place_of_quick_slot(character_, slot, items, steam_version_);
+    if (!place) {
+        return None;
+    }
+    if (!steam_version_) {
+        const auto refusal = use_or_cast(*place);
+        // 1.5C `0049a4a0`: the press waits.
+        if (refusal == Busy || refusal == Held) {
+            pressed_quick_slot_ = slot;
+        }
+        return refusal;
+    }
+    // Steam `00453d80`: the key of Charge wants a target.
+    // shortcut: the texts 6800 and 6801 over the player are left out; show them once the game draws its combat text.
+    const auto& carried = character_.carried[*place];
+    const auto* spell = spell_book_.spell_of(carried);
+    if (spell != nullptr && spell->number == charge && !simulation().state_of_the_caster().has_a_target) {
+        return None;
+    }
+    // Steam `004f9ed0`: a spell of the book whose target is out of reach fails without a sound.
+    const bool in_the_book = rules::school_of(items.item(static_cast<std::size_t>(carried.item))).has_value();
+    const auto refusal = use_or_cast(*place);
+    return refusal == OutOfReach && in_the_book ? None : refusal;
+}
+
 void Play::mix(const data::SpellRecipe& recipe, int amount) {
     if (!player().dead()) {
         spell_book_.mix(character_, recipe, amount);
@@ -537,6 +589,7 @@ void Play::load(const data::Save& save) {
     day_ = save.day;
     hour_ = save.hour;
     swaps_weapons_ = false;
+    pressed_quick_slot_.reset();
     spoken_lines_.silence();
     character_ = std::move(character);
     bonus_points_.reset();
@@ -630,6 +683,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
         inventory_.swap_weapons(character_);
         swaps_weapons_ = false;
     }
+    rules::empty_gone_quick_slots(character_, game_.tables.items, steam_version_);
     simulation().set_steering(steering);
     simulation().set_damage_stops_healing(input.damage_stops_healing);
     // The conversations of the Collector's Edition and the locks of both versions run as pages do (1.5C `0043e300`,

@@ -101,6 +101,9 @@ public:
     UiSounds& sounds() { return sounds_; }
     // Returns true when a window consumes the event, so that the game must ignore it.
     bool handle(const SDL_Event& event, Play& play);
+    // The key of a quick slot was pressed. With the Collector's Edition it does nothing behind a window or in a
+    // conversation, and with both nothing at a lock, in the menu or while the player types.
+    void press_quick_slot(std::size_t slot, Play& play) const;
     // Moves the parts that are animated on by `seconds`. To be called once a frame.
     void advance(float seconds, const Play& play);
     // Lays out the UI for this frame and performs what the player asks for.

@@ -107,9 +107,11 @@ public:
     bool shoot(const rules::Shot& shot, float wait);
     // Whether its missile leaves its hand in this update. Returned once.
     bool take_shot() { return std::exchange(shot_leaves_, false); }
-    // Whether it can use an item (1.5C `0048ed70`): it is well, its guard is down and no delay is left.
+    // Whether it can use an item (1.5C `0048ed70`): it is well, its guard is down and no delay is left. In Steam the
+    // use lowers the guard (`00424cf0`).
     bool can_use_items() const {
-        return can_act() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && !guards_ && !movement.climb();
+        return can_act() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && (!guards_ || guard_.while_held) &&
+               !movement.climb();
     }
     // Alive, on its own feet and not in a jump. `update` ignores the steering of any other player.
     bool can_turn() const { return can_go() && movement.can_turn(); }

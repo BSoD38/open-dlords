@@ -108,6 +108,14 @@ What the player is doing is then state 0x10 (`0315e920`), with the item at `0319
 - **Q** (`attack_mode`, `00419060`) puts it away too. Without one it changes the weapon.
 - An oil (`use_effect` 5) and the spells 29, 39 and 40 end it (state 0x15).
 
+### When a key counts
+
+Only in play: a page, a conversation and a lock have loops of their own, which do not look at these
+keys (`00443e00`). A press while the player swings, guards, staggers or uses something waits until it
+is free (`004ada40`, `0049a4a0`), and so does one while it sleeps or is held, but for
+[the spells that free it](spells.md#what-a-cast-takes). A later press takes its place. A use that
+lacks something is heard: sound 22 (`004ad8c0`).
+
 ### An item that is gone
 
 A key keeps two numbers: the place in the pack and the item. It is emptied when the place has
@@ -266,14 +274,18 @@ weapon is the description of an item, from 308, with its lower edge at 966.
 
 `00443c30` turns the key into a slot, and `004f9240` hands it to the frame routine. The keys 0x02 to
 0x0D are the first row and 0x3B to 0x44, 0x57 and 0x58 the second. The key 0x90 is the last slot
-of the first row too. Use needs the item at its place in the pack. Then:
+of the first row too. The keys work beside an open window or bag and in a conversation, and not at a
+lock, whose loop (`005092a0`) does not run the frame routine. Use needs the item at its place in the
+pack. Then:
 
 | | |
 |---|---|
-| The item is in whole shade | Nothing, but for the next two |
+| A spell of the book that touches (45, 115, 122), with the target too far off (`004f9ed0`) | Nothing |
 | Sneak (145) in combat, when the player does not sneak already | A text over the player: I can't do that right now (6800) |
 | Charge (142) without a creature as the target | I need a target to do that (6801) |
-| The item cools down, the second of the last spell is not over, or a cast is under way | Nothing |
+| The player rolls or is on a ledge (`0044c050`), swings, staggers, sleeps or is held | Nothing, and the press is lost (`004b3ab0`) |
+| The player guards | The guard goes down first (`00424cf0`) |
+| The item cools down, the second of the last spell is not over, or mana, a reagent or a charge is missing | Sound 22 (`004c7760`, `004c7ad0`) |
 | Otherwise | [The cast](spells.md) or the use of the item (`0044c050`, `004c79f0`, `00435460`) |
 
 ### An item that moves or is gone
@@ -330,6 +342,22 @@ over the whole time (`03412cec`).
 Collector's Edition uses the first 8. `engine/rules/quick_slots.h` has the rules for both versions:
 what fits a slot, putting an item there, the item of the pack that a use takes, how many are left,
 and the emptying of the slots whose item is gone.
+
+**The keys** are the actions `quick_slot_1` to `quick_slot_24` of
+[`settings.json`](../formats/configuration.md#what-the-code-here-does), so the player can change
+them, which neither game allows. `Controls::quick_slot_of` turns a key into a slot,
+`Ui::press_quick_slot` passes it on unless what is open holds it back, and
+`Play::use_pressed_quick_slot` uses the item or casts its spell once a frame, as a press in the pack
+does (`Play::use_or_cast`). `Play::advance` empties the slots of the Collector's Edition whose item is
+gone. It differs from the games here:
+
+- Nothing puts an item on a slot yet, and nothing shows the slots. They are filled by a saved game,
+  one of the originals too, and by [the kit](#an-item-that-moves-or-is-gone) of a new character in
+  Steam.
+- A key with a spell that attacks casts it at once in the Collector's Edition too: no spell is [made
+  ready](#a-spell-that-is-ready).
+- The texts 6800 and 6801 are left out. The two keys then do nothing.
+- No spell of Steam starts [the second](#the-shade-of-a-slot) in which no other can be cast or used.
 
 A slot has the number of the item and not its place in the pack, which differs from both games:
 
