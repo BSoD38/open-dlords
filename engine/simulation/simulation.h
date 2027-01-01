@@ -10,6 +10,7 @@
 #include "engine/formats/level_bsp.h"
 #include "engine/formats/level_navigation.h"
 #include "engine/level/doors.h"
+#include "engine/rules/attack_sounds.h"
 #include "engine/rules/status_effects.h"
 #include "engine/rules/combat.h"
 #include "engine/rules/encounters.h"
@@ -179,7 +180,8 @@ public:
         treasures_.emplace(treasures);
         item_models_ = &models;
     }
-    // Sets the sounds of the monsters. Without this call the creatures and the player have no voice.
+    // Sets the sounds of the monsters. Without this call the creatures and the player have no voice, and attacks, falls
+    // and doors that crush make no sound.
     void set_voices(const rules::CreatureVoices& voices) { voices_ = voices; }
     // Sets what the pools and the fires of the events do. The rules have to outlive this object. Without this call
     // these do nothing, and nobody climbs the ladders of the segment.
@@ -426,6 +428,8 @@ private:
         rules::Weapon weapon;
         rules::Fighter target;
         bool missile = false;
+        // `rules::Move::style`.
+        std::uint8_t style = 0;
         // Whether `on` reflects a part of the damage.
         bool avenged = false;
     };
@@ -663,6 +667,15 @@ private:
     // What is heard as something to pick up appears.
     static constexpr std::int32_t find_sound = 64;
     void start_sound_of_a_find(const formats::Vec3& from);
+    // The swings, shots and throws that are due, and the falls of giants.
+    void play_attack_sounds(Combatant by);
+    // `by_magic`: the attack does more than its damage.
+    void play_impact(const Attack& attack, const rules::AttackResult& result, bool by_magic);
+    // Damage that no attack deals.
+    void play_wound(Combatant on, int damage);
+    std::uint16_t sound_class_of_the_weapon_of(Combatant who) const;
+    // What it wears. Null for none.
+    const data::ItemRecord* shield_item_of(Combatant who) const;
     void start_event_sound(const SceneEvents::Sound& sound);
     void start_door_sound(const level::MovingDoors::Leg& leg);
     // What the events did to the player in this update.

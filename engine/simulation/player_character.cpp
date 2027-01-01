@@ -136,6 +136,7 @@ void PlayerCharacter::dress_again(std::uint8_t style) {
     swings_ = false;
     starts_action_.reset();
     coming_.clear();
+    attack_sounds.clear();
 }
 
 std::size_t PlayerCharacter::next_idle() {
@@ -252,6 +253,7 @@ int PlayerCharacter::lose(std::int32_t hit_points, const rules::CombatRules& com
     in_pain_ = true;
     if (dead()) {
         coming_.clear();
+        attack_sounds.clear();
         casting_.stop();
         status_rules.die(character->status_effects);
         return hit_points;
@@ -288,6 +290,7 @@ void PlayerCharacter::take_poison_damage() {
 // What a hold and death end.
 void PlayerCharacter::break_off() {
     coming_.clear();
+    attack_sounds.clear();
     casting_.stop();
     until_shot_.reset();
     combo_state_ = 0;
@@ -338,6 +341,7 @@ void PlayerCharacter::stagger(const rules::Stagger& stagger, const rules::Combat
         casting_.stop();
     }
     coming_.clear();
+    attack_sounds.clear();
     combo_state_if_held_ = 0;
     swings_ = false;
     guards_ = false;
@@ -409,6 +413,7 @@ void PlayerCharacter::strike(float wait, float attack_speed, rules::PlayerAttack
     until_combo_ends_ = move.window;
     until_free_ = move.busy;
     until_ready_ = std::max({wait, until_swung_, until_free_});
+    attack_sounds.start(rules::sounds_of(move, body_type_, status_effects().enchantment.spell != 0), attack_speed);
     for (const auto& hit : move.hits) {
         PlayerLanding landing{move.bonus, move.style, hit.second, move.pushes_less(hit)};
         if (!hit.sweep) {
@@ -438,6 +443,7 @@ int PlayerCharacter::iron_will(const rules::CombatRules& combat_rules) const {
 // 1.5C `0042a640`, Steam `004363b0`.
 void PlayerCharacter::strike_at(std::uint32_t prop) {
     constexpr float takes = 0.5F;
+    constexpr float swings_after = 0.25F;
     constexpr float lands_after = 0.35F;
     if (!gets_ready_to_strike()) {
         return;
@@ -447,6 +453,7 @@ void PlayerCharacter::strike_at(std::uint32_t prop) {
     combo_state_ = 0;
     until_ready_ = takes;
     coming_.push_back({lands_after, {.prop = prop}});
+    attack_sounds.start({{rules::AttackSound::Of::Swing, swings_after}});
 }
 
 // A stagger does not stop a missile that is about to leave, as for a creature.
@@ -459,6 +466,7 @@ bool PlayerCharacter::shoot(const rules::Shot& shot, float wait) {
     combo_state_ = 0;
     until_ready_ = std::max(wait, shot.leaves);
     until_shot_ = shot.leaves;
+    attack_sounds.start(rules::sounds_of(shot));
     return true;
 }
 
@@ -491,6 +499,7 @@ void PlayerCharacter::hold_guard(bool held, const rules::Guard& rules) {
 
 void PlayerCharacter::update(float seconds, double now, const Steering& steering, const Paths& paths) {
     crushing.update(seconds);
+    attack_sounds.pass_time(seconds);
     until_steady_ -= seconds;
     until_recovered_ -= seconds;
     until_ready_ -= seconds;

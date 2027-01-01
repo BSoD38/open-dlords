@@ -2935,20 +2935,22 @@ TEST_CASE("a creature waits longer after a shot than after a melee attack, and e
     CHECK(shot_of(14, false) == Shot{.action = 61, .appears = 0.3F, .leaves = 0.6F});
     CHECK(shot_of(57, false) == Shot{.action = 61, .appears = 0.3F, .leaves = 1.0F});
     CHECK(shot_of(20, true) ==
-          Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.6F, .appears_again = 1.0F});
+          Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.6F, .appears_again = 1.0F,
+               .heard_before = 0.1F});
     CHECK(shot_of(77, true).leaves == 0.43F);
     // The ballista loads its next spear late, and stands still meanwhile.
     CHECK(shot_of(61, true) == Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 1.73F,
-                                    .appears_again = 2.75F, .busy = 3.0F});
+                                    .appears_again = 2.75F, .busy = 3.0F, .heard_before = 0.06F});
     // This body type takes its weapon out for each throw.
-    CHECK(shot_of(79, true) == Shot{.action = 60, .appears = 0.43F, .leaves = 1.36F});
+    CHECK(shot_of(79, true) == Shot{.action = 60, .appears = 0.43F, .leaves = 1.36F, .heard_before = 0.06F});
 }
 
 TEST_CASE("a player shoots and throws in its own time, and waits 700 and 600 ms longer than its gear has it wait") {
     using odl::rules::Shot;
     CHECK(odl::rules::shot_of_a_player(false) == Shot{.action = 61, .appears = 0.3F, .leaves = 0.6F});
     CHECK(odl::rules::shot_of_a_player(true) ==
-          Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.43F, .appears_again = 1.0F});
+          Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.43F, .appears_again = 1.0F,
+               .heard_before = 0.05F});
 
     odl::data::ItemTable items;
     auto& bow = items.items.emplace_back();

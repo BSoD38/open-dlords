@@ -130,6 +130,7 @@ void Simulation::apply_side_effects(const Attack& attack, const rules::AttackRes
         if (const auto kind = rules::hit_effect_of(attack.item, attack.attacker); kind && result.shows_hit_effect()) {
             effect_launches_.push_back(hit_effect_between(by, on, *kind));
         }
+        play_impact(attack, result, rules::hit_effect_of(attack.item, attack.attacker).has_value());
         report(attack, result, false);
         return;
     }
@@ -139,6 +140,7 @@ void Simulation::apply_side_effects(const Attack& attack, const rules::AttackRes
     auto effect = rules::strike_effect_of(
         attack.item, attack.attacker,
         attack.missile ? rules::StrikeEffect{} : status_rules_->weapon_spell(of_attacker.enchantment.spell).effect);
+    play_impact(attack, result, effect != rules::StrikeEffect{});
     if (result.damage > 0) {
         const bool heals = combat_rules_->is_steam_version() && attack.attacker.is_player && !attack.missile &&
                            of_attacker.has(Status::Bloodlust);

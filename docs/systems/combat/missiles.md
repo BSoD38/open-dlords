@@ -103,8 +103,7 @@ Body type 40 needs two attacks for a throw. While it has no weapon in its hand, 
 it attack only one time in ten, and asks again 500 ms later. That first attack makes the weapon appear after 0.5 s,
 plays action 56, sets a wait of at least 600 ms and throws nothing. The next attack throws.
 
-For a bow, sound 480 plays when the arrow appears, and sound 481 or 482 when it leaves. A throw has sound 483, which
-plays 0.05 to 0.1 s before the weapon leaves. Body type 40 has a sound of its own.
+[The sounds of attacks](../audio.md#attacks) lists the sounds of a shot and of a throw.
 
 ## How a player shoots and throws
 
@@ -114,6 +113,8 @@ The same two routines handle a player's shots and throws. A player has one set o
 |---|---|---|---|---|
 | A bow | 61 | 0.3 s, the arrow | 0.6 s | 700 ms |
 | A throw | 60 | 1.0 s, the weapon again | 0.43 s | 600 ms |
+
+One throw in two plays action 56 instead of 60, with the same times. This engine always plays action 60.
 
 A player whose character sheet has body type 1 shoots with the times of any other creature, and the bow adds 1,166 ms to
 the wait. No body type of a player is 1.

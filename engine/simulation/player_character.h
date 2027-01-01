@@ -3,6 +3,7 @@
 #include "engine/data/action_table.h"
 #include "engine/level/creatures.h"
 #include "engine/model/playback.h"
+#include "engine/rules/attack_sounds.h"
 #include "engine/rules/status_effects.h"
 #include "engine/rules/combat.h"
 #include "engine/rules/creature_moves.h"
@@ -163,6 +164,7 @@ public:
 
     PlayerMovement movement;
     Crushing crushing;
+    rules::ComingSounds attack_sounds;
     // The number of the creature that its attacks, shots and spells go at. In the Collector's Edition that is always
     // the foe ahead. In the Steam version it lasts: see `Simulation::target`.
     std::optional<std::uint32_t> target;

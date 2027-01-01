@@ -85,6 +85,7 @@ constexpr float run_pace_of_a_borloth = 3.0F;
 constexpr float reach_of_a_theft = 1664.0F;
 constexpr float time_of_a_theft = 0.75F;
 constexpr float time_of_a_quick_theft = 0.4F;
+constexpr float from_the_swing_to_a_theft = 0.1F;
 constexpr std::size_t body_type_of_a_quick_thief = 22;
 constexpr float more_wait_after_a_theft = 0.5F;
 // It runs off for `time_of_a_flight`, at first to a place `start_of_a_flight` behind it. One without a script, or
@@ -278,6 +279,7 @@ void ActingCreature::die() {
     until_gone_ = time_to_lie;
     until_guard_falls_ = 0.0F;
     coming_.clear();
+    attack_sounds.clear();
     landed_.clear();
     until_theft_.reset();
     until_loaded_.reset();
@@ -323,6 +325,7 @@ void ActingCreature::cast(const rules::Cast& cast) {
 void ActingCreature::stand_held() {
     casting_.stop();
     coming_.clear();
+    attack_sounds.clear();
     until_theft_.reset();
     until_fired_.reset();
     until_guard_falls_ = 0.0F;
@@ -356,6 +359,7 @@ void ActingCreature::stagger(float seconds, rules::Stagger::Severity severity) {
     until_shield_ = time_after_a_guard;
     until_recovered_ = std::max(until_recovered_, seconds);
     coming_.clear();
+    attack_sounds.clear();
     until_theft_.reset();
     until_free_ = 0.0F;
     if (severity != Severity::Light) {
@@ -607,7 +611,8 @@ void ActingCreature::attack(const Target& target, const Surroundings& around) {
         who.bites = second->bites;
     }
     const auto move = rules::next_move(who, [&random](std::size_t below) { return random_below(random, below); });
-    if (const auto light = rules::claw_light_of(who, move)) {
+    const auto light = rules::claw_light_of(who, move);
+    if (light) {
         bool lit_one = false;
         for (std::size_t claw = 0; claw < claws_lit_.size(); ++claw) {
             if (light->lights[claw] && !claws_lit_[claw]) {
@@ -629,7 +634,10 @@ void ActingCreature::attack(const Target& target, const Surroundings& around) {
     holds_back_ = !never_holds_back_;
     step_.reset();
     for (const auto& hit : move.hits) {
-        Landing landing{.bonus = move.bonus, .pushes_less = move.pushes_less(hit), .second_weapon = with_second};
+        Landing landing{.bonus = move.bonus,
+                        .style = move.style,
+                        .pushes_less = move.pushes_less(hit),
+                        .second_weapon = with_second};
         if (!hit.sweep) {
             coming_.push_back({hit.after, landing});
             continue;
@@ -659,6 +667,7 @@ void ActingCreature::attack(const Target& target, const Surroundings& around) {
     if (move.action) {
         start(*move.action);
     }
+    attack_sounds.start(rules::sounds_of(move, who.body_type, light || status_effects.enchantment.spell != 0));
     begun_attack_ = move;
 }
 
@@ -705,6 +714,7 @@ void ActingCreature::shoot_at(const Target& target, const Paths& paths) {
         until_loaded_ = shot.appears;
     }
     until_fired_ = shot.leaves;
+    attack_sounds.start(rules::sounds_of(shot));
     start(shot.action);
 }
 
@@ -887,6 +897,7 @@ bool ActingCreature::tries_to_steal(const Surroundings& around) {
     const bool quick = melee_attack_->who.body_type == body_type_of_a_quick_thief;
     until_theft_ = quick ? time_of_a_quick_theft : time_of_a_theft;
     until_free_ = *until_theft_;
+    attack_sounds.start({{rules::AttackSound::Of::Swing, *until_theft_ - from_the_swing_to_a_theft}});
     until_ready_ = melee_attack_->wait + more_wait_after_a_theft;
     step_.reset();
     until_choice_ = 0.0F;

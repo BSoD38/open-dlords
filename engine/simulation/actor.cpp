@@ -335,14 +335,13 @@ std::optional<rules::AttackResult> Actor::be_struck(const rules::CombatRules& co
     return result;
 }
 
-void Actor::crush(bool heavy) {
-    if (life.can_be_hurt()) {
-        lose(crushing_.damage(heavy, random_));
-    }
+int Actor::crush(bool heavy) {
+    return life.can_be_hurt() ? lose(crushing_.damage(heavy, random_)) : 0;
 }
 
 void Actor::die() {
     life.die();
+    life.attack_sounds.start(rules::sounds_of_a_fall(creature.body_type));
     status_rules_.die(life.status_effects);
     life.set_corpse_time(rules::corpse_duration(steam_loot_));
     until_searched_ = time_until_searched;
@@ -468,6 +467,7 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
     if (life.dead() && !holds.empty()) {
         life.set_corpse_time(rules::corpse_duration(steam_loot_));
     }
+    life.attack_sounds.pass_time(seconds);
     life.update(seconds, {paths, level, flags, random_, target, others, untargeted_player, held});
     if ((missile_ != 0 || magic_weapon_ != 0) && !life.dead()) {
         hold();

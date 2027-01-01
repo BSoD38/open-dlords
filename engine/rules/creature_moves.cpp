@@ -11,7 +11,6 @@ namespace {
 
 constexpr std::uint8_t no_style = 0xFF;
 constexpr std::uint8_t back_swing = 1;
-constexpr std::uint8_t kick_of_a_jump = 0x3B;
 
 std::size_t action_of(std::uint8_t style) {
     switch (style) {
@@ -173,6 +172,13 @@ Move showing(Move move, std::size_t action) {
     return move;
 }
 
+Move heard(Move move, std::vector<float> swings) {
+    move.swings = std::move(swings);
+    return move;
+}
+
+Move swung_back() { return heard(hit(back_swing, 0.525F), {0.45F}); }
+
 // The weapon stance that gives a human-shaped body type the swings of a player character
 // (docs/formats/tables/body-table.md, "Styles"): 1, 2, 3, 5 or 6. 0 for a body type that does not fight like a player.
 int stance_of(std::size_t body_type) {
@@ -246,11 +252,11 @@ Move fist_move(const Attacker& who, const Roll& roll, std::optional<std::uint8_t
     case 0x29: return high_kick(0x34, 114);
     case 0x2A: return punch(0x35);
     case 0x2B:
-    case 0x2C: return only_swept(0x2C, 1.03F, {256, 1279, 0.36F}, 1.7F);
+    case 0x2C: return heard(only_swept(0x2C, 1.03F, {256, 1279, 0.36F}, 1.7F), {0.66F});
     case 0x33: return high_kick(0x38, 115);
     case 0x34: return punch(0x39);
     case 0x35:
-    case 0x36: return only_swept(0x2D, 1.03F, {1792, 769, 0.36F}, 1.7F);
+    case 0x36: return heard(only_swept(0x2D, 1.03F, {1792, 769, 0.36F}, 1.7F), {0.66F});
     default: break;
     }
     if (opener) {
@@ -281,7 +287,7 @@ Move human_move(int stance, const Attacker& who, const Roll& roll, std::optional
         }
     }();
     if (style == back_swing) {
-        return hit(style, 0.525F);
+        return swung_back();
     }
     if (stance == 0) {
         return style == 0x15 || style == 0x1B ? combo(hit(style, 0.65F), 800, 300) : hit(style, 0.5F);
@@ -291,16 +297,19 @@ Move human_move(int stance, const Attacker& who, const Roll& roll, std::optional
         case 1: return twice(hit(style, 0.33F, 1.4F), 0.95F);
         case 2: return twice(hit(style, 0.73F, 2.2F), 1.66F);
         case 3:
-            return swept(swept(twice(hit(style, 0.73F, 1.8F), 0.76F), 1.1F, {0, 256, 0.16F}), 1.1F,
-                         {1024, 768, 0.16F});
+            return heard(swept(swept(twice(hit(style, 0.73F, 1.8F), 0.76F), 1.1F, {0, 256, 0.16F}), 1.1F,
+                               {1024, 768, 0.16F}),
+                         {0.63F, 1.0F});
         default: return twice(hit(style, 0.83F, 2.5F), 1.7F);
         }
     }
     if (style == 0x20) {
         switch (stance) {
         case 1: return twice(only_swept(style, 0.33F, {1023, 0, 0.43F}, 1.6F), 0.76F);
-        case 2: return twice(only_swept(style, 0.23F, {1023, 256, 0.33F}, 1.5F), 0.96F);
-        case 3: return swept(only_swept(style, 0.3F, {1023, 0, 0.53F}, 1.5F), 0.16F, {1023, 0, 0.36F});
+        case 2: return heard(twice(only_swept(style, 0.23F, {1023, 256, 0.33F}, 1.5F), 0.96F), {0.23F, 0.86F});
+        case 3:
+            return heard(swept(only_swept(style, 0.3F, {1023, 0, 0.53F}, 1.5F), 0.16F, {1023, 0, 0.36F}),
+                         {0.51F, 0.06F});
         default: return swept(only_swept(style, 0.63F, {768, 1280, 0.23F}, 2.5F), 1.43F, {1280, 768, 0.16F});
         }
     }
@@ -339,12 +348,12 @@ Move move_of(const Attacker& who, const Roll& roll) {
         move.action.reset();
         return move;
     }
-    case 8: return coin() ? hit(0, 0.35F) : hit(1, 0.525F);
+    case 8: return coin() ? hit(0, 0.35F) : swung_back();
     case 9:
-    case 0x91: return hit(2, 0.1F);
+    case 0x91: return heard(hit(2, 0.1F), {0.01F});
     case 10:
     case 0xC:
-    case 0xD: return who.claws ? hit(3, 0.45F) : hit(0, 0.35F);
+    case 0xD: return who.claws ? heard(hit(3, 0.45F), {0.25F}) : hit(0, 0.35F);
     case 0xE:
     case 0x36:
     case 0x37:
@@ -359,7 +368,7 @@ Move move_of(const Attacker& who, const Roll& roll) {
         return opener < 6    ? combo(hit(0xC, 0.4F), 400, 500)
                : opener < 9  ? hit(0, 0.35F)
                : opener < 11 ? hit(4, 0.4F)
-                             : hit(1, 0.525F);
+                             : swung_back();
     }
     case 0xF:
     case 0x11:
@@ -367,7 +376,7 @@ Move move_of(const Attacker& who, const Roll& roll) {
     case 0x17:
     case 0x1C: {
         const auto opener = roll(6);
-        return opener < 3 ? hit(0, 0.35F) : opener == 3 ? hit(1, 0.525F) : hit(4, 0.4F);
+        return opener < 3 ? hit(0, 0.35F) : opener == 3 ? swung_back() : hit(4, 0.4F);
     }
     case 0x10: return who.claws ? twice(hit(who.leaps ? 9 : 8, 0.3F, 1.2F), 0.6F) : hit(2, 0.35F, 0.9F);
     case 0x13: {
@@ -461,7 +470,8 @@ Move move_of(const Attacker& who, const Roll& roll) {
         case 0:
         case 1: return twice(hit(0x11, 0.5F, 2.0F), 0.76F);
         case 2: return twice(combo(hit(10, 0.56F), 1150, 300), 0.96F);
-        default: return twice(only_swept(0x10, 2.3F, {1024, 768, 0.36F}, 3.8F), 1.66F);
+        default:
+            return heard(twice(only_swept(0x10, 2.3F, {1024, 768, 0.36F}, 3.8F), 1.66F), {0.76F, 1.56F, 2.2F});
         }
     case 0x26:
     case 0x39:
@@ -517,10 +527,13 @@ Move move_of(const Attacker& who, const Roll& roll) {
         switch (roll(3)) {
         case 0: return twice(hit(8, 0.13F, 1.5F), 0.5F);
         case 1:
-            return swept(twice(only_swept(0x10, 0.5F, {0, 1023, 0.58F}, 3.0F), 1.08F), 1.08F, {0, 1023, 0.58F});
+            return heard(
+                swept(twice(only_swept(0x10, 0.5F, {0, 1023, 0.58F}, 3.0F), 1.08F), 1.08F, {0, 1023, 0.58F}),
+                {0.4F, 0.98F});
         default:
-            return swept(twice(swept(hit(0x11, 0.33F, 4.0F), 0.43F, {0, 1023, 0.83F}), 1.26F), 1.26F,
-                         {0, 1023, 0.83F});
+            return heard(swept(twice(swept(hit(0x11, 0.33F, 4.0F), 0.43F, {0, 1023, 0.83F}), 1.26F), 1.26F,
+                               {0, 1023, 0.83F}),
+                         {0.23F, 1.16F});
         }
     case 0x2C: {
         if (who.weapon == 365) {
@@ -863,7 +876,7 @@ Move next_move(const PlayerAttacker& who, const Roll& roll) {
     }();
     auto move = human_move(stance, {.combo_state = who.combo_state}, roll, opener);
     if (move.style == back_swing && who.weapon_stance == paired) {
-        move = twice(hit(back_swing, 0.4F), 0.9F);
+        move = heard(twice(hit(back_swing, 0.4F), 0.9F), {0.325F, 0.825F});
     }
     move.combo_state = move.window > 0 ? combo_state_after(move.style, 0) : std::uint8_t{0};
     move.bonus = bonus_of(move.style, 0, roll);
@@ -949,7 +962,8 @@ Shot shot_of(std::size_t body_type, bool thrown) {
         }
         return shot;
     }
-    Shot shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.6F, .appears_again = 1.0F};
+    Shot shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.6F, .appears_again = 1.0F,
+              .heard_before = 0.1F};
     switch (body_type) {
     case 22: shot.leaves = 0.525F; break;
     case 38:
@@ -958,12 +972,14 @@ Shot shot_of(std::size_t body_type, bool thrown) {
         shot.ready = false;
         shot.appears = 0.5F;
         shot.leaves = 0.8F;
+        shot.heard_as_a_swing = true;
         shot.appears_again.reset();
         break;
     case 61:
         shot.leaves = 1.73F;
         shot.appears_again = 2.75F;
         shot.busy = 3.0F;
+        shot.heard_before = 0.06F;
         break;
     case 77:
     case 78:
@@ -981,11 +997,15 @@ Shot shot_of(std::size_t body_type, bool thrown) {
     case 141:
     case 142:
     case 143:
-    case 144: shot.leaves = 0.43F; break;
+    case 144:
+        shot.leaves = 0.43F;
+        shot.heard_before = 0.05F;
+        break;
     case 79:
         shot.ready = false;
         shot.appears = 0.43F;
         shot.leaves = 1.36F;
+        shot.heard_before = 0.06F;
         shot.appears_again.reset();
         break;
     default: break;
@@ -994,7 +1014,8 @@ Shot shot_of(std::size_t body_type, bool thrown) {
 }
 
 Shot shot_of_a_player(bool thrown) {
-    return thrown ? Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.43F, .appears_again = 1.0F}
+    return thrown ? Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.43F, .appears_again = 1.0F,
+                         .heard_before = 0.05F}
                   : Shot{.action = 61, .appears = 0.3F, .leaves = 0.6F};
 }
 

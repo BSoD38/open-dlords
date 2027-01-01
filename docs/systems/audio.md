@@ -21,6 +21,7 @@ single address means that the routine was only looked up in the Collector's Edit
 | Ambience of the segments | `00441610` | `00449c60` |
 | Loop of a prop | `00454300` | `00468ed0` |
 | Plays a voice of a creature | `00417810`, `00417890` | `0041d570`, `0041d5e0` |
+| Plays the impacts of a strike and of a missile | `00426d60`, `00428ba0` | `0042b0d0`, `0042d9b0` |
 | Fills the table of animation sounds | `00474410` | `0048b3f0` |
 | Queues and plays the sounds of an animation | `0046fd40`, `0046fdd0` | `00485570`, `00485830` |
 | Queues a line of speech, and plays the queue | `0051d520`, `0051d600` | `005413d0`, `005414a0` |
@@ -235,6 +236,118 @@ Steam `0041d440`). Below, `s` is 0 for a man and 1 for a woman, and `r` is the n
   list ends at 741. It dies with cues that belong to another race and to the gasps
   ([faults](../original-faults.md#wrong-in-both)). No one can choose this race.
 - The cues 680 and 682, for a death in lava, are used nowhere.
+
+### Attacks
+
+An attack is heard three times: the voice of a creature as the attack starts ([group 4](#creatures)), the swing shortly
+before each hit, and the impact as the hit lands. The swing follows the attacker and plays whether the attack hits or
+not. The impact follows the target. Both versions have the same cues and the same tables.
+
+Two things choose a cue: the class of the weapon, and what the weapon meets. Every item has a
+[sound class](../formats/tables/item-table.md), and so has an unarmed hand, which is an item too:
+
+| Class | Of | Swing |
+|---|---|---|
+| 0 | Large weapons | 466 to 469 |
+| 1 | Medium weapons, and a creature without a weapon | 470 to 473 |
+| 2 | Small weapons | 474 to 477 |
+| 3 | Fists | 474 to 477 |
+| 4 | Kicks. No item has it: a kick in a style of Kung Fu turns class 3 into it | 470 to 473 |
+| 5 | Arrows | none |
+| 6 | Magic | 493, 494 |
+
+The names of the classes follow those of the sound files.
+
+**The swing** (`0042cbb0`, with the table `00601be8`; Steam `004389d0`, `007526b0`):
+
+- It goes by the weapon in the main hand, also for a hit of the second hand. The two swings of one attack never have the
+  same cue.
+- It comes 0.1 seconds before the hit. A few moves have times of their own, which `rules::Move::swings` holds. In Steam
+  the attack speed of a player shortens the time, as it does for the hits.
+- Class 6 takes the place of the weapon when the weapon is enchanted, when the claws are lit, and for an attack of
+  [style](combat/moves.md) 3. Class 4 takes its place for the kicks of styles 0x30, 0x34 and 0x38, and for every attack
+  of body type 77.
+- A player that bashes a prop swings after 0.25 seconds. A thief swings 0.1 seconds before its hand gets to the gold.
+- Nothing is heard if a stagger, a hold or death ends the attack before.
+
+**The impact** of a strike (`00426d60`, Steam `0042b0d0`) goes by how the attack ends. The next table says what plays;
+the pairs of cues are further down.
+
+| The attack | Cue |
+|---|---|
+| Does damage | By the damage alone, see below |
+| Does damage by magic, or to a monster of type 3, 4, 9 or 10 | The impact of the class on that material |
+| Is stopped by armour, or the target cannot be hurt | The impact of the class on its material |
+| Is stopped by a shield | The guard of the class and the shield. Without a shield in its hand, as for stopped by armour |
+| Is stopped in part, in Steam | The cue of the shield, and then the one of the damage |
+| Is parried, in Steam | As for stopped by armour |
+| Misses; is dodged; is parried, in the Collector's Edition | The miss of the class: always for a player, 1 time in 2 for a creature, and never against a monster of type 3, 4, 9 or 10 |
+
+"By magic" means that the weapon has a strike effect or is enchanted, or that its claws have an element. The cue is then
+478 or 479 in every case but the shield.
+
+| Damage | Cue (`00424fd0`, Steam `00425120`) |
+|---|---|
+| 1 or 2 | 435, 436 |
+| 3 to 5 | 435, 436 or 425, 426 |
+| 6 to 14 | 425, 426 or 415, 416 |
+| 15 and more | 415, 416 |
+
+A fall and a door that crushes somebody use this table too (`0049a994`, `00498b72`; only read in the Collector's
+Edition).
+
+**The impact of a missile** (`00428ba0`, Steam `0042d9b0`) is the same with three differences. Damage has the cue of the
+class on flesh, whatever the amount. A miss is silent, and so is a missile that flies past or meets a wall. The class is
+the one of the missile: 5 for arrows, and 0 for one weapon to throw.
+
+**The materials** (`00601a28`, Steam `007524f0`). Each place has two cues, and one of them plays at random. For armour,
+the game picks one of three materials at random, whatever the target wears. The types are the
+[types of a creature](../formats/tables/data-tables.md#the-type-of-a-creature).
+
+| Class | Flesh | Armour, one of three | Slimes and plants (types 9 and 10) | Shadows and spirits (types 3 and 4) |
+|---|---|---|---|---|
+| 0 | 415, 416 | 417, 418; 419, 420; 421, 422 | 423, 424 | 423, 424 |
+| 1 | 425, 426 | 427, 428; 429, 430; 431, 432 | 433, 434 | 433, 434 |
+| 2 | 435, 436 | 437, 438; 439, 440; 441, 442 | 434, 445 | 434, 445 |
+| 3 | 446, 448 | as class 1 | 433, 434 | 433, 434 |
+| 4 | 449, 450 | as class 0 | 423, 424 | 423, 424 |
+| 5 | 434, 445 | 452, 453; 454, 455; 456, 457 | 434, 445 | 434, 445 |
+| 6 | 478, 479 | 478, 479 | 478, 479 | 478, 479 |
+
+**Misses and guards** (`00601bb0` and `00601c58`, Steam `00752678` and `00752720`). The shield has a sound class as well: 0, 1 or 2. A
+guard of magic has 478 or 479 whatever the weapon.
+
+| Class | Miss | Shield 0 | Shield 1 | Shield 2 |
+|---|---|---|---|---|
+| 0, 4 | 460, 461; none for 4 | 485, 486 | 421, 422 | 421, 422 |
+| 1, 3 | 462, 463; none for 3 | 487, 488 | 431, 432 | 431, 432 |
+| 2 | 464, 465 | 489, 490 | 441, 442 | 443, 444 |
+| 5 | 464, 465 | 491, 492 | 456, 457 | 458, 459 |
+| 6 | 478, 479 | 478, 479 | 478, 479 | 478, 479 |
+
+**Bows and throws** (`0042c1e0`, `0042c620`, Steam `00437f40`, `004383c0`). Cue 480 plays as the arrow shows, and 481 or
+482 as it leaves, at [the times of the shot](combat/missiles.md). A throw has cue 483, before the weapon leaves: 0.06
+seconds for body types 61 and 79, 0.05 for the body types that throw after 0.43 seconds and for a player, and 0.1 for the
+others. Body type 40 has the swing of class 0 in its place. A player throws with action 56 and cue 484 one time in two;
+this engine always plays action 60 and cue 483.
+
+**Giants** hit the ground with cue 411 and a cloud of dust, effect 113. Body types 25 and 152 do so as an attack of style
+0xF lands, whether it meets somebody or not. The giants below do so as they fall dead (`0041ba50`, Steam `00427eb0`):
+
+| Body types | Seconds after death |
+|---|---|
+| 8, 16 | 0.75 |
+| 25, 40, 152 | 1.25 |
+| 35 | 3.0 and 3.55 |
+| 36, 73, 146 | 1.9 |
+| 69, 72, 74 | 3.73 and 4.03 |
+| 79 | 3.0 |
+| 83 | 2.0 and 4.0 |
+
+In this engine `rules/attack_sounds.h` has the tables, `ComingSounds` holds the sounds of an attacker that are still to
+come, and `Simulation::play_impact` plays the impacts. Three things differ: the dust of an attack comes with the sound and
+not 0.05 seconds later, a target that cannot be hurt always sounds like armour (the Collector's Edition has the cue of
+the class on flesh, `00424f80`), and a missile never meets a corpse.
 
 ### The player in a liquid
 

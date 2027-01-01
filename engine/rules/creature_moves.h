@@ -70,6 +70,9 @@ struct Move {
     // when holding the button does nothing.
     float held_for = 0;
     std::uint8_t combo_state_if_held = 0;
+    // When the weapon is heard cutting through the air, in seconds from the start of the move. Empty for 0.1 seconds
+    // before each hit.
+    std::vector<float> swings{};
 
     // Whether `hit` is the first of the two hits of this move, sweeps aside. See `push_of`.
     bool pushes_less(const Hit& hit) const;
@@ -121,6 +124,12 @@ struct PlayerAttacker {
 // Whether a move of this style is a punch or a kick that counts the Kung Fu skill of a player character.
 constexpr bool counts_kung_fu(std::uint8_t style) {
     return (style >= 0x2B && style <= 0x2D) || (style >= 0x2F && style <= 0x3B);
+}
+
+// The style of a kick in a jump.
+inline constexpr std::uint8_t kick_of_a_jump = 0x3B;
+constexpr bool is_a_kick(std::uint8_t style) {
+    return style == kick_of_a_jump || (style >= 0x30 && style <= 0x3A && style % 2 == 0);
 }
 
 // How far along a sweep its hit meets a target that is `aside` units of angle from the attacker's heading: from 0 at
@@ -217,6 +226,9 @@ struct Shot {
     std::optional<float> appears_again{};
     // The creature cannot walk for this long, and never before the missile has left.
     float busy = 0;
+    // A throw is heard this long before the weapon leaves, for one body type as the swing of a large weapon.
+    float heard_before = 0;
+    bool heard_as_a_swing = false;
 
     bool operator==(const Shot&) const = default;
 };

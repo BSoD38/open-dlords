@@ -3,6 +3,7 @@
 #include "engine/data/segment_state.h"
 #include "engine/formats/data_tables.h"
 #include "engine/level/creatures.h"
+#include "engine/rules/attack_sounds.h"
 #include "engine/rules/status_effects.h"
 #include "engine/rules/combat.h"
 #include "engine/rules/creature_moves.h"
@@ -113,6 +114,8 @@ struct RangedAttack {
 // A hit of a creature's attack that lands.
 struct Landing {
     rules::StyleBonus bonus;
+    // `rules::Move::style`.
+    std::uint8_t style = 0;
     // A hit of a sweep meets the creature or player with the number `on` wherever that now stands. Any other hit only
     // meets somebody in reach.
     bool sweeps = false;
@@ -320,6 +323,7 @@ public:
 
     // Whoever counts their time changes them.
     data::StatusEffects status_effects;
+    rules::ComingSounds attack_sounds;
 
 private:
     void stand_held();

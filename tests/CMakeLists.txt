@@ -60,6 +60,7 @@ add_executable(odl_tests
     simulation_spell_flights_test.cpp
     simulation_spells_test.cpp
     simulation_walking_test.cpp
+    attack_sounds_test.cpp
     voices_test.cpp
     level_test.cpp
     lock_attempt_test.cpp

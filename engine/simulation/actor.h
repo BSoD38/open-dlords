@@ -114,7 +114,7 @@ public:
         return life.dead() && !holds.empty() && is_seen() && until_searched_ <= 0.0F;
     }
     // A door crushes it.
-    void crush(bool heavy);
+    int crush(bool heavy);
     // The blood effect for damage taken since the last call. Nothing when it took none, or its kind shows none.
     std::optional<std::uint8_t> take_blood() { return std::exchange(hurt_, false) ? blood_ : std::nullopt; }
     // Whether damage has hurt it since the last call, or an attack that did none has staggered it.

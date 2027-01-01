@@ -410,9 +410,9 @@ level::Clearance Simulation::clear_the_way(const level::Door& door, const std::v
         if (!to && !(who.rides && by.y <= 0.0F)) {
             blocked = true;
             if (who.actor != nullptr) {
-                who.actor->crush(door.heavy);
+                play_wound({who.actor}, who.actor->crush(door.heavy));
             } else if (combat_rules_) {
-                hurt({}, player_->crushing.damage(door.heavy, random_), std::nullopt);
+                play_wound({}, hurt({}, player_->crushing.damage(door.heavy, random_), std::nullopt));
             }
         }
         who.feet = to.value_or(who.feet);
@@ -523,6 +523,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
         steering_.rolls.reset();
         steering_.strikes = false;
         obstacles_.set_creature(level::player_number, player_->movement.body(), player_->movement.feet());
+        play_attack_sounds(Combatant{});
         while (const auto landing = player_->take_hit()) {
             if (landing->prop) {
                 break_prop(*landing->prop, now);
@@ -568,6 +569,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
         actor.update(seconds, now, paths_, level_, *flags_, target, fellows_, minds_the_player ? std::nullopt : player,
                      held);
         sound_the_animations(actor, seconds, now);
+        play_attack_sounds({&actor});
         while (const auto landing = actor.life.take_hit()) {
             strike(actor, *landing);
         }
@@ -1130,7 +1132,8 @@ void Simulation::strike_another(Actor& actor, Actor& struck, const Landing& land
                                               .item = *actor.weapon_item(landing.second_weapon),
                                               .attacker = rules::with_style(actor.fighter(), landing.bonus),
                                               .weapon = actor.weapon(landing.second_weapon),
-                                              .target = fighter_of({&struck}, from)});
+                                              .target = fighter_of({&struck}, from),
+                                              .style = landing.style});
     const auto result = resolve(attack);
     if (!result) {
         return;
@@ -1148,7 +1151,8 @@ void Simulation::strike_the_player(Actor& actor, const Landing& landing) {
                                               .item = *actor.weapon_item(landing.second_weapon),
                                               .attacker = rules::with_style(actor.fighter(), landing.bonus),
                                               .weapon = actor.weapon(landing.second_weapon),
-                                              .target = fighter_of({}, from)});
+                                              .target = fighter_of({}, from),
+                                              .style = landing.style});
     auto result = combat_rules_->resolve_attack(attack.attacker, attack.weapon, attack.target, actor.random());
     player_->enter_combat();
     const bool is_felt = rules::is_felt_though_stopped(actor.creature.body_type);
@@ -1254,7 +1258,8 @@ void Simulation::land(const PlayerLanding& landing) {
                                               .item = held,
                                               .attacker = attacker,
                                               .weapon = weapon,
-                                              .target = fighter_of({met}, player_->movement.feet())});
+                                              .target = fighter_of({met}, player_->movement.feet()),
+                                              .style = landing.style});
     if (const auto result = resolve(attack)) {
         apply_side_effects(attack, *result);
         player_->enter_combat();
@@ -1359,7 +1364,9 @@ void Simulation::hurt_by_a_fall() {
         depth_in(Liquid::Water, paths_, movement.body(), movement.feet()) > 0.0F) {
         return;
     }
+    const int before = player_->character->hit_points;
     player_->land_after(*height, *combat_rules_);
+    play_wound({}, before - player_->character->hit_points);
 }
 
 // 1.5C `00496ac0`, Steam `004ac530`.

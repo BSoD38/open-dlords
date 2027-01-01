@@ -5,6 +5,7 @@ odl_module(simulation
         active_prop.cpp
         actor.cpp
         animation_sounds.cpp
+        attack_sounds.cpp
         status_effects.cpp
         casting.cpp
         npc_script.cpp

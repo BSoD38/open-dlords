@@ -2,6 +2,7 @@ odl_module(rules
     USES data
     SOURCES
         ambience.cpp
+        attack_sounds.cpp
         casting.cpp
         status_effects.cpp
         collectors_rules.cpp
