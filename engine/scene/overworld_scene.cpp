@@ -8,7 +8,6 @@
 #include "engine/level/water.h"
 #include "engine/model/world_transform.h"
 #include "engine/render/model_renderer.h"
-#include "engine/scene/portrait.h"
 #include "engine/simulation/obstacles.h"
 #include "engine/sky/sky.h"
 #include "engine/terrain/day.h"
@@ -895,16 +894,16 @@ void OverworldScene::shade(terrain::SceneryProp& thing) const {
     thing.ground = static_cast<float>(land_.height_at(thing.centre.x, thing.centre.z));
 }
 
-void OverworldScene::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, float field_of_view) {
+void OverworldScene::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, const TakePortrait& take) {
     if (!drawn_player_) {
         return;
     }
     const auto& player = *simulation_->player();
     const auto& body = scenery_.body(player_scenery_body);
     const auto pose = portrait_pose(body, *drawn_player_->animations);
-    const auto portrait = portrait_of({player.drawn(), player.movement.body().height, &body, &pose,
-                                       drawn_player_->centre, drawn_player_->shown.radius, scenery_.factors, true},
-                                      tables_.bodies, field_of_view, 1.0F);
+    const auto portrait = take({player.drawn(), player.movement.body().height, &body, &pose,
+                                drawn_player_->centre, drawn_player_->shown.radius, scenery_.factors, true},
+                               tables_.bodies, 1.0F);
     auto turned = drawn_player_->shown;
     place(turned, portrait.turned, drawn_player_->centre);
     scenery_.set_monsters(player_block, {turned}, drawn_player_->pieces, drawn_player_->dressed, {{&pose}, {}});

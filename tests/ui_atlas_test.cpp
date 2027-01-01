@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 #include <vector>
 
 namespace ui = odl::ui;
@@ -100,6 +101,22 @@ TEST_CASE("a texture that adds its light has each colour multiplied by its alpha
         bytes.push_back(std::to_integer<int>(byte));
     }
     CHECK(bytes == std::vector{100, 50, 25, 0, 0, 0, 0, 0});
+}
+
+TEST_CASE("what is drawn alone is cut out by how much of black and of white shows through it") {
+    // Opaque, nothing, and a half that lets half of the white through.
+    const auto pixels = [](std::array<std::uint8_t, 12> bytes) {
+        Image image{3, 1, false, {}};
+        for (const auto value : bytes) {
+            image.rgba.push_back(std::byte{value});
+        }
+        return image;
+    };
+    const auto cut = ui::cut_out(pixels({200, 100, 0, 255, 0, 0, 0, 255, 50, 40, 30, 255}),
+                                 pixels({200, 100, 0, 255, 255, 255, 255, 255, 177, 167, 157, 255}));
+    CHECK(cut.has_alpha);
+    CHECK(cut.rgba == pixels({200, 100, 0, 255, 0, 0, 0, 0, 50, 40, 30, 128}).rgba);
+    CHECK_THROWS_AS(ui::cut_out(filled(2, 1, 0), filled(1, 2, 0)), std::invalid_argument);
 }
 
 TEST_CASE("an icon in grey is three quarters as bright, and its edge of 4 texels keeps its colours") {

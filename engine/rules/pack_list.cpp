@@ -1,8 +1,12 @@
 #include "engine/rules/pack_list.h"
 
+#include "engine/rules/inventory.h"
+
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <initializer_list>
+#include <optional>
 #include <span>
 #include <utility>
 
@@ -86,6 +90,34 @@ std::vector<std::size_t> in_order(const data::Character& character, const data::
     return places;
 }
 
+// The first of the two or four places for a trinket or a ring. Nothing for armour that has none.
+std::optional<std::size_t> gear_place_of(const ItemRecord& item, bool in_second_hand) {
+    enum Weapon : std::uint16_t { Melee, Magic = 3 };
+    switch (item.category) {
+    case ItemRecord::Weapon:
+        return (item.kind == Melee && !in_second_hand) ||
+                       (item.kind == Magic && item.has(ItemRecord::MagicWeaponUsableInMelee))
+                   ? GearPlace::MainWeapon
+                   : GearPlace::SecondWeapon;
+    case ItemRecord::Shield: return GearPlace::Shield;
+    case ItemRecord::Jewellery: {
+        constexpr std::array<std::size_t, 3> of_jewellery{GearPlace::Trinkets, GearPlace::Rings, GearPlace::Belt};
+        return item.kind < of_jewellery.size() ? of_jewellery[item.kind] : std::size_t{GearPlace::Trinkets};
+    }
+    case ItemRecord::Armour:
+        switch (item.kind) {
+        case 0: return GearPlace::Armour;
+        case 1: return GearPlace::Trousers;
+        case 3: return GearPlace::Gloves;
+        case 4: return GearPlace::Boots;
+        case 5: return GearPlace::Helmet;
+        case 7: return GearPlace::Shoulders;
+        default: return std::nullopt;
+        }
+    default: return std::nullopt;
+    }
+}
+
 } // namespace
 
 std::vector<std::size_t> listed_in(PackTab tab, const data::Character& character, const data::ItemTable& items) {
@@ -98,6 +130,30 @@ std::vector<std::size_t> lockpicks_of(const data::Character& character, const da
     return in_order(character, items, [](const Carried& carried, const ItemRecord& item) {
         return item.category == ItemRecord::Tool && !carried.duplicate;
     });
+}
+
+std::array<std::optional<std::size_t>, GearPlace::Count> worn_on_the_page(const data::Character& character,
+                                                                          const data::ItemTable& items) {
+    std::array<std::optional<std::size_t>, GearPlace::Count> at;
+    const auto* second = carried_in_second_hand(character, items);
+    for (std::size_t i = 0; i < character.carried.size(); ++i) {
+        const auto& carried = character.carried[i];
+        const bool known = carried.item > 0 && static_cast<std::size_t>(carried.item) <= items.count();
+        if (!known || !carried.worn) {
+            continue;
+        }
+        auto place = gear_place_of(items.item(static_cast<std::size_t>(carried.item)), &carried == second);
+        if (!place) {
+            continue;
+        }
+        const std::size_t last = *place == GearPlace::Trinkets ? *place + 1 : *place == GearPlace::Rings ? *place + 3
+                                                                                                         : *place;
+        while (*place < last && at[*place]) {
+            ++*place;
+        }
+        at[*place] = i;
+    }
+    return at;
 }
 
 } // namespace odl::rules

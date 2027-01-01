@@ -248,7 +248,7 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
       monsters_(names_in<formats::StringTable>(game, "mname.dat")),
       quests_(names_in<formats::TextPak>(game, game.install.is_steam_version() ? "QUESTTEXT.PAK" : "TEXTPAK.000")),
       descriptions_(steam_version_, *item_table_, *spells_, strings_with_places_, items_),
-      renderer_(device, render_pass),
+      renderer_(device, render_pass), device_(&device), colour_format_(colour_format),
       portrait_target_(device, VkExtent2D{scene::portrait_size, scene::portrait_size}, colour_format) {
     set_skins(game, std::move(skins));
 }
@@ -258,7 +258,8 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
     status_bar_.reset();
     player_frame_.reset();
     breath_meter_.reset();
-    portrayed_.reset();
+    portrait_ = {};
+    figure_ = {};
     textures_ = 0;
     if (ui_skin_of(Role::Vitals, skins_, steam_version_) == data::UiSkin::Collectors) {
         using ui::StatusBar;
@@ -363,29 +364,37 @@ void Ui::advance(float seconds, const Play& play) {
 }
 
 void Ui::prepare(Play& play, VkExtent2D screen) {
-    if (!player_frame_ || screen.width == 0 || screen.height == 0) {
-        return;
-    }
-    // shortcut: the portrait is stale by what the scene dresses the player by alone; when its model can change
-    // otherwise (another player, another shape), have the scenes say when they rebuild it.
+    // shortcut: an image is stale by what the scene dresses the player by alone; when its model can change otherwise
+    // (another player, another shape), have the scenes say when they rebuild it.
     const auto* dress = play.shown_dress();
-    if (dress == nullptr ||
-        (portrayed_ == *dress && portrayed_on_.width == screen.width && portrayed_on_.height == screen.height)) {
+    if (dress == nullptr || screen.width == 0 || screen.height == 0) {
         return;
     }
-    const float field_of_view =
-        scene::portrait_field_of_view(static_cast<float>(screen.width), static_cast<float>(screen.height));
-    const auto portrait_image = portrait_target_.render(
-        [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw_portrait(commands, extent, field_of_view); },
-        {0.0F, 0.0F, 0.0F, 1.0F});
-    const auto shown = ui::PlayerFrame::shown_portrait(portrait_image, frame_art_);
-    if (player_frame_->portrait.width > 0.0F) {
-        renderer_.set_texture(player_frame_->portrait.number, shown);
-    } else {
-        player_frame_->portrait = texture(shown);
+    if (player_frame_ && !portrait_.is_of(*dress, screen)) {
+        take_portrait(play, screen);
+        portrait_ = {*dress, screen};
     }
-    portrayed_ = *dress;
-    portrayed_on_ = screen;
+    if (shows_gear(play) && !figure_.is_of(*dress, screen)) {
+        take_figure(play, screen);
+        figure_ = {*dress, screen};
+    }
+}
+
+void Ui::take_portrait(Play& play, VkExtent2D screen) {
+    const auto take = scene::portrait_on(static_cast<float>(screen.width), static_cast<float>(screen.height));
+    const auto image = portrait_target_.render(
+        [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw_portrait(commands, extent, take); },
+        {0.0F, 0.0F, 0.0F, 1.0F});
+    show_image(player_frame_->portrait, ui::PlayerFrame::shown_portrait(image, frame_art_));
+}
+
+void Ui::show_image(ui::Texture& shown, const formats::Image& image) {
+    if (shown.width > 0.0F) {
+        renderer_.set_texture(shown.number, image);
+        shown = {shown.number, static_cast<float>(image.width), static_cast<float>(image.height)};
+    } else {
+        shown = texture(image);
+    }
 }
 
 void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {

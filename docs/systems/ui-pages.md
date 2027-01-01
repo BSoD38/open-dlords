@@ -416,7 +416,7 @@ of the equipment do nothing either. The key of the character still goes to that 
   the kinds 0, 1 and 2 the trinkets, the rings and the belt. The main weapon is one of kind
   0, or of kind 3 with the flag 0x20000; the other weapons are in the last place.
 - The trinkets, the rings and the belt show the `worn_icon`, when it is not 0.
-- A click takes the item off.
+- A click takes the item off. Its description is at 318, level with the top of its place.
 
 | Text | Label, font slot 5 | Value, ending at | Font slot of the value |
 |---|---|---|---|
@@ -427,15 +427,27 @@ of the equipment do nothing either. The key of the character still goes to that 
 | DAMAGE (5118), with its sign | 177, 496 | 277 | 13 |
 | SPEED (5119), with its sign | 177, 518 | 277 | 10 |
 
-The numbers are those of the fight with everything that is worn. The speed is 100 × 724 / the
+The numbers are those of the fight with everything that is worn, and ARMOR is the armour that a
+hit meets. The speed is 100 × 724 / the
 attack interval − 100, cut to a whole number, and what the heraldries add. 724 is the interval
 at an Agility of 12. The delays of the gear and 25 ms for each point that the wearer falls short
 count in the interval, which is 200 at the least. When the gear asks for more than its wearer
 has, PENALTY −n (5049) is centred on 160, 178, in the font slot 10.
 
-**The player** is drawn between the places (1.5C `004e32a0`): a black rectangle of 113 × 266
-at 104, 173 at an alpha of 144, and in it the model of the player in the pose of the moment,
-seen from the front.
+**The player** shows through the hole in the middle of the page (1.5C `004e32a0`). A black
+rectangle of 113 × 266 at 104, 173 at an alpha of 144 darkens the world there, and over it is the
+model of the player in the pose of the moment. The page, its icons and its texts are over both,
+PENALTY too: the bitmaps go to a surface of their own, which is copied over the scene when the
+frame is shown (1.5C `0048bca0`, `0040f840`).
+
+- **The camera** (1.5C `004e2fc0`) stands 3,712 in front of the feet, 1,728 to the left of the
+  player and 928 up. It looks level and straight back against the way the player faces, with the
+  view of the whole screen: a focal length of 500 pixels on a screen 800 wide. So the feet are at
+  167, 425. For other sizes of the screen it has other distances (1.5C `004e30e0`), by which the
+  player keeps its size in pixels, as the page does.
+- **The player** is turned to face the camera and 24 units past it.
+- **The light** is that of [the portrait of Steam](ui.md#the-portrait-on-the-player-frame), 3,712
+  in front of the feet and 2,976 up (1.5C `0048d480`).
 
 ### The quantity box
 
@@ -768,8 +780,8 @@ Record 39 of the texture 10, 562 × 635, at 16, 152. In places of the layout:
 
 ## What the code here does
 
-The pack and the page of the character of the Collector's Edition are drawn, and so are Steam's bags,
-its equipment window and its window of the classes and the skills. [Plain
+The pack, the worn gear and the page of the character of the Collector's Edition are drawn, and so are
+Steam's bags, its equipment window and its window of the classes and the skills. [Plain
 windows](player-movement.md#the-windows) stand in for the others.
 
 `ui::CharacterPage` (`engine/ui/character_page.h`) draws the page as sprites, from a plain account
@@ -785,16 +797,24 @@ Not as in the game: the personal stats have no DEATHS and KILLS, which the engin
 raise makes no sound, and the fight does not count all that the heraldries add to the numbers of the
 page.
 
-**The pack** of the Collector's Edition is three such parts, each with `under` and `add`:
-`ui::PackPage`, `ui::QuantityBox` and `ui::MixturePanel`, in files of these names. They share
-`ui::PackIcon`, an item with its wear, its charge and its frame, and `ui::AmountSlider`.
+**The pack** of the Collector's Edition is four such parts, each with `under` and `add`:
+`ui::PackPage`, `ui::GearPage`, `ui::QuantityBox` and `ui::MixturePanel`, in files of these names.
+They share `ui::PackIcon`, an item with its wear, its charge and its frame, and `ui::AmountSlider`.
 `rules::listed_in` says what a tab lists, and `Ui::use_the_pack` (`game/ui_pack.cpp`) does what a
 press asks. For a lock the page lists the lockpicks alone; closed without a press, it leaves the
-choice as it was.
+choice as it was. `rules::worn_on_the_page` says what is at which place of the page of the gear, and
+its six numbers and the penalty are those of `rules::CombatRules`.
+
+The player on the page of the gear is [an image that is taken as the portrait
+is](ui.md#the-portrait), in as many pixels as the hole of the page has on the screen.
+`scene::figure_of` has its shot. It is drawn over black and over white, by which `ui::cut_out` finds
+where the world shows beside it.
 
 Not as in the game:
 
 - The wheel scrolls the pack.
+- The player on the page of the gear is a still, standing at ease, taken anew when the scene has
+  dressed it in something else. The page grows with the screen, and the player with it.
 - The arrows of a slider reach every amount. In the game they do nothing for a stack of more than
   90, where a step of the skull is more than one item.
 - The most of a mixture is what the reagents allow. In the game the recipes that it compares with
@@ -843,8 +863,8 @@ What the pages are built on is in `game/`:
   the bags are there only while Steam's own part shows the character and the pack.
 - **`ui_pages.cpp`** reads the art of the pages, adds their sprites and does what a press asks.
   So far it has the page of the character, the equipment window, the window of the classes, the bags and
-  [the two lock screens](ui.md#the-lock-screen), and `ui_pack.cpp` has the pack. The button INVENTORY
-  opens the pack on the tab KEYS.
+  [the two lock screens](ui.md#the-lock-screen), and `ui_pack.cpp` has the pack and the worn gear. The
+  button INVENTORY opens the pack on the tab KEYS.
 - **The bags** are what a game of Steam has for the role `Inventory`, unless the settings ask for
   the plain window. `ui::SteamBags` (`engine/ui/steam_bag.h`) draws them and says what a press is
   on, and `ui::make_grey` makes the grey icons when the art is read, as those of the classes.
@@ -870,5 +890,4 @@ Not as in the game:
 
 ## Open points
 
-- In the Collector's Edition: the camera that the player in the page of the gear is seen by.
 - Whether a player of Steam can walk while a window is open.

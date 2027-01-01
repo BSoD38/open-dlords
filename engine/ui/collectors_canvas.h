@@ -37,6 +37,11 @@ public:
     void put(const Texture& texture, float x, float y) const {
         put(Region{texture.number, {0.0F, 0.0F, texture.width, texture.height}}, x, y);
     }
+    // All of the texture over `place`, whatever its size.
+    void stretch(const Texture& texture, const Rect& place) const {
+        sprites_->push_back({texture.number, {0.0F, 0.0F, texture.width, texture.height}, on_screen(place),
+                             Filter::Linear});
+    }
     // `white` is a texture of one opaque white texel.
     void fill(const Texture& white, const Rect& place, const Colour& colour) const {
         sprites_->push_back({white.number, {0.0F, 0.0F, 1.0F, 1.0F}, on_screen(place), Filter::Nearest, colour});

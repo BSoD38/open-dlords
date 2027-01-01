@@ -22,6 +22,9 @@ enum class Transparency : std::uint8_t {
 void premultiply(formats::Image& image);
 // The same for a texture that adds its light to what is below it and hides nothing: its pixels keep no alpha.
 void premultiply_to_add(formats::Image& image);
+// The premultiplied image of what was drawn alone over opaque black and over opaque white: its alpha is what the two
+// have in common. Throws std::invalid_argument for images of two sizes.
+formats::Image cut_out(const formats::Image& over_black, const formats::Image& over_white);
 
 // A bitmap of the game's interface as a texture for sprites: each colour is multiplied by the alpha of its pixel.
 // Throws a FormatError for a file that is not a BMP of 24 or 32 bits.

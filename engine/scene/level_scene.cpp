@@ -8,7 +8,6 @@
 #include "engine/level/water.h"
 #include "engine/model/wind.h"
 #include "engine/model/world_transform.h"
-#include "engine/scene/portrait.h"
 #include "engine/sky/sky.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -951,7 +950,7 @@ void LevelScene::draw_objects(VkCommandBuffer commands, VkExtent2D extent, const
     object_renderer_.draw(commands, extent, view, drawn_);
 }
 
-void LevelScene::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, float field_of_view) {
+void LevelScene::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, const TakePortrait& take) {
     const auto* drawn_player = acting(level::player_number);
     if (drawn_player == nullptr) {
         return;
@@ -964,11 +963,11 @@ void LevelScene::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, floa
     auto body = objects_[drawn_player->object];
     const auto pose = standing(body.model);
     body.pose = &pose;
-    const auto portrait = portrait_of({player.drawn(), player.movement.body().height,
-                                       &object_renderer_.drawable(body.model), &pose, drawn_player->centre,
-                                       lit_as.sphere ? lit_as.sphere->radius * level::world_units_per_level_unit : 0.0F,
-                                       lit_as.factors, true},
-                                      tables_->bodies, field_of_view, level_units_per_world_unit);
+    const auto portrait = take({player.drawn(), player.movement.body().height,
+                                &object_renderer_.drawable(body.model), &pose, drawn_player->centre,
+                                lit_as.sphere ? lit_as.sphere->radius * level::world_units_per_level_unit : 0.0F,
+                                lit_as.factors, true},
+                               tables_->bodies, level_units_per_world_unit);
     body.transform = glm::make_mat4(portrait.turned.transform.data());
     body.lighting = render::Lighting{{&portrait.light, 1}, portrait.ambient, portrait.specular};
     std::vector<render::ModelRenderer::Instance> drawn{body};

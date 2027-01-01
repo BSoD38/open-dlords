@@ -11,6 +11,7 @@
 #include "engine/ui/art.h"
 #include "engine/ui/character_page.h"
 #include "engine/ui/custom/breath_meter.h"
+#include "engine/ui/gear_page.h"
 #include "engine/ui/item_frame.h"
 #include "engine/ui/lock_screen.h"
 #include "engine/ui/mixture_panel.h"
@@ -30,6 +31,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -86,8 +88,8 @@ public:
     void advance(float seconds, const Play& play);
     // Lays out the UI for this frame and performs what the player asks for.
     void show(Play& play);
-    // Takes the images of the play that the parts show and that are stale: the portrait of the player, for a screen of
-    // `screen` pixels. To be called once a frame, before its render pass.
+    // Takes the images of the player that the parts show and that are stale, for a screen of `screen` pixels. To be
+    // called once a frame, before its render pass.
     void prepare(Play& play, VkExtent2D screen);
     // Draws the parts that are not plain. To be called inside the render pass, after the scene and before the
     // overlay.
@@ -204,6 +206,7 @@ private:
     // In ui_pack.cpp: the pack of the Collector's Edition, with the panels beside it.
     struct PackPages {
         odl::ui::PackPage pack;
+        odl::ui::GearPage gear;
         odl::ui::QuantityBox box;
         odl::ui::MixturePanel mixture;
     };
@@ -228,6 +231,11 @@ private:
         // It shows `icons`.
         odl::ui::PackPage::State state;
     };
+    struct ShownGear {
+        // What is at each place of the page, as places in `Character::carried`.
+        std::array<std::optional<std::size_t>, odl::ui::GearPage::place_count> places;
+        odl::ui::GearPage::State state;
+    };
     struct ShownMixture {
         // The place of each reagent in `Character::carried`.
         std::vector<std::size_t> places;
@@ -238,11 +246,13 @@ private:
     };
     void load_pack(const Game& game);
     bool shows_pack() const { return pack_pages_ && windows_.window() == Role::Inventory; }
+    bool shows_gear(const Play& play) const;
     bool shows_mixture() const;
     // Starts anew when the player has opened another tab, and forgets a box whose item is gone.
     void keep_the_pack_in_step(const Play& play);
     odl::ui::PackIcon pack_icon(const odl::data::Character::Carried& carried) const;
     ShownPack shown_pack(const Play& play) const;
+    ShownGear shown_gear(const Play& play) const;
     ShownMixture shown_mixture(const Play& play) const;
     odl::ui::QuantityBox::State shown_box(const Play& play, std::size_t place) const;
     // How many the slider goes up to: of the item in the quantity box, or of the mixture.
@@ -292,12 +302,29 @@ private:
     std::optional<odl::ui::StatusBar> status_bar_;
     // There when Steam's part shows the vitals.
     std::optional<odl::ui::PlayerFrame> player_frame_;
-    // For the portrait of the player frame: what the play draws the player into, the image of the frame's texture,
-    // which has the mask, and what the portrait was last taken of and for which screen.
+    // What an image of the player was last taken of, and for which screen.
+    struct ImageOfThePlayer {
+        std::optional<odl::level::PlayerOutfit> dress;
+        VkExtent2D screen{};
+
+        bool is_of(const odl::level::PlayerOutfit& worn, VkExtent2D shown_on) const {
+            return dress == worn && screen.width == shown_on.width && screen.height == shown_on.height;
+        }
+    };
+    // Has `image` under the number of `shown`, or under the next free one when that has no size yet.
+    void show_image(odl::ui::Texture& shown, const odl::formats::Image& image);
+    void take_portrait(Play& play, VkExtent2D screen);
+    void take_figure(Play& play, VkExtent2D screen);
+    // For the page of the gear: what the play draws the player into, made for the size of the screen.
+    const odl::render::Device* device_;
+    VkFormat colour_format_;
+    std::unique_ptr<odl::render::OffscreenTarget> figure_target_;
+    ImageOfThePlayer figure_;
+    // For the portrait of the player frame: what the play draws the player into, and the image of the frame's texture,
+    // which has the mask.
     odl::render::OffscreenTarget portrait_target_;
+    ImageOfThePlayer portrait_;
     odl::formats::Image frame_art_;
-    std::optional<odl::level::PlayerOutfit> portrayed_;
-    VkExtent2D portrayed_on_{};
     // There when the Collector's Edition's part shows a lock or a trap, and when Steam's does.
     std::optional<odl::ui::LockScreen> lock_screen_;
     std::optional<odl::ui::SteamLockScreen> steam_lock_screen_;

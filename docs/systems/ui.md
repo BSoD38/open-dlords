@@ -700,15 +700,16 @@ the middle of the 67 × 67 pixels that the frame shows. All nine body types of a
 have that bone. A body without it, or with no vertex on it, gets the game's shot.
 
 `draw_portrait` of `scene::LevelScene` and of `scene::OverworldScene` draws the player alone
-by it, with what it wears and holds. It is drawn into a target of its own, a
-`render::OffscreenTarget` with the colour format of the frames, which gives the portrait
-back as an image. `scene::portrait_field_of_view` gives the field of view for a screen, as
-the game's view has it.
+by a shot that it is given, with what it wears and holds: `scene::portrait_on` for the player
+frame on a screen of a size, with the field of view that the game has on it, and
+`scene::figure_in` for [the page of the gear](ui-pages.md#the-worn-gear). It is drawn into a
+target of its own, a `render::OffscreenTarget` with the colour format of the frames, which
+gives it back as an image.
 
-`Ui::prepare` of the game program takes the portrait, before the render pass of a frame:
-when the player frame has none, when what the scene draws the player dressed by
-(`Play::shown_dress`) is no longer what the portrait was taken of, and when the size of
-the screen is another. `PlayerFrame::shown_portrait` cuts the 67 × 67 pixels that the
+`Ui::prepare` of the game program takes each of the two images that a part shows, before the
+render pass of a frame: when there is none, when what the scene draws the player dressed by
+(`Play::shown_dress`) is no longer what the image was taken of, and when the size of the
+screen is another. `PlayerFrame::shown_portrait` cuts the 67 × 67 pixels that the
 frame shows out of the portrait and gives each the alpha of the round mask. That is a
 texture of its own, which the frame draws as any of its pieces, before them all.
 

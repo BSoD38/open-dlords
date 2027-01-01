@@ -902,11 +902,11 @@ void Play::draw(VkCommandBuffer commands, VkExtent2D extent) {
     }
 }
 
-void Play::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, float field_of_view) {
+void Play::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, const scene::TakePortrait& take) {
     if (level_ != nullptr) {
-        level_->draw_portrait(commands, extent, field_of_view);
+        level_->draw_portrait(commands, extent, take);
     } else {
-        overworld_->draw_portrait(commands, extent, field_of_view);
+        overworld_->draw_portrait(commands, extent, take);
     }
 }
 

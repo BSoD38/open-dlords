@@ -13,8 +13,9 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <functional>
 
-// How the Steam version takes the portrait of a creature (`00504bf0`, `00505010`):
+// Images of a creature alone. How the Steam version takes the portrait of one (`00504bf0`, `00505010`):
 // docs/systems/ui.md#the-portrait-on-the-player-frame.
 namespace odl::scene {
 
@@ -67,5 +68,21 @@ struct Portrait {
 // the bone `Bip01 Head` it stands as far off as makes the head half as wide as the portrait, in the middle of what the
 // player frame shows, on any screen. Another body gets the game's shot.
 Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodies, float field_of_view, float units);
+
+// A rectangle of the screen of 800 by 600 that the pages of the Collector's Edition are laid out for, in pixels.
+struct FigureArea {
+    float x = 0;
+    float y = 0;
+    float width = 0;
+    float height = 0;
+};
+// How the page of the gear shows the player (1.5C `004e2fc0`, `004e32a0`): from in front and to the side, under the
+// light of the portrait. The game draws it over the whole screen, of which this is the part that `area` covers.
+Portrait figure_of(const PortraitSubject& subject, const data::BodyTable& bodies, const FigureArea& area, float units);
+
+// Either of the two, for a scene that knows the creature and its units.
+using TakePortrait = std::function<Portrait(const PortraitSubject&, const data::BodyTable&, float units)>;
+TakePortrait portrait_on(float screen_width, float screen_height);
+TakePortrait figure_in(const FigureArea& area);
 
 } // namespace odl::scene

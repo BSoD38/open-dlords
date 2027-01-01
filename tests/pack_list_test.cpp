@@ -2,9 +2,12 @@
 
 #include "engine/rules/pack_list.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -119,4 +122,70 @@ TEST_CASE("what is set aside is listed as junk and with everything, and what onl
     pack.character.carried[0].item = 0;
     pack.character.carried[1].item = 99;
     CHECK(pack.listed(PackTab::All) == Places{3, 2});
+}
+
+TEST_CASE("each piece of gear that a player wears has its place on the page, and the page has two trinkets and four "
+          "rings") {
+    using odl::rules::GearPlace;
+    Pack pack;
+    const auto wear = [&](std::uint16_t category, std::uint16_t kind = 0, std::uint32_t flags = 0) {
+        pack.add(category, kind, flags).worn = true;
+        return pack.character.carried.size() - 1;
+    };
+    const auto shown = [&] { return odl::rules::worn_on_the_page(pack.character, pack.items); };
+    constexpr std::uint16_t trinket = 0;
+    constexpr std::uint16_t ring = 1;
+    constexpr std::uint16_t belt = 2;
+
+    SUBCASE("by the category and the kind") {
+        for (const auto& [category, kind, place] : {std::tuple{ItemRecord::Jewellery, 2, GearPlace::Belt},
+                                                    {ItemRecord::Armour, 5, GearPlace::Helmet},
+                                                    {ItemRecord::Armour, 7, GearPlace::Shoulders},
+                                                    {ItemRecord::Armour, 0, GearPlace::Armour},
+                                                    {ItemRecord::Armour, 1, GearPlace::Trousers},
+                                                    {ItemRecord::Armour, 4, GearPlace::Boots},
+                                                    {ItemRecord::Armour, 3, GearPlace::Gloves},
+                                                    {ItemRecord::Shield, 0, GearPlace::Shield},
+                                                    {ItemRecord::Weapon, 0, GearPlace::MainWeapon},
+                                                    {ItemRecord::Weapon, 2, GearPlace::SecondWeapon}}) {
+            CAPTURE(place);
+            const auto worn = wear(category, static_cast<std::uint16_t>(kind));
+            CHECK(shown()[place] == worn);
+        }
+        // Armour without a place, and what is not worn.
+        const auto before = shown();
+        wear(ItemRecord::Armour, 2);
+        pack.add(ItemRecord::Armour, 5);
+        CHECK(shown() == before);
+    }
+    SUBCASE("trinkets and rings take the next free place, and one too many the last") {
+        const auto first = wear(ItemRecord::Jewellery, trinket);
+        const auto first_ring = wear(ItemRecord::Jewellery, ring);
+        const auto second = wear(ItemRecord::Jewellery, trinket);
+        const auto second_ring = wear(ItemRecord::Jewellery, ring);
+        const auto of_belt = wear(ItemRecord::Jewellery, belt);
+        CHECK(shown()[0] == first);
+        CHECK(shown()[1] == second);
+        CHECK(shown()[2] == of_belt);
+        CHECK(shown()[4] == first_ring);
+        CHECK(shown()[5] == second_ring);
+        CHECK(!shown()[6]);
+        for (int i = 0; i < 3; ++i) {
+            wear(ItemRecord::Jewellery, ring);
+        }
+        CHECK(shown()[4] == first_ring);
+        CHECK(shown()[7] == pack.character.carried.size() - 1);
+    }
+    SUBCASE("a weapon in the second hand is at the last place, and a magic one that strikes at the first") {
+        const auto main = wear(ItemRecord::Weapon);
+        const auto second = wear(ItemRecord::Weapon);
+        CHECK(shown()[GearPlace::MainWeapon] == main);
+        CHECK(shown()[GearPlace::SecondWeapon] == second);
+        const auto staff = wear(ItemRecord::Weapon, 3);
+        CHECK(shown()[GearPlace::SecondWeapon] == staff);
+        pack.character.carried.clear();
+        pack.items.items.clear();
+        const auto sceptre = wear(ItemRecord::Weapon, 3, ItemRecord::MagicWeaponUsableInMelee);
+        CHECK(shown()[GearPlace::MainWeapon] == sceptre);
+    }
 }

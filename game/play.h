@@ -222,9 +222,9 @@ public:
     void play_as(const odl::rules::Choice& choice);
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent);
-    // Draws the player alone, as the Steam version takes its portrait: see `scene::portrait_of`. To be called inside a
-    // render pass of its own, while no frame of `draw` is in flight.
-    void draw_portrait(VkCommandBuffer commands, VkExtent2D extent, float field_of_view);
+    // Draws the player alone, for an image of it. To be called inside a render pass of its own, while no frame of
+    // `draw` is in flight.
+    void draw_portrait(VkCommandBuffer commands, VkExtent2D extent, const odl::scene::TakePortrait& take);
     // What the scene draws the player dressed by: what it wore at the end of the last `advance`. Null without a player.
     const odl::level::PlayerOutfit* shown_dress() const;
     odl::render::Colour clear_colour() const;

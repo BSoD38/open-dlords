@@ -1,12 +1,17 @@
 #include "ui.h"
 
+#include "engine/rules/combat.h"
 #include "engine/rules/inventory.h"
 #include "engine/rules/pack_list.h"
+#include "engine/scene/portrait.h"
+#include "engine/ui/art.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -20,6 +25,7 @@ namespace {
 constexpr float beside_the_box = 20.0F;
 constexpr float beside_the_mixture = 14.0F;
 constexpr float left_of_the_pack = 277.0F;
+constexpr float beside_the_gear = 318.0F;
 
 const data::ItemRecord& record_of(const data::ItemTable& items, std::int32_t item) {
     return items.item(static_cast<std::size_t>(item));
@@ -29,6 +35,7 @@ const data::ItemRecord& record_of(const data::ItemTable& items, std::int32_t ite
 
 void Ui::load_pack(const Game& game) {
     using ui::AmountSlider;
+    using ui::GearPage;
     using ui::MixturePanel;
     using ui::PackPage;
     using ui::QuantityBox;
@@ -46,6 +53,7 @@ void Ui::load_pack(const Game& game) {
                                    keyed(AmountSlider::skull_file)};
     const auto label_font = bitmap_font(game, PackPage::label_font_slot);
     const auto value_font = bitmap_font(game, PackPage::value_font_slot);
+    const auto number_font = bitmap_font(game, GearPage::number_font_slot);
     PackPages pages{.pack = {.page = keyed(PackPage::page_file),
                              .tab = keyed(PackPage::tab_file),
                              .open_tab = keyed(PackPage::open_tab_file),
@@ -59,6 +67,14 @@ void Ui::load_pack(const Game& game) {
                              .gold_word = word(PackPage::gold_string),
                              .captions = {},
                              .titles = {}},
+                    .gear = {.page = keyed(GearPage::page_file),
+                             .white = white,
+                             .label_font = label_font,
+                             .value_font = value_font,
+                             .number_font = number_font,
+                             .words = {},
+                             .penalty_words = name_of(strings_with_places_, GearPage::penalty_string),
+                             .figure = {}},
                     .box = {.box = keyed(QuantityBox::box_file),
                             .button = button,
                             .lit_cross = lit_cross,
@@ -66,7 +82,7 @@ void Ui::load_pack(const Game& game) {
                             .slider = slider,
                             .label_font = label_font,
                             .value_font = value_font,
-                            .number_font = bitmap_font(game, QuantityBox::number_font_slot),
+                            .number_font = number_font,
                             .labels = {},
                             .buttons = {},
                             .value_word = word(QuantityBox::value_string),
@@ -85,11 +101,19 @@ void Ui::load_pack(const Game& game) {
         pages.pack.captions[tab] = word(PackPage::first_caption_string + tab);
         pages.pack.titles[tab] = word(PackPage::first_title_string + tab);
     }
+    for (std::uint32_t number = 0; number < GearPage::word_count; ++number) {
+        pages.gear.words[number] = word(GearPage::first_word_string + number);
+    }
     for (std::size_t offer = 0; offer < QuantityBox::offer_count; ++offer) {
         pages.box.labels[offer] = word(QuantityBox::label_strings[offer]);
         pages.box.buttons[offer] = word(QuantityBox::button_strings[offer]);
     }
     pack_pages_ = std::move(pages);
+}
+
+bool Ui::shows_gear(const Play& play) const {
+    return shows_pack() && windows_.page() == static_cast<std::size_t>(rules::PackTab::Equip) &&
+           !windows_.quantity_of() && play.lock() == nullptr;
 }
 
 bool Ui::shows_mixture() const {
@@ -157,6 +181,52 @@ Ui::ShownPack Ui::shown_pack(const Play& play) const {
     return shown;
 }
 
+Ui::ShownGear Ui::shown_gear(const Play& play) const {
+    using ui::GearPage;
+    static_assert(rules::GearPlace::Count == GearPage::place_count);
+    const auto& character = play.character();
+    const rules::CombatRules combat(steam_version_);
+    const auto sheet = combat.sheet(character, *item_table_, true);
+    ShownGear shown{.places = rules::worn_on_the_page(character, *item_table_), .state = {}};
+    for (std::size_t i = 0; i < shown.places.size(); ++i) {
+        if (!shown.places[i]) {
+            continue;
+        }
+        const auto& carried = character.carried[*shown.places[i]];
+        auto icon_there = pack_icon(carried);
+        const auto worn_icon = record_of(*item_table_, carried.item).worn_icon;
+        if (rules::shows_the_worn_icon(i) && worn_icon != 0) {
+            icon_there.icon = icon(worn_icon).value_or(ui::Region{});
+            icon_there.frame.reset();
+        }
+        shown.state.gear[i] = icon_there;
+    }
+    shown.state.numbers = {combat.player_fighter(character, *item_table_).armour, sheet.parry, sheet.influence,
+                           sheet.strike, sheet.damage_percent, sheet.speed_percent};
+    shown.state.penalty = combat.shortfall_of_gear(character, *item_table_);
+    return shown;
+}
+
+void Ui::take_figure(Play& play, VkExtent2D screen) {
+    using ui::GearPage;
+    const float scale =
+        ui::CollectorsLayout(static_cast<float>(screen.width), static_cast<float>(screen.height)).scale;
+    const auto pixels = [scale](float length) { return static_cast<std::uint32_t>(std::ceil(length * scale)); };
+    constexpr auto area = GearPage::figure_area;
+    const VkExtent2D size{pixels(area.width), pixels(area.height)};
+    if (!figure_target_ || figure_target_->extent().width != size.width ||
+        figure_target_->extent().height != size.height) {
+        figure_target_ = std::make_unique<render::OffscreenTarget>(*device_, size, colour_format_);
+    }
+    const auto take = scene::figure_in({area.x, area.y, area.width, area.height});
+    const auto over = [&](float grey) {
+        return figure_target_->render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw_portrait(commands, extent, take); },
+            {grey, grey, grey, 1.0F});
+    };
+    show_image(pack_pages_->gear.figure, ui::cut_out(over(0.0F), over(1.0F)));
+}
+
 Ui::ShownMixture Ui::shown_mixture(const Play& play) const {
     const auto& character = play.character();
     ShownMixture shown;
@@ -210,6 +280,14 @@ void Ui::add_pack(const Play& play, float width, float height) {
         return;
     }
     pack_pages_->pack.add(sprites_, shown.state, pointer_.x, pointer_.y, width, height);
+    if (shows_gear(play)) {
+        const auto& page = pack_pages_->gear;
+        const auto gear = shown_gear(play);
+        page.add(sprites_, gear.state, width, height);
+        if (const auto place = page.under(gear.state, pointer_.x, pointer_.y, width, height)) {
+            describe(character.carried[*gear.places[*place]], beside_the_gear, ui::GearPage::top_of(*place));
+        }
+    }
     if (shows_mixture()) {
         using Kind = ui::MixturePanel::Spot::Kind;
         const auto& panel = pack_pages_->mixture;
@@ -264,6 +342,11 @@ void Ui::use_the_pack(const Pointer& pointer, Play& play) {
             }
         } else if (left && shows_mixture()) {
             press_the_mixture(play);
+        } else if (left && shows_gear(play)) {
+            const auto gear = shown_gear(play);
+            if (const auto place = pack_pages_->gear.under(gear.state, pointer.x, pointer.y, width, height)) {
+                play.take_off(*gear.places[*place]);
+            }
         }
     }
 

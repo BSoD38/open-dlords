@@ -90,6 +90,7 @@ add_executable(odl_tests
     ui_held_item_test.cpp
     ui_item_frame_test.cpp
     ui_lock_screen_test.cpp
+    ui_gear_page_test.cpp
     ui_pack_page_test.cpp
     ui_player_frame_test.cpp
     ui_quantity_box_test.cpp

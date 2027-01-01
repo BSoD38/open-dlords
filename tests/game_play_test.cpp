@@ -124,6 +124,17 @@ void strike_at_the_nearest(Play& play, std::size_t body_type) {
     play.advance(frame, input);
 }
 
+// The green light of all pixels of a part of the image.
+int light_of(const formats::Image& image, std::size_t left, std::size_t top, std::size_t width, std::size_t height) {
+    int light = 0;
+    for (std::size_t y = top; y < top + height; ++y) {
+        for (std::size_t x = left; x < left + width; ++x) {
+            light += std::to_integer<int>(image.rgba[(y * image.width + x) * 4 + 1]);
+        }
+    }
+    return light;
+}
+
 // Waits until the player is no longer shown in `before`: another thread loads the models of what it changes into.
 void change_from(const level::PlayerOutfit& before, Play& play) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
@@ -2541,7 +2552,7 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait of the player is of
             play.advance(frame, {});
             const auto taken = portrait_target.render(
                 [&](VkCommandBuffer commands, VkExtent2D extent) {
-                    play.draw_portrait(commands, extent, scene::portrait_field_of_view(1280.0F, 1024.0F));
+                    play.draw_portrait(commands, extent, scene::portrait_on(1280.0F, 1024.0F));
                 },
                 {0.0F, 0.0F, 0.0F, 1.0F});
             const auto brightest_at = [&](std::uint32_t x, std::uint32_t y) {
@@ -2582,7 +2593,7 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait of the player is of
                 }
                 const auto later = portrait_target.render(
                     [&](VkCommandBuffer commands, VkExtent2D extent) {
-                        play.draw_portrait(commands, extent, scene::portrait_field_of_view(1280.0F, 1024.0F));
+                        play.draw_portrait(commands, extent, scene::portrait_on(1280.0F, 1024.0F));
                     },
                     {0.0F, 0.0F, 0.0F, 1.0F});
                 CHECK(later.rgba == taken.rgba);
@@ -2623,7 +2634,7 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait has the head of a p
                 for (const float screen_width : {1280.0F, 3840.0F}) {
                     const auto taken = portrait_target.render(
                         [&](VkCommandBuffer commands, VkExtent2D extent) {
-                            play.draw_portrait(commands, extent, scene::portrait_field_of_view(screen_width, 1024.0F));
+                            play.draw_portrait(commands, extent, scene::portrait_on(screen_width, 1024.0F));
                         },
                         {0.0F, 0.0F, 0.0F, 1.0F});
                     int of_the_head = 0;
@@ -3337,16 +3348,6 @@ TEST_CASE("game data: a press on the character page of the Collector's Edition r
             return target.render([&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
                                  {0.0F, 0.0F, 0.0F, 1.0F});
         };
-        const auto light_of = [](const formats::Image& image, std::size_t left, std::size_t top, std::size_t width,
-                                 std::size_t height) {
-            int light = 0;
-            for (std::size_t y = top; y < top + height; ++y) {
-                for (std::size_t x = left; x < left + width; ++x) {
-                    light += std::to_integer<int>(image.rgba[(y * image.width + x) * 4 + 1]);
-                }
-            }
-            return light;
-        };
         const auto pressed_at = [&](float x, float y) {
             for (const bool is_down : {true, false}) {
                 SDL_Event event{};
@@ -3420,8 +3421,8 @@ TEST_CASE("game data: a press on the character page of the Collector's Edition r
     }
 }
 
-TEST_CASE("game data: in the Collector's Edition the player puts on, drops, identifies, mends, mixes, uses and keeps "
-          "what is in its pack by presses, and chooses a lockpick from it") {
+TEST_CASE("game data: in the Collector's Edition the player puts on, takes off, drops, identifies, mends, mixes, uses "
+          "and keeps what is in its pack by presses, and chooses a lockpick from it") {
     using data::ItemRecord;
     using rules::PackTab;
     for (const auto& root : install_dirs<CollectorsEdition>()) {
@@ -3439,7 +3440,7 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, drops, iden
         ImGui::GetIO().IniFilename = nullptr;
         ImGui::GetIO().DisplaySize = {800.0F, 600.0F};
         ImGui::GetIO().Fonts->Build();
-        Ui ui(game, *graphics, target.render_pass(), {}, VK_FORMAT_R8G8B8A8_SRGB);
+        Ui ui(game, *graphics, target.render_pass());
         const auto show = [&] {
             ImGui::NewFrame();
             ui.show(*play);
@@ -3488,7 +3489,9 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, drops, iden
             return found != carried.end() ? *found : data::Character::Carried{.item = 0, .amount = 0};
         };
         constexpr std::int32_t lockpick = 198;
-        const auto shield = first([](const ItemRecord& item) { return item.category == ItemRecord::Shield; });
+        const auto shield = first([](const ItemRecord& item) {
+            return item.category == ItemRecord::Shield && item.has(ItemRecord::ShownOnCharacter);
+        });
         const auto weapon = first([](const ItemRecord& item) { return item.category == ItemRecord::Weapon; });
         const auto armour = first([](const ItemRecord& item) {
             return item.category == ItemRecord::Armour && item.needs_identifying() && item.durability > 60 &&
@@ -3530,9 +3533,38 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, drops, iden
         CHECK(ui.is_open());
         CHECK(show().rgba != closed);
 
+        // The player shows through the hole of the page of the gear, dressed as the scene shows it. The numbers are at
+        // the lower edge of the page.
+        const auto light_of_the_player = [&] {
+            ui.prepare(*play, {800, 600});
+            return light_of(show(), 106, 200, 109, 235);
+        };
+        const auto light_of_the_numbers = [&] { return light_of(show(), 38, 474, 239, 60); };
+        CHECK(light_of(show(), 106, 200, 109, 235) < 1000);
+        const auto without_the_shield = light_of_the_player();
+        CHECK(without_the_shield > 100000);
+        CHECK(light_of_the_numbers() > 10000);
+        const auto bare = *play->shown_dress();
         press_on(PackTab::Equip, shield);
         CHECK(carried_of(shield).worn);
         CHECK(ui.is_open());
+        change_from(bare, *play);
+        const auto with_the_shield = light_of_the_player();
+        CHECK(with_the_shield != without_the_shield);
+
+        // Neither the page of the gear nor what is on it is there while the quantity box is open.
+        press_on(PackTab::Equip, armour, SDL_BUTTON_RIGHT);
+        CHECK(light_of_the_numbers() == 0);
+        pressed_at(285.0F, 296.0F);
+        CHECK(carried_of(shield).worn);
+        // The cross of the box.
+        pressed_at(289.0F, 201.0F);
+        const auto dressed = *play->shown_dress();
+        pressed_at(285.0F, 296.0F);
+        CHECK(!carried_of(shield).worn);
+        CHECK(ui.is_open());
+        change_from(dressed, *play);
+        CHECK(light_of_the_player() == without_the_shield);
 
         // The quantity box, whose upper button is at 242, 236 and the lower one, DROP, at 242, 269.
         press_on(PackTab::Equip, armour, SDL_BUTTON_RIGHT);

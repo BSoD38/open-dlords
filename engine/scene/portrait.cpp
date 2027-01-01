@@ -114,6 +114,31 @@ std::optional<Head> head_seen_from(const Vec3& camera, const model::Drawable& bo
                 std::max(max_corner.x - min_corner.x, max_corner.y - min_corner.y)};
 }
 
+// Everything of the portrait but its camera.
+Portrait lit_portrait(const PortraitSubject& subject, const data::BodyTable& bodies, const PortraitShot& shot,
+                      float units) {
+    Portrait portrait;
+    portrait.turned = subject.creature;
+    portrait.turned.heading = shot.heading;
+    portrait.turned.pitch = 0.0F;
+    portrait.turned.transform = level::transform_of(portrait.turned, bodies);
+    const auto& transform = portrait.turned.transform;
+    const glm::vec3 centre(render::ModelRenderer::axis_conversion() * glm::make_mat4(transform.data()) *
+                           subject.centre);
+    const level::PointLight light{shot.light, range_per_radius * subject.radius, light_colour, false, true};
+    const level::InReach reaches{0, 1.0F};
+    const auto lighting = level::lighting_by({&reaches, 1}, {&light, 1}, {centre.x, centre.y, centre.z}, subject.radius,
+                                             subject.factors, subject.is_player);
+    portrait.light = {as_glm(shot.light * units), 1.0F, glm::vec3(0.0F)};
+    if (!lighting.lights.empty()) {
+        portrait.light.range = lighting.lights.front().range * units;
+        portrait.light.colour = glm::make_vec3(lighting.lights.front().colour.data());
+    }
+    portrait.ambient = glm::make_vec3(lighting.ambient.data());
+    portrait.specular = glm::make_vec3(lighting.specular.data());
+    return portrait;
+}
+
 } // namespace
 
 PortraitShot portrait_shot(const Vec3& feet, float heading) {
@@ -140,11 +165,7 @@ model::Pose portrait_pose(const model::Drawable& body, const model::AnimationSet
 Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodies, float field_of_view, float units) {
     const auto& feet = subject.creature.position;
     const auto shot = portrait_shot(feet, subject.creature.heading);
-    Portrait portrait;
-    portrait.turned = subject.creature;
-    portrait.turned.heading = shot.heading;
-    portrait.turned.pitch = 0.0F;
-    portrait.turned.transform = level::transform_of(portrait.turned, bodies);
+    auto portrait = lit_portrait(subject, bodies, shot, units);
     const auto& transform = portrait.turned.transform;
 
     auto camera = shot.camera;
@@ -166,20 +187,53 @@ Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodi
     portrait.camera = {render::ModelRenderer::perspective(field_of_view, 1.0F, near_plane * units, far_plane * units) *
                            glm::lookAtLH(glm::vec3(0.0F), as_glm(looks_at - camera), glm::vec3(0.0F, 1.0F, 0.0F)),
                        glm::dvec3(as_glm(camera * units))};
-    const glm::vec3 centre(render::ModelRenderer::axis_conversion() * glm::make_mat4(transform.data()) *
-                           subject.centre);
-    const level::PointLight light{shot.light, range_per_radius * subject.radius, light_colour, false, true};
-    const level::InReach reaches{0, 1.0F};
-    const auto lighting = level::lighting_by({&reaches, 1}, {&light, 1}, {centre.x, centre.y, centre.z}, subject.radius,
-                                             subject.factors, subject.is_player);
-    portrait.light = {as_glm(shot.light * units), 1.0F, glm::vec3(0.0F)};
-    if (!lighting.lights.empty()) {
-        portrait.light.range = lighting.lights.front().range * units;
-        portrait.light.colour = glm::make_vec3(lighting.lights.front().colour.data());
-    }
-    portrait.ambient = glm::make_vec3(lighting.ambient.data());
-    portrait.specular = glm::make_vec3(lighting.specular.data());
     return portrait;
+}
+
+Portrait figure_of(const PortraitSubject& subject, const data::BodyTable& bodies, const FigureArea& area,
+                   float units) {
+    constexpr float in_front_of_it = 3712.0F;
+    constexpr float to_its_left = 1728.0F;
+    constexpr float eye_height = 928.0F;
+    constexpr float height_of_the_light = 2976.0F;
+    constexpr float turned_past_the_camera = 24.0F;
+    constexpr float turn = simulation::heading_units_per_turn;
+    constexpr glm::vec2 screen{800.0F, 600.0F};
+    const auto& feet = subject.creature.position;
+    const auto ahead = simulation::direction_of(subject.creature.heading);
+    const auto right = simulation::direction_of(subject.creature.heading + turn / 4.0F);
+    const auto front = feet + ahead * in_front_of_it;
+    PortraitShot shot{front - right * to_its_left + Vec3{0.0F, eye_height, 0.0F},
+                      front + Vec3{0.0F, height_of_the_light, 0.0F}};
+    shot.heading = std::fmod(simulation::heading_towards(feet, shot.camera) + turned_past_the_camera + turn, turn);
+
+    auto portrait = lit_portrait(subject, bodies, shot, units);
+    const float focal_length = screen.x / camera::collectors_zoom;
+    const glm::vec2 size{area.width, area.height};
+    const auto middle = (glm::vec2(area.x, area.y) + size / 2.0F) / screen * 2.0F - 1.0F;
+    const auto larger = screen / size;
+    const auto part = glm::scale(glm::translate(glm::mat4(1.0F), glm::vec3(-middle * larger, 0.0F)),
+                                 glm::vec3(larger, 1.0F));
+    portrait.camera = {part *
+                           render::ModelRenderer::perspective(2.0F * std::atan(screen.y / 2.0F / focal_length),
+                                                              screen.x / screen.y, near_plane * units,
+                                                              far_plane * units) *
+                           glm::lookAtLH(glm::vec3(0.0F), as_glm(ahead * -1.0F), glm::vec3(0.0F, 1.0F, 0.0F)),
+                       glm::dvec3(as_glm(shot.camera * units))};
+    return portrait;
+}
+
+TakePortrait portrait_on(float screen_width, float screen_height) {
+    return [field_of_view = portrait_field_of_view(screen_width, screen_height)](
+               const PortraitSubject& subject, const data::BodyTable& bodies, float units) {
+        return portrait_of(subject, bodies, field_of_view, units);
+    };
+}
+
+TakePortrait figure_in(const FigureArea& area) {
+    return [area](const PortraitSubject& subject, const data::BodyTable& bodies, float units) {
+        return figure_of(subject, bodies, area, units);
+    };
 }
 
 } // namespace odl::scene

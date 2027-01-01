@@ -19,6 +19,7 @@
 #include "engine/render/model_renderer.h"
 #include "engine/scene/effects.h"
 #include "engine/scene/item_models.h"
+#include "engine/scene/portrait.h"
 #include "engine/scene/segment_logic.h"
 #include "engine/scene/shown_props.h"
 #include "engine/scene/sky.h"
@@ -77,9 +78,9 @@ public:
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
               const std::optional<LightBearer>& bearer);
-    // Draws the player alone, as the Steam version takes its portrait: see `portrait_of`. To be called inside a render
+    // Draws the player alone, for an image of it as `take` has it turned, seen and lit. To be called inside a render
     // pass of its own, while no frame of `draw` is in flight. Draws nothing without a player.
-    void draw_portrait(VkCommandBuffer commands, VkExtent2D extent, float field_of_view);
+    void draw_portrait(VkCommandBuffer commands, VkExtent2D extent, const TakePortrait& take);
 
     const assets::Level& level() const { return level_; }
     simulation::Simulation& simulation() { return *simulation_; }

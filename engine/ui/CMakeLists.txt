@@ -1,9 +1,10 @@
 odl_module(ui
     USES formats
     SOURCES
-        amount_slider.cpp art.cpp atlas.cpp character_page.cpp custom/breath_meter.cpp fallback_font.cpp item_frame.cpp
-        item_icons.cpp lock_screen.cpp mixture_panel.cpp pack_icon.cpp pack_page.cpp player_frame.cpp quantity_box.cpp
-        status_bar.cpp steam_bag.cpp steam_classes.cpp steam_equipment.cpp steam_lock_screen.cpp text.cpp
+        amount_slider.cpp art.cpp atlas.cpp character_page.cpp custom/breath_meter.cpp fallback_font.cpp gear_page.cpp
+        item_frame.cpp item_icons.cpp lock_screen.cpp mixture_panel.cpp pack_icon.cpp pack_page.cpp player_frame.cpp
+        quantity_box.cpp status_bar.cpp steam_bag.cpp steam_classes.cpp steam_equipment.cpp steam_lock_screen.cpp
+        text.cpp
 )
 
 # As a system header, so that its code is not held to this project's warnings.
