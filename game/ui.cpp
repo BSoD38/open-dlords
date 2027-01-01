@@ -270,6 +270,23 @@ std::string text_of(const simulation::Notice& notice, std::string_view name, std
     return {};
 }
 
+std::string text_of(const simulation::NpcScript::Line& line, std::string_view item,
+                    const std::map<std::uint32_t, std::string>& strings) {
+    const auto amount = std::to_string(line.number);
+    using enum simulation::NpcScript::Line::Kind;
+    switch (line.kind) {
+    case Npc:
+    case Player: return line.text;
+    case ItemGiven: return std::string(item) + name_of(strings, 5086);
+    case ItemTaken: return std::string(item) + name_of(strings, 5087);
+    case GoldGiven: return formats::filled(name_of(strings, 5088), {amount});
+    case GoldTaken: return formats::filled(name_of(strings, 5089), {amount});
+    case Experience: return formats::filled(name_of(strings, 5191), {amount});
+    case Cleared: break;
+    }
+    return {};
+}
+
 Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass, data::UiChoice skins,
        VkFormat colour_format)
     : item_table_(&game.tables.items), character_rules_(&game.tables.character_rules),
@@ -858,12 +875,19 @@ void Ui::show_talk(const Play::Talk& talk, Play& play) {
     ImGui::SetNextWindowPos({display.x / 2.0F, display.y - 16.0F}, ImGuiCond_Always, {0.5F, 1.0F});
     ImGui::SetNextWindowSize({std::min(display.x - 32.0F, 760.0F), display.y * 0.45F}, ImGuiCond_Always);
     const auto who = monsters_.find(talk.kind);
-    ImGui::Begin(((who != monsters_.end() ? who->second : "A conversation") + "###talk").c_str(), nullptr, in_its_place);
+    const auto name = who != monsters_.end() ? who->second : std::string("A conversation");
+    ImGui::Begin((name + "###talk").c_str(), nullptr, in_its_place);
 
     const auto rows_below = static_cast<float>(std::max<std::size_t>(talk.replies.size() + 1, 3));
     ImGui::BeginChild("said", {0.0F, -rows_below * ImGui::GetFrameHeightWithSpacing()}, ImGuiChildFlags_Borders);
     for (const auto& line : talk.said) {
-        ImGui::TextWrapped("%s", line.c_str());
+        using Kind = simulation::NpcScript::Line::Kind;
+        const auto text = text_of(line, name_of(items_, static_cast<std::uint32_t>(line.number)), strings_with_places_);
+        if (line.kind == Kind::Npc || line.kind == Kind::Player) {
+            ImGui::TextWrapped("%s: %s", (line.kind == Kind::Npc ? name : play.character().name).c_str(), text.c_str());
+        } else {
+            ImGui::TextWrapped("^ %s ^", text.c_str());
+        }
         ImGui::Spacing();
     }
     if (std::exchange(lines_shown_, talk.said.size()) != talk.said.size()) {

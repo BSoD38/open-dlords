@@ -160,7 +160,7 @@ public:
     // The topics that the player can ask about now: first those that the NPC offers, then those not yet asked, then
     // those already asked. The last two groups are sorted alphabetically.
     std::vector<Topic> topics(const data::Character& character) const;
-    // The lines it has said since the last call, oldest first, and the quest that it has shown.
+    // The lines that were said since the last call, oldest first, and the quest that it has shown.
     std::vector<Line> take_lines() { return std::exchange(state_.lines, {}); }
     // The number of lines over its head that are not over yet. The script continues after a line only once it is over.
     std::size_t overhead_lines() const { return state_.overhead.size() - overhead_over_; }
@@ -186,6 +186,8 @@ public:
     std::vector<std::uint16_t> take_dropped() { return std::exchange(dropped_, {}); }
     // The items that it has given the player since the last call.
     std::vector<std::int32_t> take_given() { return std::exchange(given_, {}); }
+    // The experience that it has awarded the player since the last call.
+    std::int32_t take_experience() { return std::exchange(experience_, 0); }
     // What it has done to its NPC since the last call, in order.
     std::vector<Command> take_commands() { return std::exchange(commands_, {}); }
     // Has its NPC go somewhere, or no longer go there, as if the script had said so. Called for an event.
@@ -216,6 +218,7 @@ private:
     // Shows a text to the player, who learns the topics marked in it. `message` is as in `Line`.
     void show(std::string_view marked, bool overhead, const Situation& situation,
               std::optional<std::int32_t> message = std::nullopt);
+    void add(Line line);
     // Shows a message and waits until the player has read it. Always returns false, which suspends the script.
     bool tell(std::string_view marked, const Situation& situation, std::optional<std::int32_t> message = std::nullopt);
     // Takes back what it has said and the player has not read or answered.
@@ -233,6 +236,7 @@ private:
     std::optional<bool> flight_;
     std::vector<std::uint16_t> dropped_;
     std::vector<std::int32_t> given_;
+    std::int32_t experience_ = 0;
     std::vector<Command> commands_;
     // How many of the oldest `ScriptState::overhead` are over.
     std::size_t overhead_over_ = 0;

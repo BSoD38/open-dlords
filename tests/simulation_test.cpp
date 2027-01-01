@@ -39,7 +39,9 @@ constexpr float units = formats::world_units_per_level_unit;
 constexpr float frame = 1.0F / 30.0F;
 constexpr std::int32_t segment = 5;
 constexpr std::uint32_t this_level = 2;
-// Instruction of a script.
+// Instructions of a script.
+constexpr std::uint8_t sets_greeting_range = 0x3D;
+constexpr std::uint8_t gives_experience = 0x43;
 constexpr std::uint8_t plays_an_animation = 0x5E;
 
 // A wall of two triangles that stands on the ground, 1000 wide and 1000 high, bound to one bone.
@@ -2454,6 +2456,17 @@ TEST_CASE("an item that is attached to a prop lies at its bone, turned as the bo
     CHECK(world.simulation->state().dropped == left.dropped);
     CHECK(world.simulation->pick_up(world.simulation->items().all()[0].id));
     CHECK(world.character.carries(WorldWithTreasure::sword));
+}
+
+TEST_CASE("the experience that an NPC's script gives is paid as that of a kill") {
+    WorldWithTreasure world;
+    world.begin(false);
+    // It greets nobody, which would run the script again.
+    world.add(creature_at(-2000, 0, 1),
+              ScriptBuilder().then(sets_greeting_range, {0}).then(gives_experience, {-1, 500}));
+    world.live(1.0F);
+    CHECK(world.character.experience == 500);
+    CHECK(world.simulation->take_notices() == std::vector<Notice>{{.kind = Notice::Kind::Experience, .amount = 500}});
 }
 
 TEST_CASE("a prop that breaks drops what it held with stars over it") {

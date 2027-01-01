@@ -343,7 +343,8 @@ and nothing is kept of them.
   does at once in a conversation. Outside `talkmode` it waits for the player, as its window does not
   stay open like that of the original. `blurbmsg` hands over a line for over the head and suspends
   until told that it is over. The text is in UTF-8 and without the `~` marks, and each word between
-  two marks becomes a topic that the player knows for this NPC.
+  two marks becomes a topic that the player knows for this NPC. `cleardialog` empties the
+  conversation.
 - While `talkmode` is on and `interrupt` is 0, the player is offered topics: those of
   `addlexiop` first, then the ones they know that the script has a `talkkey` for, the ones not
   asked about before the others and each group by the alphabet. Asking runs `act-talk`, and
@@ -365,12 +366,15 @@ and nothing is kept of them.
 
 - `qa` and `priorityqa` hand over the question as a line, and its replies. The script is
   suspended until the player has picked one: reading on is no answer. The pick becomes a line
-  of the player's, and `onreply` goes on by it. Leaving the conversation picks the last reply
+  of the player's, as a topic does that they ask about, and `onreply` goes on by it. Leaving the conversation picks the last reply
   first.
 - `givegold` and `takegold` move gold between the player's sheet and the NPC, which starts
   with the gold of its [record](../formats/data-tables.md#d6npcdat), and `gold` reads
-  either. The line that names the amount is not shown, nor are those for an item that is given or
-  taken. The player is told of an item that it gets as of [any other](inventory.md#what-the-code-here-does).
+  either. Gold and items that are given or taken make [lines of the
+  conversation](ui-conversation.md#what-a-line-says). The player is also told of an item that it gets
+  as of [any other](inventory.md#what-the-code-here-does).
+- `expbonus` gives the player experience as a [kill](character-growth.md) does, whoever it is for,
+  unless they are dead. It makes a line of the conversation too.
 - `findtarget` with a kind or −1, `mytarget`, `targetrange`, `hpnts`, `pcally` and `isally` see the
   other creatures of the level. An NPC whose script has it target a creature leaves the player alone
   and goes after [that creature](creature-behaviour.md#among-creatures), which it fights once

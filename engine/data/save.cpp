@@ -250,7 +250,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Behaviour, mode, stays_awake_in_
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Wait, next, seconds, greets)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Destination, level, waypoint, position)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Orders, destination, facing, runs, flees, gone, cannot_be_hurt, unseen)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState::Line, text, overhead, message)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState::Line, text, overhead, message, kind, number)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState, waits, handlers, greets_within, lets_go_beyond, linked,
                                                 left, goes, alone, spoken_to, attacked, said_goodbye, flags,
                                                 player_flags, bits, timers, orders, action, talks, holds_topics,

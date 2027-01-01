@@ -591,6 +591,23 @@ TEST_CASE("each kind of notice has its line, with its name and its numbers") {
     CHECK(line(Kind::NewSpell) == "learned a thing");
 }
 
+TEST_CASE("each kind of line of a conversation has its text, with the name of its item or its number") {
+    using Line = simulation::NpcScript::Line;
+    const std::map<std::uint32_t, std::string> strings{
+        {5086, " received"}, {5087, " gone"}, {5088, "%d coins in"}, {5089, "%d coins out"}, {5191, "xp %d"}};
+    const auto text = [&](Line::Kind kind) {
+        return text_of(Line{.text = "said", .kind = kind, .number = 7}, "A thing", strings);
+    };
+    CHECK(text(Line::Kind::Npc) == "said");
+    CHECK(text(Line::Kind::Player) == "said");
+    CHECK(text(Line::Kind::ItemGiven) == "A thing received");
+    CHECK(text(Line::Kind::ItemTaken) == "A thing gone");
+    CHECK(text(Line::Kind::GoldGiven) == "7 coins in");
+    CHECK(text(Line::Kind::GoldTaken) == "7 coins out");
+    CHECK(text(Line::Kind::Experience) == "xp 7");
+    CHECK(text(Line::Kind::Cleared).empty());
+}
+
 RELEASE_TEST_CASE("game data: the play scene has the player go about with the camera behind it") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
@@ -922,13 +939,21 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
             {.item = 120, .slot = steam ? std::optional<std::uint16_t>(data::PackSlot::Keys) : std::nullopt});
         play->ask("Letter");
         wait();
-        CHECK(play->talk()->said.size() == 2);
+        // The topic that the player asked about, the letter, and the answer.
+        const auto kinds = [&] {
+            std::vector<simulation::NpcScript::Line::Kind> said;
+            std::ranges::transform(play->talk()->said, std::back_inserter(said), &simulation::NpcScript::Line::kind);
+            return said;
+        };
+        using enum simulation::NpcScript::Line::Kind;
+        CHECK(kinds() == std::vector{Npc, Player, ItemGiven, Npc});
+        CHECK(play->talk()->said[2].number == 120);
         CHECK(play->character().quests[82] == (steam ? 2 : 0));
         CHECK(play->character().quests[83] == (steam ? 1 : 0));
         CHECK(play->take_shown_quest() == (steam ? std::optional(83) : std::nullopt));
         play->ask("Letter");
         wait();
-        CHECK(play->talk()->said.size() == 3);
+        CHECK(kinds() == std::vector{Npc, Player, ItemGiven, Npc, Player, Npc});
         CHECK(play->character().carried == with_the_letter);
         play->end_talk();
         wait();

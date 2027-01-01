@@ -50,6 +50,7 @@ enum Opcode : std::uint8_t {
     SetGoodbyeRange = 0x3E,
     Goodbye = 0x3F,
     SetBitOfParty = 0x40,
+    GiveExperience = 0x43,
     BeVulnerable = 0x45,
     Talk = 0x48,
     Blurb = 0x4D,
@@ -64,6 +65,7 @@ enum Opcode : std::uint8_t {
     TeachTopic = 0x5C,
     Flee = 0x5D,
     PlayAction = 0x5E,
+    ClearConversation = 0x60,
     UrgentQuestion = 0x61,
     ShowQuest = 0x66,
     Run = 0x68,
@@ -180,10 +182,10 @@ const Fellow* fellow(const NpcScript::Situation& situation, std::uint32_t number
     return found != situation.creatures.end() ? &*found : nullptr;
 }
 
-// Only the letters a to z, as the game does it.
-std::string upper(std::string text) {
-    for (auto& c : text) {
-        c = c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
+// Only for a letter from a to z, as the game does it.
+std::string with_a_capital(std::string text) {
+    if (!text.empty() && text.front() >= 'a' && text.front() <= 'z') {
+        text.front() = static_cast<char>(text.front() - 'a' + 'A');
     }
     return text;
 }
@@ -236,22 +238,25 @@ void NpcScript::update(float seconds, const Situation& situation) {
     }
     if (const auto reply = std::exchange(state_.answered, std::nullopt);
         reply && state_.awaits && *reply < state_.replies.size()) {
-        // The reply is shown as a line of the player's (1.5C `004c7c10`).
-        if (const auto* character = character_of(situation)) {
-            show(upper(character->name) + ": " + state_.replies[*reply], false, situation);
-        }
+        // 1.5C `004c7c10`.
+        show(state_.replies[*reply], false, situation);
+        state_.lines.back().kind = Line::Kind::Player;
         state_.reply = *reply;
         state_.replies.clear();
         run(*std::exchange(state_.awaits, std::nullopt), situation);
     }
-    if (auto topic = std::exchange(state_.asked, std::nullopt); topic && state_.talks && state_.handlers[asked_about]) {
+    if (auto topic = std::exchange(state_.asked, std::nullopt); topic && state_.talks) {
         if (auto* character = character_of(situation)) {
             for (auto& known : character->dialogue_states[number_].topics) {
                 known.asked = known.asked || formats::same_ignoring_case(known.word, *topic);
             }
         }
-        state_.keyword = std::move(*topic);
-        run(*state_.handlers[asked_about], situation);
+        // 1.5C `004c7d40`.
+        add({.text = with_a_capital(*topic), .kind = Line::Kind::Player});
+        if (state_.handlers[asked_about]) {
+            state_.keyword = std::move(*topic);
+            run(*state_.handlers[asked_about], situation);
+        }
     }
     if (std::exchange(state_.done, false) && std::exchange(state_.talks, false) && state_.handlers[done_talking]) {
         run(*state_.handlers[done_talking], situation);
@@ -366,6 +371,10 @@ void NpcScript::show(std::string_view marked, bool overhead, const Situation& si
         }
         marked.remove_prefix(std::min(part.size() + 1, marked.size()));
     }
+    add(std::move(line));
+}
+
+void NpcScript::add(Line line) {
     if (state_.lines.size() == max_lines) {
         state_.lines.erase(state_.lines.begin());
     }
@@ -513,6 +522,7 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
     case Talk: state_.talks = operand(0) != 0 && situation.player.has_value(); break;
     case HoldTopics: state_.holds_topics = operand(0) != 0; break;
     case TakeBackMessages: take_back(); break;
+    case ClearConversation: add({.kind = Line::Kind::Cleared}); break;
     case OfferNoTopics: state_.offered.clear(); break;
     case OfferTopic: state_.offered.emplace_back(text(operands[0])); break;
     case TeachTopic:
@@ -524,11 +534,13 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
         if (character != nullptr) {
             character->give(operand(0));
             given_.push_back(operand(0));
+            add({.kind = Line::Kind::ItemGiven, .number = operand(0)});
         }
         break;
     case TakeItem:
         if (character != nullptr) {
             character->take(operand(0));
+            add({.kind = Line::Kind::ItemTaken, .number = operand(0)});
         }
         break;
     case DropItem:
@@ -541,6 +553,7 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
         if (character != nullptr) {
             character->gold = wrapped(std::int64_t{character->gold} + operand(0));
             state_.gold = std::max(wrapped(std::int64_t{state_.gold} - operand(0)), 0);
+            add({.kind = Line::Kind::GoldGiven, .number = operand(0)});
         }
         break;
     case TakeGold:
@@ -548,6 +561,14 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
             const auto taken = std::min(operand(0), character->gold);
             character->gold -= taken;
             state_.gold = wrapped(std::int64_t{state_.gold} + taken);
+            add({.kind = Line::Kind::GoldTaken, .number = taken});
+        }
+        break;
+    // The dead gain none.
+    case GiveExperience:
+        if (character != nullptr && character->hit_points > 0) {
+            experience_ = wrapped(std::int64_t{experience_} + operand(1));
+            add({.kind = Line::Kind::Experience, .number = operand(1)});
         }
         break;
     case SetQuest:

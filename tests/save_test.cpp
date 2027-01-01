@@ -25,6 +25,7 @@
 using odl::data::Character;
 using odl::data::ItemRecord;
 using odl::data::Save;
+using odl::data::ScriptState;
 using odl::data::SegmentState;
 using odl::data::SegmentTable;
 using odl::formats::FormatError;
@@ -192,7 +193,7 @@ SegmentState some_segment() {
     script.answered = 1;
     script.reply = 2;
     script.gold = 450;
-    script.lines = {{"Halt!", true}};
+    script.lines = {{"Halt!", true}, {.kind = ScriptState::Line::Kind::GoldGiven, .number = 20}};
     script.shown_quest = 82;
     level.creatures.emplace_back().object = 10;
     return segment;
@@ -338,6 +339,20 @@ TEST_CASE("a player of a saved game from before there were quick slots has nothi
     CHECK(count_of(json, "\"quick_slots\"") == 1);
     save.players.front().character->quick_slots = {};
     CHECK(parsed(json.replace(json.find("\"quick_slots\""), 13, "\"other\"")) == save);
+}
+
+TEST_CASE("a line of a saved game from before lines said whose they are is the NPC's") {
+    auto save = some_save();
+    auto json = save.serialize();
+    const auto lines = json.find("\"lines\"");
+    REQUIRE(lines != std::string::npos);
+    for (const std::string_view key : {"\"kind\"", "\"number\""}) {
+        for (int line = 0; line < 2; ++line) {
+            json.replace(json.find(key, lines), key.size(), "\"other\"");
+        }
+    }
+    save.segments[0].levels[0].creatures[0].script->lines = {{"Halt!", true}, {}};
+    CHECK(parsed(json) == save);
 }
 
 TEST_CASE("a saved game from before some keys were renamed is read by their old names") {

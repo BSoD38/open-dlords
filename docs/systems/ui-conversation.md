@@ -150,7 +150,7 @@ middle part of the screen of 4:3. Places are from that corner.
 
 | | Topics (`004e3f30`) | Replies (`004e3d40`) |
 |---|---|---|
-| Rows | 14, 18 apart | 26 apart. From the eleventh on they are below the window |
+| Rows | 14, 18 apart | 26 apart. From the eleventh on they would be below the window, but no shipped question has more than five |
 | Text | Font 35, from 26, cut to a width of 288, the first on the line at 58. Each word of a topic has a capital | Font 35, from 26, cut to a width of 288, the first on the line at 58 |
 | What can be pressed | 292 × 17, from 15 above the line | 292 × 25, from 23 above the line |
 | Under the pointer | `FFFFFF` | `FFFFFF` |
@@ -174,7 +174,7 @@ A control character in the text says whose each part is. The font goes by it.
 
 | Line | Text | Mark |
 |---|---|---|
-| Of the NPC (`004c77d0`, Steam `004e33c0`) | NAME: text. An `@` in the text begins a new row with the name again | Name 2, text 1 |
+| Of the NPC (`004c77d0`, Steam `004e33c0`) | NAME: text. An `@` in the text begins a new row with the name again, and no shipped script has one | Name 2, text 1 |
 | The topic that the player asks about (`004c7d40`), its first letter a capital | NAME: topic | 3 |
 | The reply that the player picks (`004c7c10`) | NAME: reply | 3 |
 | Of the game (`004c7a60`, Steam `004e3670`) | `^ text ^` | Carets 2, text 1 |
@@ -182,17 +182,20 @@ A control character in the text says whose each part is. The font goes by it.
 A name is in capitals in the Collector's Edition, and has a capital for each word in Steam. The
 `~` around a topic is left out, and nothing marks the word.
 
-The lines of the game:
+The lines of the game come from the [instructions](npc-scripts.md#instructions) of the script
+(`004caed0`, Steam `004e8950`):
 
-| What | Strings |
-|---|---|
-| The NPC gives or takes an item: the name of the item and a word (`004c7b50`, `004c7bb0`; Steam `004e3760`, `004e37f0`) | 5086, 5087 |
-| It gives or takes gold | 5088, 5089 |
-| It trains an attribute or a skill (`004c8900`) | 5090, 5091, 5092 |
-| An attribute goes up or down | 5096, 5097 |
-| A class or an ability comes or goes | 5098, 5099 |
-| A skill comes | 5100 |
-| Experience | 5191 |
+| Instruction | What the line says | Strings |
+|---|---|---|
+| `giveitem`, `takeitem` | The name of the item and a word (`004c7b50`, `004c7bb0`; Steam `004e3760`, `004e37f0`), also for an item that the player does not have | 5086, 5087 |
+| `givegold`, `takegold` | The amount, for `takegold` what the player had of it | 5088, 5089 |
+| `expbonus` | The amount that the script names, for each player who gets it: the living | 5191 |
+| `setpcdata` 3 and 4 | The name of the attribute and its new value | 5096, 5097 |
+| `setpcdata` 5 and 6 | The name of the heraldry | 5098, 5099 |
+| `setpcdata` 9 | The name of the skill and its new level | 5100 |
+
+The strings 5090 to 5092, of a trained attribute, skill or heraldry (`004c8900`), never come, as
+[no screen for training](npc-scripts.md#what-has-no-effect) opens.
 
 ### The panel of the Collector's Edition
 
@@ -275,16 +278,15 @@ Collector's Edition is also in the files of Steam, and not the other way round.
 
 ## What the code here does
 
-`odl::simulation::NpcScript` has the topics, the replies and the lines, `Play::Talk` what the
-window shows, and `SpokenLines` which remark is shown and for how long. The window is a plain one
+`odl::simulation::NpcScript` has the topics, the replies and the lines with whose they are,
+`Play::Talk` what the window shows, and `SpokenLines` which remark is shown and for how long. The window is a plain one
 with the text, the topics and the replies, and a remark is a plain text over the head of its
 speaker. Not as in the game:
 
-- A line does not say who speaks it, and one of an NPC has no name before it.
-- The topic that the player asks about, the items, the gold and the experience make no line.
+- The lines of `setpcdata` do not come, as the instruction does nothing yet. An `@` begins no row.
 - The topics not asked about yet are in the order of the alphabet, with no empty row before them,
-  and nothing says which of the topics are ready-made. `enablelexiop`, `disablelexiop` and
-  `cleardialog` do nothing.
+  and nothing says which of the topics are ready-made. `enablelexiop` and `disablelexiop` do
+  nothing.
 - A `msg` outside a conversation opens the window and waits for the player.
 - A remark goes at the end of its recording or its time, without the 2,000 ms more, and one that
   is due in a conversation is heard only.
@@ -298,8 +300,6 @@ speaker. Not as in the game:
 - The pages that come over a conversation in Steam (the quests that `showquest` opens) were not
   followed: opening a window ends the conversation, and whether this goes for one that the script
   opens is not settled.
-- Whether a shipped script has a question with more than ten replies, which the window of Steam
-  cannot hold, was not counted.
 - Whether a question that is open when the game is saved is open again after loading was not
   followed.
 - Training (activity 3a hex in the Collector's Edition) also takes the place of the window and goes

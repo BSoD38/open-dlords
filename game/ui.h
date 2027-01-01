@@ -64,6 +64,11 @@ std::array<std::string, 2> steam_heading(const odl::data::Character& character,
 std::string text_of(const odl::simulation::Notice& notice, std::string_view name, std::int32_t gold,
                     const std::map<std::uint32_t, std::string>& strings);
 
+// The text of a line of a conversation, without the name of who says it. `item` is the name of the item that the line
+// is about, and `strings` are as for a notice.
+std::string text_of(const odl::simulation::NpcScript::Line& line, std::string_view item,
+                    const std::map<std::uint32_t, std::string>& strings);
+
 // The player-facing UI: character creation, saved games, conversations, quests, the inventory, the spells, notices,
 // a corpse's loot, a lock or a trap, hit points, the character page, and the text over NPCs' heads.
 // Each is a role of docs/systems/ui.md, shown by the part that `ui_skin_of` picks for it. The plain parts are drawn

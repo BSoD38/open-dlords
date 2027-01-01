@@ -344,6 +344,9 @@ void Simulation::update(float seconds, double now, const std::optional<Target>& 
             for (const auto item : script->take_given()) {
                 notices_.push_back({.kind = Notice::Kind::Item, .item = {.item = item}});
             }
+            if (const auto worth = script->take_experience(); worth > 0 && growth_ && character_of_the_player()) {
+                give_experience(*character_of_the_player(), worth);
+            }
         }
     }
     store_new_items();

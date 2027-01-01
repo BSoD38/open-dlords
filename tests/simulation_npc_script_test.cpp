@@ -49,6 +49,7 @@ enum Opcode : std::uint8_t {
     SetGoodbyeRange = 0x3E,
     Goodbye = 0x3F,
     SetBitOfParty = 0x40,
+    GiveExperience = 0x43,
     Talk = 0x48,
     Blurb = 0x4D,
     StartMessage = 0x4E,
@@ -60,6 +61,7 @@ enum Opcode : std::uint8_t {
     Greet = 0x5B,
     TeachTopic = 0x5C,
     Flee = 0x5D,
+    ClearConversation = 0x60,
     ShowQuest = 0x66,
     Fade = 0x6F,
     SetPlayerFlag = 0x73,
@@ -798,17 +800,22 @@ TEST_CASE("a player asks an NPC about what it has spoken of, and ends the conver
     // order.
     CHECK(running.script.topics(running.sheet) == Topics{{"Rumours", false}, {"FARGROVE", false}, {"Letter", false}});
 
+    running.script.take_lines();
     running.script.ask("fargrove");
     running.after(0.0F);
-    CHECK(running.script.take_lines().back() == Line{"A town.", false, 1});
+    CHECK(running.script.take_lines() == Lines{{.text = "Fargrove", .kind = Line::Kind::Player}, {"A town.", false, 1}});
     CHECK(running.script.topics(running.sheet) == Topics{{"Rumours", false}, {"Letter", false}, {"FARGROVE", true}});
     // Asking counts as having read what was said.
     running.script.ask("LETTER");
     running.after(0.0F);
     CHECK(!running.script.waits_to_be_read());
     CHECK(running.sheet.carries(120));
+    CHECK(running.script.take_lines() ==
+          Lines{{.text = "LETTER", .kind = Line::Kind::Player}, {.kind = Line::Kind::ItemGiven, .number = 120}});
+    // Nobody has an answer for this one, and the player has asked all the same.
     running.script.ask("Rumours");
     running.after(0.0F);
+    CHECK(running.script.take_lines() == Lines{{.text = "Rumours", .kind = Line::Kind::Player}});
     CHECK(running.script.talks());
     CHECK(running.behaviour.mode == Behaviour::goes_about);
 
@@ -897,6 +904,41 @@ TEST_CASE("an NPC's script shows the player a quest, and what it keeps of them i
     CHECK(running.script.take_given().empty());
 }
 
+TEST_CASE("an NPC's script tells the player what it gives and takes, and can empty the conversation") {
+    const auto script = ScriptBuilder()
+                            .then(GiveItem, {120})
+                            .then(TakeItem, {120})
+                            .then(GiveGold, {20})
+                            .then(TakeGold, {500})
+                            .then(ClearConversation)
+                            .then(GiveExperience, {-1, 2500})
+                            .then(GiveExperience, {0, 500});
+    Running running(script, 0, 37);
+    running.sheet.gold = 100;
+    running.sheet.hit_points = 1;
+    running.meet();
+    running.after(0.0F);
+    using Kind = Line::Kind;
+    const Lines up_to_there{{.kind = Kind::ItemGiven, .number = 120}, {.kind = Kind::ItemTaken, .number = 120},
+                            {.kind = Kind::GoldGiven, .number = 20}, {.kind = Kind::GoldTaken, .number = 120},
+                            {.kind = Kind::Cleared}};
+    auto told = up_to_there;
+    told.push_back({.kind = Kind::Experience, .number = 2500});
+    told.push_back({.kind = Kind::Experience, .number = 500});
+    CHECK(running.script.take_lines() == told);
+    CHECK(running.script.take_experience() == 3000);
+    CHECK(running.script.take_experience() == 0);
+
+    // The dead gain no experience.
+    Running dead(script, 0, 37);
+    dead.sheet.gold = 100;
+    dead.sheet.hit_points = 0;
+    dead.meet();
+    dead.after(0.0F);
+    CHECK(dead.script.take_lines() == up_to_there);
+    CHECK(dead.script.take_experience() == 0);
+}
+
 TEST_CASE("an NPC's script has it fade until it is unseen, and come back") {
     Running running(ScriptBuilder().then(Fade, {0}).then(Delay, {1000}).then(Fade, {1}));
     CHECK(!running.script.orders().unseen);
@@ -931,7 +973,6 @@ const NpcScript::Texts the_vow{{"Do you ~vow~ it?", "YES", "NO", "NOT NOW"}, {}}
 
 TEST_CASE("an NPC's script asks a question, and goes on by the reply that the player picks") {
     Running running(a_question(), 0, 17, the_vow);
-    running.sheet.name = "Alda";
     running.meet();
     CHECK(running.script.replies().empty());
     CHECK(running.mode_after(0.0F) == Behaviour::goes_about);
@@ -950,7 +991,7 @@ TEST_CASE("an NPC's script asks a question, and goes on by the reply that the pl
     SUBCASE("the second") {
         running.script.answer(1);
         CHECK(running.mode_after(0.0F) == 8);
-        CHECK(running.script.take_lines() == Lines{{"ALDA: NO", false}});
+        CHECK(running.script.take_lines() == Lines{{.text = "NO", .kind = Line::Kind::Player}});
         CHECK(running.script.replies().empty());
         CHECK(!running.script.waits_to_be_read());
     }

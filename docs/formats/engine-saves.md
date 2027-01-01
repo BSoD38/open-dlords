@@ -171,7 +171,7 @@ not as the tables have them are there.
 |---|---|
 | `doors` | Those that are not shut: how far each is open, and how far it still goes if it stops before its end |
 | `waypoints` | Those at a door that are not as with every door shut |
-| `creatures` | All of them, by their numbers among the objects: place, heading, hit points, what it does, [how it behaves](../systems/creature-behaviour.md) and how far [its script](../systems/npc-scripts.md) has come. A dead one has `lies_for`, the seconds until it is gone, and `holds`, the numbers of the [items on its body](../systems/treasure.md#what-the-dead-leave). One whose shield has worn has `shield_condition`, 0 for one that broke, and one whose weapons have worn has `weapon_condition` and `second_weapon_condition`. One without a script that an event has made impossible to hurt has `cannot_be_hurt`; for one with a script, the `orders` of the script say so. One of a kind that both walks and [flies](../systems/creature-behaviour.md#flying) has `flies`, whether it is in the air. `status_effects` is [as that of a player](#status-effects) |
+| `creatures` | All of them, by their numbers among the objects: place, heading, hit points, what it does, [how it behaves](../systems/creature-behaviour.md) and how far [its script](../systems/npc-scripts.md) has come (`script`, [below](#the-script-of-a-creature)). A dead one has `lies_for`, the seconds until it is gone, and `holds`, the numbers of the [items on its body](../systems/treasure.md#what-the-dead-leave). One whose shield has worn has `shield_condition`, 0 for one that broke, and one whose weapons have worn has `weapon_condition` and `second_weapon_condition`. One without a script that an event has made impossible to hurt has `cannot_be_hurt`; for one with a script, the `orders` of the script say so. One of a kind that both walks and [flies](../systems/creature-behaviour.md#flying) has `flies`, whether it is in the air. `status_effects` is [as that of a player](#status-effects) |
 | `broken` | The [props in pieces](../systems/prop-animation.md#a-prop-that-breaks), by their numbers among the objects |
 | `spawned` | The living creatures that [an encounter spawned](../systems/random-encounters.md#what-the-code-here-does): the monster, its [spawn flags](../systems/monsters-and-items.md#a-monster), its number among the objects, what one of `creatures` has, and `stronger`, the tenths that the encounter or the spell added to its [strength](../systems/statuses.md#the-strength-of-a-creature). One that a [spell has summoned](../systems/spells.md#summoning) has `summoned`: its `owner`, 0 for the player and none once it has broken free, the `seconds_left` until it leaves, and `loyal_for`, the seconds until it may break free |
 | `taken` | The items placed there that somebody has picked up, likewise |
@@ -184,6 +184,18 @@ Not kept: an attack on its way, the walk of a creature from waypoint to waypoint
 anew, and an [area that an event has
 moved](../systems/event-instructions.md#an-area-that-goes-with-a-prop), which the original does not
 keep either. Nor what a creature has cast: it has its whole pool again.
+
+### The script of a creature
+
+`script` has the state of the interpreter: what the script waits for, its handlers, flags and timers,
+its orders, its gold, and the conversation. What is as at the start is left out. `lines` are those that
+nobody has taken yet, which are none in a game that is saved in play. Each has its `text`, whether it is
+a remark (`overhead`), the number of its `message`, and two keys that an older file does not have:
+
+| Key | Meaning | Without it |
+|---|---|---|
+| `kind` | 0 for a line of the NPC, 1 for one of the player. Of the game: 2 and 3 for an item given and taken, 4 and 5 for gold given and taken, 6 for experience. 7 empties the conversation | 0 |
+| `number` | The number of the item, or the amount | 0 |
 
 ## Rules
 

@@ -84,14 +84,21 @@ struct ScriptState {
         bool operator==(const Orders&) const = default;
     };
 
-    // A line that the NPC says to the player character, with the topic markers removed.
+    // A line that the NPC says to the player character, or they to it, with the topic markers removed. Or a line of the
+    // game itself, which has a `number` instead of a text.
     struct Line {
-        std::string text;
+        // `Cleared` is no line: it empties what was said before it. Saved games have these as numbers.
+        enum class Kind : std::uint8_t { Npc, Player, ItemGiven, ItemTaken, GoldGiven, GoldTaken, Experience, Cleared };
+
+        std::string text{};
         // A short line shown over its head, outside a conversation.
         bool overhead = false;
         // The number of the message in the script, which names its recording. Empty for a text of several messages and
         // for what the player says.
         std::optional<std::int32_t> message{};
+        Kind kind = Kind::Npc;
+        // The number of the item, or how much gold or experience it is.
+        std::int32_t number = 0;
 
         bool operator==(const Line&) const = default;
     };

@@ -688,8 +688,18 @@ void Play::listen(float seconds) {
             talk_ = Talk{actors[i].creature.kind, {}, {}, {}, false};
         }
         for (auto& line : script->take_lines()) {
+            using Kind = simulation::NpcScript::Line::Kind;
+            if (line.kind == Kind::Cleared) {
+                if (talk_) {
+                    talk_->said.clear();
+                }
+                continue;
+            }
             if (!line.overhead && talks) {
-                talk_->said.push_back(line.text);
+                talk_->said.push_back(line);
+            }
+            if (line.kind != Kind::Npc) {
+                continue;
             }
             const auto recording = line.message ? speech_files_.find(script->number(), *line.message) : std::nullopt;
             spoken_lines_.say({i, script->number(), std::move(line.text), line.overhead, recording});

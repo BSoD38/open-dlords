@@ -82,8 +82,8 @@ public:
     struct Talk {
         // The character's creature kind.
         std::uint16_t kind = 0;
-        // What the character has said, oldest first.
-        std::vector<std::string> said;
+        // What the two have said, and the lines of the game among it, oldest first.
+        std::vector<odl::simulation::NpcScript::Line> said;
         // Topics that the player can ask about. Empty while there is more to read.
         std::vector<odl::simulation::NpcScript::Topic> topics;
         // The replies to pick from, when what was said last is a question.
