@@ -625,8 +625,8 @@ void Simulation::run_script_commands(Actor& actor, const std::vector<NpcScript::
             const auto to = feet + Vec3{0.0F, up_to * actor.life.body_height(), 0.0F};
             effect_launches_.push_back({effect->kind, feet, to});
             start_sound(effect->sound, to);
-        } else if (const auto number = std::get<NpcScript::Sound>(command).number; number > 0) {
-            sounds_.push_back({.number = number, .from = actor.life.position(), .creature = actor.creature.number});
+        } else {
+            start_sound(std::get<NpcScript::Sound>(command).number, actor.life.position(), actor.creature.number);
         }
     }
 }
@@ -1870,9 +1870,9 @@ void Simulation::launch_event_effect(const SceneEvents::Launched& launched) {
     }
 }
 
-void Simulation::start_sound(std::int32_t number, const Vec3& from) {
+void Simulation::start_sound(std::int32_t number, const Vec3& from, std::optional<std::uint32_t> creature) {
     if (number > 0) {
-        sounds_.push_back({.number = number, .from = from});
+        sounds_.push_back({.number = number, .from = from, .creature = creature});
     }
 }
 

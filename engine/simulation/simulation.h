@@ -89,7 +89,7 @@ public:
         // In world units: heard in full up to the first distance, and not at all beyond the second.
         float full_within = 5120.0F;
         float silent_beyond = 98304.0F;
-        // The number of the creature that the sound stays with.
+        // The number of the creature that the sound stays with, `level::player_number` for the player.
         std::optional<std::uint32_t> creature{};
         // The id of the door that makes it, and whether it ends the sound of the door's movement.
         std::optional<std::uint32_t> door{};
@@ -625,8 +625,9 @@ private:
     void apply_event_outcome(double now);
     void send(const SceneEvents::SentDoor& sent);
     void launch_event_effect(const SceneEvents::Launched& launched);
-    // Nothing for a number of 0 and below.
-    void start_sound(std::int32_t number, const formats::Vec3& from);
+    // Nothing for a number of 0 and below. `creature` is the number of the creature, or the player, that the sound
+    // stays with.
+    void start_sound(std::int32_t number, const formats::Vec3& from, std::optional<std::uint32_t> creature = {});
     void start_event_sound(const SceneEvents::Sound& sound);
     void start_door_sound(const level::MovingDoors::Leg& leg);
     // What the events did to the player in this update.

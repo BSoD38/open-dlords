@@ -73,13 +73,20 @@ void GameAudio::start(const simulation::Simulation::SoundStart& started) {
 
 void GameAudio::follow(const Play& play) {
     const auto actors = play.simulation().actors();
-    std::erase_if(followers_, [&](const Follower& follower) {
-        const auto found = std::ranges::find(actors, follower.creature,
-                                             [](const simulation::Actor& actor) { return actor.creature.number; });
-        if (found != actors.end()) {
-            mixer_->move(follower.voice, found->life.position());
+    const auto position_of = [&](std::uint32_t creature) -> std::optional<formats::Vec3> {
+        if (creature == level::player_number) {
+            return play.player().movement.feet();
         }
-        return found == actors.end() || !mixer_->is_playing(follower.voice);
+        const auto found = std::ranges::find(actors, creature,
+                                             [](const simulation::Actor& actor) { return actor.creature.number; });
+        return found == actors.end() ? std::nullopt : std::optional(found->life.position());
+    };
+    std::erase_if(followers_, [&](const Follower& follower) {
+        const auto position = position_of(follower.creature);
+        if (position) {
+            mixer_->move(follower.voice, *position);
+        }
+        return !position || !mixer_->is_playing(follower.voice);
     });
 }
 
