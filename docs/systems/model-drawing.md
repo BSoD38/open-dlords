@@ -683,8 +683,9 @@ with such a name.
 ## What this engine does not do
 
 - Outdoors: the dimming of one gate's light by the player's position.
-- One more thing that the game draws for each group of an object that has a light (`0046a490`). It was not read. It may
-  be the object's shadow.
+- One more thing that the game draws for each group of an object that has a light (`0046a490`). The option
+  [SHADOWS](ui/options.md#every-option) turns it off, so it is most likely the object's shadow. How it is drawn was not
+  read.
 - A model shown by itself is lit by one distant light of the viewer's own.
 - The speed the game gives an animation.
 - Root motion, which moves an object along with its animation: `LoopTranslation` and the

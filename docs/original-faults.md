@@ -72,6 +72,8 @@ Steam also moves differently, and it is not settled which of these are fixes:
   ([details](systems/ui/quests.md#how-a-text-is-broken-into-lines)).
 - The scroll thumb beside the topics of a conversation never moves
   ([details](systems/ui/conversation.md#the-window-of-steam)).
+- The page of the keys does not scroll, so seven commands cannot get other keys there
+  ([details](systems/ui/options.md#the-keys-in-steam)).
 
 ## Wrong in both
 

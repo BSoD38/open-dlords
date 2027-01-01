@@ -271,9 +271,9 @@ The game shows text 3042 when it was saved, and text 3043 when it was not, for 2
 
 ## Loading from the main menu
 
-The load entry of the main menu sets state 9 of the program, which opens the load screen (1.5C `00448645`, steam
-`0045a37b`). When the load screen closes without a choice, the main menu is there again. After a game has ended, state 0
-is the main menu. In Steam, Load Game in play sets state 10, which is the load screen (`0045abb0`).
+The load entry of [the main menu](main-menu.md) sets state 9 of the program, which opens the load screen (1.5C
+`00448645`, steam `0045a37b`). When the load screen closes without a choice, the main menu is there again. After a game
+has ended, state 0 is the main menu. In Steam, Load Game in play sets state 10, which is the load screen (`0045abb0`).
 
 ## Using one version's menus in the other
 

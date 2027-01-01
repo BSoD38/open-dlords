@@ -521,13 +521,14 @@ row of the table has both, 25 is for an action that worked. A dash means that th
 | A message box opens; its button | 25; 24 | `0049eed0` | `004b76e0` |
 | A question box: YES, NO | 24 | `0049f2d0` | `004b7200` |
 | The box for a name | 24 | `0049e8d0` | – |
-| A button of the options and of the keys | 23 | `004361c0` | `005078a0`, `00441e40` |
+| An arrow of the options or a field of the keys. In the Collector's Edition also a button | 23 | `00436460`, `004361c0` | `005078a0`, `00441e40` |
 | A slot or a button of the page with the saved games | 26 | `0052c820` | – |
 | A character that is not allowed in the name of a saved game | 22 | – | `0050b8a0` |
 | In a shop: sell, buy, repair or identify; refused | 529; 22 | – | `00453d80` |
 | The screen that sets up the party again | 23 | `004d7960` | `004f3710` |
 
-- 400, 401, 413 and 414 are the doors of the main menu.
+- 400, 401, 413 and 414 are the gate and the bars of [the main menu of the Collector's
+  Edition](ui/main-menu.md#the-bars-and-the-gate). The main menu of Steam is silent.
 - Putting on and taking off is silent in all other cases. So are conversations, the quest log and the notices of quests,
   experience and loot.
 - A failed cast makes a sound when:

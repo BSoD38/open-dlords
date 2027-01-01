@@ -103,7 +103,7 @@ This applies to a game for one player. In a network game everything goes on.
 
 | Open | Collector's Edition | Steam version |
 |---|---|---|
-| Any page, the menu, the naming box | The creatures and the random encounters | The same, where Steam has a page: the menu, the help, the moon bridge, the naming box |
+| Any page, the menu, the naming box | The creatures and the random encounters | The same, where Steam has a page: the menu, the moon bridge, the naming box |
 | The lock screen | The creatures | The creatures |
 | A conversation, or a message of an NPC outside of one | The creatures. [Their time](../random-encounters.md#what-this-engine-does) holds the encounters back | A conversation is no page here: [the creatures stand](../creature-behaviour.md#which-creatures-are-active) only because of the talk |
 | The windows and the bags of Steam, a body that is searched | | Nothing |

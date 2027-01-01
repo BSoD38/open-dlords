@@ -1,0 +1,214 @@
+# The main menu
+
+This page is about the main menu of both versions: what the player sees when the program starts, where each button
+leads, and when the game comes back to the menu. It also has the films, because the menu starts them. How a part of the
+interface is built is in [the UI](README.md).
+
+**Source:** the code of both versions, the bitmaps and the headers of the films; not compared with the running games.
+
+| | Collector's Edition | Steam version |
+|---|---|---|
+| Behind the menu | A bitmap of a castle gate, with two fires and a gate that are animated | A bitmap of a wizard, which stands still |
+| Buttons | Four bars that slide out from behind the gate posts | Six buttons on a panel |
+| Main list | SINGLEPLAYER, MULTIPLAYER, OPTIONS, EXIT | NEW GAME, LOAD GAME, MULTIPLAYER, OPTIONS, TUTORIAL, EXIT |
+| A button under the pointer | Looks the same | Lights up, and its word gets a brighter font |
+| Sounds | The gate and the bars | None |
+| Keys | None | None |
+| EXIT | Ends the program after half a second, without a question | Ends the program at once, without a question |
+| Left alone | After 52 seconds the films play | After 60 seconds the films play |
+| Credits | No button. They are one of the films | The same |
+
+Neither menu is a scene of the game: both are bitmaps.
+
+How to read the positions on this page:
+
+- Positions of the Collector's Edition are in pixels of a screen of 800 × 600. The menu always has this size, whatever
+  size the player has chosen for the game.
+- Positions of Steam are in [the layout of 1,280 × 1,024](drawing.md#size-on-the-screen), and a text stands on the line
+  that is given. A record is a record of the table at `007883c8`.
+- Numbers of texts are those of `D6STRING.DAT`.
+
+## From the start of the program to the menu
+
+1. The game loads everything that is always needed, with the pages of its interface. Here it may ask
+   for the CD, or end with an error when the sound does not work: [the message
+   box](message-box.md#all-messages-and-questions).
+2. It plays three films: the logo of the publisher, the logo of the developer and the intro.
+3. The main menu opens, with [the theme](../audio.md#music).
+
+### The films
+
+A film plays in the middle of a black screen. The Collector's Edition shows it at its own size. Steam makes a film
+smaller when it is larger than the screen, and never makes one larger.
+
+- **Escape ends the film**, and nothing else does. At the start each film needs its own Escape.
+- **Space stops the film and lets it go on.**
+- A film whose file is missing is left out.
+- The music stops before a film, and the theme starts again after it.
+
+| Film | Collector's Edition | Steam version | When it plays |
+|---|---|---|---|
+| Logo of the publisher | `pub_logo.bik`, 10 s | `pub_logo.bik`, 3 s | At the start, first |
+| Logo of the developer | `hp_logo.bik`, 4 s | `hp_logo.bik`, 3 s | At the start, second |
+| Intro | `Dlords_into1.bik`, 61 s | `DL_Intro1.bik`, 60 s | At the start, third. In the menu, second |
+| The story | `Dlords_narrative1.bik`, 215 s | `EDlords_narrative1.bik`, 215 s | Before each new game for one player, once the hero is made. In the menu, third |
+| Credits | `DungeonLordsCredits.bik`, 133 s | The same name and length | In the menu, first. After the end of the game |
+| End of the game | `endgame.bik`, 12 s | `Eendgame.bik`, 12 s | At [the end of the game](../event-instructions.md#what-this-engine-does), before the credits |
+| Tutorial | – | `EDL2012_tutorial.bik`, 215 s | Steam's button TUTORIAL |
+
+"In the menu" means that the player has left the menu alone. After 52 seconds without a click (Steam: 60) the credits,
+the intro and the story play one after the other. Escape in one of them ends the whole series, and the menu is there
+again.
+
+The films are Bink videos in the folder `bink_video`. Those of the Collector's Edition are 600 × 450, 640 × 480 or
+720 × 540, and those of Steam are all 1,280 × 1,024. Steam ships the story, the end and the tutorial in three languages,
+with the letter E, F or G before the name, and always plays E.
+
+## The main menu of the Collector's Edition
+
+### What is drawn there
+
+Everything comes from `mainmenu/`, and nothing in it is transparent.
+
+| What | Files | Frames | Each frame | At | Size |
+|---|---|---|---|---|---|
+| The gate, with the title of the game above it | `DL_MAIN.bmp` | 1 | | 0, 0 | 800 × 600 |
+| The gate that opens | `GuiGATEAnim0000.bmp` to `0016` | 17 | 62 ms | 300, 190 | 200 × 300 |
+| The left fire | `GuiFireAnimA0000.bmp` to `0031` | 32, again and again | 50 ms | 62, 433 | 128 × 128 |
+| The right fire | `GuiFireAnimB0000.bmp` to `0031` | 32, again and again | 50 ms | 628, 433 | 128 × 128 |
+| Bar 1 | `GuiHBarA0017.bmp` to `0031` | 15 | 41 ms | 300, 247 | 200 × 46 |
+| Bar 2 | `GuiHBarB0017.bmp` to `0031` | 15 | 41 ms | 300, 293 | 200 × 46 |
+| Bar 3 | `GuiHBarC0017.bmp` to `0031` | 15 | 41 ms | 300, 339 | 200 × 49 |
+| Bar 4 | `GuiHBarD0017.bmp` to `0031` | 15 | 41 ms | 300, 388 | 200 × 58 |
+| The version, `C1.5` | The font of slot 13 | | | 2, 572 | |
+
+- **Bars 1 and 3 come out from the left**, and bars 2 and 4 from the right.
+- **The word of a bar** is in the font of slot 0. It slides along with its bar, and is cut off at the gate post that the
+  bar comes from, at 324 or 321 on the left and at 484 or 488 on the right. Once the bar is out, the word is centred on
+  400. Its upper edge is at 261, 308, 356 or 406.
+- **A bar can be clicked** in an area of 104 × 26 at 351, 254, and at 301, 349 and 399 for the others.
+
+### The bars and the gate
+
+| When | What happens | Sounds |
+|---|---|---|
+| The menu opens | The gate opens, which takes a second. Then the bars come out, which takes 0.6 seconds | 400 with the gate, then 401 and 414 with the bars |
+| The player goes to another list | The bars go back in, and come out with other words | 413, then 414 |
+| The player starts something | The bars go back in and the gate shuts. Then the next screen opens | 413 with the bars, 400 with the gate, then 401 |
+| The player clicks EXIT | The program ends half a second later | 401 |
+
+Clicks count only while the bars are out. The fires burn all the time.
+
+### Where each bar leads
+
+| List | Bar | Text | Leads to |
+|---|---|---|---|
+| Main | SINGLEPLAYER | 2000 | The list for one player |
+| | MULTIPLAYER | 2001 | The list for more players |
+| | OPTIONS | 2002 | [The options](options.md) |
+| | EXIT | 2003 | The end of the program |
+| One player | NEW GAME | 2004 | [A new character](new-character.md), then the film of the story, then the game |
+| | LOAD GAME | 2005 | [The load screen](menus.md#the-load-screen-of-the-collectors-edition) |
+| | MAIN MENU | 2006 | The main list |
+| More players | LAN | 2007 | The screen where a network game is made or joined |
+| | INTERNET | 2008 | The list for the internet |
+| | MAIN MENU | 2010 | The main list |
+| Internet | DIRECT IP | 2011 | The screen for a network game |
+| | GAMESPY | 2009 | The screen for a network game |
+| | MAIN MENU | 2010 | The main list |
+
+A list of three uses bars 1 to 3.
+
+## The main menu of Steam
+
+### What is drawn in Steam
+
+| What | Texture | Piece | Place |
+|---|---|---|---|
+| A wizard, the title of the game and the logos of two companies | 25, `DL2015_MainMenu_1280x1024_05.bmp` | Record 144: all of it | 0, 0 |
+| The panel | 26, `DL2012_MainMenu_Button_RM_V06.bmp` | Record 145: 230 × 406 at 0, 0 | 526, 286 |
+| Button n, from 0 | 26 | Records 146 to 151: 169 × 52 at 256, 43 + 56 × n | 557, 330 + 56 × n |
+| The same under the pointer | 26 | Records 152 to 157: 169 × 52 at 436, 43 + 56 × n | The same |
+| The word of button n | | White, in font 47, and in font 38 under the pointer. The first letter of each word is a capital | Centred on 640, line 358 + 56 × n |
+| The logos of three libraries: Granny, Bink and Miles | 26 | Record 213: 162 × 41 at 24, 434 | 559, 961 |
+| The line with the copyright, which is in the program | | Font 37 | Centred on 640, line 1016 |
+| The version, `Dungeon Lords STEAM 1.60M.R5.1` | | Font 37 | Ends at 1264, line 1016 |
+
+On a screen wider than 4:3 the backdrop has black strips at its sides, as [the screen that loads a
+game](menus.md#the-menu-and-the-saved-games-of-steam) has: *inferred from the same backdrop and routine*.
+
+### Where each button leads
+
+| List | Button | Text | Leads to |
+|---|---|---|---|
+| Main | NEW GAME | 2004 | [A new character](new-character.md#the-screen-of-steam), then the film of the story, then the game |
+| | LOAD GAME | 2005 | [The load screen](menus.md#the-menu-and-the-saved-games-of-steam) |
+| | MULTIPLAYER | 2001 | The list for more players |
+| | OPTIONS | 2002 | [The options](options.md) |
+| | TUTORIAL | 2011 | The film of the tutorial |
+| | EXIT | 2003 | The end of the program |
+| More players | LAN | 2006 | The screen where a network game is made or joined |
+| | DIRECT IP | 2007 | The same screen |
+| | STEAM LOBBY | 2012 | The same screen |
+| | MAIN MENU | 2009 | The main list |
+
+## When the game comes back to the menu
+
+Both versions come back to the menu:
+
+- when the player quits from [the menu in play](menus.md): at once in the Collector's Edition, and after a question and
+  an autosave in Steam;
+- after the end of the game, once its two films have played;
+- when the host ends a network game, or the connection is lost;
+- when the player leaves the screen of the new character, the load screen, the options or the screen for a network game
+  without starting a game.
+
+**Death does not lead to the menu.** A dead player lies there until [the key
+REVIVE](../statuses.md#death-and-coming-back) brings the hero back, or until the player quits by the menu in play. In
+both versions quitting leads to the main menu and not out of the program. The menu always opens with its main list.
+
+In Steam the button Load Game of the menu in play ends the game too, but it opens the load screen and not the main menu.
+
+## Using one version's menu in the other
+
+| Part | In a game of the other version |
+|---|---|
+| The menu of the Collector's Edition | A Steam install has the gate, the fires and the bars, but its own `DL_MAIN.bmp`. The lists lead to the same places. It has no TUTORIAL |
+| The menu of Steam | Not in an install of the Collector's Edition alone: the art is not there |
+
+## What this engine does
+
+There is no main menu yet.
+
+- The program opens the window for a new character instead (`Ui::create_character`). It is over a world that is loaded
+  already, and it lists the saved games too. The theme plays while it is open (`Ui::in_the_menu`).
+- Quitting from the menu in play and the end of the game end the program.
+- Load Game of Steam's menu in play goes back to the game when the player chooses nothing.
+- No film is played. The engine has no decoder for Bink videos.
+
+What a main menu needs besides its own part:
+
+- The world must be loaded after the choice. Today `Play` is made when the program starts and holds a game all the time.
+- Quitting must end the game and not the program, and the program must be able to start one game after the other.
+
+## Open points
+
+- The pages of a network game are not described: [multiplayer](../multiplayer.md) is not built here.
+- Steam's `DL_MAIN.bmp` is not the one of the Collector's Edition. What draws it in Steam was not looked for.
+
+## Addresses
+
+| | 1.5C | Steam |
+|---|---|---|
+| The states of the program: 0 the menu, 3 a new character, 4 play, 9 loading, 16 the options, 17 the films at the start | `00448c40`, `006b01d8` | `0045a950`, `007f0f20` |
+| The main menu | `00448400` | `0045a210` |
+| The words of each list | `00448140` | `00459ec0` |
+| Draws it | `00447e40` | `00459f40` |
+| The bars and the gate: loading, their table, the way out | `00447f10`, `00606a90`, `004482f0` | – |
+| Where the words of the bars are | `00607d24`, `00607d34`, `00607e28`, `00607e48` | – |
+| Plays a film; their names | `00447a50`, `00607d0c` | `00459d40`, `0075577c` |
+| The film on the screen, with its two keys | `00447830` | `00459a60` |
+| Sets the size of the screen for the menu, and for play | `00411c60`, `00411e10` | – |
+| The theme starts, and stops | `0050b430`, `0050b450` | |
+| The films at the end of the game | `00444ff9`, `00445008` | `00456d1f`, `00456d2c` |
+| The screen for a network game; its kind | `004476a0`, `00606a80` | `00755724` |

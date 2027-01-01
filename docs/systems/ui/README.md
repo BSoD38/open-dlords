@@ -22,6 +22,8 @@ does not matter here.
 | [Quest log and letters](quests.md) | The quest log and the text of an item |
 | [Conversation](conversation.md) | Talking to an NPC, and what an NPC says in passing |
 | [Loot window and spellbook](loot-and-spells.md) | Two windows that only Steam has |
+| [Main menu](main-menu.md) | The films at the start, the main menu, and when the game comes back to it |
+| [Options, keys and help](options.md) | Every option, the page of the keys, the page of the mouse and the help |
 | [New character and heraldries](new-character.md) | Making a hero, and the choice of a heraldry |
 
 ## What the two versions have
@@ -258,7 +260,8 @@ part shows in the game. The code here already differs between the versions for t
   for each of its two styles, whatever the weight of the font of the game.
 - The plain windows are drawn by Dear ImGui in a font of its own, without the fallback font. So the box where a name is
   typed does not show the letters that this font lacks. The name itself keeps them.
-- Roles that are still to come: the minimap, the map, the shop, the main menu, the options and the keys.
+- Roles that are still to come: the minimap, the map, the shop, [the main menu](main-menu.md), [the options and the
+  keys](options.md).
 - `Inventory` is one role for what is carried and what is worn, and `Character` one role for
   the attributes and the skills. Both versions have a page for each.
 

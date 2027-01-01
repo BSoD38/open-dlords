@@ -15,8 +15,9 @@ Both files are an array of u32 values and nothing else. `gameopt.dat` has 21 val
 values, 100 bytes.
 
 The game reads the file when it starts (1.5C `004333e0`, Steam `00442a00`). If there is no file, it takes a table of
-defaults (1.5C `00601e30`, Steam `00752848`). Each time the player leaves the options screen, the game writes the whole
-array back, and writes `default.kbd` too (1.5C `004333a0`, Steam `00440010`).
+defaults (1.5C `00601e30`, Steam `00752848`). At every change on [the screen of the
+options](../systems/ui/options.md), the game writes the whole array back, and writes `default.kbd` too (1.5C `004333a0`,
+Steam `00440010`).
 
 A slider goes from 0 to 100. In the tables, "In the settings" is the name of the option in the engine's
 [`settings.json`](#what-this-engine-does).
@@ -167,8 +168,8 @@ of comments, then a `bind` line for each key that has a command. Some keys are l
 The Collector's Edition adds two lines, `mouse_X_axis "LOOK"` and `mouse_Y_axis "LOOK"`, for two commands that do
 nothing.
 
-The keyboard screen (1.5C `004361c0`) shows 30 commands from a table (1.5C `00602558`, Steam `00752e50`). A record of
-the table is 72 bytes:
+[The keyboard screen](../systems/ui/options.md#the-keys) takes 30 commands from a table (1.5C `00602558`, Steam
+`00752e50`). That of Steam shows only the first 23. A record of the table is 72 bytes:
 
 | Offset | Type | Meaning |
 |---|---|---|
@@ -178,8 +179,8 @@ the table is 72 bytes:
 | 40 | char[16] × 2 | The names of two keys, the second often empty |
 
 The two keys in a record are the keys the game ships with. When the player asks for it, the screen binds them again
-(1.5C `00435330`). When the screen saves, it clears every key and binds what it shows (1.5C `00435280`). So if a line
-was added to the file that binds a key to any other command, that binding is lost then.
+(1.5C `00435330`). In the Collector's Edition, leaving the screen clears every key and binds what it shows
+(`00435280`). So if a line was added to the file that binds a key to any other command, that binding is lost then.
 
 ### The other scripts
 
@@ -217,9 +218,9 @@ the object ahead of the player, and `+cam_swingleft` brings the camera nearer.
 | `pc_kill` | REVIVE | R | |
 | `hotkey_talk` | CHAT (MULTIPLAYER) | Return | |
 | `quit_game` | OPTIONS MENU | Escape | |
-| `devstats` | HELP DISPLAY | ? | |
+| `devstats` | HELP DISPLAY | ? | Opens [the help page](../systems/ui/options.md#the-help-page) |
 | `mouse_menu` | AUTOMAP TOGGLE | M | |
-| `cam_toggle` | MOUSE MENU | V | |
+| `cam_toggle` | MOUSE MENU | V | Opens [the page of the mouse](../systems/ui/options.md#the-page-of-the-mouse) |
 | `+safemode_override` | CAMERA CONTROL | Left and right Control | While the key is held, the mouse [swings the camera](../systems/camera.md#following-the-player) |
 | `+cam_swingleft`, `+cam_swingright` | ZOOM IN, OUT | Delete; End | Moves the camera nearer or farther |
 | `centerview` | CENTER VIEW | The key left of 1 | |
