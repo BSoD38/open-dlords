@@ -281,16 +281,37 @@ The text of a summon has how many creatures come, one number or two, and for how
 | The loot window | No. No body holds anything there, and that install does not have the art |
 | The spellbook | No. That version has no levels of spells to learn, its spells are items with charges, and its install does not have the art |
 
-## What the code here does
+## What this engine does
 
-Plain windows stand in for both: one lists what the body holds, and the other the spells that the player has.
+### The loot window here
+
+A game of Steam shows [this window](#the-loot-window). It has the role `loot` of [the
+UI](README.md#what-this-engine-does), so a player who prefers the plain window can have that. The plain window lists the
+same items as buttons, and has no Take All.
+
+A game of the Collector's Edition has bodies to search only when the player chooses [the rules of Steam for the
+loot](../rulesets.md). It shows them in the plain window, because its install does not have the art. A game of Steam with
+the rules of the Collector's Edition has nothing to search, so the window never opens.
+
+- `ui::SteamLootWindow` (`engine/ui/steam_loot_window.h`) draws the window from a plain account of the body
+  (`SteamLootWindow::State`), and `pressed` says what is at a place of the screen.
+- `game/ui_loot.cpp` fills the account and does what a press asks.
+- `Play::searched` is the body. `Play::take_from_the_body` takes the item of one row, `Play::take_all_from_the_body` takes
+  everything, and `Play::end_search` closes the window.
+- The items of a body are in `simulation::Actor::holds`, which has 0 in the place of one that is taken. A saved game keeps
+  the empty rows too.
 
 Not as in the game:
 
-- The loot window closes when the player is farther than 8,192 units from the body, and when the player dies.
-- The items below one that is taken move up.
-- Esc closes the other windows before the loot window.
-- The plain spellbook lists known spells only, without what they do.
+- The window closes when the player dies.
+- Where the window lies over a slot of a bag, the window answers, and not the slot under it.
+- Esc closes a letter or the text of a quest that lies over the window first, and then the loot window. The other windows
+  and the bags come after it, as in the game.
+- There is no point-and-click mode, so only the use key opens the window.
+
+### The spells here
+
+A plain window lists the spells that the player has. It shows known spells only, without what they do.
 
 ## Open points
 

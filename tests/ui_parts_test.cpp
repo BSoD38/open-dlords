@@ -82,7 +82,12 @@ TEST_CASE("of the parts that are built, the vitals have that of the version in p
     for (const bool is_steam_version : {false, true}) {
         CAPTURE(is_steam_version);
         CHECK(ui_skin_of(Role::Vitals, asking(Skin::Plain), is_steam_version) == Skin::Plain);
-        CHECK(ui_skin_of(Role::Loot, {}, is_steam_version) == Skin::Plain);
+        CHECK(ui_skin_of(Role::Spells, {}, is_steam_version) == Skin::Plain);
+        // The Collector's Edition has no window of its own for a body, and none of Steam's art.
+        CHECK(ui_skin_of(Role::Loot, {}, is_steam_version) == (is_steam_version ? Skin::Steam : Skin::Plain));
+        CHECK(ui_skin_of(Role::Loot, asking(Skin::Collectors), is_steam_version) ==
+              (is_steam_version ? Skin::Steam : Skin::Plain));
+        CHECK(ui_skin_of(Role::Loot, asking(Skin::Plain), is_steam_version) == Skin::Plain);
     }
 }
 

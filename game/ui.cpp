@@ -641,13 +641,14 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
             }
             return true;
         }
-        if (key == SDL_SCANCODE_ESCAPE && windows_.escape()) {
+        const bool is_the_search_covered = shows_a_page() || shows_text_page() || windows_.text();
+        if (key == SDL_SCANCODE_ESCAPE && searched_ && !is_the_search_covered) {
+            play.end_search();
+            return true;
+        } else if (key == SDL_SCANCODE_ESCAPE && windows_.escape()) {
             return true;
         } else if (key == SDL_SCANCODE_ESCAPE && at_a_lock_) {
             play.leave_lock();
-            return true;
-        } else if (key == SDL_SCANCODE_ESCAPE && searches_ && !talks_) {
-            play.end_search();
             return true;
         } else if (key == SDL_SCANCODE_ESCAPE && talks_) {
             play.end_talk();
@@ -734,7 +735,10 @@ void Ui::show(Play& play) {
         show_notices();
     }
     const auto* body = play.searched();
-    searches_ = body != nullptr;
+    const auto searched = body != nullptr ? std::optional(body->creature.number) : std::nullopt;
+    if (std::exchange(searched_, searched) != searched) {
+        loot_page_ = 0;
+    }
     if (body != nullptr && plain(Role::Loot) && !under_a_page) {
         show_body(*body, play);
     }
@@ -1318,6 +1322,10 @@ void Ui::show_body(const simulation::Actor& body, Play& play) {
                  in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
     std::optional<std::size_t> taken;
     for (std::size_t i = 0; i < body.holds.size(); ++i) {
+        if (body.holds[i] == 0) {
+            ImGui::Dummy({0.0F, ImGui::GetFrameHeight()});
+            continue;
+        }
         ImGui::PushID(static_cast<int>(i));
         if (ImGui::Button(name_of(items_, body.holds[i]).c_str())) {
             taken = i;

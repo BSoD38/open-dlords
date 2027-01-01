@@ -131,8 +131,8 @@ public:
 
     level::Creature creature;
     ActingCreature life;
-    // While it lives, the gold of its thefts. Once it is dead, the items on its corpse: the corpse stays while it
-    // has any.
+    // While it lives, the gold of its thefts. Once it is dead, the items on its corpse, with 0 in the place of one that
+    // is taken, and empty once all are: the corpse stays until then.
     std::vector<std::uint16_t> holds;
     // What it has left to cast with.
     rules::SpellPool pool{};

@@ -138,7 +138,7 @@ The strings have the numbers of the Collector's Edition unless another is given.
    - potions, scrolls and reagents: QUANTITY: n, with NETHER KATAL before it for a reagent;
    - runes: RUNE STONE;
    - spells: `LVL n` and SPELLBOOK, CELESTIAL CRYSTAL, NETHER SPELL or RUNE SPELL. In a slot
-     of the bags also the two reasons why the character cannot learn it: the skill, strings
+     of the bags or on a body also the two reasons why the character cannot learn it: the skill, strings
      5246 to 5249 in the order arcane, crystal, nether, rune, when it has none of it, and
      Level n Required (5251). Then for a nether spell its first reagent, `name (count)` with
      how many are carried, or the name and Required (5252). Then Mana n (5239).

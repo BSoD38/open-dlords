@@ -150,6 +150,7 @@ void Ui::load_pages(const Game& game) {
     load_talk(game);
     load_text_page(game);
     load_steam_quests(game);
+    load_loot_window(game);
 }
 
 void Ui::add_pages(const Play& play, float width, float height) {
@@ -183,6 +184,9 @@ void Ui::add_pages(const Play& play, float width, float height) {
     }
     if (!windows_.bags().empty()) {
         add_steam_bags(play, width, height);
+    }
+    if (shows_loot_window(play)) {
+        add_loot_window(play, width, height);
     }
     if (shows_steam_classes()) {
         describe_steam_classes(play, width, height);
@@ -224,6 +228,9 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
     }
     if (shows_pack()) {
         use_the_pack(pointer, play);
+        return;
+    }
+    if (shows_loot_window(play) && press_the_loot_window(pointer, play)) {
         return;
     }
     if (use_action_bar(pointer, play) || use_steam_slots(pointer, play)) {
@@ -870,7 +877,7 @@ void Ui::add_steam_bags(const Play& play, float width, float height) {
                             .count = is_counted ? std::optional(carried.amount) : std::nullopt};
         }
     }
-    const auto lit = SteamBags::pressed(opened, pointer_.x, pointer_.y, width, height);
+    const auto lit = pressed_bag(play, pointer_.x, pointer_.y, width, height);
     steam_bags_->add(sprites_, bags, character.gold, lit, width, height);
 }
 
@@ -878,7 +885,7 @@ void Ui::describe_steam_bag(const Play& play, float width, float height) {
     using ui::SteamBags;
     const auto& character = play.character();
     const auto opened = windows_.bags();
-    const auto lit = SteamBags::pressed(opened, pointer_.x, pointer_.y, width, height);
+    const auto lit = pressed_bag(play, pointer_.x, pointer_.y, width, height);
     if (!lit || lit->on != SteamBags::Press::On::Slot) {
         return;
     }
@@ -1003,7 +1010,7 @@ bool Ui::use_steam_slots(const Pointer& pointer, Play& play) {
     using Kind = ui::SteamEquipment::Spot::Kind;
     const auto width = static_cast<float>(drawn_on_.width);
     const auto height = static_cast<float>(drawn_on_.height);
-    const auto on_a_bag = ui::SteamBags::pressed(windows_.bags(), pointer.x, pointer.y, width, height);
+    const auto on_a_bag = pressed_bag(play, pointer.x, pointer.y, width, height);
     const auto on_the_window =
         shows_steam_equipment()
             ? ui::SteamEquipment::pressed(shown_equipment(play), pointer.x, pointer.y, width, height)

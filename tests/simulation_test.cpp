@@ -2648,10 +2648,19 @@ TEST_CASE("the dead of the Steam Edition keep what they had on them until a play
     CHECK(!world.simulation->take_from(*body, 4));
     CHECK(world.simulation->take_from(*body, 1));
     CHECK(world.character.carries(world.sword));
-    CHECK(body->holds == std::vector<std::uint16_t>{world.key, world.potion, world.gold});
-    while (!body->holds.empty()) {
-        REQUIRE(world.simulation->take_from(*body, 0));
+    // The others stay in their places, in a saved game too.
+    const std::vector<std::uint16_t> without_the_sword{world.key, 0, world.potion, world.gold};
+    CHECK(body->holds == without_the_sword);
+    CHECK(!world.simulation->take_from(*body, 1));
+    left = world.simulation->state();
+    world.begin(true, &left);
+    world.add_a_victim();
+    body = &world.simulation->actors()[0];
+    CHECK(body->holds == without_the_sword);
+    for (const std::size_t place : {0U, 2U, 3U}) {
+        REQUIRE(world.simulation->take_from(*body, place));
     }
+    CHECK(body->holds.empty());
     CHECK(world.character.carried.size() == 3);
     CHECK(world.character.gold >= 10);
     world.live(14.0F, 0.5F);
@@ -3681,8 +3690,8 @@ TEST_CASE("the dead leave what they had as in the version that the rules of the 
         CHECK(victim.is_seen() == steam_loot);
         CHECK(world.simulation->what_is_ahead(0.0F).creature.has_value() == steam_loot);
         CHECK(world.simulation->what_is_ahead(0.0F).item.has_value() == !steam_loot);
-        while (!victim.holds.empty()) {
-            REQUIRE(world.simulation->take_from(victim, 0));
+        for (std::size_t place = 0; place < victim.holds.size(); ++place) {
+            REQUIRE(world.simulation->take_from(victim, place));
         }
         CHECK(!world.simulation->what_is_ahead(0.0F).creature);
         world.live(6.0F, 0.5F);

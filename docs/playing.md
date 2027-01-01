@@ -97,8 +97,10 @@ list says otherwise. Behind some of them [the creatures stand still](systems/ui/
 - **Spells** that you can [cast](systems/spells.md#what-a-cast-takes), from your book, scrolls, crystals, runes and gear, with
   their cost or the reason why you cannot cast them now. In the Collector's Edition you also mix potions here.
 - **A letter** or a book. Shows its text when you pick it up, and again when you press it in the pack or the bags.
-- **A body** that you search, with [what is on it](systems/treasure.md#what-the-dead-leave). Click to take one thing, or use the
-  body again to take everything. You can still move, and walking away closes the window.
+- **A body** that you search, with [what is on it](systems/treasure.md#what-the-dead-leave), under the rules of Steam for the
+  loot. A game of Steam shows [its own window](systems/ui/loot-and-spells.md#the-loot-window). Click a thing to take it. Press
+  Take All, or use the body again, to take everything. You can still move, and the window stays open until you press
+  Escape or its cross, or the body is empty.
 - **A lock or a trap.** The game shows [the lock screen](systems/ui/lock-screen.md) of its version. The plain window has the same
   [attempt](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap) as text and buttons.
 - **Questions and errors.** The game shows [the message box](systems/ui/message-box.md#what-this-engine-does-with-a-box) of its version.

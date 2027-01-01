@@ -36,9 +36,6 @@ constexpr float level_far_plane = 960000.0F;
 // The maximum distance to search for a floor below a waypoint or an arrival.
 constexpr float max_floor_distance = 4096.0F;
 constexpr std::size_t blocks_taken_a_frame = 4;
-// The player searches no corpse that is farther away than this, which is more than the use key reaches.
-// shortcut: the game has no such distance, drop it once the window of a corpse stays open in front of the player.
-constexpr float reach = 8192.0F;
 constexpr float turn = 2.0F * std::numbers::pi_v<float>;
 
 float radians(float units) { return units * turn / data::SegmentArrival::heading_units_per_turn; }
@@ -725,8 +722,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
         const bool by_the_player = !lock_->attempt.automatic();
         conclude_lock(lock_->attempt.advance(seconds, random_), by_the_player);
     }
-    if (const auto* body = searched();
-        body == nullptr || length(body->creature.position - player().movement.feet()) > reach) {
+    if (searched() == nullptr) {
         end_search();
     }
     if (auto* here = events()) {
@@ -923,9 +919,7 @@ void Play::use_what_is_ahead() {
             actor.life.script()->speak({.distance = 0.0F, .in_sight = true});
         }
     } else if (std::exchange(searched_, creature) == creature) {
-        for (auto left = actor.holds.size(); left > 0; --left) {
-            take_from_the_body(0);
-        }
+        take_all_from_the_body();
     }
 }
 
@@ -937,6 +931,13 @@ const simulation::Actor* Play::searched() const {
 void Play::take_from_the_body(std::size_t which) {
     if (searched_) {
         simulation().take_from(simulation().actors()[*searched_], which);
+    }
+}
+
+void Play::take_all_from_the_body() {
+    // The body has no rows once the last item is taken.
+    for (std::size_t row = 0; searched() != nullptr && row < searched()->holds.size(); ++row) {
+        take_from_the_body(row);
     }
 }
 

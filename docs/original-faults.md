@@ -124,6 +124,8 @@ the windows are not built yet, so check this list when they are.
   ([details](systems/ui/quests.md#what-a-click-does)).
 - Escape does not close Steam's quest popup or the text of an item. Here it does
   ([details](systems/ui/quests.md#the-popup-of-steam)).
+- Where Steam's loot window lies over a slot of a bag, the hidden slot takes the click. Here the window on top takes it
+  ([details](systems/ui/loot-and-spells.md#how-it-shares-the-screen)).
 - The mouse wheel does nothing on the topics of a conversation. Here it scrolls them
   ([details](systems/ui/conversation.md#the-window-of-the-collectors-edition)).
 - The menu of the Collector's Edition overwrites a saved game, or quits, without asking. Here it asks

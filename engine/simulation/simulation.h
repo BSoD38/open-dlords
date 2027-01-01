@@ -296,7 +296,7 @@ public:
     void conclude(const SceneEvents::Attempt& attempt, rules::LockAttempt::Outcome outcome, std::int32_t helper = 0);
     bool can_break(std::uint32_t object) const;
     // The player picks up an item on the ground, by its id in `items()`, or takes one item from the corpse of a
-    // creature, by its index in `Actor::holds`. False when the player gets nothing.
+    // creature, by its index in `Actor::holds`, where the others stay. False when the player gets nothing.
     bool pick_up(std::uint32_t id);
     bool take_from(Actor& body, std::size_t which);
     // What the player has to be told of since the last call, oldest first. All the experience is one notice. What

@@ -115,6 +115,7 @@ The skins are `plain`, `collectors`, `steam` and `custom`:
   game of either version;
 - [the page of the Collector's Edition](conversation.md#the-window-of-the-collectors-edition) and [the window of
   Steam](conversation.md#the-window-of-steam) for a conversation, with what was said, each in a game of either version;
+- [the window of Steam](loot-and-spells.md#the-loot-window-here) for what is on a body, in a game of Steam;
 - [the page of the Collector's Edition](quests.md#what-this-engine-does) for the quests and the text of an item, in a game
   of either version;
 - [the quest log and the panel of Steam](quests.md#what-this-engine-does), in a game of either version;
@@ -240,10 +241,7 @@ part shows in the game. The code here already differs between the versions for t
 
 ## Not there yet
 
-- The widgets, and every part that is not a plain one, except these: the status bar, the player frame, the compass, the
-  two lock screens, the two message boxes and the two menus in play; the pack and the character page of the Collector's
-  Edition; the bags, the two windows of the character, the cast bar and the notices of Steam; and the custom breath
-  meter.
+- The widgets, and every part that is not in [the list of those that are built](#what-this-engine-does).
 - The rest of the player frame of Steam: the frame of another creature and the entries of the other players.
 - Custom parts as mods of their own, written against an API for scripts, in Lua or the like. Until the engine has such
   an API, a custom part is code of the engine.

@@ -154,6 +154,7 @@ public:
     const odl::simulation::Actor* searched() const;
     // `which` is an index into `Actor::holds`.
     void take_from_the_body(std::size_t which);
+    void take_all_from_the_body();
     void end_search() { searched_.reset(); }
     // The lock or the trap that the player is at since it used its prop, and the attempt that it makes there.
     struct Lock {

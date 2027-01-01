@@ -36,6 +36,7 @@
 #include "engine/ui/steam_conversation.h"
 #include "engine/ui/steam_equipment.h"
 #include "engine/ui/steam_lock_screen.h"
+#include "engine/ui/steam_loot_window.h"
 #include "engine/ui/steam_message_box.h"
 #include "engine/ui/steam_notices.h"
 #include "engine/ui/steam_quest_log.h"
@@ -167,7 +168,7 @@ public:
     std::optional<odl::data::Settings> show_settings(const odl::data::Settings& settings, SDL_Window* window);
     // Whether a window has the mouse. It also has the keyboard, unless it is the window of a corpse's loot, that of a
     // conversation by the rules of Steam or the debug window of the settings.
-    bool is_open() const { return takes_keys() || talks_ || searches_ || settings_open_; }
+    bool is_open() const { return takes_keys() || talks_ || searched_ || settings_open_; }
     // For `Play::set_behind_a_page`. A conversation and a lock are not among them.
     bool shows_a_page() const { return windows_.has_a_page(steam_version_); }
     // Whether the message box stops the whole play, with its clock: 1.5C `0049eed0`, `0049f2d0`, steam `004b76e0`.
@@ -412,6 +413,17 @@ private:
     void load_remark_box(const Game& game);
     void add_remark_box(const Play& play, float width, float height);
 
+    // In ui_loot.cpp: Steam's window of a body that the player searches.
+    void load_loot_window(const Game& game);
+    bool shows_loot_window(const Play& play) const { return steam_loot_window_ && play.searched() != nullptr; }
+    odl::ui::SteamLootWindow::State shown_loot(const Play& play) const;
+    void add_loot_window(const Play& play, float width, float height);
+    // Returns true for an event that the window takes from what is under it.
+    bool press_the_loot_window(const Pointer& pointer, Play& play);
+    // `ui::SteamBags::pressed` for the bags that are open, and nothing where the window of a body lies over them.
+    std::optional<odl::ui::SteamBags::Press> pressed_bag(const Play& play, float x, float y, float width,
+                                                         float height) const;
+
     // In ui_hits.cpp: what shows the hits, the name of what the use key takes, and in Steam why an ability cannot be
     // used.
     void load_hits(const Game& game);
@@ -512,7 +524,9 @@ private:
     // `Play::Talk::speaker` of the conversation that the scroll is of.
     std::optional<std::size_t> speaker_;
     odl::ui::TopicScroll talk_scroll_;
-    bool searches_ = false;
+    // `Creature::number` of the body that the player searches, and the page of its window.
+    std::optional<std::uint32_t> searched_;
+    std::size_t loot_page_ = 0;
     bool at_a_lock_ = false;
     bool settings_open_ = false;
     std::size_t lines_shown_ = 0;
@@ -606,6 +620,8 @@ private:
     // There when the Collector's Edition's part shows a conversation, and when Steam's does.
     std::optional<odl::ui::ConversationPage> conversation_page_;
     std::optional<odl::ui::SteamConversation> steam_conversation_;
+    // There when Steam's part shows a body that the player searches.
+    std::optional<odl::ui::SteamLootWindow> steam_loot_window_;
     // There when the Collector's Edition's part shows what a character says in passing, and when Steam's does.
     std::optional<odl::ui::RemarkBox> remark_box_;
     std::optional<odl::ui::SteamRemarkBox> steam_remark_box_;

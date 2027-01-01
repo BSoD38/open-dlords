@@ -788,8 +788,8 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creat
                 advance(0.1F);
             }
             std::size_t got = 0;
-            while (actor.can_be_searched() && simulation.take_from(actor, 0)) {
-                ++got;
+            for (std::size_t place = 0; place < actor.holds.size(); ++place) {
+                got += simulation.take_from(actor, place) ? 1 : 0;
             }
             CHECK(actor.holds.empty());
             while (simulation.items().all().size() > items_before &&

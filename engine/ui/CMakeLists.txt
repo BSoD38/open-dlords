@@ -7,7 +7,7 @@ odl_module(ui
         message_box.cpp mixture_panel.cpp name_box.cpp pack_icon.cpp pack_page.cpp player_frame.cpp pointer_file.cpp
         quantity_box.cpp remark_box.cpp status_bar.cpp steam_action_bar.cpp steam_bag.cpp steam_cast_bar.cpp
         steam_classes.cpp steam_combat_text.cpp steam_conversation.cpp steam_equipment.cpp
-        steam_game_menu.cpp steam_lock_screen.cpp
+        steam_game_menu.cpp steam_lock_screen.cpp steam_loot_window.cpp
         steam_message_box.cpp steam_name_box.cpp steam_notices.cpp steam_quest_log.cpp
         steam_text_panel.cpp text.cpp text_page.cpp typed_name.cpp
 )

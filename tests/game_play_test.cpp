@@ -3488,7 +3488,8 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         ui.set_skins(game, {});
         play->set_rules({});
 
-        // The window of a corpse takes the mouse, and the keys still control the player.
+        // The plain window of a corpse takes the mouse, and the keys still control the player.
+        ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Loot, data::UiSkin::Plain}}});
         auto with_a_body = at_the_start;
         auto& body = with_a_body.segments.front().levels.front().creatures.front();
         const auto& player = with_a_body.players.front();
@@ -4356,6 +4357,107 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
             CHECK(ui.is_open());
             screen.put(Button::Left, true, on_the_bar(button));
         }
+        CHECK(!ui.is_open());
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+TEST_CASE("game data: in a game of Steam the window of a body gives what the player presses, over the bags, and Escape "
+          "closes it alone") {
+    using Button = Pointer::Button;
+    using data::ItemRecord;
+    using data::PackSlot;
+    using ui::SteamLootWindow;
+    for (const auto& root : install_dirs<SteamEdition>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        SteamScreen screen(*graphics, root);
+        const auto& play = screen.play;
+        auto& ui = screen.ui;
+        const auto first_of = [&](ItemRecord::Category category) {
+            return static_cast<std::uint16_t>(screen.first_item([&](const ItemRecord& item) {
+                return item.category == category && item.world_model != 0 && item.pickup_text == 0;
+            }));
+        };
+        const auto armour = first_of(ItemRecord::Armour);
+        const auto gold = first_of(ItemRecord::Gold);
+        const auto potion = first_of(ItemRecord::Potion);
+        const auto scroll = first_of(ItemRecord::Scroll);
+
+        auto save = play->save();
+        auto& player = save.players.front();
+        std::erase_if(player.character->carried, [](const auto& carried) { return !carried.worn; });
+        player.character->carried.push_back({.item = armour, .slot = PackSlot::Armour});
+        const float faces = player.heading * 6.2831853F / 1024.0F;
+        auto& body = save.segments.front().levels.front().creatures.front();
+        body.position = player.position + formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 800.0F;
+        body.lies_for = 60.0F;
+        body.holds = {armour, gold, potion, potion, scroll};
+        play->load(save);
+        screen.shown();
+        CHECK(!ui.is_open());
+        const auto light_of_the_window = [&] { return screen.light_in(837.0F, 355.0F, 1084.0F, 670.0F); };
+        CHECK(light_of_the_window() == 0);
+        play->use_what_is_ahead();
+        CHECK(screen.shown() == 0);
+        CHECK(ui.is_open());
+        CHECK(light_of_the_window() > 10000);
+
+        // The description of an item is above it.
+        const auto on_row = [](std::size_t row) {
+            const auto place = SteamLootWindow::item_place(row);
+            return SteamScreen::At{place.x + 26.0F, place.y + 26.0F};
+        };
+        const auto light_of_the_description = [&] { return screen.light_in(920.0F, 300.0F, 1080.0F, 350.0F); };
+        screen.move_to(screen.beside);
+        CHECK(light_of_the_description() == 0);
+        screen.move_to(on_row(0));
+        CHECK(light_of_the_description() > 0);
+
+        const int had = play->character().gold;
+        screen.press(Button::Left, on_row(1));
+        CHECK(play->character().gold > had);
+        screen.press(Button::Left, on_row(1));
+        REQUIRE(play->searched() != nullptr);
+        CHECK(play->searched()->holds == std::vector<std::uint16_t>{armour, 0, potion, potion, scroll});
+        constexpr SteamScreen::At arrow_back{1021.0F, 650.0F};
+        constexpr SteamScreen::At arrow_on{1049.0F, 650.0F};
+        for (const auto& arrow : {arrow_on, arrow_on}) {
+            screen.press(Button::Left, arrow);
+            CHECK(screen.shown() == 0);
+        }
+        screen.press(Button::Left, on_row(0));
+        CHECK(play->character().carries(scroll));
+        CHECK(!play->character().carries(potion));
+        for (const auto& arrow : {arrow_back, arrow_back}) {
+            screen.press(Button::Left, arrow);
+        }
+
+        // The window lies over the slots of a bag, which do not answer there.
+        CHECK(screen.press_key(SDL_SCANCODE_I));
+        CHECK(screen.shown() == 0);
+        const auto under_the_window = screen.middle_of(PackSlot::Armour);
+        screen.press(Button::Left, under_the_window);
+        CHECK(screen.light_on_the_pointer() == 0);
+        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
+        CHECK(play->searched() == nullptr);
+        CHECK(screen.shown() == 0);
+        CHECK(ui.is_open());
+        screen.press(Button::Left, under_the_window);
+        CHECK(screen.light_on_the_pointer() > 0);
+
+        play->use_what_is_ahead();
+        CHECK(screen.shown() == 0);
+        screen.press(Button::Left, {900.0F, 650.0F});
+        CHECK(play->searched() == nullptr);
+        CHECK(play->character().carries(potion));
+        CHECK(std::ranges::count(play->character().carried, armour, &data::Character::Carried::item) == 2);
+        CHECK(screen.press_key(SDL_SCANCODE_I));
+        screen.shown();
         CHECK(!ui.is_open());
         CHECK(graphics->validation_messages() == 0);
     }

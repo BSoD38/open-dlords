@@ -219,6 +219,9 @@ The game reads the second record in the same way, with three differences:
 - `odl::simulation::Simulation` drops items, lets the player pick one up (`pick_up`), and lets the player take one from
   a body (`take_from`) or [drop one that the player carries](inventory.md#what-this-engine-does) (`drop_carried`). [A
   saved game](../formats/engine-saves.md#what-became-of-a-segment) holds what has become of the items.
+- The player searches a body in [a window](ui/loot-and-spells.md#the-loot-window-here). An item that is taken leaves its
+  place empty, and the others stay in theirs. The search goes on at any distance from the body, until the player closes
+  the window or dies, or the body holds nothing any more.
 
 Differences from the game:
 

@@ -165,7 +165,7 @@ struct CreatureState {
     std::size_t action = 0;
     // Once dead: the seconds that the corpse remains, 0 when it is gone.
     std::optional<float> lies_for;
-    // The loot on its corpse.
+    // The loot on its corpse, as in `simulation::Actor::holds`.
     std::vector<std::uint16_t> holds;
     // The durability points that its shield has left. Empty when it has all of them.
     std::optional<std::int32_t> shield_condition;

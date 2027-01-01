@@ -55,6 +55,13 @@ std::vector<std::uint16_t> attached_to(const level::Creature& creature) {
     return attached;
 }
 
+// For the items of a corpse, where 0 is the place of one that is taken.
+void clear_once_empty(std::vector<std::uint16_t>& items) {
+    if (std::ranges::all_of(items, [](std::uint16_t item) { return item == 0; })) {
+        items.clear();
+    }
+}
+
 } // namespace
 
 Simulation::Simulation(const formats::LevelBsp& bsp, const formats::LevelNavigation& navigation,
@@ -158,9 +165,6 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
     const auto was = std::ranges::find(remembered_, creature.object, &data::CreatureState::object);
     if (was != remembered_.end() && creature.object != 0) {
         actor.resume(*was);
-        std::erase_if(actor.holds, [&](std::uint16_t item) {
-            return items_ == nullptr || item == 0 || item > items_->count();
-        });
     }
     if (spawned != spawned_.end()) {
         spawned->second.stays = (kind.flags & formats::MonsterRecord::Stays) != 0;
@@ -178,6 +182,8 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
             actor.life.notice();
         }
     }
+    std::erase_if(actor.holds, [&](std::uint16_t item) { return items_ == nullptr || item > items_->count(); });
+    clear_once_empty(actor.holds);
     actor.stand_in_the_way(obstacles_);
     return actors_.size() - 1;
 }
@@ -1674,12 +1680,12 @@ bool Simulation::pick_up(std::uint32_t id) {
 }
 
 bool Simulation::take_from(Actor& body, std::size_t which) {
-    if (!body.can_be_searched() || which >= body.holds.size() || !player_ || player_->character == nullptr ||
-        player_->dead()) {
+    if (!body.can_be_searched() || which >= body.holds.size() || body.holds[which] == 0 || !player_ ||
+        player_->character == nullptr || player_->dead()) {
         return false;
     }
-    const auto item = body.holds[which];
-    body.holds.erase(body.holds.begin() + static_cast<std::ptrdiff_t>(which));
+    const auto item = std::exchange(body.holds[which], std::uint16_t{0});
+    clear_once_empty(body.holds);
     give_to_the_player(find(item, make_of_a_find(item, rules::loot_level(body.level(), random_))));
     return true;
 }
