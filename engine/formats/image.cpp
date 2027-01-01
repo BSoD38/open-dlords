@@ -42,6 +42,13 @@ void copy_rows(Image& image, std::span<const std::byte> rows, std::size_t stride
     }
 }
 
+void check_size_of(const Image& image, const char* what) {
+    if (image.width == 0 || image.height == 0 || image.width > Image::max_dimension ||
+        image.height > Image::max_dimension || image.rgba.size() != std::size_t{image.width} * image.height * 4) {
+        throw FormatError(what);
+    }
+}
+
 std::uint32_t adler32(std::span<const std::byte> bytes) {
     constexpr std::uint32_t modulus = 65521;
     std::uint32_t a = 1;
@@ -206,13 +213,35 @@ Image read_image(std::span<const std::byte> file) {
     return bmp ? read_bmp(file) : read_tga(file);
 }
 
+std::vector<std::byte> encode_bmp(const Image& image) {
+    constexpr std::uint32_t info_header_size = 40;
+    constexpr std::uint32_t pixels_at = 14 + info_header_size;
+    constexpr std::uint32_t one_plane_of_24_bits = 24 << 16 | 1;
+    check_size_of(image, "bmp: an image whose size and pixels do not fit");
+    const std::uint32_t stride = (image.width * 3 + 3) / 4 * 4;
+    const std::uint32_t size_of_rows = stride * image.height;
+    std::vector<std::byte> bmp{std::byte{'B'}, std::byte{'M'}};
+    bmp.reserve(pixels_at + size_of_rows);
+    for (const auto value : {pixels_at + size_of_rows, 0U, pixels_at, info_header_size, image.width, image.height,
+                             one_plane_of_24_bits, 0U, size_of_rows, 0U, 0U, 0U, 0U}) {
+        for (int shift = 0; shift < 32; shift += 8) {
+            bmp.push_back(static_cast<std::byte>((value >> shift) & 0xFF));
+        }
+    }
+    for (std::size_t row = image.height; row-- > 0;) {
+        for (std::size_t x = 0; x < image.width; ++x) {
+            const auto* pixel = &image.rgba[(row * image.width + x) * 4];
+            bmp.insert(bmp.end(), {pixel[2], pixel[1], pixel[0]});
+        }
+        bmp.resize((bmp.size() - pixels_at + 3) / 4 * 4 + pixels_at);
+    }
+    return bmp;
+}
+
 std::vector<std::byte> encode_png(const Image& image) {
     constexpr std::uint8_t rgb = 2;
     constexpr std::uint8_t rgb_alpha = 6;
-    if (image.width == 0 || image.height == 0 || image.width > Image::max_dimension ||
-        image.height > Image::max_dimension || image.rgba.size() != std::size_t{image.width} * image.height * 4) {
-        throw FormatError("png: an image whose size and pixels do not fit");
-    }
+    check_size_of(image, "png: an image whose size and pixels do not fit");
     std::vector<std::byte> png;
     for (const unsigned value : {0x89U, 0x50U, 0x4EU, 0x47U, 0x0DU, 0x0AU, 0x1AU, 0x0AU}) {
         png.push_back(static_cast<std::byte>(value));

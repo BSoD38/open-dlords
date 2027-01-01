@@ -791,7 +791,9 @@ RELEASE_TEST_CASE("game data: the play scene starts with a player character, and
         elf.id = play->character().id;
         CHECK(data::is_character_id(elf.id));
         CHECK(elf.id != id);
+        saved.day = 3;
         play->load(saved);
+        CHECK(play->save().day == 3);
         CHECK(play->character() == saved.players.front().character);
         CHECK(play->character().id == id);
         play->load(data::Save::parse(std::as_bytes(std::span(json))));

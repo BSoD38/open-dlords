@@ -329,6 +329,7 @@ private:
     const VkRenderPass render_pass_;
     const Game& game_;
     const bool blocked_doors_try_again_;
+    std::int32_t day_ = 1;
     float hour_;
     const bool steam_version_;
     const odl::rules::Inventory inventory_;

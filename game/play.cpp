@@ -494,6 +494,7 @@ data::Save Play::save() {
         save.segment = place->segment;
         save.level = place->number;
     }
+    save.day = day_;
     save.hour = hour_;
     if (character_.id.empty()) {
         character_.id = data::new_character_id();
@@ -530,6 +531,7 @@ void Play::load(const data::Save& save) {
         flags_.set(flag.segment, flag.number, flag.value);
     }
     segments_ = save.segments;
+    day_ = save.day;
     hour_ = save.hour;
     swaps_weapons_ = false;
     spoken_lines_.silence();

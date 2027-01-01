@@ -65,6 +65,7 @@ add_executable(odl_tests
     music_test.cpp
     npc_script_test.cpp
     rules_test.cpp
+    save_files_test.cpp
     save_test.cpp
     saved_game_test.cpp
     image_test.cpp

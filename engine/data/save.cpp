@@ -2,22 +2,18 @@
 
 #include "engine/data/character_id.h"
 #include "engine/formats/byte_reader.h"
-#include "engine/formats/io.h"
 #include "engine/formats/text.h"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
-#include <functional>
-#include <iterator>
 #include <limits>
 #include <optional>
-#include <ranges>
 #include <set>
 #include <string_view>
-#include <system_error>
 #include <utility>
 
 template <typename T>
@@ -63,6 +59,8 @@ constexpr std::int32_t version_with_counted_crystals = 3;
 // More than play gives anything, and small enough that the rules can reckon with it.
 constexpr double max_time = 1e6;
 constexpr std::int32_t max_number = 1'000'000;
+// In seconds since 1970. Its nanoseconds still fit in 64 bits.
+constexpr std::int64_t max_saved_at = 9'000'000'000;
 
 const char* release_name(bool steam) { return steam ? "steam" : "collectors"; }
 
@@ -697,8 +695,12 @@ Save Save::parse(std::span<const std::byte> json, const ItemTable* items) {
         if (release != release_name(save.steam_version)) {
             throw formats::FormatError("saved game: no release is called " + release);
         }
+        save.name = file.value("name", "");
+        save.saved_at = std::chrono::sys_seconds(
+            std::chrono::seconds(std::clamp(file.value("saved_at", std::int64_t{0}), std::int64_t{0}, max_saved_at)));
         save.segment = file.at("segment").get<std::size_t>();
         save.level = file.at("level").get<std::size_t>();
+        save.day = std::clamp(file.value("day", 1), 1, max_number);
         save.hour = file.at("hour").get<float>();
         save.players = file.at("players").get<std::vector<Player>>();
         save.flags = file.at("flags").get<std::vector<Flag>>();
@@ -756,6 +758,7 @@ Save Save::from_original(const formats::SavedGame& game, const SegmentTable& seg
         throw formats::FormatError("saved game: its players are nowhere");
     }
     constexpr auto day = seconds_per_hour * hours_per_day;
+    save.day = std::max(game.clock / day, 0) + 1;
     save.hour = static_cast<float>((game.clock % day + day) % day) / static_cast<float>(seconds_per_hour);
     for (std::size_t i = 0; i < game.flags.size(); ++i) {
         if (const auto value = static_cast<std::int8_t>(game.flags[i]); value != 0) {
@@ -777,35 +780,17 @@ std::string Save::serialize() const {
     Json file;
     file["version"] = version;
     file["release"] = release_name(steam_version);
+    file["name"] = name;
+    file["saved_at"] = saved_at.time_since_epoch().count();
     file["segment"] = segment;
     file["level"] = level;
+    file["day"] = day;
     file["hour"] = hour;
     file["players"] = players;
     file["flags"] = flags;
+    // Last, so that a list of saved games can stop reading before them.
     file["segments"] = json_of(segments);
     return file.dump(2) + '\n';
-}
-
-std::filesystem::path quick_save_of(const std::filesystem::path& folder, std::string_view character_id) {
-    return folder / character_id / "quick.json";
-}
-
-std::vector<std::filesystem::path> quick_saves_in(const std::filesystem::path& folder) {
-    std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> found;
-    std::error_code none;
-    for (const auto& character : std::filesystem::directory_iterator(folder, none)) {
-        const auto id = formats::text_of(character.path().filename());
-        const auto file = quick_save_of(folder, id);
-        std::error_code error;
-        const auto written = std::filesystem::last_write_time(file, error);
-        if (is_character_id(id) && !error) {
-            found.emplace_back(written, file);
-        }
-    }
-    std::ranges::sort(found, std::greater());
-    std::vector<std::filesystem::path> files;
-    std::ranges::move(found | std::views::values, std::back_inserter(files));
-    return files;
 }
 
 } // namespace odl::data

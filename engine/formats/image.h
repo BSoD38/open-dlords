@@ -40,6 +40,8 @@ struct IndexedImage {
 };
 IndexedImage read_indexed_bmp(std::span<const std::byte> file);
 
+// A BMP of 24 bits per pixel, which has no alpha.
+std::vector<std::byte> encode_bmp(const Image& image);
 // An uncompressed PNG. An image without alpha is written without an alpha channel.
 std::vector<std::byte> encode_png(const Image& image);
 

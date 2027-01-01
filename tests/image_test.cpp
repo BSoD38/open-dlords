@@ -272,6 +272,22 @@ TEST_CASE("read_image tells a BMP from a TGA") {
     CHECK_THROWS_AS(read_image({}), FormatError);
 }
 
+TEST_CASE("encode_bmp writes an image that read_bmp gives back") {
+    for (const std::uint32_t width : {1U, 2U, 3U, 4U}) {
+        CAPTURE(width);
+        Image image{width, 2, false, {}};
+        for (std::uint32_t i = 0; i < width * 2; ++i) {
+            const auto pixel = pixels({static_cast<std::uint8_t>(i), static_cast<std::uint8_t>(100 + i), 200, 255});
+            image.rgba.insert(image.rgba.end(), pixel.begin(), pixel.end());
+        }
+        const auto file = encode_bmp(image);
+        CHECK(read_bmp(file) == image);
+        CHECK(ByteReader(std::span(file).subspan(2)).read<std::uint32_t>() == file.size());
+    }
+    CHECK_THROWS_AS(encode_bmp({}), FormatError);
+    CHECK_THROWS_AS(encode_bmp({2, 2, false, pixels({1, 2, 3, 255})}), FormatError);
+}
+
 TEST_CASE("encode_png writes an image that any decoder accepts") {
     SUBCASE("with alpha") {
         const Image image{2, 2, true, pixels({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16})};

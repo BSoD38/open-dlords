@@ -201,8 +201,11 @@ SegmentState some_segment() {
 Save some_save() {
     Save save;
     save.steam_version = true;
+    save.name = "By the \"gate\"";
+    save.saved_at = std::chrono::sys_seconds(std::chrono::seconds(1'767'225'600));
     save.segment = 7;
     save.level = 2;
+    save.day = 3;
     save.hour = 21.25F;
     save.players = {{{1.5F, -200.125F, 3000}, 700.5F, some_character()}, {{4, 5, 6}, 0, Character()}};
     save.flags = {{0, 3, 1}, {63, 255, -2}};
@@ -284,6 +287,9 @@ TEST_CASE("a saved game of this engine comes back from its JSON as it was") {
 TEST_CASE("a saved game from before there were characters has players without one") {
     const auto save = parsed(R"({"version": 1, "release": "collectors", "segment": 0, "level": 0, "hour": 9.5,
         "players": [{"position": {"x": 1.0, "y": 2.0, "z": 3.0}, "heading": 512.0}], "flags": []})");
+    CHECK(save.name.empty());
+    CHECK(save.saved_at == std::chrono::sys_seconds());
+    CHECK(save.day == 1);
     CHECK(save.hour == 9.5F);
     CHECK(save.players == std::vector<Save::Player>{{{1, 2, 3}, 512, std::nullopt}});
 }
@@ -398,6 +404,10 @@ TEST_CASE("a saved game with numbers beyond what play gives is brought back to w
         REQUIRE(at != std::string::npos);
         json.replace(at, old.size(), fresh);
     };
+    change(R"("day": 3)", R"("day": -3)");
+    save.day = 1;
+    change(R"("saved_at": 1767225600)", R"("saved_at": 9223372036854775807)");
+    save.saved_at = std::chrono::sys_seconds(std::chrono::seconds(9'000'000'000));
     change(R"("poison": 5)", R"("poison": 2147483647)");
     character.status_effects.poison = 16;
     change(R"("count": 2)", R"("count": -1)");
@@ -480,7 +490,7 @@ TEST_CASE("a character of a saved game has to be one that the game could have") 
     for (const auto& wrong :
          {with(R"("race": 6)", R"("race": 8)"), with(R"("race": 6)", R"("race": -1)"), with("39", "40"),
           with(R"("skill": 63)", R"("skill": 64)"), with(R"("quest": 255)", R"("quest": 256)"),
-          with(R"("name")", R"("title")"), with(R"("status": 31)", R"("status": 32)"), with("-17,", ""),
+          with(R"("name": "Æ)", R"("title": "Æ)"), with(R"("status": 31)", R"("status": 32)"), with("-17,", ""),
           with(R"("flags": 30)", R"("flags": "all")"), with(R"("is_female": true)", R"("is_female": 1)"),
           with("0b9e6c1a", "../../.."), with(R"("slot": 23)", R"("slot": 24)"), with(R"("slot": 23)", R"("slot": -1)"),
           with(R"("item": 237)", R"("item": "all")")}) {
@@ -504,7 +514,8 @@ TEST_CASE("a saved game that this engine did not make, or of another version, is
          {std::string(), std::string("{"), std::string("[]"), std::string("{}"), json.substr(0, json.size() / 2),
           with(R"("steam")", R"("other")"), with("21.25", "24.5"), with("21.25", "-1"), with("21.25", R"("late")"),
           with(R"("players")", R"("people")"), with("3000", "1e30"), with("3000", "null"),
-          with(R"("segment": 7)", R"("segment": "7")")}) {
+          with(R"("segment": 7)", R"("segment": "7")"), with(R"("day": 3)", R"("day": "late")"),
+          with("1767225600", "null")}) {
         CAPTURE(wrong);
         CHECK_THROWS_AS(parsed(wrong), FormatError);
     }
@@ -584,6 +595,7 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     CHECK(!save.steam_version);
     CHECK(save.segment == 0);
     CHECK(save.level == 0);
+    CHECK(save.day == 4);
     CHECK(save.hour == 21.25F);
     REQUIRE(save.players.size() == 1);
     CHECK(save.players[0].position == Vec3{500000, 0, 600000});
@@ -688,23 +700,6 @@ TEST_CASE("every character gets an id of its own, which is a UUID") {
     CHECK_FALSE(odl::data::is_character_id(id + "0"));
     CHECK_FALSE(odl::data::is_character_id("0B9E6C1A-5f27-4d38-9a64-e1c07d52b8f3"));
     CHECK_FALSE(odl::data::is_character_id("0b9e6c1a/5f27/4d38/9a64/e1c07d52b8f3"));
-}
-
-TEST_CASE("each character has its saved games in a folder of its own, and the newest comes first") {
-    const TemporaryDirectory folder;
-    CHECK(odl::data::quick_saves_in(folder.path / "none").empty());
-    std::vector<std::filesystem::path> files;
-    const auto now = std::filesystem::file_time_type::clock::now();
-    for (int i = 0; i < 3; ++i) {
-        files.push_back(odl::data::quick_save_of(folder.path, odl::data::new_character_id()));
-        std::filesystem::create_directories(files.back().parent_path());
-        odl::formats::write_file(files.back(), {});
-        std::filesystem::last_write_time(files.back(), now - std::chrono::hours(i));
-    }
-    std::filesystem::create_directories(folder.path / odl::data::new_character_id());
-    std::filesystem::create_directories(folder.path / "other");
-    odl::formats::write_file(folder.path / "other" / "quick.json", {});
-    CHECK(odl::data::quick_saves_in(folder.path) == files);
 }
 
 TEST_CASE("a file is replaced as a whole") {

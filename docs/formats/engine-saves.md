@@ -9,8 +9,11 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 {
   "version": 3,
   "release": "collectors",
+  "name": "By the gate",
+  "saved_at": 1798761600,
   "segment": 7,
   "level": 2,
+  "day": 3,
   "hour": 21.25,
   "players": [
     {
@@ -72,7 +75,10 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 |---|---|
 | `version` | 3. Versions 1 and 2 are read as well. Version 1 has no `character`, and up to version 2 the `amount` of a crystal and of a rune stone is the number of its charges. A key that had another name in an older file is read by that name too. A file of any other version is refused |
 | `release` | `collectors` or `steam`: a game goes on with the files of the release it was begun with |
+| `name` | What the player typed as the name of the saved game, or the tag in the Steam release. Empty for a quick save and in a file without the key |
+| `saved_at` | When it was saved, in seconds since the start of 1970 in UTC. In a file without the key it is not known, and a list shows the time of the file |
 | `segment`, `level` | Where the player is. Levels count from 1, and 0 is the overworld |
+| `day` | The day of the game, from 1. 1 in a file without the key |
 | `hour` | Time of the day, 0 to 24 |
 | `players` | The player, the one that is played first. `position` is in world units from the origin of the level, or on the overworld from its corner; `heading` is 1024 to a full turn |
 | `character` | [What the player is, has and knows](#the-character-of-a-player). One without it gets the character that a new game starts with |
@@ -86,7 +92,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 
 | Key | Meaning |
 |---|---|
-| `id` | A random UUID in lower case, which the character gets the first time that it is saved and keeps. [Its saved games](#what-the-game-program-does) are kept by it. A file without the key is of a character that has none yet |
+| `id` | A random UUID in lower case, which the character gets the first time that it is saved and keeps. [Its saved games](#the-files-of-the-saved-games) are kept by it. A file without the key is of a character that has none yet |
 | `name` | In UTF-8, as every text of the file |
 | `race`, `is_female` | The race, 0 to 7, and the sex |
 | `classes` | The five places for a class, in the order taken: 0 for none, and below 0 while the quest for the class is open |
@@ -191,11 +197,13 @@ keep either. Nor what a creature has cast: it has its whole pool again.
   can do without needs no new version. One that it cannot do without does.
 - **A file is never half written.** The new one is written beside the old one and takes its
   place once it is whole (`odl::formats::replace_file`).
+- **`segments` comes last.** It is over 95 % of a file, even early in the game, and
+  [a list of saved games](#the-files-of-the-saved-games) reads only what is before it.
 
 ## A saved game of the original
 
 `Save::from_original` takes the player that is played, with the position and the heading; the
-time of the day; and the state flags. The level is the first of the segment [whose
+day and the time of the day; and the state flags. The level is the first of the segment [whose
 footprint](segment-table.md) holds the position.
 
 Of the player's sheet it takes the name, the race and the sex, the classes, the attributes
@@ -212,16 +220,43 @@ what became of the segments are left out too.
 A game in segments 1 to 3 is refused. They are terrain with coordinates of their own, and the
 engine has segment 0 alone.
 
-## What the game program does
+## The files of the saved games
 
-F5 saves and F9 loads, or the keys of the actions `quick_save` and `quick_load` in
-[`settings.json`](configuration.md#what-the-code-here-does). Each character has a folder for its
-saved games, named by its `id`, in the folder `saves` beside that of the import:
+Each character has a folder for its saved games, named by its `id`, in the folder `saves` beside
+that of the import:
 
 ```
 saves/collectors/0b9e6c1a-5f27-4d38-9a64-e1c07d52b8f3/quick.json
+saves/collectors/0b9e6c1a-5f27-4d38-9a64-e1c07d52b8f3/quick.bmp
+saves/collectors/0b9e6c1a-5f27-4d38-9a64-e1c07d52b8f3/4.json
+saves/collectors/0b9e6c1a-5f27-4d38-9a64-e1c07d52b8f3/4.bmp
 saves/steam/…
 ```
+
+`engine/data/save_files.h` lists, writes and deletes them. A `SaveSlot` says which one: the `id` of
+the character, and the quick save or a number. What a number means is up to the menu: a slot of the
+Collector's Edition, or a number of the Steam release, which counts on.
+
+- **The names of the files come from the slot alone.** What a player types is in the JSON and never
+  in a path, and an `id` that is no UUID is refused.
+- **The picture** is a BMP of 24 bits per pixel. The game program takes it of the scene without the
+  UI, 400 × 320: twice the preview of [Steam's menu](../systems/ui-menus.md), whose sides are 5 to 4.
+  The Collector's Edition draws it into a square. A saved game without a picture, or with one that
+  cannot be read, is whole.
+- **Writing** replaces the JSON first. If that fails, the old game and its picture stay as they
+  were. The old picture goes as soon as the new JSON is there, and then the new one is written.
+- **Deleting** removes the JSON and the picture of the one slot. The folder stays.
+- **A list** has the name, when it was saved, the day and the hour, the segment, and each player
+  with the level (`SaveSummary`), the newest game first. A file that cannot be read is reported and
+  left out, and one whose name is not that of a slot, such as `07.json`, is passed over. A file that
+  is damaged in its `segments` is listed, and refused when it is loaded.
+
+## What the game program does
+
+F5 saves and F9 loads, or the keys of the actions `quick_save` and `quick_load` in
+[`settings.json`](configuration.md#what-the-code-here-does). Nothing writes a numbered game yet, and
+nothing shows the name and the picture: the [menus](../systems/ui-menus.md) will. The clock of the
+engine stands still so far, so the day and the hour stay those of the file that was loaded.
 
 F9 loads the quick save of the character that is played. If it has none, a window lists those of
 all characters, the newest first, and so does the window in which a new game begins. `--load <file>`

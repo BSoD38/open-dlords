@@ -3,7 +3,7 @@
 #include "play.h"
 #include "ui.h"
 
-#include "engine/data/save.h"
+#include "engine/data/save_files.h"
 #include "engine/formats/image.h"
 #include "engine/formats/io.h"
 #include "engine/formats/text.h"
@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -34,6 +35,8 @@ namespace {
 
 // In seconds. Caps a frame's time step, so that the player does not walk on through a longer stall.
 constexpr float max_frame_seconds = 0.1F;
+// Twice the preview in the menu of the Steam version, which is 200 by 160 on a screen of 1280 by 1024.
+constexpr VkExtent2D screenshot_size{400, 320};
 
 struct Options {
     std::filesystem::path game_dir;
@@ -169,11 +172,9 @@ data::Save saved_in(const std::filesystem::path& file, const Game& game) {
 }
 
 // In local time, to the minute.
-std::string time_of(const std::filesystem::path& file) {
-    SDL_PathInfo info;
+std::string text_of(std::chrono::sys_seconds saved_at) {
     SDL_DateTime time;
-    if (!SDL_GetPathInfo(formats::text_of(file).c_str(), &info) ||
-        !SDL_TimeToDateTime(info.modify_time, &time, true)) {
+    if (!SDL_TimeToDateTime(SDL_SECONDS_TO_NS(saved_at.time_since_epoch().count()), &time, true)) {
         return "?";
     }
     std::array<char, 32> text{};
@@ -210,16 +211,14 @@ std::optional<Pointers> read_pointers(const assets::Install& install) {
     return pointers;
 }
 
-std::vector<Ui::SavedGame> quick_saves(const std::filesystem::path& folder, const Game& game) {
-    std::vector<Ui::SavedGame> saves;
-    for (const auto& file : data::quick_saves_in(folder)) {
-        or_say_why_not([&] {
-            const auto character = saved_in(file, game).players.front().character.value();
-            saves.push_back({file, character.name + ", level " + std::to_string(character.level) + ", saved " +
-                                       time_of(file)});
-        });
+std::vector<Ui::SavedGame> saved_games(const std::filesystem::path& folder, const data::ReportDamagedSave& report) {
+    std::vector<Ui::SavedGame> games;
+    for (const auto& save : data::saves_in(folder, report)) {
+        const auto& player = save.players.front();
+        games.push_back({data::save_file(folder, save.slot), player.name + ", level " + std::to_string(player.level) +
+                                                                 ", saved " + text_of(save.saved_at)});
     }
-    return saves;
+    return games;
 }
 
 int play(const Options& options) {
@@ -272,8 +271,9 @@ int play(const Options& options) {
         overlay.leave_the_cursor();
     }
     Ui ui(game, device, target.render_pass(), settings.ui, target.colour_format());
+    render::OffscreenTarget screenshots(device, screenshot_size, target.colour_format());
     if (!start.save) {
-        ui.create_character(quick_saves(saves, game));
+        ui.create_character(saved_games(saves, report));
     }
     // True while a window has the mouse cursor. Otherwise the mouse turns the player.
     bool mouse_is_free = true;
@@ -308,19 +308,24 @@ int play(const Options& options) {
                 break;
             case Controls::Command::Save:
                 or_say_why_not([&] {
-                    const auto json = play.save().serialize();
-                    const auto file = data::quick_save_of(saves, play.character().id);
-                    std::filesystem::create_directories(file.parent_path());
-                    formats::replace_file(file, std::as_bytes(std::span(json)));
+                    auto save = play.save();
+                    std::optional<formats::Image> screenshot;
+                    or_say_why_not([&] {
+                        screenshot = screenshots.render(
+                            [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw(commands, extent); },
+                            play.clear_colour());
+                    });
+                    data::write_save(saves, {play.character().id}, std::move(save), screenshot);
                 });
                 break;
             case Controls::Command::Load:
                 or_say_why_not([&] {
-                    const auto file = data::quick_save_of(saves, play.character().id);
-                    if (!play.character().id.empty() && std::filesystem::exists(file)) {
-                        play.load(saved_in(file, game));
+                    const data::SaveSlot quick_save{play.character().id};
+                    if (!quick_save.character_id.empty() &&
+                        std::filesystem::exists(data::save_file(saves, quick_save))) {
+                        play.load(saved_in(data::save_file(saves, quick_save), game));
                     } else {
-                        ui.choose_a_save(quick_saves(saves, game));
+                        ui.choose_a_save(saved_games(saves, report));
                     }
                 });
                 break;

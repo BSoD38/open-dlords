@@ -16,6 +16,7 @@ odl_module(data
         model_table.cpp
         prop_light_table.cpp
         save.cpp
+        save_files.cpp
         scene_rules.cpp
         segment_table.cpp
         settings.cpp

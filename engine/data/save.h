@@ -7,13 +7,12 @@
 #include "engine/formats/saved_game.h"
 #include "engine/formats/vec3.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace odl::data {
@@ -43,8 +42,11 @@ struct Save {
     };
 
     bool steam_version = false;
+    std::string name; // in UTF-8, as the player typed it
+    std::chrono::sys_seconds saved_at; // the start of 1970 when unknown, as in an older file
     std::size_t segment = 0;
     std::size_t level = 0; // from 1, and 0 on the overworld
+    std::int32_t day = 1; // since the game began, from 1
     float hour = 12.0F;
     // The first character is the player. Never empty.
     std::vector<Player> players{1};
@@ -63,10 +65,5 @@ struct Save {
 
     bool operator==(const Save&) const = default;
 };
-
-// `folder` has a folder for each character that has saved, named by the character's id.
-std::filesystem::path quick_save_of(const std::filesystem::path& folder, std::string_view character_id);
-// The quick saves of all characters, the newest first. Empty when `folder` does not exist.
-std::vector<std::filesystem::path> quick_saves_in(const std::filesystem::path& folder);
 
 } // namespace odl::data

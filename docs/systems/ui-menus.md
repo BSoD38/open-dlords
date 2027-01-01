@@ -434,14 +434,14 @@ screen (`0045abb0`).
 
 ## What a saved game must keep
 
-| For | Needed | In a file of this engine |
+| For | Needed | In [a file of this engine](../formats/engine-saves.md) |
 |---|---|---|
-| The name | The text that the player typed, or the number and the tag | No |
-| The date of the Collector's Edition | When it was saved | No. The program shows the time of the file |
-| The day and the hour of Steam | The hour, and the day since the start | The hour only |
-| The place | The segment | Yes |
-| The hero, the level, the party | The players | Yes |
-| The picture | 64 × 64, or 256 × 256 | No |
+| The name | The text that the player typed, or the number and the tag | `name`, and the number is the name of the file |
+| The date of the Collector's Edition | When it was saved | `saved_at` |
+| The day and the hour of Steam | The hour, and the day since the start | `day`, `hour` |
+| The place | The segment | `segment` |
+| The hero, the level, the party | The players | `players` |
+| The picture | 64 × 64, or 256 × 256 | 400 × 320, [beside the file](../formats/engine-saves.md#the-files-of-the-saved-games) |
 
 ## Open points
 
