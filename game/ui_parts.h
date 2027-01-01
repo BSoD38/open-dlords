@@ -18,12 +18,13 @@ struct UiPart {
     std::optional<odl::data::UiRole> on{};
 };
 
-// Every part that is built: docs/systems/ui.md. Each role has a plain part. The Collector's Edition shows nothing
-// of the breath, which is its part for it, and Steam shows the breath on its player frame.
+// Every part that is built: docs/systems/ui.md. Each role but the compass has a plain part. The Collector's Edition
+// shows nothing of the breath, which is its part for it, and Steam shows the breath on its player frame. Steam's part
+// for the compass shows nothing either.
 inline constexpr auto ui_parts = [] {
     using odl::data::UiRole;
     using odl::data::UiSkin;
-    std::array<UiPart, odl::data::ui_role_count + 12> parts{};
+    std::array<UiPart, odl::data::ui_role_count + 13> parts{};
     for (std::size_t i = 0; i < odl::data::ui_role_count; ++i) {
         parts[i] = {static_cast<UiRole>(i), UiSkin::Plain, true};
     }
@@ -39,6 +40,8 @@ inline constexpr auto ui_parts = [] {
     parts[odl::data::ui_role_count + 9] = {UiRole::Character, UiSkin::Steam, false};
     parts[odl::data::ui_role_count + 10] = {UiRole::Inventory, UiSkin::Collectors, false};
     parts[odl::data::ui_role_count + 11] = {UiRole::Notices, UiSkin::Steam, false};
+    parts[odl::data::ui_role_count + 12] = {UiRole::Compass, UiSkin::Collectors, true};
+    parts[static_cast<std::size_t>(UiRole::Compass)] = {UiRole::Compass, UiSkin::Steam, false};
     return parts;
 }();
 

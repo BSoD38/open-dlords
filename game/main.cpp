@@ -271,6 +271,7 @@ int play(const Options& options) {
         overlay.leave_the_cursor();
     }
     Ui ui(game, device, target.render_pass(), settings.ui, target.colour_format());
+    ui.set_compass(settings.options.compass);
     render::OffscreenTarget screenshots(device, screenshot_size, target.colour_format());
     if (!start.save) {
         ui.create_character(saved_games(saves, report));
@@ -359,6 +360,7 @@ int play(const Options& options) {
                 if (changed->ui != settings.ui) {
                     ui.set_skins(game, changed->ui);
                 }
+                ui.set_compass(changed->options.compass);
                 controls.set_fixes(changed->fixes);
                 game_audio.set_volumes(changed->options);
                 if (changed->rules != settings.rules) {
@@ -373,6 +375,7 @@ int play(const Options& options) {
                 kept.options.speech_volume = settings.options.speech_volume;
                 kept.options.sound_volume = settings.options.sound_volume;
                 kept.options.ambient_volume = settings.options.ambient_volume;
+                kept.options.compass = settings.options.compass;
                 kept.display = settings.display;
                 kept.fixes = settings.fixes;
                 kept.rules = settings.rules;

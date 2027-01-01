@@ -357,7 +357,7 @@ and `saves`. `odl::data::Settings` reads and writes it:
   for all of them, and under `parts` one for a role by itself. A skin is `plain`,
   `collectors`, `steam` or `custom`, the last for a part of this engine's own. The roles are
   `vitals`, `notices`, `overhead_texts`, `conversation`, `loot`, `new_character`, `saved_games`,
-  `quests`, `inventory`, `spells`, `character`, `breath` and `lock`.
+  `quests`, `inventory`, `spells`, `character`, `breath`, `lock` and `compass`.
   Without `skin` the parts have the skin of the version in play. A skin that has no part
   for a role, or none that can show the game in play, gives way to
   [the next one](../systems/ui.md#which-part-shows-a-role). A skin or a role that the engine
@@ -377,8 +377,8 @@ The game program writes the file when there is none (`odl::importer::settings_in
 options of `gameopt.dat` or `config.dat`, and for each action the keys that `default.kbd`
 binds to the command of that release. After that the file is the player's. F1 opens a plain
 [window of the settings](../systems/player-movement.md#the-windows) in the game, which changes
-`display`, `fixes`, `rules`, `ui` and the five volumes among the `options` at once, and writes those
-to the file. The rest of what the engine reads from the file is kept as it is there.
+`display`, `fixes`, `rules`, `ui` and, among the `options`, `compass` and the five volumes at once, and
+writes those to the file. The rest of what the engine reads from the file is kept as it is there.
 A `settings.json` in the folder `imported` is moved to its place when there is none there yet.
 `--import-dir` does not change where the file is. Not taken over:
 
@@ -388,8 +388,9 @@ A `settings.json` in the folder `imported` is moved to its place when there is n
 - the buttons of the mouse.
 
 The [game program](../systems/player-movement.md#the-game-program) takes its keys and its
-fixes, its rules, its display and its skins from the file. Of the options it takes `random_encounters` and
-`monster_difficulty`, when it starts, and does nothing with the others yet.
+fixes, its rules, its display and its skins from the file. Of the options it takes `compass`, the five
+volumes, and `random_encounters` and `monster_difficulty` when it starts. It does nothing with the others
+yet.
 
 ## Open points
 

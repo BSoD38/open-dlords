@@ -143,6 +143,17 @@ TEST_CASE("of the parts that are built, the notices have Steam's in a game of St
     CHECK(ui_skin_of(Role::Notices, asking(Skin::Steam), false) == Skin::Plain);
 }
 
+TEST_CASE("of the parts that are built, the compass is the Collector's Edition's, which a game of Steam has for who "
+          "asks") {
+    CHECK(ui_skin_of(Role::Compass, {}, false) == Skin::Collectors);
+    CHECK(ui_skin_of(Role::Compass, asking(Skin::Plain), false) == Skin::Collectors);
+    // Steam's part shows nothing.
+    CHECK(ui_skin_of(Role::Compass, {}, true) == Skin::Steam);
+    CHECK(ui_skin_of(Role::Compass, asking(Skin::Plain), true) == Skin::Steam);
+    CHECK(ui_skin_of(Role::Compass, asking(Skin::Collectors), true) == Skin::Collectors);
+    CHECK(ui_skin_of(Role::Compass, asking({}, {{Role::Compass, Skin::Collectors}}), true) == Skin::Collectors);
+}
+
 TEST_CASE("every role of the UI has a part that shows it in both versions, whatever the player asks for") {
     for (std::size_t i = 0; i < odl::data::ui_role_count; ++i) {
         CAPTURE(i);

@@ -3547,9 +3547,9 @@ TEST_CASE("game data: a press on the character page of the Collector's Edition r
                 ui.handle(event, *play);
             }
         };
-        // The places of the two halves of the page.
+        // The places of the two halves of the page, below the status bar and the compass.
         const auto light_of_the_left = [&] { return light_of(drawn(), 8, 68, 183, 455); };
-        const auto light_of_the_right = [&] { return light_of(drawn(), 393, 8, 399, 470); };
+        const auto light_of_the_right = [&] { return light_of(drawn(), 393, 68, 399, 410); };
         auto saved = play->save();
         auto& saved_character = saved.players.front().character.value();
         saved_character.points = 100000;
@@ -4826,6 +4826,50 @@ RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notice
         CHECK(shown() == plain);
         ui.advance(6.0F, *play);
         CHECK(shown() == nothing);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene the compass of the Collector's Edition turns with the player while its "
+                  "option is on, and a game of Steam has it for who asks") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const LoadedGame game(root);
+        render::OffscreenTarget target(*graphics, {800, 600});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        Ui ui(game, *graphics, target.render_pass());
+        // Of the dial, and of the needle over its middle.
+        const auto light = [&] {
+            const auto shown = target.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                {0.0F, 0.0F, 0.0F, 1.0F});
+            return std::pair(light_of(shown, 735, 1, 64, 64), light_of(shown, 751, 17, 32, 32));
+        };
+        const auto light_when_facing = [&](float heading) {
+            auto save = play->save();
+            save.players.front().heading = heading;
+            play->load(save);
+            return light();
+        };
+        const std::pair nothing(0, 0);
+
+        if (game.install.is_steam_version()) {
+            CHECK(light() == nothing);
+            ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Compass, data::UiSkin::Collectors}}});
+        }
+        const auto to_the_north = light_when_facing(0.0F);
+        const auto to_the_east = light_when_facing(256.0F);
+        CHECK(to_the_north.second > 10000);
+        CHECK(to_the_east.second != to_the_north.second);
+        // The dial round the needle stays as it is.
+        CHECK(to_the_east.first - to_the_east.second == to_the_north.first - to_the_north.second);
+        ui.set_compass(false);
+        CHECK(light() == nothing);
+        ui.set_compass(true);
+        CHECK(light() == to_the_east);
         CHECK(graphics->validation_messages() == 0);
     }
 }

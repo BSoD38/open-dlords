@@ -435,8 +435,9 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   screen](ui.md#the-lock-screen) of its version.
 - **The settings**, with F1: fullscreen and the resolution, the volumes, a button that plays a
   [sound](audio.md) by its number, a box for each of the fixes, the version
-  that each [group of rules](rulesets.md) is of, and the
-  skin of each [part of the UI](ui.md#which-part-shows-a-role) that has more than one. A change
+  that each [group of rules](rulesets.md) is of, the
+  skin of each [part of the UI](ui.md#which-part-shows-a-role) that has more than one, and a box for
+  [the compass](ui.md#the-compass) where its skin has one. A change
   shows at once and goes to [`settings.json`](../formats/configuration.md#what-the-code-here-does).
   The keys stay with the player. It is a debug window and no part of the UI.
 - What the player [is told of](inventory.md#what-the-code-here-does), in the texts of the game, is

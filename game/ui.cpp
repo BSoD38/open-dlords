@@ -291,6 +291,7 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
     skins_ = std::move(skins);
     status_bar_.reset();
     player_frame_.reset();
+    compass_.reset();
     breath_meter_.reset();
     steam_notices_.reset();
     portrait_ = {};
@@ -328,6 +329,14 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
                                     .white = texture({1, 1, false, std::vector(4, std::byte{255})}),
                                     .name_font = atlas_font(game, PlayerFrame::name_font_number, true),
                                     .level_font = atlas_font(game, PlayerFrame::level_font_number, false)};
+    }
+    if (ui_skin_of(Role::Compass, skins_, steam_version_) == data::UiSkin::Collectors) {
+        ui::Compass compass;
+        compass.dial = art(game, ui::Compass::dial_file, ui::Transparency::GreenKey);
+        for (std::size_t needle = 0; needle < compass.needles.size(); ++needle) {
+            compass.needles[needle] = art(game, ui::Compass::needle_file(needle), ui::Transparency::Opaque);
+        }
+        compass_ = std::move(compass);
     }
     load_pages(game);
     if (ui_skin_of(Role::Breath, skins_, steam_version_) == data::UiSkin::Custom) {
@@ -506,6 +515,10 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
                             .breath = play.breath(),
                             .max_breath = with_breath ? play.max_breath() : 0},
                            static_cast<float>(extent.width), static_cast<float>(extent.height));
+    }
+    if (compass_ && compass_shown_) {
+        compass_->add(sprites_, play.player().movement.heading(), static_cast<float>(extent.width),
+                      static_cast<float>(extent.height));
     }
     if (breath_meter_) {
         breath_meter_->add(sprites_, static_cast<float>(extent.width), static_cast<float>(extent.height));
@@ -691,6 +704,9 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
         } else {
             parts.erase(role);
         }
+    }
+    if (ui_skin_of(Role::Compass, edited.ui, steam_version_) == data::UiSkin::Collectors) {
+        ImGui::Checkbox("compass: show the dial", &edited.options.compass);
     }
     ImGui::PopItemWidth();
     ImGui::End();

@@ -11,6 +11,7 @@
 #include "engine/rules/item_description.h"
 #include "engine/ui/art.h"
 #include "engine/ui/character_page.h"
+#include "engine/ui/compass.h"
 #include "engine/ui/custom/breath_meter.h"
 #include "engine/ui/gear_page.h"
 #include "engine/ui/item_frame.h"
@@ -107,8 +108,10 @@ public:
     void draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play);
     // Reads the art of the parts that `skins` asks for, in place of those shown now.
     void set_skins(const Game& game, odl::data::UiChoice skins);
+    // Whether the compass is there, in the skin that has one: the option `compass` of the settings.
+    void set_compass(bool shown) { compass_shown_ = shown; }
     // Lays out the debug window that F1 opens, which offers the display, the volumes, the fixes, the rules and the
-    // skins of `settings`.
+    // skins of `settings`, and the compass.
     // Returns the settings that the player has changed, if any. `window` is on the display whose modes it lists.
     // shortcut: a stand-in until the game has a screen for its settings.
     std::optional<odl::data::Settings> show_settings(const odl::data::Settings& settings, SDL_Window* window);
@@ -319,6 +322,9 @@ private:
     std::optional<odl::ui::StatusBar> status_bar_;
     // There when Steam's part shows the vitals.
     std::optional<odl::ui::PlayerFrame> player_frame_;
+    // There when the Collector's Edition's part shows the compass.
+    std::optional<odl::ui::Compass> compass_;
+    bool compass_shown_ = true;
     // What an image of the player was last taken of, and for which screen.
     struct ImageOfThePlayer {
         std::optional<odl::level::PlayerOutfit> dress;

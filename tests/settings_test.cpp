@@ -61,7 +61,8 @@ TEST_CASE("Settings") {
         settings.ui.skin = UiSkin::Steam;
         settings.ui.parts = {{UiRole::Vitals, UiSkin::Collectors},
                              {UiRole::SavedGames, UiSkin::Plain},
-                             {UiRole::Breath, UiSkin::Custom}};
+                             {UiRole::Breath, UiSkin::Custom},
+                             {UiRole::Compass, UiSkin::Collectors}};
         settings.keys["use"] = {"E"};
         settings.keys["camera"] = {};
         const auto json = settings.serialize();

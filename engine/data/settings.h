@@ -72,8 +72,9 @@ enum class UiRole : std::uint8_t {
     Character,
     Breath,
     Lock,
+    Compass,
 };
-inline constexpr std::size_t ui_role_count = 13;
+inline constexpr std::size_t ui_role_count = 14;
 
 // The names that the settings file has for them.
 std::string_view name_of(GameVersion version);

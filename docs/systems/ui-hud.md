@@ -315,9 +315,10 @@ arrow of the player and the dots of the others on the minimap (steam `00477930`,
 
 ## What the code here does
 
-[The compass](ui.md#the-compass) can be drawn, and nothing shows it yet. The names of the
-passages are [imported](../formats/scene-tables.md#the-names-of-passages). Of the rest of this
-page only [the pointer](#the-pointer-here) is built.
+[The compass](ui.md#the-compass) shows in a game of the Collector's Edition, and in one of Steam for
+who asks. The names of the passages are
+[imported](../formats/scene-tables.md#the-names-of-passages). Of the rest of this page only [the
+pointer](#the-pointer-here) is built.
 
 `Play::what_is_ahead` says what the use key takes now, for the heading that the use gives the
 player. `Simulation::what_is_ahead` chooses it by [the rules of the

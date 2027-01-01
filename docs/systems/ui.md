@@ -421,6 +421,7 @@ The UI is made of **parts**. A part shows one **role**, which is what it is for,
 | `Character` | `character` | The attributes and the skills, and raising them |
 | `Breath` | `breath` | How much breath the player has left under water |
 | `Lock` | `lock` | The lock or the trap that the player is at |
+| `Compass` | `compass` | Where the player faces |
 
 The skins are `plain`, `collectors`, `steam` and `custom`. A plain part is a window of Dear
 ImGui, in English, that takes nothing from the game:
@@ -429,13 +430,16 @@ own, which neither game has, made of the art of the install.
 
 `ui_parts` in `game/ui_parts.h` lists the parts that are built:
 
-- a plain part for every role;
+- a plain part for every role but the compass;
 - [the status bar](#the-status-bar) of the Collector's Edition for the vitals, in a game of
   either version;
 - [the player frame](#the-player-frame) of Steam for the vitals, in a game of Steam;
 - the part of the Collector's Edition for the breath, which shows nothing, as that game
   does, in a game of the Collector's Edition alone;
 - the breath meter of Steam, in a game of Steam and on the player frame alone;
+- [the compass](#the-compass) of the Collector's Edition, in a game of either version;
+- the part of Steam for the compass, which shows nothing, as that game does, in a game of Steam
+  alone;
 - [the lock screen](#the-lock-screen) of the Collector's Edition for a lock or a trap, in a
   game of either version;
 - [the lock screen of Steam](#the-lock-screen-of-steam), in a game of Steam;
@@ -612,8 +616,13 @@ right corner, and over its middle one of 32 needles, the one nearest to the head
 player. Needle 0 points to the N of the dial, for the heading 0 along +Z, and needle 8 to
 the E, along +X. The dial does not turn. It is `DLCompassDial_mask.bmp`, whose corners are
 pure green: `DLCompassDial.bmp` has them black, and the game does not load it. Both installs
-have the art. Nothing shows the compass yet: it has no role, and the option
-[`compass`](../formats/configuration.md#gameoptdat-collectors-edition) does nothing.
+have the art.
+
+It is there in a game of the Collector's Edition while the option
+[`compass`](../formats/configuration.md#gameoptdat-collectors-edition) is on, as in the game. A
+game of Steam shows nothing unless the settings ask for the skin `collectors`, for the role
+`compass` or for all roles, and then goes by the option too. The role has no plain part, so who
+asks for that one has the compass of the version in play.
 
 ### The message bar
 
@@ -1056,9 +1065,9 @@ its sprites.
 ## Not there yet
 
 - The widgets, and every part that is not a plain one, but for the status bar, the player
-  frame, the two lock screens, the pack and the character page of the Collector's Edition, the
-  bags, the two windows of the character, the cast bar and the notices of Steam, and the custom
-  breath meter.
+  frame, the compass, the two lock screens, the pack and the character page of the Collector's
+  Edition, the bags, the two windows of the character, the cast bar and the notices of Steam,
+  and the custom breath meter.
 - The rest of the player frame of Steam: the frame of another creature and the entries of
   the other players.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the
@@ -1070,9 +1079,9 @@ its sprites.
 - The plain windows are drawn by Dear ImGui in a font of its own, without the fallback
   font: the box where a name is typed does not show the letters that this font lacks. The
   name itself keeps them.
-- Roles that have no plain part: the quick actions (the hot menu, the action bar), the
-  compass and the minimap, the map, the shop, the message box, the text of an item, the
-  main menu, the options and the keys.
+- Roles that are still to come: the quick actions (the hot menu, the action bar), the
+  minimap, the map, the shop, the message box, the text of an item, the main menu, the options
+  and the keys.
 - `Inventory` is one role for what is carried and what is worn, and `Character` one role for
   the attributes and the skills. Both versions have a page for each.
 - The art of the Steam skin for a game of the Collector's Edition, from a second install.
