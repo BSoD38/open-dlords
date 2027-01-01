@@ -292,6 +292,10 @@ void Simulation::start_cast(Actor& actor, std::uint16_t number, std::optional<st
         random_);
     actor.life.cast(cast);
     start_sound_of({&actor}, cast.sound);
+    if (const auto voice =
+            rules::CreatureVoices::of_a_cast(cast.action, actor.life.status_effects.has(Condition::Silenced))) {
+        play_voice(actor, *voice);
+    }
 }
 
 // 1.5C `0044ae80`, Steam `0045d0a0`.

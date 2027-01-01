@@ -53,6 +53,16 @@ void CreatureVoices::start_cooldown(std::size_t monster, std::int16_t sound_set,
     cooldowns_[monster].at(group) = seconds * std::uniform_real_distribution(1.0F, 2.0F)(random);
 }
 
+std::optional<CreatureVoices::Group> CreatureVoices::of_a_cast(std::optional<std::size_t> action, bool silenced) {
+    switch (action.value_or(0)) {
+    case 0x44:
+    case 0x5E: return Breathes;
+    case 0x7E:
+    case 0xA1: return BreathesOtherwise;
+    default: return silenced ? std::nullopt : std::optional(Casts);
+    }
+}
+
 std::int32_t cry_of_pain(const data::Character& character, std::minstd_rand& random) {
     const int one = random_below(random, 3);
     if (random_below(random, 3) == 0) {

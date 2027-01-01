@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <random>
 #include <span>
 
@@ -17,7 +18,7 @@ namespace odl::rules {
 class CreatureVoices {
 public:
     // The groups of D6MONSND.DAT.
-    enum Group : std::size_t { Walks, Calls, Hurt, Dies, Attacks, UsesAnItem };
+    enum Group : std::size_t { Walks, Calls, Hurt, Dies, Attacks, Casts, Breathes = 8, BreathesOtherwise };
 
     // `sets` are the records of D6MONSND.DAT from number 1 on. They have to outlive this object.
     explicit CreatureVoices(std::span<const formats::MonsterSoundRecord> sets) : sets_(sets) {}
@@ -30,6 +31,10 @@ public:
     void pass_time(std::size_t monster, float seconds);
     bool is_ready(std::size_t monster, Group group) const;
     void start_cooldown(std::size_t monster, std::int16_t sound_set, Group group, std::minstd_rand& random);
+
+    // What a creature is heard with as it starts a cast with this action (1.5C `00423d9f`, Steam `004350d4`). Empty for
+    // a silenced one, unless it breathes.
+    static std::optional<Group> of_a_cast(std::optional<std::size_t> action, bool silenced);
 
 private:
     const formats::MonsterSoundRecord::Group* find(std::int16_t sound_set, std::size_t group) const;

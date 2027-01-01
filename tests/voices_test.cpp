@@ -53,7 +53,7 @@ TEST_CASE("the creatures of one monster kind share the cooldown of a group of so
     CHECK(deaths == std::set<std::int32_t>{7, 8, 9});
     CHECK(voices.any_of(0, CreatureVoices::Dies, random) == 0);
     CHECK(voices.any_of(2, CreatureVoices::Dies, random) == 0);
-    CHECK(voices.any_of(1, CreatureVoices::UsesAnItem, random) == 0);
+    CHECK(voices.any_of(1, CreatureVoices::Casts, random) == 0);
 
     constexpr std::size_t goblin = 3;
     constexpr std::size_t troll = 4;
@@ -90,6 +90,14 @@ TEST_CASE("the voice of the player goes by sex and race, and the eighth race has
     data::Character eighth;
     eighth.race = 7;
     CHECK(cries(eighth) == std::set<std::int32_t>{0, 660, 661, 662});
+}
+
+TEST_CASE("a creature speaks as it casts, and a silenced one only as it breathes") {
+    CHECK(CreatureVoices::of_a_cast(0x28, false) == CreatureVoices::Casts);
+    CHECK(CreatureVoices::of_a_cast({}, false) == CreatureVoices::Casts);
+    CHECK_FALSE(CreatureVoices::of_a_cast(0x28, true));
+    CHECK(CreatureVoices::of_a_cast(0x5E, true) == CreatureVoices::Breathes);
+    CHECK(CreatureVoices::of_a_cast(0xA1, true) == CreatureVoices::BreathesOtherwise);
 }
 
 TEST_CASE("some body types shout with every attack") {

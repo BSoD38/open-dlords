@@ -114,10 +114,15 @@ struct Battle : Field {
 TEST_CASE("a creature casts a missile that flies to the player and damages it, and what it casts takes from its pool") {
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
+        constexpr std::uint16_t chant = 105;
+        std::array<formats::MonsterSoundRecord, 1> sounds;
+        sounds[0].groups[rules::CreatureVoices::Casts].sounds = {chant};
         Battle battle(steam);
-        battle.add(start + ahead, first, monster, {.speed = 0, .spell = spell::magic_missile, .strike = 0});
+        battle.simulation->set_voices(rules::CreatureVoices(sounds));
+        battle.add(start + ahead, first, monster, {.speed = 0, .spell = spell::magic_missile, .strike = 0, .sounds = 1});
         const auto before = battle.hit_points_of(first);
         REQUIRE(battle.comes_true(5.0F, [&] { return !battle.simulation->spell_flights().empty(); }));
+        CHECK(battle.heard({chant}).size() == 1);
         CHECK(battle.character.hit_points == 100000);
         CHECK(battle.actor(first).pool[0] < 1000);
         CHECK(battle.comes_true(3.0F, [&] { return battle.character.hit_points < 100000; }));
