@@ -77,7 +77,7 @@ Sprite piece(ItemFrame::Piece number, float width, float height, float x, float 
 Rect collectors_area(const std::vector<Sprite>& sprites) {
     const auto black = with_texture(sprites, white);
     REQUIRE(black.size() == 1);
-    CHECK(black.front().colour == ui::Colour{0.0F, 0.0F, 0.0F, 128.0F / 255.0F});
+    CHECK(black.front().colour == ui::Colour{0.0F, 0.0F, 0.0F, 1.0F});
     const auto& area = black.front().target;
     return {area.x - 4, area.y - 4, area.width - 24, area.height - 24};
 }

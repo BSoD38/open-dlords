@@ -204,8 +204,9 @@ Every other line is in the font 34, but for these:
 
 ### The frame in the Collector's Edition
 
-Nine bitmaps of `interface/`, green where they show nothing, around a black rectangle of an
-alpha of 128:
+Nine bitmaps of `interface/`, green where they show nothing, around an opaque black rectangle. The
+same frame has an alpha of 128 around [the quest log](ui-quests.md#the-quest-log-of-the-collectors-edition),
+which sets `0077b4b4` before it draws it:
 
 | Bitmap | Where, from x and y of the frame |
 |---|---|

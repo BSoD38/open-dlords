@@ -72,7 +72,7 @@ void ItemFrame::add(std::vector<Sprite>& sprites, std::span<const FrameLine> lin
                        {0.0F, 0.0F, 1.0F, 1.0F},
                        {(left + 4.0F) * scale, (top + 4.0F) * scale, (width + 24.0F) * scale, (height + 24.0F) * scale},
                        Filter::Nearest,
-                       {0.0F, 0.0F, 0.0F, 128.0F / 255.0F}});
+                       {0.0F, 0.0F, 0.0F, 1.0F}});
     put_whole(UpperLeft, left - 8.0F, top - 9.0F);
     repeat(width - 17.0F, pieces[Top].width, [&](float at, float length) {
         put(Top, {0.0F, 0.0F, length, pieces[Top].height}, left + 33.0F + at, top);
