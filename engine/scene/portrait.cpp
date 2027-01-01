@@ -28,7 +28,6 @@ constexpr float camera_height = 1424.0F;
 constexpr float light_height = 2384.0F;
 // The creature faces this far to the left of the camera, in units of 1024 to the full turn.
 constexpr float turned_from_the_camera = 60.0F;
-constexpr float height_looked_at = 0.925F;
 constexpr level::Colour light_colour{1.0F, 240.0F / 255.0F, 224.0F / 255.0F};
 constexpr float range_per_radius = 32.0F;
 constexpr float near_plane = 64.0F;
@@ -37,9 +36,10 @@ constexpr float far_plane = 65536.0F;
 // The larger of the head's width and height takes this much of the portrait's width: about what the game has for the
 // head of a human on a screen 1,280 pixels wide.
 constexpr float head_fills = 0.5F;
-// The player frame shows 67 of the portrait's 128 pixels from 46 down, so the middle of what it shows is this much of
-// the portrait's height under its middle.
-constexpr float shown_under_the_middle = (46.0F + 67.0F / 2.0F - 64.0F) / 128.0F;
+constexpr float rows_shown = 67.0F;
+
+// In world units. Of a body without a head whose bounding sphere is larger, the game's camera sees a patch of skin.
+constexpr float max_radius_of_the_games_shot = 1250.0F;
 
 glm::vec3 as_glm(const Vec3& place) {
     return {place.x, place.y, place.z};
@@ -161,7 +161,8 @@ model::Pose portrait_pose(const model::Drawable& body, const model::AnimationSet
     return model::pose_at(body, animations, standing, 0.0);
 }
 
-Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodies, float field_of_view, float units) {
+Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodies, float field_of_view, float units,
+                     float first_row) {
     const auto& feet = subject.creature.position;
     const auto shot = portrait_shot(feet, subject.creature.heading);
     auto portrait = lit_portrait(subject, bodies, shot, units);
@@ -169,19 +170,27 @@ Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodi
 
     auto camera = shot.camera;
     Vec3 looks_at;
-    if (const auto head = head_seen_from(shot.camera, *subject.body, *subject.pose, transform)) {
+    auto helm = level::bone_world_position(*subject.body, *subject.pose, transform, "ArrowHead");
+    if (!helm) {
+        helm = level::bone_world_position(*subject.body, *subject.pose, transform, "HelmBase");
+    }
+    auto head = head_seen_from(shot.camera, *subject.body, *subject.pose, transform);
+    if (!head && (!helm || subject.radius > max_radius_of_the_games_shot)) {
+        // With the radius for the size of the head, the whole body is as wide as the portrait.
+        const auto& centre = subject.centre;
+        head = Head{level::world_position(transform, {centre.x, centre.y, centre.z}), subject.radius};
+    }
+    if (head) {
         // From the side that the game sees it from, and from as far as fits it to what the frame shows.
         const float across_per_distance = 2.0F * std::tan(field_of_view / 2.0F);
         const float distance = head->size / (head_fills * across_per_distance);
         const auto to_the_camera = shot.camera - head->middle;
         camera = head->middle + to_the_camera * (distance / length(to_the_camera));
-        looks_at = head->middle + Vec3{0.0F, shown_under_the_middle * across_per_distance * distance, 0.0F};
+        constexpr auto rows = static_cast<float>(portrait_size);
+        const float under_the_middle = (first_row + rows_shown / 2.0F) / rows - 0.5F;
+        looks_at = head->middle + Vec3{0.0F, under_the_middle * across_per_distance * distance, 0.0F};
     } else {
-        auto bone = level::bone_world_position(*subject.body, *subject.pose, transform, "ArrowHead");
-        if (!bone) {
-            bone = level::bone_world_position(*subject.body, *subject.pose, transform, "HelmBase");
-        }
-        looks_at = bone.value_or(feet + Vec3{0.0F, subject.height * height_looked_at, 0.0F});
+        looks_at = *helm;
     }
     portrait.camera = {render::ModelRenderer::perspective(field_of_view, 1.0F, near_plane * units, far_plane * units) *
                            glm::lookAtLH(glm::vec3(0.0F), as_glm(looks_at - camera), glm::vec3(0.0F, 1.0F, 0.0F)),
@@ -218,10 +227,10 @@ Portrait figure_of(const PortraitSubject& subject, const data::BodyTable& bodies
     return portrait;
 }
 
-TakePortrait portrait_on(float screen_width, float screen_height) {
-    return [field_of_view = portrait_field_of_view(screen_width, screen_height)](
+TakePortrait portrait_on(float screen_width, float screen_height, float first_row) {
+    return [field_of_view = portrait_field_of_view(screen_width, screen_height), first_row](
                const PortraitSubject& subject, const data::BodyTable& bodies, float units) {
-        return portrait_of(subject, bodies, field_of_view, units);
+        return portrait_of(subject, bodies, field_of_view, units, first_row);
     };
 }
 

@@ -78,9 +78,14 @@ public:
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
               const std::optional<LightBearer>& bearer);
-    // Draws the player alone, for an image of it as `take` has it turned, seen and lit. To be called inside a render
-    // pass of its own, while no frame of `draw` is in flight. Draws nothing without a player.
-    void draw_portrait(VkCommandBuffer commands, VkExtent2D extent, const TakePortrait& take);
+    // Whether the creature with this number, or the player, is among what is drawn. One that has just come is not yet
+    // while its models are being loaded.
+    bool draws(std::uint32_t creature) const { return acting(creature) != nullptr; }
+    // Draws the player alone, or the creature with the number `of`, for an image of it as `take` has it turned, seen
+    // and lit. To be called inside a render pass of its own, while no frame of `draw` is in flight. Draws nothing when
+    // `draws` says so.
+    void draw_portrait(VkCommandBuffer commands, VkExtent2D extent, const TakePortrait& take,
+                       std::uint32_t of = level::player_number);
 
     const assets::Level& level() const { return level_; }
     simulation::Simulation& simulation() { return *simulation_; }

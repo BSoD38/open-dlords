@@ -897,19 +897,67 @@ void OverworldScene::shade(terrain::SceneryProp& thing) const {
     thing.ground = static_cast<float>(land_.height_at(thing.centre.x, thing.centre.z));
 }
 
-void OverworldScene::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, const TakePortrait& take) {
-    if (!drawn_player_) {
+const OverworldScene::Inhabitant* OverworldScene::drawn_inhabitant(std::uint32_t creature) const {
+    const auto found = std::ranges::find_if(inhabitants_, [&](const Inhabitant& inhabitant) {
+        return inhabitant.monster && inhabited_.contains(inhabitant.block) &&
+               actor_of(inhabitant).creature.number == creature;
+    });
+    return found != inhabitants_.end() ? &*found : nullptr;
+}
+
+bool OverworldScene::draws(std::uint32_t creature) const {
+    return drawn_player_ && (creature == level::player_number || drawn_inhabitant(creature) != nullptr);
+}
+
+void OverworldScene::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, const TakePortrait& take,
+                                   std::uint32_t of) {
+    if (!draws(of)) {
         return;
     }
     const auto& player = *simulation_->player();
-    const auto& body = scenery_.body(player_scenery_body);
-    const auto pose = portrait_pose(body, *drawn_player_->animations);
-    const auto portrait = take({player.drawn(), player.movement.body().height, &body, &pose,
-                                drawn_player_->centre, drawn_player_->shown.radius, scenery_.factors, true},
-                               tables_.bodies, 1.0F);
+    const auto* inhabitant = of != level::player_number ? drawn_inhabitant(of) : nullptr;
+    const auto* actor = inhabitant != nullptr ? &actor_of(*inhabitant) : nullptr;
+    const auto creature = actor != nullptr ? actor->creature : player.drawn();
+    const auto& centre = inhabitant != nullptr ? inhabitant->centre : drawn_player_->centre;
     auto turned = drawn_player_->shown;
-    place(turned, portrait.turned, drawn_player_->centre);
-    scenery_.set_monsters(player_block, {turned}, drawn_player_->pieces, drawn_player_->dressed, {{&pose}, {}});
+    auto pieces = drawn_player_->pieces;
+    auto dressed = drawn_player_->dressed;
+    // Of the pieces with their own skeleton, which a player has none of.
+    std::vector<model::Pose> poses_of_pieces;
+    render::SceneryRenderer::Poses poses;
+    if (inhabitant != nullptr) {
+        const auto number = *inhabitant->monster;
+        const auto& monsters = inhabited_.at(inhabitant->block);
+        turned = monsters.monsters[number];
+        pieces.clear();
+        dressed.clear();
+        for (const auto& look : monsters.dressed) {
+            if (look.monster == number) {
+                dressed.push_back({0, look.swaps});
+            }
+        }
+        poses_of_pieces.reserve(monsters.pieces.size());
+        for (auto piece : monsters.pieces) {
+            if (piece.monster != number) {
+                continue;
+            }
+            piece.monster = 0;
+            pieces.push_back(piece);
+            poses.pieces.push_back(nullptr);
+            if (!piece.bone) {
+                poses.pieces.back() = &poses_of_pieces.emplace_back(
+                    portrait_pose(scenery_.worn_model(piece.model, creature.body_type),
+                                  worn_animations_.at({piece.model, creature.body_type})));
+            }
+        }
+    }
+    const auto& body = scenery_.body(turned.model);
+    const auto pose = portrait_pose(body, inhabitant != nullptr ? *inhabitant->animations : *drawn_player_->animations);
+    poses.monsters.push_back(&pose);
+    const auto portrait = take({creature, &body, &pose, centre, turned.radius, scenery_.factors, actor == nullptr},
+                               tables_.bodies, 1.0F);
+    place(turned, portrait.turned, centre);
+    scenery_.set_monsters(player_block, {turned}, pieces, dressed, poses);
     auto light = portrait.light;
     light.position -= glm::vec3(portrait.camera.position);
     scenery_.draw_monsters_alone(commands, extent, player_block, portrait.camera.view_projection,

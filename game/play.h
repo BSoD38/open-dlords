@@ -291,9 +291,12 @@ public:
     void play_as(const odl::rules::Choice& choice);
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent);
-    // Draws the player alone, for an image of it. To be called inside a render pass of its own, while no frame of
-    // `draw` is in flight.
-    void draw_portrait(VkCommandBuffer commands, VkExtent2D extent, const odl::scene::TakePortrait& take);
+    // Whether the scene draws the creature with this number: see `scene::LevelScene::draws`.
+    bool draws(std::uint32_t creature) const;
+    // Draws the player alone, or the creature with the number `of`, for an image of it. To be called inside a render
+    // pass of its own, while no frame of `draw` is in flight.
+    void draw_portrait(VkCommandBuffer commands, VkExtent2D extent, const odl::scene::TakePortrait& take,
+                       std::uint32_t of = odl::level::player_number);
     // What the scene draws the player dressed by: what it wore at the end of the last `advance`. Null without a player.
     const odl::level::PlayerOutfit* shown_dress() const;
     odl::render::Colour clear_colour() const;

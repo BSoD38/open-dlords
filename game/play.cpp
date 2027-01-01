@@ -1051,11 +1051,16 @@ void Play::draw(VkCommandBuffer commands, VkExtent2D extent) {
     }
 }
 
-void Play::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, const scene::TakePortrait& take) {
+bool Play::draws(std::uint32_t creature) const {
+    return level_ != nullptr ? level_->draws(creature) : overworld_->draws(creature);
+}
+
+void Play::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, const scene::TakePortrait& take,
+                         std::uint32_t of) {
     if (level_ != nullptr) {
-        level_->draw_portrait(commands, extent, take);
+        level_->draw_portrait(commands, extent, take, of);
     } else {
-        overworld_->draw_portrait(commands, extent, take);
+        overworld_->draw_portrait(commands, extent, take, of);
     }
 }
 

@@ -22,6 +22,8 @@ namespace odl::scene {
 
 // The side of the square portrait, in pixels.
 inline constexpr std::uint32_t portrait_size = 128;
+// The first of the 67 rows of it that the player frame shows.
+inline constexpr float player_frame_row = 46.0F;
 
 // In world units.
 struct PortraitShot {
@@ -43,8 +45,6 @@ model::Pose portrait_pose(const model::Drawable& body, const model::AnimationSet
 struct PortraitSubject {
     // As the scene draws it. The portrait has it upright, whatever its pitch.
     level::Creature creature;
-    // Its height in world units, for a body without a bone of the head.
-    float height = 0;
     const model::Drawable* body = nullptr;
     // As `portrait_pose` gives it.
     const model::Pose* pose = nullptr;
@@ -66,9 +66,11 @@ struct Portrait {
     glm::vec3 specular{0.0F};
 };
 // `units` is the number of scene units to the world unit. The camera is on the side of the game's. For a body with
-// the bone `Bip01 Head` it stands as far off as makes the head half as wide as the portrait, in the middle of what the
-// player frame shows, on any screen. Another body gets the game's shot.
-Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodies, float field_of_view, float units);
+// the bone `Bip01 Head` it stands as far off as makes the head half as wide as the portrait, in the middle of the 67
+// rows from `first_row` on, on any screen. A small body without a head, but with a bone for a helm, gets the game's
+// shot, and any other is seen whole.
+Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodies, float field_of_view, float units,
+                     float first_row = player_frame_row);
 
 // How a version shows the player among its gear: from in front and to the side, under the light of the portrait. The
 // distances are in world units, from the feet of the player.
@@ -105,7 +107,7 @@ Portrait figure_of(const PortraitSubject& subject, const data::BodyTable& bodies
 
 // Either of the two, for a scene that knows the creature and its units.
 using TakePortrait = std::function<Portrait(const PortraitSubject&, const data::BodyTable&, float units)>;
-TakePortrait portrait_on(float screen_width, float screen_height);
+TakePortrait portrait_on(float screen_width, float screen_height, float first_row = player_frame_row);
 TakePortrait figure_in(const FigureShot& figure, const FigureArea& area);
 
 } // namespace odl::scene

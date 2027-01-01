@@ -956,35 +956,37 @@ void LevelScene::draw_objects(VkCommandBuffer commands, VkExtent2D extent, const
     object_renderer_.draw(commands, extent, view, drawn_);
 }
 
-void LevelScene::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, const TakePortrait& take) {
-    const auto* drawn_player = acting(level::player_number);
-    if (drawn_player == nullptr) {
+void LevelScene::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, const TakePortrait& take,
+                               std::uint32_t of) {
+    const auto* drawn = acting(of);
+    if (drawn == nullptr) {
         return;
     }
-    const auto& player = *simulation_->player();
-    const auto& lit_as = lit_objects_[drawn_player->object];
+    const auto* actor = drawn->actor ? &simulation_->actors()[*drawn->actor] : nullptr;
+    const auto* player = simulation_->player();
+    const auto& lit_as = lit_objects_[drawn->object];
     const auto standing = [&](std::size_t model) {
         return portrait_pose(object_renderer_.drawable(model), animations_of(model));
     };
-    auto body = objects_[drawn_player->object];
+    auto body = objects_[drawn->object];
     const auto pose = standing(body.model);
     body.pose = &pose;
-    const auto portrait = take({player.drawn(), player.movement.body().height,
-                                &object_renderer_.drawable(body.model), &pose, drawn_player->centre,
+    const auto portrait = take({actor != nullptr ? actor->creature : player->drawn(),
+                                &object_renderer_.drawable(body.model), &pose, drawn->centre,
                                 lit_as.sphere ? lit_as.sphere->radius * level::world_units_per_level_unit : 0.0F,
-                                lit_as.factors, true},
+                                lit_as.factors, actor == nullptr},
                                tables_->bodies, level_units_per_world_unit);
     body.transform = glm::make_mat4(portrait.turned.transform.data());
     body.lighting = render::Lighting{{&portrait.light, 1}, portrait.ambient, portrait.specular};
-    std::vector<render::ModelRenderer::Instance> drawn{body};
+    std::vector<render::ModelRenderer::Instance> instances{body};
     // Of the pieces with their own skeleton. Reserved, so that the instances can point at them.
     std::vector<model::Pose> poses_of_pieces;
     poses_of_pieces.reserve(pieces_.size());
     for (const auto& piece : pieces_) {
-        if (piece.monster == drawn_player->object && !piece.lost) {
-            drawn.push_back(worn_by(body, piece));
+        if (piece.monster == drawn->object && !piece.lost) {
+            instances.push_back(worn_by(body, piece));
             if (!piece.bone) {
-                drawn.back().pose = &poses_of_pieces.emplace_back(standing(piece.model));
+                instances.back().pose = &poses_of_pieces.emplace_back(standing(piece.model));
             }
         }
     }
@@ -993,7 +995,7 @@ void LevelScene::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, cons
                  render::ModelRenderer::axis_conversion();
     view.projection = glm::translate(portrait.camera.view_projection, glm::vec3(-portrait.camera.position));
     view.camera_position = portrait.camera.position;
-    object_renderer_.draw(commands, extent, view, drawn);
+    object_renderer_.draw(commands, extent, view, instances);
 }
 
 void LevelScene::draw_effects(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,

@@ -59,7 +59,6 @@ struct Standing {
         // In the axes of a model, which has z up and y to the back.
         pose.bones = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -100, 1800, 1}};
         subject.creature.position = {1000.0F, 50.0F, 2000.0F};
-        subject.height = 2000.0F;
         subject.body = &body;
         subject.pose = &pose;
         subject.centre = {0.0F, 0.0F, 900.0F, 1.0F};
@@ -221,16 +220,25 @@ TEST_CASE("a portrait looks at the bone of the helm of the turned creature") {
     CHECK(on_the_portrait(portrait, head + formats::Vec3{0.0F, 100.0F, 0.0F}, 1.0F).y < 0.0F);
     CHECK(on_the_portrait(portrait, head + formats::Vec3{-100.0F, 0.0F, 0.0F}, 1.0F).x > 0.0F);
 
-    SUBCASE("a bone named ArrowHead comes before it, and a body without either is looked at near its top") {
+    SUBCASE("a bone named ArrowHead comes before it, and a body without either is seen whole") {
         Standing with_arrow("ArrowHead");
         const auto aimed = scene::portrait_of(with_arrow.subject, with_arrow.bodies, 0.2F, 1.0F);
         CHECK(aimed.camera.view_projection == portrait.camera.view_projection);
 
         Standing bare("Spine");
-        const auto topped = scene::portrait_of(bare.subject, bare.bodies, 0.2F, 1.0F);
-        const auto top = on_the_portrait(topped, {1000.0F, 50.0F + 0.925F * 2000.0F, 2000.0F}, 1.0F);
-        CHECK(top.x == doctest::Approx(0.0F).epsilon(0.001));
-        CHECK(top.y == doctest::Approx(0.0F).epsilon(0.001));
+        const auto whole = scene::portrait_of(bare.subject, bare.bodies, 0.2F, 1.0F);
+        const auto centre = on_the_portrait(whole, {1000.0F, 50.0F + 900.0F, 2000.0F}, 1.0F);
+        CHECK(centre.x == doctest::Approx(0.0F).epsilon(0.001));
+        // In the middle of the 67 rows from 46 on, but for the camera, which looks a little down.
+        CHECK(centre.y == doctest::Approx((46.0F + 33.5F) / 64.0F - 1.0F).epsilon(0.01));
+        const auto side = on_the_portrait(whole, {2000.0F, 50.0F + 900.0F, 2000.0F}, 1.0F);
+        CHECK(std::abs(side.x) == doctest::Approx(1.0F).epsilon(0.03));
+    }
+    SUBCASE("a large body without a head is seen whole too") {
+        standing.subject.radius = 2000.0F;
+        const auto whole = scene::portrait_of(standing.subject, standing.bodies, 0.2F, 1.0F);
+        const auto side = on_the_portrait(whole, {3000.0F, 50.0F + 900.0F, 2000.0F}, 1.0F);
+        CHECK(std::abs(side.x) == doctest::Approx(1.0F).epsilon(0.03));
     }
     SUBCASE("in the units of a scene") {
         const auto small = scene::portrait_of(standing.subject, standing.bodies, 0.2F, 1.0F / 16.0F);
