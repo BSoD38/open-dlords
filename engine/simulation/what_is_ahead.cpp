@@ -124,4 +124,10 @@ Simulation::Ahead Simulation::what_is_ahead(float heading) const {
     return ahead;
 }
 
+std::optional<Simulation::PropInScene> Simulation::prop_in_scene(std::uint32_t object) const {
+    const auto id = id_of(object);
+    const auto* prop = standing_prop(id);
+    return prop != nullptr ? std::optional(PropInScene{id, prop->kind, prop->position}) : std::nullopt;
+}
+
 } // namespace odl::simulation

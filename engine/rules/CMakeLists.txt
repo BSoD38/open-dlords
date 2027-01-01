@@ -17,6 +17,7 @@ odl_module(rules
         lock_attempt.cpp
         making.cpp
         music.cpp
+        names_ahead.cpp
         pack_list.cpp
         quest_log.cpp
         quick_slots.cpp

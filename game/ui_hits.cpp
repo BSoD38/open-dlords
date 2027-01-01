@@ -1,6 +1,11 @@
 #include "ui.h"
 
+#include "engine/formats/data_tables.h"
+#include "engine/formats/text.h"
+#include "engine/rules/names_ahead.h"
+
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -107,7 +112,9 @@ void Ui::tell_why_not(rules::Refusal refusal) {
 
 void Ui::add_hits(const Play& play, float width, float height) {
     if (message_bar_) {
-        message_bar_->add(sprites_, {}, width, height);
+        // The use key does nothing while a window has the keys.
+        const auto [name, is_passage] = takes_keys() ? NameAhead() : name_of_what_is_ahead(play);
+        message_bar_->add(sprites_, {.name = name, .is_passage = is_passage}, width, height);
     }
     if (steam_combat_text_) {
         using Place = ui::SteamCombatText::Place;
@@ -132,4 +139,66 @@ std::string Ui::name_of_creature(std::uint16_t kind) const {
     constexpr std::uint32_t without_a_name = 3000;
     const auto found = monsters_.find(kind);
     return found != monsters_.end() ? found->second : name_of(strings_, without_a_name);
+}
+
+// 1.5C `00439b60`.
+Ui::NameAhead Ui::name_of_what_is_ahead(const Play& play) const {
+    const auto [prop, item, creature] = play.what_is_ahead();
+    if (prop) {
+        return name_of_prop(play, *prop);
+    }
+    if (item) {
+        const auto* found = play.simulation().items().find(*item);
+        auto shown = found->carried.value_or(data::Character::Carried{.identified = steam_version_});
+        shown.item = found->ground_item.item;
+        // 1.5C `004e07b0`: without the words for its quality.
+        shown.make.reset();
+        shown.identified = shown.identified || item_table_->item(found->ground_item.item).identify_level == 0;
+        return {.name = descriptions_.name(shown)};
+    }
+    if (creature) {
+        constexpr std::int32_t named_with_a_flag = 88;
+        constexpr std::int32_t its_flag = 6;
+        constexpr std::int32_t looks_like_a_chest = 139;
+        constexpr std::size_t chest = 32;
+        const auto& actor = play.simulation().actors()[*creature];
+        const auto* script = actor.life.script();
+        const bool has_a_creature_for_its_target =
+            actor.life.target().value_or(level::player_number) != level::player_number;
+        if (script == nullptr || actor.life.dead() || has_a_creature_for_its_target ||
+            (script->number() == named_with_a_flag && play.flags().get(0, its_flag) == 0)) {
+            return {};
+        }
+        return {.name = script->number() == looks_like_a_chest ? name_of_prop_kind(chest)
+                                                               : name_of_creature(actor.creature.kind)};
+    }
+    return {};
+}
+
+Ui::NameAhead Ui::name_of_prop(const Play& play, std::uint32_t object) const {
+    const auto prop = play.simulation().prop_in_scene(object);
+    if (!prop) {
+        return {};
+    }
+    const auto* level = play.level();
+    const auto segment = level == nullptr ? std::size_t{0}
+                         : level->place   ? level->place->segment
+                                          : simulation::WorldFlags::segments;
+    const auto away = prop->position - play.player().movement.feet();
+    if (!rules::makes_out_a_prop(play.character(), steam_version_, prop->kind, std::hypot(away.x, away.z), segment)) {
+        return {};
+    }
+    const auto string = rules::string_of_a_prop(
+        tables_->scene_rules, segment, prop->id,
+        [&](std::int32_t flag) { return play.flags().get(static_cast<std::int32_t>(segment), flag); });
+    if (!string) {
+        return {};
+    }
+    return *string != 0 ? NameAhead{name_of(strings_, *string), true} : NameAhead{name_of_prop_kind(prop->kind), false};
+}
+
+std::string Ui::name_of_prop_kind(std::size_t kind) const {
+    const auto& kinds = tables_->prop_kinds;
+    return kinds && kind < kinds->count() ? formats::utf8_of(formats::PropRecord::parse(kinds->record(kind)).name)
+                                          : std::string();
 }

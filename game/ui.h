@@ -320,13 +320,22 @@ private:
     void load_remark_box(const Game& game);
     void add_remark_box(const Play& play, float width, float height);
 
-    // In ui_hits.cpp: what shows the hits, and in Steam why an ability cannot be used.
+    // In ui_hits.cpp: what shows the hits, the name of what the use key takes, and in Steam why an ability cannot be
+    // used.
     void load_hits(const Game& game);
     void advance_hits(float seconds);
     void tell_hits(Play& play);
     void tell_why_not(odl::rules::Refusal refusal);
     void add_hits(const Play& play, float width, float height);
     std::string name_of_creature(std::uint16_t kind) const;
+    struct NameAhead {
+        // Empty for nothing.
+        std::string name{};
+        bool is_passage = false;
+    };
+    NameAhead name_of_what_is_ahead(const Play& play) const;
+    NameAhead name_of_prop(const Play& play, std::uint32_t object) const;
+    std::string name_of_prop_kind(std::size_t kind) const;
 
     // Has the part for the notices show `text`, which is of `kind` in Steam. One that `waits` lets the bar of the
     // Collector's Edition finish what it shows.
@@ -339,6 +348,7 @@ private:
     const odl::data::ItemTable* item_table_;
     const odl::data::CharacterRules* character_rules_;
     const odl::data::SpellTable* spells_;
+    const odl::assets::Tables* tables_;
     bool steam_version_;
     // Whether the player has given the folder of the other version too.
     bool has_both_versions_;

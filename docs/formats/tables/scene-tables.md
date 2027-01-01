@@ -459,8 +459,9 @@ tests the flags by the number of the prop (1.5C `00439950`, Steam `00446310`):
 | 43 | 100004 | Always | Other string 5 |
 | 49 | 100001 | Flag 67 is 1 | Other string 1 |
 
-`SceneRules::passages` and `SceneRules::other_strings_of_passages` hold the table. Nothing shows the names yet, and the
-conditions are not in the engine.
+`SceneRules::passages` and `SceneRules::other_strings_of_passages` hold the table.
+`rules::string_of_a_prop` chooses the string by the flags, for [the name of what is
+ahead](../../systems/ui/hud.md#the-name-of-what-is-ahead-here).
 
 ## Differences between the versions
 

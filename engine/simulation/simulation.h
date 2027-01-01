@@ -264,6 +264,14 @@ public:
     };
     // For a player who stands where it is and faces `heading`. Empty for a dead one.
     Ahead what_is_ahead(float heading) const;
+    struct PropInScene {
+        formats::SceneObjectId id;
+        // Its record of D6PROP.DAT.
+        std::size_t kind = 0;
+        formats::Vec3 position;
+    };
+    // The prop with this number in the level, if it is there.
+    std::optional<PropInScene> prop_in_scene(std::uint32_t object) const;
     // The player character uses the prop with this number in the level. The player swings at a breakable prop. False
     // when nothing can happen.
     bool use(std::uint32_t object, double now);

@@ -64,6 +64,7 @@ add_executable(odl_tests
     model_playback_test.cpp
     model_test.cpp
     music_test.cpp
+    names_ahead_test.cpp
     npc_script_test.cpp
     rules_test.cpp
     save_files_test.cpp

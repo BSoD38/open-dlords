@@ -35,7 +35,7 @@ nothing of it is saved.
 |---|---|---|
 | A creature that has an NPC record, is not provoked (byte 0x179 of the record is −1) and has no creature for its target | The name of its kind (`0041cd20`), or "It" (3000) if the kind has no name | [As a notice](notices.md#a-notice) (`004e6aa0`), at least 140 wide |
 | NPC 139 | The name of prop 32, a treasure chest | The same |
-| An item on the ground | Its name, or `? KIND ?` while it is unidentified (`004e07b0`): [the name](item-description.md#the-name) | The same |
+| An item on the ground | The name of its kind of item, without the words that [a find of quality](item-description.md#the-name) has in the pack. `? KIND ?` while it is unidentified and has an identify level (`004e07b0`) | The same |
 | A passage: a prop with the flag `0x04` that is in [the table](#the-passages) | Its string | Looks the same, but another routine draws it (`004e6900`): 220 wide, and wider only for a text wider than 188, in the white font of slot 11 |
 | Any other prop whose [record](../../formats/tables/data-tables.md#props-d6propdat) has the flag `0x04` | The name of its kind | As a notice |
 
@@ -323,8 +323,7 @@ player on the minimap and the dots of the others (steam `00477930`, from `00477e
 ## What this engine does
 
 [The compass](#the-compass-here) shows in a game of the Collector's Edition, and in a game of Steam if the player asks
-for it. The names of the passages are [imported](../../formats/tables/scene-tables.md#the-names-of-passages). Of the
-rest of this page, only [the pointer](#the-pointer-here) and the rules of [the target](#the-target-here) are built.
+for it. So does [the name of what is ahead](#the-name-of-what-is-ahead-here). Of the rest of this page, only [the pointer](#the-pointer-here) and the rules of [the target](#the-target-here) are built.
 
 `Play::what_is_ahead` says what the use key takes now, for the heading that the use gives the player.
 `Simulation::what_is_ahead` chooses it by [the rules of the game](../scene-logic.md#using-a-prop). Three things differ
@@ -335,6 +334,19 @@ from the game:
 - The line of sight to an item with an emitter goes to the item's usual height, not by its bounding sphere.
 - Whether a corpse is there to search follows the [rules of the loot](../treasure.md), which a player can choose apart
   from the version.
+
+### The name of what is ahead here
+
+`Ui::name_of_what_is_ahead` asks `Play::what_is_ahead` in each frame. [The message bar](notices.md#the-message-bar) shows
+the name while it has no notice and no damage to show. The name follows [the rules above](#the-name-of-what-is-ahead).
+Two of them are in `engine/rules/names_ahead.h`: which string a passage has by the flags of its segment, and from how
+far the player makes out a hidden prop.
+
+- A game of Steam shows the name only on that bar, so only when the settings ask for the skin `collectors` for the role
+  `notices`.
+- No name shows while a window, a conversation, a lock or the message box has the keys, because the use key does nothing
+  then. In the game only the screen in play shows the name (`00443e00`).
+- A corpse has no name, even where the player can [search it](../treasure.md).
 
 ### The target here
 

@@ -108,7 +108,9 @@ The skins are `plain`, `collectors`, `steam` and `custom`:
 - [the bags of Steam](pages-steam.md#what-this-engine-does) for the pack, in a game of Steam;
 - the two windows of Steam for the character, in a game of Steam: [the equipment, and the classes and
   the skills](pages-steam.md#what-this-engine-does);
-- [the notices of Steam](notices.md#the-notices-of-steam-here), in a game of Steam;
+- [the message bar](notices.md#the-message-bar) of the Collector's Edition for the notices, in a game of either version;
+- [the notices of Steam](notices.md#the-notices-of-steam-here) with [the combat
+  text](notices.md#the-combat-text-of-steam-here), in a game of Steam;
 - [the box of a remark](conversation.md#the-box-of-a-remark) of the Collector's Edition, in a game of either
   version, and that of Steam, in a game of Steam;
 - [the message box](message-box.md#the-box-of-the-collectors-edition-here) of the Collector's Edition, in a game of either version;

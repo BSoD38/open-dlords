@@ -5141,7 +5141,8 @@ RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notice
     }
 }
 
-RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at once, and goes by itself") {
+RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at once and goes by itself, and the bar of the "
+                  "Collector's Edition names what is ahead") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {
@@ -5158,7 +5159,8 @@ RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at onc
         CHECK(light() == 0);
 
         // The goblins at the sewer gate, which attack.
-        auto before_the_gate = play->save();
+        const auto at_the_start = play->save();
+        auto before_the_gate = at_the_start;
         before_the_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
         before_the_gate.players.front().character->hit_points = 30000;
         before_the_gate.flags.push_back({0, 7, 1});
@@ -5183,7 +5185,39 @@ RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at onc
         CHECK(light() > 0);
         CHECK(screen.light_over_the_heads() == 0);
         ui.advance(1.0F, *play);
+        play->load(at_the_start);
         CHECK(light() == 0);
+
+        // The name of a door says where it leads, on a wider bar than that of an NPC, which goes in a conversation.
+        const auto light_at_the_end = [&] { return screen.light_in(460.0F, 976.0F, 510.0F, 1008.0F); };
+        constexpr std::uint32_t door_of_the_inn = 118;
+        const auto placements = assets::overworld_files(screen.game.install).placements();
+        const auto door = std::ranges::find(placements, door_of_the_inn, &formats::TerrainPlacement::id);
+        REQUIRE(door != placements.end());
+        const auto is_ahead_from = [&](float heading) {
+            const float faces = heading * 6.2831853F / 1024.0F;
+            auto save = at_the_start;
+            save.players.front().heading = heading;
+            save.players.front().position =
+                door->position - formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 1500.0F;
+            play->load(save);
+            return play->what_is_ahead().prop == door_of_the_inn;
+        };
+        REQUIRE(std::ranges::any_of(std::array{0.0F, 256.0F, 512.0F, 768.0F}, is_ahead_from));
+        show();
+        CHECK(light_at_the_end() > 0);
+        stand_before(*play, 37);
+        show();
+        CHECK(light() > 0);
+        CHECK(light_at_the_end() == 0);
+        play->advance(frame, {});
+        play->use_what_is_ahead();
+        play->advance(frame, {});
+        show();
+        REQUIRE(play->talk() != nullptr);
+        CHECK(light() == 0);
+        play->end_talk();
+        play->load(at_the_start);
 
         // Steam's own number over the goblin, which does not outlast the scene.
         if (screen.game.install.is_steam_version()) {

@@ -262,7 +262,8 @@ height of the screen over 600. `Ui::draw` adds it first, under every other part.
   that is there. Only one notice waits: the last one that came. A notice that does not wait drops the waiting one, and
   damage does not.
 - `advance` passes the time of a frame, behind a page as well.
-- `add` is given the name of what is ahead in each frame, and shows it while there is nothing else to show.
+- `add` is given [the name of what is ahead](hud.md#the-name-of-what-is-ahead-here) in each frame, and shows it while
+  there is nothing else to show.
 
 Both installs have the art, so the bar can show a game of Steam too. It then shows the damage that the player does and
 no other combat text. Two things differ from the Collector's Edition:

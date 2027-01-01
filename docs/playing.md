@@ -97,8 +97,9 @@ list says otherwise. Behind some of them [the creatures stand still](systems/ui/
 
 Some things are on the screen without a window:
 
-- What you [received or learned](systems/inventory.md#what-this-engine-does) appears at the upper left for 5 seconds. Steam has
-  [its own notices](systems/ui/notices.md#the-notices-of-steam-here).
+- What you [received or learned](systems/inventory.md#what-this-engine-does) appears on [the bar](systems/ui/notices.md#the-message-bar) at
+  the bottom in the Collector's Edition, with the damage that you do and the name of what you could use. Steam has [its own
+  notices](systems/ui/notices.md#the-notices-of-steam-here), and numbers that rise over whom an attack hits.
 - Your hit points are in [the status bar](systems/ui/player-frame.md#the-status-bar) or, in Steam, [the player
   frame](systems/ui/player-frame.md#the-player-frame). The plain version is a line at the lower left.
 - When you are dead you cannot save. Home loads your last quick save.

@@ -308,7 +308,7 @@ std::string text_of(const std::exception& error, const std::filesystem::path& fi
 Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass, data::UiChoice skins,
        VkFormat colour_format)
     : item_table_(&game.tables.items), character_rules_(&game.tables.character_rules),
-      spells_(&game.tables.spells), steam_version_(game.install.is_steam_version()),
+      spells_(&game.tables.spells), tables_(&game.tables), steam_version_(game.install.is_steam_version()),
       has_both_versions_(game.other_version.has_value()),
       strings_(names_in<formats::StringTable>(game, "D6STRING.DAT")),
       strings_with_places_(names_in<formats::StringTable>(game, "D6STRING.DAT", true)),
