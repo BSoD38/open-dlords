@@ -5,6 +5,7 @@
 #include "engine/formats/al_texture.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/io.h"
+#include "engine/level/gear.h"
 
 #include <algorithm>
 #include <concepts>
@@ -84,11 +85,17 @@ void ModelLibrary::load_resident() {
         add(models, entry.file);
         add_all(entry.animations);
     };
+    const auto gear = tables_->gear();
     for (const auto& player_body : tables_->body_textures.player_bodies) {
         const auto& body_type = tables_->bodies.body_type(static_cast<std::size_t>(player_body.body_type));
         add(models, body_type.model.file);
         for (std::uint8_t style = 0; style < data::BodyTable::style_count; ++style) {
             add_all(tables_->bodies.animations(body_type, style));
+        }
+        for (std::size_t look = 0; look < data::Look::count; ++look) {
+            if (const auto hair = level::hair_of(player_body.body_type, data::Look::numbered(look), 0, gear)) {
+                add(models, tables_->item_models.find(hair->model)->file);
+            }
         }
     }
     const auto [props, body_types] = frequent_models(*install_, *tables_, frequent);

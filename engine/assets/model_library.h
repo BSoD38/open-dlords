@@ -30,9 +30,9 @@ public:
     ModelLibrary(const Install& install, const Tables& tables);
 
     // Loads the files that are needed at once or often and keeps them in memory as long as the library exists: the
-    // body types of player characters, the props and body types in many parts of the world, and the models of effects,
-    // each with all their animations. Every function below then takes them from memory. The textures of effects
-    // follow on another thread. To be called before other threads use the library.
+    // body types of player characters with their hair, the props and body types in many parts of the world, and the
+    // models of effects, each with all their animations. Every function below then takes them from memory. The
+    // textures of effects follow on another thread. To be called before other threads use the library.
     void load_resident();
     // Keeps every file that is read from now on in memory too, for tests that load the same scenes many times. To be
     // called before other threads use the library.

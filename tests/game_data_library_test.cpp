@@ -32,6 +32,7 @@
 #include "engine/simulation/actor.h"
 #include "engine/level/creatures.h"
 #include "engine/level/doors.h"
+#include "engine/level/gear.h"
 #include "engine/level/items.h"
 #include "engine/level/level_mesh.h"
 #include "engine/level/lighting.h"
@@ -276,7 +277,8 @@ RELEASE_TEST_CASE("game data: the models that many parts of the world have are c
     }
 }
 
-RELEASE_TEST_CASE("game data: the body types of player characters stay in memory with all their animations") {
+RELEASE_TEST_CASE("game data: the body types of player characters stay in memory with all their animations and "
+                  "their hair") {
     for (const auto& root : install_dirs<Release>()) {
         const LoadedGame game(root);
         const odl::assets::ModelLibrary from_files(game.install, game.tables);
@@ -297,6 +299,8 @@ RELEASE_TEST_CASE("game data: the body types of player characters stay in memory
                     CHECK(std::ranges::all_of(bodies.animations(body_type, style),
                                               [&](const auto& animation) { return kept(animation.file); }));
                 }
+                const auto hair = odl::level::hair_of(static_cast<std::int32_t>(number), {}, 0, game.tables.gear());
+                CHECK((!hair || kept(game.tables.item_models.find(hair->model)->file)));
             }
         }
         CHECK(std::ranges::all_of(game.tables.effects.models, [&](const auto& model) { return kept(model.file); }));

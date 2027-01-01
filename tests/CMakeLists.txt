@@ -205,6 +205,7 @@ if(TARGET odl_render)
         game_play_test.cpp
         game_scene_test.cpp
         scene_fitting_test.cpp
+        scene_hero_figure_test.cpp
         scene_item_models_test.cpp
         scene_portrait_test.cpp
         scene_shown_props_test.cpp

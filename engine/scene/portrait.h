@@ -13,6 +13,7 @@
 
 #include <glm/glm.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 
@@ -105,7 +106,26 @@ struct FigureArea {
 Portrait figure_of(const PortraitSubject& subject, const data::BodyTable& bodies, const FigureShot& figure,
                    const FigureArea& area, float units);
 
-// Either of the two, for a scene that knows the creature and its units.
+// How a version shows a new character on the screen where the player makes it. The camera stands at the origin and
+// looks along z, and the light is the same in both versions.
+struct HeroShot {
+    // How far the camera looks down, and the heading of the hero, of 1,024 to a full turn.
+    float pitch = 0;
+    float heading = 0;
+    // In world units.
+    formats::Vec3 feet;
+    // The rest is in pixels of the screen that the page is laid out for. `middle` is what the camera looks at.
+    float focal_length = 0;
+    glm::vec2 middle{0.0F};
+    glm::vec2 screen{1.0F};
+};
+// 1.5C `004e2d40`, for a screen of 800 by 600. On a larger one the hero stays at the same pixels from the upper left.
+HeroShot collectors_hero(std::size_t body_type, float screen_width, float screen_height);
+// Steam `004fcd90`.
+HeroShot steam_hero(float screen_width, float screen_height);
+Portrait hero_of(const PortraitSubject& subject, const data::BodyTable& bodies, const HeroShot& hero, float units);
+
+// The portrait or the figure, for a scene that knows the creature and its units.
 using TakePortrait = std::function<Portrait(const PortraitSubject&, const data::BodyTable&, float units)>;
 TakePortrait portrait_on(float screen_width, float screen_height, float first_row = player_frame_row);
 TakePortrait figure_in(const FigureShot& figure, const FigureArea& area);

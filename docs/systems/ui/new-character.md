@@ -27,7 +27,7 @@ The rules are in [Character growth](../character-growth.md#making-a-character): 
 |---|---|
 | Race and sex | Nine figures, below. The race Grendol is never offered |
 | Class | Fighter, Mage, Adept, Rogue (`00657908`, Steam `00787460`) |
-| Hand | Left or right, which mirrors the model. A new hero is left-handed |
+| Hand | Left or right. It mirrors the model in play, but not the hero on this screen. A new hero is left-handed |
 | Skin | 3 |
 | Hair style | 7 for a man of the humans or the elves, 3 for a woman of them and for a Dwarf, none for the others |
 | Hair colour | 4, for a human, an elf or a Dwarf |
@@ -268,8 +268,11 @@ the kit is given, and the hero is written to place 0 of `ROSTER.DAT` (0xBABE byt
 ## The hero on the screen
 
 Both versions draw the model of the hero with [its looks](../monsters-and-items.md#the-looks-of-a-player-character), under a
-camera and a light of their own (1.5C `004e2d40` and `004e2890`, Steam `004fcd90` and `004fc8c0`). Every change of the looks
-shows at once, and the player cannot turn the hero.
+camera and a light of their own (1.5C `004e2d40` and `004e2890`, Steam `004fcd90` and `004fc8c0`). Every change of the skin
+and the hair shows at once, and the player cannot turn the hero.
+
+**The hero stands at ease.** It plays one animation without end, number 0 of its body type (`PCHM_Idle_DEFAULT` for a human
+man). The screen loads no other (1.5C `004e2c60`, Steam `004fccb0`).
 
 The hero does not wear the kit. The body has a fixed set of clothes, which are textures (`004e2a00`, Steam `004fca30`): armour
 of kind 2 on four of [the five parts](../monsters-and-items.md#the-textures-of-a-player) and of kind 0 on the third. One model is
@@ -293,8 +296,8 @@ Lengths are in world units, and angles in 1,024 to the full turn. The camera sta
 |---|---|---|---|---|---|---|
 | To the left | 738 | 746 | 727 | 748 | 747 | 739 |
 
-The places on the screen are worked out from the numbers above. The Collector's Edition has other numbers for its wider
-screen modes, which keep the hero in the frame.
+The places on the screen are worked out from the numbers above. The Collector's Edition has other numbers for four larger
+screen modes. They keep the hero as large, in pixels, and at the same pixels from the upper left corner.
 
 ## The choice of a heraldry in play
 
@@ -375,11 +378,13 @@ heraldries. The screen itself keeps nothing else. A window of a heraldry that is
 
 A plain window stands in for the screen: `Ui::show_character_creation` (`game/ui.cpp`) asks for the name, the race, the sex,
 the hand, the skin, the hair style, the hair colour, the class and the heraldry, and `rules::new_character` makes the hero.
-Its points are spent in play. There is no hero to see and no file of heroes; the saved games are listed in the same
-window.
+Its points are spent in play. There is no file of heroes; the saved games are listed in the same window.
 
 - `rules::hair_styles_of` gives the number of hair styles of a race and sex, 0 for a race without hair, and
   `rules::first_look` the look that a new hero starts with.
+- `scene::HeroFigure` draws [the hero](#the-hero-on-the-screen) for both versions, straight over what the screen shows, and
+  `scene::steam_hero` and `scene::collectors_hero` give the camera and the place. The second keeps the hero at its pixels on
+  a screen of any size. The plain window does not show the hero.
 - `rules::offered_heraldries` gives [the offer](#the-choice-of-a-heraldry-in-play) of a rank, and the window shows that of
   rank 0.
 
@@ -410,8 +415,5 @@ The pointer does not move to its place on the page.
 
 ## Open points
 
-- Which animation the hero plays on the screen was not read.
-- Whether a player of the Steam version can always reach the pointer to press Done, once the conversation has ended, was
-  not tried.
-- The numbers of the hero for the wide screen modes of the Collector's Edition are not listed here.
+- Whether a player in Steam can always reach the pointer to press Done, once the conversation has ended, was not tried.
 - No place or colour was compared with the running games.

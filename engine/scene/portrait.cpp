@@ -5,6 +5,7 @@
 #include "engine/simulation/creature_animation.h"
 #include "engine/simulation/walking.h"
 
+#include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
@@ -32,6 +33,10 @@ constexpr level::Colour light_colour{1.0F, 240.0F / 255.0F, 224.0F / 255.0F};
 constexpr float range_per_radius = 32.0F;
 constexpr float near_plane = 64.0F;
 constexpr float far_plane = 65536.0F;
+
+// Of a new character.
+constexpr Vec3 hero_light{-1024.0F, 1552.0F, 1440.0F};
+constexpr float hero_light_range = 65536.0F;
 
 // The larger of the head's width and height takes this much of the portrait's width: about what the game has for the
 // head of a human on a screen 1,280 pixels wide.
@@ -115,7 +120,7 @@ std::optional<Head> head_seen_from(const Vec3& camera, const model::Drawable& bo
 
 // Everything of the portrait but its camera.
 Portrait lit_portrait(const PortraitSubject& subject, const data::BodyTable& bodies, const PortraitShot& shot,
-                      float units) {
+                      float light_range, float units) {
     Portrait portrait;
     portrait.turned = subject.creature;
     portrait.turned.heading = shot.heading;
@@ -124,7 +129,7 @@ Portrait lit_portrait(const PortraitSubject& subject, const data::BodyTable& bod
     const auto& transform = portrait.turned.transform;
     const glm::vec3 centre(render::ModelRenderer::axis_conversion() * glm::make_mat4(transform.data()) *
                            subject.centre);
-    const level::PointLight light{shot.light, range_per_radius * subject.radius, light_colour, false, true};
+    const level::PointLight light{shot.light, light_range, light_colour, false, true};
     const level::InReach reaches{0, 1.0F};
     const auto lighting = level::lighting_by({&reaches, 1}, {&light, 1}, {centre.x, centre.y, centre.z}, subject.radius,
                                              subject.factors, subject.is_player);
@@ -165,7 +170,7 @@ Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodi
                      float first_row) {
     const auto& feet = subject.creature.position;
     const auto shot = portrait_shot(feet, subject.creature.heading);
-    auto portrait = lit_portrait(subject, bodies, shot, units);
+    auto portrait = lit_portrait(subject, bodies, shot, range_per_radius * subject.radius, units);
     const auto& transform = portrait.turned.transform;
 
     auto camera = shot.camera;
@@ -211,7 +216,7 @@ Portrait figure_of(const PortraitSubject& subject, const data::BodyTable& bodies
     shot.heading =
         std::fmod(simulation::heading_towards(feet, shot.camera) + figure.turned_past_the_camera + turn, turn);
 
-    auto portrait = lit_portrait(subject, bodies, shot, units);
+    auto portrait = lit_portrait(subject, bodies, shot, range_per_radius * subject.radius, units);
     const float focal_length = screen.x / figure.zoom;
     const glm::vec2 size{area.width, area.height};
     const auto middle = (glm::vec2(area.x, area.y) + size / 2.0F) / screen * 2.0F - 1.0F;
@@ -224,6 +229,42 @@ Portrait figure_of(const PortraitSubject& subject, const data::BodyTable& bodies
                                                               far_plane * units) *
                            glm::lookAtLH(glm::vec3(0.0F), as_glm(ahead * -1.0F), glm::vec3(0.0F, 1.0F, 0.0F)),
                        glm::dvec3(as_glm(shot.camera * units))};
+    return portrait;
+}
+
+HeroShot collectors_hero(std::size_t body_type, float screen_width, float screen_height) {
+    const auto to_the_left = [&] {
+        switch (body_type) {
+        case 30: return 738.0F;
+        case 32: return 746.0F;
+        case 33:
+        case 76: return 727.0F;
+        case 64: return 747.0F;
+        case 65: return 739.0F;
+        default: return 748.0F;
+        }
+    }();
+    return {30.0F, 512.0F, {-to_the_left, -946.0F, 3705.0F}, 800.0F / camera::collectors_zoom, {400.0F, 300.0F},
+            {screen_width, screen_height}};
+}
+
+HeroShot steam_hero(float screen_width, float screen_height) {
+    const float ahead = (0.8F - screen_height / screen_width) / 0.2F * 648.0F + 2810.0F;
+    const glm::vec2 screen{screen_width, screen_height};
+    return {13.0F, 567.0F, {675.0F, -1008.0F, ahead}, std::max(screen_width, screen_height) / camera::steam_zoom,
+            screen / 2.0F, screen};
+}
+
+Portrait hero_of(const PortraitSubject& subject, const data::BodyTable& bodies, const HeroShot& hero, float units) {
+    auto portrait = lit_portrait(subject, bodies, {{}, hero_light, hero.heading}, hero_light_range, units);
+    const auto middle = hero.middle / hero.screen * 2.0F - 1.0F;
+    const float pitch = hero.pitch / simulation::heading_units_per_turn * glm::two_pi<float>();
+    portrait.camera.view_projection =
+        glm::translate(glm::mat4(1.0F), glm::vec3(middle, 0.0F)) *
+        render::ModelRenderer::perspective(2.0F * std::atan(hero.screen.y / 2.0F / hero.focal_length),
+                                           hero.screen.x / hero.screen.y, near_plane * units, far_plane * units) *
+        glm::lookAtLH(glm::vec3(0.0F), {0.0F, -std::sin(pitch), std::cos(pitch)}, glm::vec3(0.0F, 1.0F, 0.0F));
+    portrait.camera.position = glm::dvec3(0.0);
     return portrait;
 }
 

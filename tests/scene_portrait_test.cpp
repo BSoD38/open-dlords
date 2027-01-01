@@ -310,6 +310,29 @@ TEST_CASE("Steam's equipment window sees the player from further off, turned to 
     CHECK((feet.y + 1.0F) * 512.0F == doctest::Approx(152.0F + 497.0F).epsilon(0.005));
 }
 
+TEST_CASE("a new character stands with its feet on the place of its version's screen, and a wider screen of the "
+          "Collector's Edition moves nothing") {
+    Standing standing("Bip01 Head");
+    const auto feet_of = [&](const scene::HeroShot& hero) {
+        standing.subject.creature.position = hero.feet;
+        const auto portrait = scene::hero_of(standing.subject, standing.bodies, hero, 1.0F);
+        CHECK(portrait.turned.heading == hero.heading);
+        CHECK(portrait.light.position == glm::vec3(-1024.0F, 1552.0F, 1440.0F));
+        const auto seen = on_the_portrait(portrait, hero.feet, 1.0F);
+        return (glm::vec2(seen) + 1.0F) / 2.0F * hero.screen;
+    };
+    const auto steam = feet_of(scene::steam_hero(1280.0F, 1024.0F));
+    CHECK(steam.x == doctest::Approx(871.0F).epsilon(0.001));
+    CHECK(steam.y == doctest::Approx(779.0F).epsilon(0.001));
+    // Further off, and so as large against the height of the screen as before.
+    CHECK(scene::steam_hero(1920.0F, 1080.0F).feet.z == doctest::Approx(3579.5F));
+    for (const float width : {800.0F, 1066.0F}) {
+        const auto collectors = feet_of(scene::collectors_hero(30, width, 600.0F));
+        CHECK(collectors.x == doctest::Approx(303.0F).epsilon(0.002));
+        CHECK(collectors.y == doctest::Approx(333.0F).epsilon(0.002));
+    }
+}
+
 TEST_CASE("one warm light from the front and above is all that lights a portrait") {
     Standing standing("HelmBase");
     const auto portrait = scene::portrait_of(standing.subject, standing.bodies, 0.2F, 1.0F);
