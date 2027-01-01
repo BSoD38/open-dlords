@@ -32,6 +32,9 @@ std::int32_t item_on_quick_slot(const data::Character& character, std::size_t sl
 // The item that a use of the slot takes: a worn one before others. Empty when the player has none.
 std::optional<std::size_t> place_of_quick_slot(const data::Character& character, std::size_t slot,
                                                const data::ItemTable& items, bool steam_version);
+// The same for the number of the item, which need not be on a slot.
+std::optional<std::size_t> place_of_quick_item(const data::Character& character, std::int32_t item,
+                                               const data::ItemTable& items, bool steam_version);
 // The number that the slot shows: uses left in the Collector's Edition (`004de9d0`), and the amount of a potion or a
 // scroll in the Steam version (`004f9f90`). Empty for any other item there, and when the player has none.
 std::optional<int> count_on_quick_slot(const data::Character& character, std::size_t slot,

@@ -348,10 +348,11 @@ private:
 
     // In ui_quick_keys.cpp: the quick keys of the Collector's Edition.
     void load_quick_keys(const Game& game);
-    bool shows_quick_keys() const;
+    bool has_quick_keys_beside_the_pack() const;
     odl::ui::QuickKeys::State shown_quick_keys(const Play& play) const;
     // The place in `Character::carried` of the item that the pointer is over on the panel.
     std::optional<std::size_t> under_the_quick_keys(const Play& play, float width, float height) const;
+    // Adds the panel beside the pack, and in play while a spell is ready.
     void add_quick_keys(const Play& play, float width, float height);
     void describe_quick_key(const Play& play, float width, float height);
     void put_on_a_quick_key(std::size_t key, Play& play);

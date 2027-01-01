@@ -35,6 +35,7 @@ constexpr std::array commands{
     Command{"attack", "+actionbutton", "+actionbutton"},
     Command{"use", "run_toggle", "object_action"},
     Command{"swap_weapon", "attack_mode", "swap_weapon"},
+    Command{"ready_spell", "split_party", ""},
     Command{"cycle_target", "", "target_cycle"},
     Command{"camera", "+safemode_override", ""},
     Command{"camera_nearer", "+cam_swingleft", "+cam_zoomin"},

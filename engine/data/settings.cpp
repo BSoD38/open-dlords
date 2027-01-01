@@ -50,6 +50,7 @@ std::vector<DefaultKeys> make_default_keys() {
         {"use", {"Left Shift", "Right Shift"}},
         {"swap_weapon", {"Q"}},
         {"cast", {"R"}},
+        {"ready_spell", {"F"}},
         {"cycle_target", {"Tab"}},
         {"camera", {"Left Ctrl", "Right Ctrl"}},
         {"camera_nearer", {"Delete"}},

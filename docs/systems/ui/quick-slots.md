@@ -345,9 +345,6 @@ game allows. `Controls::quick_slot_of` turns a key into a slot. `Ui::press_quick
 is open holds it back. Once a frame, `Play::use_pressed_quick_slot` uses the item or casts its spell, as a press in the
 pack does (`Play::use_or_cast`). `Play::advance` empties the slots of the Collector's Edition whose item is gone.
 
-One thing differs from the Collector's Edition: a key with a spell that attacks casts the spell at once. No spell is
-[made ready](#a-spell-that-is-ready).
-
 A slot here has the number of the item, not its place in the pack, which differs from both games:
 
 - The slot stands for every item with that number. A use takes an item that is worn, or else the first one that the
@@ -369,8 +366,28 @@ connects it to the game: what the panel shows, the description of what the point
 the pack (`Ui::put_on_a_quick_key`), which [is heard](../audio.md#interface).
 
 The panel belongs to no role, as the action bar of Steam does not. It shows with the pack of the Collector's Edition, and
-a game of Steam never shows that pack. What differs from the game:
+a game of Steam never shows that pack.
 
+**A spell that attacks is made ready** by its key, or by a press on it in the pack or on the panel. Nothing is cast yet,
+and no charge is taken. While the spell is ready, the panel is on the screen in play, and every press of the attack
+button casts the spell:
+
+| | |
+|---|---|
+| The attack button | Casts the spell. With a breakable prop ahead and no enemy, it hits the prop instead. Without a charge, sound 22 is heard and the spell stays ready |
+| F, the action `ready_spell` | Puts the spell away. With none ready, it makes ready the spell of the last time, or else that of the first key with a spell that attacks |
+| Q, the action `swap_weapon` | Puts the spell away. With none ready, it changes the weapon |
+| An oil, or the spells 29, 39 and 40 | Put the spell away once they are used |
+
+`Play::make_ready` makes a spell ready, `Play::has_a_ready_spell` says whether one is, and `Play::toggle_ready_spell` is
+the key F. The weapon stays in the hand, as in the game. A press waits until the player is free, but a press of the
+attack button in the meantime is lost.
+
+What differs from the game:
+
+- A saved game of this engine does not keep which spell was ready, and that of the original is not read. After loading,
+  no spell is ready.
+- R casts the last spell again, at once, and the plain window of the spells casts at once too. Neither is in the game.
 - The plain window of what is carried cannot put an item on a key.
 - There is no page of the camp yet, which shows the panel too.
 

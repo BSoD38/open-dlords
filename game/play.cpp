@@ -379,10 +379,22 @@ rules::Refusal Play::use_or_cast(std::size_t place) {
     if (steam_version_ && player().movement.stands_firm()) {
         return rules::Refusal::Busy;
     }
-    if (spell_book_.spell_of(carried) != nullptr) {
-        return cast(place);
+    const auto use_effect = game_.tables.items.item(static_cast<std::size_t>(carried.item)).use_effect;
+    if (const auto* spell = spell_book_.spell_of(carried)) {
+        if (!steam_version_ && use_effect == data::ItemRecord::AttackSpell) {
+            return make_ready(place);
+        }
+        constexpr std::array<std::uint16_t, 3> back_to_the_weapon{29, 39, 40};
+        const bool puts_the_ready_spell_away = use_effect == data::ItemRecord::EnchantHeldWeapon ||
+                                               std::ranges::find(back_to_the_weapon, spell->number) !=
+                                                   back_to_the_weapon.end();
+        const auto refusal = cast(place);
+        if (refusal == rules::Refusal::None && puts_the_ready_spell_away) {
+            spell_is_ready_ = false;
+        }
+        return refusal;
     }
-    if (game_.tables.items.item(static_cast<std::size_t>(carried.item)).use_effect == 0) {
+    if (use_effect == 0) {
         return rules::Refusal::None;
     }
     const auto now = simulation().state_of_the_caster();
@@ -395,15 +407,70 @@ rules::Refusal Play::use_or_cast(std::size_t place) {
     return simulation().use_item(place) ? rules::Refusal::None : rules::Refusal::Busy;
 }
 
+// 1.5C `00424070`: it takes no charge and asks for none.
+rules::Refusal Play::make_ready(std::size_t place) {
+    const auto number = character_.carried[place].item;
+    const auto now = simulation().state_of_the_caster();
+    if (player().dead()) {
+        return rules::Refusal::Dead;
+    }
+    if (now.held) {
+        return rules::Refusal::Held;
+    }
+    if (now.busy) {
+        return rules::Refusal::Busy;
+    }
+    if (now.silenced && rules::school_of(game_.tables.items.item(static_cast<std::size_t>(number)))) {
+        return rules::Refusal::Silenced;
+    }
+    ready_spell_ = number;
+    spell_is_ready_ = true;
+    return rules::Refusal::None;
+}
+
+std::optional<std::size_t> Play::place_of_ready_spell() const {
+    return rules::place_of_quick_item(character_, ready_spell_, game_.tables.items, steam_version_);
+}
+
+// 1.5C `00443e00`.
+void Play::toggle_ready_spell() {
+    if (steam_version_) {
+        return;
+    }
+    if (spell_is_ready_) {
+        swaps_weapons_ = true;
+        return;
+    }
+    const auto& items = game_.tables.items;
+    std::optional<std::size_t> place = place_of_ready_spell();
+    for (std::size_t slot = 0; !place && slot < rules::quick_slot_count(steam_version_); ++slot) {
+        const auto item = rules::item_on_quick_slot(character_, slot, items, steam_version_);
+        if (item != 0 && items.item(static_cast<std::size_t>(item)).use_effect == data::ItemRecord::AttackSpell) {
+            place = rules::place_of_quick_slot(character_, slot, items, steam_version_);
+        }
+    }
+    if (place) {
+        pressed_item_ = character_.carried[*place].item;
+    }
+}
+
+void Play::press_quick_slot(std::size_t slot) {
+    const auto item = rules::item_on_quick_slot(character_, slot, game_.tables.items, steam_version_);
+    if (item != 0) {
+        pressed_item_ = item;
+    }
+}
+
 rules::Refusal Play::use_pressed_quick_slot() {
     using enum rules::Refusal;
     constexpr std::uint16_t charge = 142;
-    if (!pressed_quick_slot_) {
-        return None;
+    if (std::exchange(casts_ready_spell_, false)) {
+        const auto ready = place_of_ready_spell();
+        return ready ? cast(*ready) : NoCharge;
     }
     const auto& items = game_.tables.items;
-    const auto slot = *std::exchange(pressed_quick_slot_, std::nullopt);
-    const auto place = rules::place_of_quick_slot(character_, slot, items, steam_version_);
+    const auto item = std::exchange(pressed_item_, 0);
+    const auto place = rules::place_of_quick_item(character_, item, items, steam_version_);
     if (!place) {
         return None;
     }
@@ -411,7 +478,7 @@ rules::Refusal Play::use_pressed_quick_slot() {
         const auto refusal = use_or_cast(*place);
         // 1.5C `0049a4a0`: the press waits.
         if (refusal == Busy || refusal == Held) {
-            pressed_quick_slot_ = slot;
+            pressed_item_ = item;
         }
         return refusal;
     }
@@ -597,7 +664,10 @@ void Play::load(const data::Save& save) {
     day_ = save.day;
     hour_ = save.hour;
     swaps_weapons_ = false;
-    pressed_quick_slot_.reset();
+    pressed_item_ = 0;
+    ready_spell_ = 0;
+    spell_is_ready_ = false;
+    casts_ready_spell_ = false;
     spoken_lines_.silence();
     said_.clear();
     character_ = std::move(character);
@@ -688,8 +758,15 @@ void Play::advance(float seconds, const Controls::Input& input) {
             steering.strikes = false;
         }
     }
+    if (steering.strikes && spell_is_ready_) {
+        casts_ready_spell_ = true;
+        steering.strikes = false;
+    }
+    // 1.5C `00419060`.
     if (swaps_weapons_ && player().can_use_items()) {
-        inventory_.swap_weapons(character_);
+        if (!std::exchange(spell_is_ready_, false)) {
+            inventory_.swap_weapons(character_);
+        }
         swaps_weapons_ = false;
     }
     rules::empty_gone_quick_slots(character_, game_.tables.items, steam_version_);

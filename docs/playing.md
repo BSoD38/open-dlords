@@ -42,18 +42,19 @@ start, and you can change most of them there. All commands for moving are in [pl
 | Mouse wheel, Delete, End | Moves the camera closer or further away |
 | Space | Jumps |
 | Shift | Uses what is ahead, picks up what lies there, or talks to somebody |
-| Left mouse button, Numpad 1 | Attacks |
+| Left mouse button, Numpad 1 | Attacks, or casts the spell that is ready |
 | Right mouse button, Numpad 3 | Raises the guard |
 | Q | Swaps between the melee and the ranged weapon |
 | R | Casts the last spell again |
-| 1 to 8; in Steam 1 to =, and F1 to F12 | Uses [a quick slot](systems/ui/quick-slots.md#what-this-engine-does) |
+| 1 to 8; in Steam 1 to =, and F1 to F12 | Uses [a quick slot](systems/ui/quick-slots.md#what-this-engine-does). In the pack of the Collector's Edition, puts the item under the pointer on the key |
+| F | In the Collector's Edition, makes [a spell ready](systems/ui/quick-slots.md#the-quick-keys-of-the-collectors-edition-here) or puts it away. Q puts it away too |
 | Tab | In Steam, goes to [the next target](systems/ui/hud.md#who-is-the-target) |
 | I | What the character carries |
 | C | The character page; in Steam the equipment |
 | V | In Steam, classes and skills |
 | B | Spells |
 | L | Quests |
-| F | Opens or closes all doors of the level (for testing) |
+| O | Opens or closes all doors of the level (for testing) |
 | Insert, Home | [Saves, and loads](formats/engine-saves.md#what-the-game-program-does) the quick save |
 | Pause | Opens the settings |
 | Escape | Closes a window, ends a conversation, or clears the target in Steam. Otherwise it opens the menu, where you save and quit |
@@ -112,7 +113,8 @@ Some things are on the screen without a window:
   notices](systems/ui/notices.md#the-notices-of-steam-here), and numbers that rise over whom an attack hits.
 - In the Collector's Edition, [the quick keys](systems/ui/quick-slots.md#the-quick-keys-of-the-collectors-edition-here)
   are on a panel under the pack. To put a spell, a potion or a scroll on one, point at it in the pack and press a key
-  from 1 to 8. Click it on the panel to use it.
+  from 1 to 8. Click it on the panel to use it. A spell that attacks is only made ready by its key: the attack button
+  then casts it, and the panel stays on the screen until you put the spell away with F or Q.
 - In Steam, [the action bar](systems/ui/quick-slots.md#the-action-bar-of-steam-here) is at the bottom. While a window or
   a bag is open, click a slot to use it, drag an item onto one, take it off with a right click, and open the windows,
   the bags and the menu with its buttons.

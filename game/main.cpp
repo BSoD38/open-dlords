@@ -301,6 +301,9 @@ int play(const Options& options) {
             case Controls::Command::Cast:
                 ui.sounds().cast(play.cast_again());
                 break;
+            case Controls::Command::ReadySpell:
+                play.toggle_ready_spell();
+                break;
             case Controls::Command::CycleTarget:
                 play.cycle_target();
                 break;

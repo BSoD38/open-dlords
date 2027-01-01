@@ -212,8 +212,8 @@ the object ahead of the player, and `+cam_swingleft` brings the camera nearer.
 | `realtime_turnbase` | EQUIP & INVENTORY | E | |
 | `group_party` | CHARACTER STATS | C | |
 | `cam_swinglock` | QUEST LOG | L | |
-| `attack_mode` | QUICK WEAPON | Q | Changes between the [melee and the ranged weapon](../systems/inventory.md#the-melee-and-the-ranged-weapon) (`00415850`, `00419060`) |
-| `split_party` | FAST MAGIC MENU | F | |
+| `attack_mode` | QUICK WEAPON | Q | Changes between the [melee and the ranged weapon](../systems/inventory.md#the-melee-and-the-ranged-weapon), or puts [a spell that is ready](../systems/ui/quick-slots.md#a-spell-that-is-ready) away (`00415850`, `00419060`) |
+| `split_party` | FAST MAGIC MENU | F | Opens no menu: makes [a spell ready](../systems/ui/quick-slots.md#a-spell-that-is-ready), or puts it away (`00415830`, `00443e00`) |
 | `pc_kill` | REVIVE | R | |
 | `hotkey_talk` | CHAT (MULTIPLAYER) | Return | |
 | `quit_game` | OPTIONS MENU | Escape | |
@@ -378,9 +378,9 @@ and `saves`. `odl::data::Settings` reads and writes it:
   does not have is an error, and so is a key that SDL has no name for.
 
 The actions are `forward`, `back`, `left`, `right`, `turn_left`, `turn_right`, `look_up`, `look_down`, `jump`,
-`attack`, `block`, `use`, `camera`, `camera_nearer`, `camera_farther`, `menu`, `swap_weapon`, `cycle_target`, `cast`,
-`quick_save`, `quick_load`, and `quick_slot_1` to `quick_slot_24`. `attack` is the action button and `block` the block
-button.
+`attack`, `block`, `use`, `camera`, `camera_nearer`, `camera_farther`, `menu`, `swap_weapon`, `ready_spell`,
+`cycle_target`, `cast`, `quick_save`, `quick_load`, and `quick_slot_1` to `quick_slot_24`. `attack` is the action button
+and `block` the block button.
 
 Some actions have no command in the original game:
 
@@ -388,6 +388,8 @@ Some actions have no command in the original game:
 - The [quick slots](../systems/ui/quick-slots.md) have keys that are fixed in both versions: 1 to 9, 0, - and =, then
   F1 to F12. The Collector's Edition has the first 8 slots.
 - The Collector's Edition has no command for `cycle_target`, which is Tab and does nothing in its games.
+- Steam has no command for `ready_spell`, which is F and does nothing in its games. The command of the Collector's
+  Edition is `split_party`.
 
 If a key of one of these actions has another action as well, the key does the other action.
 

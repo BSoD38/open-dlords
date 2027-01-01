@@ -156,9 +156,11 @@ TEST_CASE("the keys of the game become those of the engine's actions") {
         take_keys(settings,
                   script("bind e run_toggle\nbind K_NUMPAD8 +forward\nbind K_HOME +cam_swingleft\n"
                          "bind K_INS +cam_zoomin\nbind q quit_game\nbind K_TILDE +safemode_override\n"
-                         "bind g +actionbutton\nbind h +blockbutton\nbind x attack_mode\nbind z swap_weapon\n"),
+                         "bind g +actionbutton\nbind h +blockbutton\nbind x attack_mode\nbind z swap_weapon\n"
+                         "bind j split_party\n"),
                   false);
         CHECK(settings.keys["swap_weapon"] == Keys{"X"});
+        CHECK(settings.keys["ready_spell"] == Keys{"J"});
         CHECK(settings.keys["use"] == Keys{"E"});
         CHECK(settings.keys["attack"] == Keys{"G"});
         CHECK(settings.keys["block"] == Keys{"H"});

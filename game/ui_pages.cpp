@@ -165,6 +165,7 @@ void Ui::add_pages(const Play& play, float width, float height) {
         return;
     }
     pack_ = {};
+    add_quick_keys(play, width, height);
     if (shows_lock_screen(play)) {
         add_lock_screen(play, width, height);
     }

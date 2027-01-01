@@ -46,24 +46,34 @@ ui::QuickKeys::State Ui::shown_quick_keys(const Play& play) const {
         const std::size_t icon = item.small_icon < icon_count ? item.small_icon : 0;
         shown.keys[key] = {.icon = small_icons_[is_grey ? icon_count + icon : icon], .count = count};
     }
+    if (const auto place = play.place_of_ready_spell()) {
+        const auto& carried = character.carried[*place];
+        const auto& book = play.spell_book();
+        shown.large = {.icon = pack_icon(carried),
+                       .name = descriptions_.name(carried),
+                       .count = book.casts_left(character, carried, *book.spell_of(carried)).value_or(0)};
+    }
     return shown;
 }
 
-bool Ui::shows_quick_keys() const {
+bool Ui::has_quick_keys_beside_the_pack() const {
     return quick_keys_ && shows_pack() && pack_.tab != static_cast<std::size_t>(rules::PackTab::Equip);
 }
 
 std::optional<std::size_t> Ui::under_the_quick_keys(const Play& play, float width, float height) const {
     using ui::QuickKeys;
-    if (!shows_quick_keys()) {
+    if (!has_quick_keys_beside_the_pack()) {
         return std::nullopt;
     }
     const auto key = QuickKeys::under(shown_quick_keys(play), pointer_.x, pointer_.y, width, height);
+    if (key == QuickKeys::large_field) {
+        return play.place_of_ready_spell();
+    }
     return key ? rules::place_of_quick_slot(play.character(), *key, *item_table_, steam_version_) : std::nullopt;
 }
 
 void Ui::add_quick_keys(const Play& play, float width, float height) {
-    if (shows_quick_keys()) {
+    if (has_quick_keys_beside_the_pack() || (play.has_a_ready_spell() && !takes_keys())) {
         quick_keys_->add(sprites_, shown_quick_keys(play), width, height);
     }
 }
@@ -80,7 +90,7 @@ void Ui::describe_quick_key(const Play& play, float width, float height) {
 // 1.5C `004dda86`.
 void Ui::put_on_a_quick_key(std::size_t key, Play& play) {
     keep_the_pack_in_step(play);
-    if (key >= ui::QuickKeys::key_count || !shows_quick_keys() || drawn_on_.height == 0) {
+    if (key >= ui::QuickKeys::key_count || !has_quick_keys_beside_the_pack() || drawn_on_.height == 0) {
         return;
     }
     auto shown = shown_pack(play);

@@ -62,7 +62,12 @@ std::int32_t item_on_quick_slot(const Character& character, std::size_t slot, co
 
 std::optional<std::size_t> place_of_quick_slot(const Character& character, std::size_t slot,
                                                const data::ItemTable& items, bool steam_version) {
-    const auto item = item_on_quick_slot(character, slot, items, steam_version);
+    return place_of_quick_item(character, item_on_quick_slot(character, slot, items, steam_version), items,
+                               steam_version);
+}
+
+std::optional<std::size_t> place_of_quick_item(const Character& character, std::int32_t item,
+                                               const data::ItemTable& items, bool steam_version) {
     std::optional<std::size_t> found;
     for (std::size_t place = 0; place < character.carried.size(); ++place) {
         const auto& carried = character.carried[place];

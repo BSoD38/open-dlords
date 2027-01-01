@@ -45,8 +45,9 @@ Controls::Controls(const odl::data::Settings& settings, bool steam_version)
     for (std::size_t slot = 0; slot < odl::data::Character::quick_slot_count; ++slot) {
         bind(odl::data::Settings::quick_slot_action(slot), Action::QuickSlot, slot);
     }
-    constexpr std::array<std::pair<std::string_view, Action>, 21> actions{{
+    constexpr std::array<std::pair<std::string_view, Action>, 22> actions{{
         {"cycle_target", Action::CycleTarget},
+        {"ready_spell", Action::ReadySpell},
         {"quick_save", Action::QuickSave},
         {"quick_load", Action::QuickLoad},
         {"swap_weapon", Action::SwapWeapon},
@@ -157,10 +158,10 @@ Controls::Command Controls::handle(const SDL_Event& event) {
     if (!event.key.down || event.key.repeat) {
         return Command::None;
     }
-    if (event.key.scancode == SDL_SCANCODE_F) {
+    const auto action = action_of_[event.key.scancode];
+    if (action == Action::None && event.key.scancode == SDL_SCANCODE_O) {
         return Command::Doors;
     }
-    const auto action = action_of_[event.key.scancode];
     press(action, event.key.timestamp);
     switch (action) {
     case Action::Jump:
@@ -175,6 +176,8 @@ Controls::Command Controls::handle(const SDL_Event& event) {
         return Command::SwapWeapon;
     case Action::Cast:
         return Command::Cast;
+    case Action::ReadySpell:
+        return Command::ReadySpell;
     case Action::CycleTarget:
         return Command::CycleTarget;
     case Action::CameraNearer:

@@ -413,8 +413,9 @@ TEST_CASE("a jump is asked for once, a player always runs, and a key does what t
 
     CHECK(controls.handle(key(SDL_SCANCODE_LSHIFT, true)) == Controls::Command::Use);
     CHECK(controls.handle(key(SDL_SCANCODE_LSHIFT, true, true)) == Controls::Command::None);
-    CHECK(controls.handle(key(SDL_SCANCODE_F, true)) == Controls::Command::Doors);
-    CHECK(controls.handle(key(SDL_SCANCODE_F, true, true)) == Controls::Command::None);
+    CHECK(controls.handle(key(SDL_SCANCODE_F, true)) == Controls::Command::ReadySpell);
+    CHECK(controls.handle(key(SDL_SCANCODE_O, true)) == Controls::Command::Doors);
+    CHECK(controls.handle(key(SDL_SCANCODE_O, true, true)) == Controls::Command::None);
     CHECK(controls.handle(key(SDL_SCANCODE_Q, true)) == Controls::Command::SwapWeapon);
     CHECK(controls.handle(key(SDL_SCANCODE_TAB, true)) == Controls::Command::CycleTarget);
     CHECK(controls.handle(key(SDL_SCANCODE_TAB, true, true)) == Controls::Command::None);
@@ -433,7 +434,9 @@ TEST_CASE("a jump is asked for once, a player always runs, and a key does what t
     settings.keys["menu"] = {"Home"};
     settings.keys["back"] = {"Q"};
     settings.keys["swap_weapon"] = {"Tab"};
+    settings.keys["block"] = {"O"};
     Controls others(settings);
+    CHECK(others.handle(key(SDL_SCANCODE_O, true)) == Controls::Command::None);
     CHECK(others.handle(key(SDL_SCANCODE_HOME, true)) == Controls::Command::Menu);
     CHECK(others.handle(key(SDL_SCANCODE_E, true)) == Controls::Command::Use);
     CHECK(others.handle(key(SDL_SCANCODE_LSHIFT, true)) == Controls::Command::None);
@@ -5228,7 +5231,24 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
         character.quick_slots = {page};
         play->load(ready);
         const auto& spent = play->character();
+        // In the Collector's Edition the key only makes the spell ready, which shows the panel of the quick keys, and a
+        // strike casts it.
+        const auto light_of_the_panel = [&] { return screen.light_in(900.0F, 870.0F, 1250.0F, 1000.0F); };
+        const auto strike = [&] {
+            Controls::Input input;
+            input.steering.strikes = true;
+            play->advance(frame, input);
+            screen.shown();
+        };
+        const auto light_in_play = light_of_the_panel();
         press(SDL_SCANCODE_1);
+        CHECK(play->has_a_ready_spell() != is_steam_version);
+        if (!is_steam_version) {
+            CHECK(play->player().can_use_items());
+            CHECK(spent.carried.front().spent == 0);
+            CHECK(light_of_the_panel() > light_in_play);
+            strike();
+        }
         CHECK(!play->player().can_use_items());
         CHECK((is_steam_version ? spent.mana < 1000 : spent.carried.front().spent == 1));
         CHECK(ui.sounds().take().empty());
@@ -5236,8 +5256,26 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
         character.mana = 0;
         play->load(ready);
         press(SDL_SCANCODE_1);
+        if (!is_steam_version) {
+            CHECK(ui.sounds().take().empty());
+            strike();
+        }
         CHECK(play->player().can_use_items());
         CHECK(ui.sounds().take() == std::vector<std::int32_t>{22});
+        if (!is_steam_version) {
+            CHECK(play->has_a_ready_spell());
+            play->swap_weapons();
+            screen.shown();
+            CHECK(!play->has_a_ready_spell());
+            CHECK(light_of_the_panel() == light_in_play);
+        }
+        // F takes up the spell of the first key that has one that attacks, and puts it away.
+        play->load(ready);
+        for (const bool is_ready : {true, false, true}) {
+            play->toggle_ready_spell();
+            screen.shown();
+            CHECK(play->has_a_ready_spell() == (is_ready && !is_steam_version));
+        }
 
         // Charge only says that it needs a target.
         if (is_steam_version) {
