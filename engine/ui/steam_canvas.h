@@ -16,9 +16,10 @@ class SteamCanvas {
 public:
     SteamCanvas(std::vector<Sprite>& sprites, const SteamLayout& layout) : sprites_(&sprites), layout_(layout) {}
 
-    void put(std::uint32_t texture, const Rect& source, float x, float y) const {
+    void put(std::uint32_t texture, const Rect& source, float x, float y,
+             const Colour& colour = {1.0F, 1.0F, 1.0F, 1.0F}) const {
         sprites_->push_back(
-            {texture, source, layout_.on_screen({x, y, source.width, source.height}), Filter::Linear});
+            {texture, source, layout_.on_screen({x, y, source.width, source.height}), Filter::Linear, colour});
     }
     // A line of text that stands on `y`.
     void write(const Font& font, std::string_view text, float x, float y,
@@ -27,8 +28,9 @@ public:
                  {layout_.across * scale, layout_.down * scale});
     }
     // With its middle at `x`, by a half of its width that is a whole number.
-    void write_centred(const Font& font, std::string_view text, float x, float y) const {
-        write(font, text, x - half_of(font, text), y);
+    void write_centred(const Font& font, std::string_view text, float x, float y,
+                       const Colour& colour = {1.0F, 1.0F, 1.0F, 1.0F}) const {
+        write(font, text, x - half_of(font, text), y, colour);
     }
     void write_ending(const Font& font, std::string_view text, float x, float y) const {
         write(font, text, x - width_of(font, text), y);

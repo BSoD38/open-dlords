@@ -32,13 +32,16 @@ that is given. Numbers in the columns "Text" are those of `D6STRING.DAT`.
   the thumb is let go, and the volumes and the gamma also while it moves.
 - **Every change writes both files**, the options and the keys (`gameopt.dat` or `config.dat`, and `default.kbd`).
 - **The resolution waits.** The main menu and the options of the Collector's Edition are always 800 × 600, and the new
-  size comes with the next game. Steam wants a restart, and says so in a tooltip (5289) while the pointer is on it.
+  size comes with the next game. Steam wants a restart, and says so in a tooltip (5289) while the pointer is on one of
+  its arrows.
 - **A volume is heard.** When its thumb is let go, the game plays a sound of that kind: 431 for the master volume and
   the effects, 698 for the speech and 503 for the ambient sounds. The music is heard anyway. The Collector's Edition
   plays nothing if the value did not change while the thumb was held.
 - **DEFAULTS** sets every option of the page back, the resolution too: 800 × 600, and in Steam 1,280 × 1,024.
 - The Collector's Edition does not apply the difficulty and the encounters for a player who has joined a network game.
-- Escape closes the screen in Steam. In the Collector's Edition no key does anything, except while a key is being set.
+- In Steam the keys of JUMP close the screen. Escape does so only when no command has it: SAVEGAME & QUIT MENU has it
+  from the start, and takes the press first (read in the code, not tried). In the Collector's Edition no key does
+  anything, except while a key is being set.
 
 The game remembers which of the two pages was open last, until the program ends.
 
@@ -70,6 +73,15 @@ The effects are short here: [the tables of the files](../../formats/configuratio
 | SOUND EFFECTS, MUSIC, SPEECH, AMBIENT | 4030 to 4033 | 0 to 100 | 100, 75, 100, 100 | 100, 50, 100, 100 | |
 
 Texts 4024 and 4063 are used for different options in the two versions.
+
+Steam has these words for the values, in the order of their numbers in the options file, from 0 on:
+
+| Option | Words |
+|---|---|
+| Monster difficulty | NOVICE 4002, NORMAL 4003, ADVANCED 4004, ELITE 4068 |
+| Random encounters | LESS 4005, NORMAL 4006, MORE 4007 |
+| Every option that is on or off | OFF 4008, ON 4009 |
+| Screen resolution | None: the program writes `1280x1024 60Hz` |
 
 ## The keys
 
@@ -111,6 +123,12 @@ the configuration. The page shows them in this order:
 The page has room for 23 commands, and the table of the program has 30. The bitmap of the page shows a scroll bar, but
 the page always starts at the first command and nothing moves it. So CENTER VIEW, both MAP ZOOM, both ZOOM and both VIEW
 DISTANCE keep their keys, unless the player edits `default.kbd`.
+
+The program has what a working scroll bar needs: two arrows that are lit (records 191 and 192) and a thumb (record 193).
+It uses none of them.
+
+While the box asks for a key, the keys still run their commands. So a key of JUMP closes the screen instead of being
+taken (read in the code, not tried).
 
 ## The screen of the Collector's Edition
 
@@ -196,21 +214,25 @@ answers while it is open.
 
 ## The screen of Steam
 
-The backdrop is that of [the main menu](main-menu.md#the-main-menu-of-steam). All texts are white.
+The backdrop is that of [the main menu](main-menu.md#the-main-menu-of-steam). All texts have the colours of their font,
+which is gold for 31 and 33 and white for the others.
 
 | What | Settings | Keys |
 |---|---|---|
 | Panel | Texture 30, `DL2012_Config_1280x1024_RM_V03.bmp`, record 184: 1258 × 482 at 0, 108 | Texture 31, `DL2012_Keyboard_1280x1024_RM_V02.bmp`, record 190: 617 × 754 at 340, 108 |
 | Title, font 41 | OPTIONS (4045) centred on 635, line 78 | KEYBOARD (4044) |
-| Headings, font 38 | GRAPHICS (4010) centred on 155, line 162. GAME (4011) on 640, line 127. SOUND (4012) on 1125, line 162 | Action (4066) centred on 400 and Key (4067) on 686, line 140 |
+| Headings, font 38 | GRAPHICS (4010) centred on 155, line 162. GAME (4011) on 640, line 127. SOUND (4012) on 1125, line 162 | Action (4066) begins at 400 and Key (4067) at 686, line 140 |
 | Tops of the three buttons | 598, 648, 698 | 870, 920, 970 |
 | Words of the buttons | KEYBOARD (4044), DEFAULTS (4043), MAIN MENU (4054) | OPTIONS (4045), DEFAULTS, MAIN MENU |
 
 - **The buttons** are the first three [of the main menu](main-menu.md#what-is-drawn-in-steam), drawn at 556. The word is
   centred on 640, 24 below the top, in font 31, and in font 32 under the pointer.
 - **Labels** are in font 33, and values, numbers and keys in font 34.
+- **Capitals.** The title, the words of the buttons, the resolution and the names of the keys are as the program has
+  them. In all other texts only the first letter of a word is a capital.
 - **Arrows** are in the bitmap of the panel. Under the pointer record 187 (left) or 188 (right) lies over one, 26 × 19.
   The same rectangle takes the click.
+- **The tooltip** of the resolution has its middle at about 640 and its lower edge at 829.
 - The arrows and the fields of the keys make [sound](../audio.md#interface) 23. The buttons are silent.
 
 ### The choices of Steam
@@ -233,8 +255,9 @@ The label stands 12 above y and the value 12 below it. Both are centred, the val
 
 ### The sliders of Steam
 
-The way of the thumb is 163 wide. The thumb is record 189, 31 × 28, and lies 4 below y. The label stands 5 above y. The
-number stands 21 below y and moves with the thumb, centred on 13 right of its left edge.
+The way of the thumb is 163 wide. The thumb is record 189, 31 × 28, and lies 4 below y. The player takes it on a
+rectangle of the same size that begins at y. The label stands 5 above y. The number stands 21 below y and moves with the
+thumb, centred on 13 right of its left edge. The gamma shows its factor there, with two decimals.
 
 | Options | Start of the way | y | Centre of the label |
 |---|---|---|---|
@@ -244,11 +267,12 @@ number stands 21 below y and moves with the thumb, centred on 13 right of its le
 
 ### The keys of Steam, as drawn
 
-Row n stands on line 169 + 30 × n. The label is centred on 400, and the keys on 703 and 799. A click sets a key on
-94 × 26 pixels at 657 or 753, from 152 + 30 × n.
+Row n stands on line 169 + 30 × n. The label begins at 400, and the keys are centred on 703 and 799. A click sets a key
+on 94 × 26 pixels at 657 or 753, from 152 + 30 × n.
 
 The box that asks for a key is record 62 of texture 13, 572 × 242 at 365, 391. Its four lines are centred on 640: the
-command in font 34 on line 445, and texts 4015, 4016 and 4017 in font 33 on lines 491, 511 and 531.
+command in font 34 on line 445, and texts 4015, 4016 and 4017 in font 33 on lines 491, 511 and 531. The three buttons of
+the page are gone while the box is open.
 
 ## The page of the mouse
 
@@ -364,6 +388,18 @@ layout of 800 × 600 is in the middle, with black beside it.
 - **An option can be unavailable.** It stays on the page, grey, and answers nothing. The original has no such state.
 - **The two empty rows of the keys** can show two more commands.
 
+**The two pages of Steam** are `ui::SteamOptionsPage` and `ui::SteamKeysPage` (`engine/ui/steam_options_page.h`,
+`engine/ui/steam_keys_page.h`). They share the backdrop, the title, the fonts and the buttons of
+`ui::SteamOptionsFrame`. The game does not open them yet.
+
+- **The settings.** The state of the page says which option has just changed and whose thumb was let go. Applying and
+  writing that is up to the caller. An option that is not available is grey and answers nothing.
+- **The keys.** The page gets its rows and says which key waits. Which key is taken, and who loses it, is up to the
+  caller. A line under the title can say who has lost a key. The original has no such line.
+- **The list of the keys scrolls**, unlike in the original, with the wheel and with the scroll bar that is painted
+  there. The thumb shows only once the list has moved, so that the page looks as in the original until then.
+- **The tooltip** of the resolution is left out, because a new size needs no restart here.
+
 | Option of the original | In this engine |
 |---|---|
 | The five volumes, the compass and the target cone | Work, and are in the window |
@@ -396,16 +432,16 @@ These settings of this engine have no place on the pages of either version:
 |---|---|---|
 | The screen of the options, with both pages | `00436460` | `005078a0` |
 | Draws it | – | `005073c0` |
-| Lays out the settings: labels, values, places of clicks | `00435840`, `00435cb0`, `00435520` | `00440ed0`, `004414f0`, `004419a0`, `00441c90` |
+| Lays out the settings: labels, values, places of clicks | `00435840`, `00435cb0`, `00435520` | `00440ed0`, `00440690`, `004414f0`, `004419a0`, `00441c90` |
 | Something drawn for each object that has a light, and only with SHADOWS on | `0046a490` | |
-| Drags a thumb; draws the number of a slider | `00433b40`, `00433960` | |
+| Drags a thumb | `00433b40` | `00441e80`, `00441f20` |
+| Draws the number of a slider | `00433960` | |
 | Steps a choice | `00433930` | `00441da0`, `00441de0` for the resolution |
 | A slider is let go: the sounds | `00434c80` | `00440440` |
 | Applies all options | `00434dd0` | `00441260` |
 | The defaults; sets them | `00601e30`, `00434ef0` | `00752848`, `004413c0` |
 | Writes the options, and the keys | `004333a0`, `00437c00` | `00440010`, `004443d0` |
-| Draws the page of the keys | `00435e10` | `004424f0` |
-| The places of clicks on the page of the keys | `00435630` | |
+| Draws the page of the keys; the places of clicks | `00435e10`, `00435630` | `004424f0`, `004427a0` |
 | The commands of the page | `00602558` | `00752e50` |
 | The keys that can be taken | `00601e88`, 87 keys | `007528b0`, 72 keys |
 | Takes a key from the other commands | `00435ff0` | `00440660` |

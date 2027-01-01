@@ -142,6 +142,7 @@ add_executable(odl_tests
     ui_steam_name_box_test.cpp
     ui_steam_new_character_test.cpp
     ui_steam_notices_test.cpp
+    ui_steam_options_test.cpp
     ui_steam_quest_log_test.cpp
     ui_steam_spellbook_test.cpp
     ui_steam_target_frame_test.cpp

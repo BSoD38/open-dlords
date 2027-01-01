@@ -1,6 +1,7 @@
 #include "engine/ui/steam_game_menu.h"
 
 #include "engine/ui/steam_canvas.h"
+#include "engine/ui/steam_menu_art.h"
 
 #include <algorithm>
 #include <cmath>
@@ -23,10 +24,6 @@ constexpr Rect thumb{623.0F, 132.0F, 29.0F, 22.0F};
 constexpr Rect lit_up{629.0F, 26.0F, 20.0F, 30.0F};
 constexpr Rect lit_down{629.0F, 517.0F, 20.0F, 30.0F};
 constexpr Rect tag_button{588.0F, 6.0F, 22.0F, 21.0F};
-// The pieces of the four buttons, which are not evenly apart.
-constexpr float button_piece_x = 256.0F;
-constexpr float lit_button_piece_x = 436.0F;
-constexpr std::array button_piece_tops{43.0F, 100.0F, 156.0F, 212.0F};
 
 constexpr float panel_x = 331.0F;
 constexpr float panel_y = 105.0F;
@@ -204,9 +201,7 @@ void SteamGameMenu::add(std::vector<Sprite>& sprites, const State& state, const 
     for (std::size_t i = 0; i < buttons.size(); ++i) {
         const bool lights = is_lit(buttons[i].on);
         const auto place = place_of_button(i);
-        canvas.put(button_texture.number,
-                   {lights ? lit_button_piece_x : button_piece_x, button_piece_tops.at(i), place.width, place.height},
-                   place.x, place.y);
+        canvas.put(button_texture.number, steam_button_piece(i, lights), place.x, place.y);
         canvas.write_centred(lights ? lit_word_font : word_font, words[buttons[i].word], middle, place.y + 24.0F);
     }
 }
