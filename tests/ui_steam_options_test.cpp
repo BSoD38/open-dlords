@@ -244,12 +244,12 @@ TEST_CASE("an option of Steam's settings that is not available is grey and answe
     CHECK(with_texture(sprites, art)[5].colour == ui::Colour{1, 1, 1, 1});
 }
 
-TEST_CASE("Steam's page of the keys shows 23 rows and no thumb until it scrolls") {
+TEST_CASE("Steam's page of the keys shows 23 rows, and its thumb says how far the list has scrolled") {
     const auto frame = made_frame();
     auto state = with_rows(30);
     state.note = "deed 4 has none";
     auto sprites = sprites_of(state);
-    CHECK(with_texture(sprites, art) == std::vector{keys_panel});
+    CHECK(with_texture(sprites, art) == std::vector{keys_panel, thumb_at(166)});
     CHECK(shows(sprites, frame.title_font, "KEYS", 635 - 20, 78));
     CHECK(shows(sprites, frame.value_font, "deed 4 has none", 635 - 45, 104));
     CHECK(shows(sprites, frame.heading_font, "Deed", 400, 140));
@@ -297,7 +297,7 @@ TEST_CASE("Steam's page of the keys scrolls by its arrows and its bar, and not w
     state.release();
     state.drag(1000, 1024);
     CHECK(state.first == 0);
-    CHECK(with_texture(sprites_of(state), art).size() == 1);
+    CHECK(with_texture(sprites_of(state), art)[1] == thumb_at(166));
 
     state.scroll(7);
     state.rows.resize(24);
@@ -306,6 +306,7 @@ TEST_CASE("Steam's page of the keys scrolls by its arrows and its bar, and not w
     const auto few = with_rows(23);
     CHECK(pressed(few, 916, 134) == std::nullopt);
     CHECK(pressed(few, 920, 485) == std::nullopt);
+    CHECK(with_texture(sprites_of(few), art).size() == 1);
 }
 
 TEST_CASE("a click on a key of Steam's page opens the box that asks for it, and nothing else answers then") {

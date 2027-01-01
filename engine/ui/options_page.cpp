@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <utility>
 
 namespace odl::ui {
@@ -71,17 +70,6 @@ bool change(State& state, Option option, int value) {
     return is_other;
 }
 
-// The gamma shows its factor.
-std::string number_of(Option option, int value) {
-    if (option != Option::Gamma) {
-        return std::to_string(value);
-    }
-    const auto percent = static_cast<double>(value);
-    std::array<char, 16> text{};
-    std::snprintf(text.data(), text.size(), "%.2f", 0.5 + 0.015 * percent + 0.0002 * percent * percent);
-    return text.data();
-}
-
 } // namespace
 
 void OptionsPage::State::release() {
@@ -140,7 +128,7 @@ void OptionsPage::add(std::vector<Sprite>& sprites, const State& state, const Op
     for (const auto& [option, left, right, y, middle, label_y, is_wide] : all_choices) {
         canvas.write_centred(shared.label_font, labels.at(option), middle, label_y, colour_of(option));
         canvas.put(is_wide ? wide_box : narrow_box, left - 2.0F, y - 1.0F);
-        const auto& value = choices.at(option).at(static_cast<std::size_t>(state.values.at(option)));
+        const auto value = word_of(choices, option, state.values.at(option));
         canvas.write_centred(shared.value_font, value, middle, y + value_drop, colour_of(option));
     }
     for (const auto& slider : all_sliders) {

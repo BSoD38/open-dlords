@@ -397,7 +397,7 @@ layout of 800 × 600 is in the middle, with black beside it.
 - **The keys.** The page gets its rows and says which key waits. Which key is taken, and who loses it, is up to the
   caller. A line under the title can say who has lost a key. The original has no such line.
 - **The list of the keys scrolls**, unlike in the original, with the wheel and with the scroll bar that is painted
-  there. The thumb shows only once the list has moved, so that the page looks as in the original until then.
+  there. The bar has a thumb then, which the page of the original lacks.
 - **The tooltip** of the resolution is left out, because a new size needs no restart here.
 
 | Option of the original | In this engine |

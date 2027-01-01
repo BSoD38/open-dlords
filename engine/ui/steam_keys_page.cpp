@@ -145,8 +145,7 @@ void SteamKeysPage::add(std::vector<Sprite>& sprites, const State& state, const 
     } else if (lit == Spot{Kind::Down}) {
         canvas.put(texture.number, lit_down, arrow_x, down_y);
     }
-    // The page of the game has no thumb, so there is none before the player scrolls.
-    if (state.held_thumb || state.first > 0) {
+    if (last_first(state) > 0) {
         const float way = state.held_thumb ? *state.held_thumb
                                            : std::trunc(thumb_way * static_cast<float>(state.first) /
                                                         static_cast<float>(last_first(state)));

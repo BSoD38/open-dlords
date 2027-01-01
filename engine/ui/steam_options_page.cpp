@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdio>
 #include <utility>
 
 namespace odl::ui {
@@ -101,22 +100,8 @@ void step(State& state, Option option, int by) {
 }
 
 std::string value_of(const State& state, Option choice) {
-    const auto& words = state.choices.at(choice);
-    const auto value = static_cast<std::size_t>(state.values.at(choice));
-    if (value >= words.size()) {
-        return {};
-    }
-    return choice == ScreenResolution ? words[value] : PlayerFrame::shown_name(words[value]);
-}
-
-std::string number_of(Option slider, int value) {
-    if (slider != Gamma) {
-        return std::to_string(value);
-    }
-    const double step = value;
-    std::array<char, 16> text{};
-    std::snprintf(text.data(), text.size(), "%.2f", step * 0.015 + step * step * 0.0002 + 0.5);
-    return text.data();
+    const auto word = word_of(state.choices, choice, state.values.at(choice));
+    return choice == ScreenResolution ? word : PlayerFrame::shown_name(word);
 }
 
 } // namespace
