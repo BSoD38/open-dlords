@@ -2053,6 +2053,25 @@ TEST_CASE("a new character is given the kit of everyone and that of its class, a
     }
 }
 
+TEST_CASE("in the Steam version the spells, potions and scrolls of a kit go on the quick slots that it names") {
+    using odl::data::Character;
+    using odl::data::ItemRecord;
+    odl::data::ItemTable items;
+    items.items.resize(3);
+    items.items[0].category = ItemRecord::Potion;
+    items.items[1].category = ItemRecord::ArcaneSpell;
+    items.items[2].category = ItemRecord::Tool;
+    odl::data::CharacterRules rules = test_character_rules(true);
+    rules.kit = {{1, 3, 10}, {2, 1, 0}, {3, 1, 0}, {3, 1, 1}, {1, 1, -1}, {1, 1, 24}, {1, 1, -2}, {4, 1, 2}};
+    rules.classes[1].kit = {{2, 1, 23}};
+    std::minstd_rand random;
+    std::array<std::int32_t, Character::quick_slot_count> expected{2};
+    expected[10] = 1;
+    expected[23] = 2;
+    CHECK(odl::rules::new_character(rules, items, true, {}, random).quick_slots == expected);
+    CHECK(odl::rules::new_character(rules, items, false, {}, random).quick_slots == decltype(expected){});
+}
+
 TEST_CASE("a new character of the Steam release has rolled points, the skills of its class and the first quest") {
     auto rules = test_character_rules(true);
     rules.races[0].attributes = {15, 12, 13, 12, 14, 10};

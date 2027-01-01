@@ -1,0 +1,43 @@
+#pragma once
+
+#include "engine/data/character.h"
+#include "engine/data/item_table.h"
+#include "engine/data/spell_table.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+
+// What `Character::quick_slots` can hold and what a slot stands for (docs/systems/ui-quick-slots.md). `place` is an
+// index into `Character::carried`.
+namespace odl::rules {
+
+constexpr std::size_t quick_slot_count(bool steam_version) {
+    return steam_version ? data::Character::quick_slot_count : 8;
+}
+
+// 1.5C `004dd550`, Steam `004f97e0`.
+bool fits_a_quick_slot(const data::Character::Carried& carried, const data::ItemTable& items, bool steam_version);
+// Replaces what the slot had. In the Collector's Edition the item also leaves the slot that it was on. Returns false,
+// and changes nothing, for an item that does not fit.
+bool put_on_quick_slot(data::Character& character, std::size_t slot, std::size_t place, const data::ItemTable& items,
+                       bool steam_version);
+
+// The number of the item on the slot, which the player may have none of. 0 for an empty slot, and for a number that no
+// item has.
+std::int32_t item_on_quick_slot(const data::Character& character, std::size_t slot, const data::ItemTable& items,
+                                bool steam_version);
+// The item that a use of the slot takes: a worn one before others. Empty when the player has none.
+std::optional<std::size_t> place_of_quick_slot(const data::Character& character, std::size_t slot,
+                                               const data::ItemTable& items, bool steam_version);
+// The number that the slot shows: uses left in the Collector's Edition (`004de9d0`), and the amount of a potion or a
+// scroll in the Steam version (`004f9f90`). Empty for any other item there, and when the player has none.
+std::optional<int> count_on_quick_slot(const data::Character& character, std::size_t slot,
+                                       const data::ItemTable& items, const data::SpellTable& spells,
+                                       bool steam_version);
+
+// Collector's Edition: empties each slot whose item the player no longer has (`004dbc70`). In the Steam version the
+// slot keeps the number, and works again once the player has another (`004f9530`, `004f95a0`).
+void empty_gone_quick_slots(data::Character& character, const data::ItemTable& items, bool steam_version);
+
+} // namespace odl::rules

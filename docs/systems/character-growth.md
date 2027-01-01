@@ -379,12 +379,13 @@ level, the prices, the hit points, the mana and the attack interval are function
 
 `odl::data::Character` is a player character, and [a saved game has
 it](../formats/engine-saves.md#the-character-of-a-player). `odl::rules::new_character` makes one
-as either release does, with its points unspent and with its kit, of which it wears what the game
-puts on; the quick slots of the Steam release are not kept. The game program starts with a human
-man, a Fighter with The Lady & the Lion, who is drawn as [the body
-type](../formats/body-table.md#the-body-types) of his race and sex (`004d7e90`, Steam `004f3d30`):
-30 and 32 for a man and a woman of the humans, 65 and 66 of the elves, 49 for a Dwarf, 64 for a
-Wylvan, 33 for an Urgoth, 76 for a Zaur and 75 for a Thrall.
+as either release does, with its points unspent and with its kit, of which it wears what the
+game puts on. In the Steam release the spells, potions and scrolls of the kit are on [the quick
+slots](ui-quick-slots.md). The game program starts with a human man, a Fighter with The Lady &
+the Lion, who is drawn as [the body type](../formats/body-table.md#the-body-types) of his race
+and sex (`004d7e90`, Steam `004f3d30`): 30 and 32 for a man and a woman of the humans, 65 and 66
+of the elves, 49 for a Dwarf, 64 for a Wylvan, 33 for an Urgoth, 76 for a Zaur and 75 for a
+Thrall.
 
 `odl::rules::Growth` is how the player grows, by the rule of its release. It pays a kill and a
 treasure, with Honor in the Steam release; it works the level out and gives what a level brings;

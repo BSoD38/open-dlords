@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <utility>
 
 namespace odl::rules {
 
@@ -39,9 +40,18 @@ bool starts_with(const data::CharacterRules& rules, std::uint8_t first_class, st
            (!rules.skills[skill].of_classes || of_its_class);
 }
 
+bool goes_on_a_quick_slot(const data::ItemRecord& item) {
+    using data::ItemRecord;
+    constexpr std::array categories{ItemRecord::ArcaneSpell, ItemRecord::Potion,      ItemRecord::Scroll,
+                                    ItemRecord::Crystal,     ItemRecord::NetherSpell, ItemRecord::RuneSpell,
+                                    ItemRecord::ClassAbility};
+    return std::ranges::find(categories, item.category) != categories.end();
+}
+
 // 1.5C `00509fe0`, Steam `0052cf40`: equips armour, weapons, shields and belts, except items that the kit gives no
-// placement, which only the Steam release has.
-void give(data::Character& character, const std::vector<data::KitItem>& kit, const data::ItemTable& items) {
+// placement, which only the Steam release has. There it also puts spells, potions and scrolls on the quick slots.
+void give(data::Character& character, const std::vector<data::KitItem>& kit, const data::ItemTable& items,
+          bool steam_version) {
     using data::ItemRecord;
     constexpr std::uint16_t belt = 2;
     for (const auto& given : kit) {
@@ -63,6 +73,11 @@ void give(data::Character& character, const std::vector<data::KitItem>& kit, con
         }
         character.carried.push_back({given.item, std::max(amount, 1), worn, std::nullopt,
                                      known ? make_in_a_kit(items.item(given.item)) : std::nullopt});
+        if (steam_version && known && given.placement >= 0 &&
+            std::cmp_less(given.placement, character.quick_slots.size()) &&
+            goes_on_a_quick_slot(items.item(given.item))) {
+            character.quick_slots[static_cast<std::size_t>(given.placement)] = given.item;
+        }
     }
 }
 
@@ -81,13 +96,13 @@ data::Character new_character(const data::CharacterRules& rules, const data::Ite
         character.attributes[i] =
             static_cast<std::int16_t>(race.attributes[i] + (choice.is_female ? female_adjustments[i] : 0));
     }
-    give(character, rules.kit, items);
+    give(character, rules.kit, items, steam_version);
     if (choice.first_class < rules.classes.size()) {
         const auto& of_its_class = rules.classes[choice.first_class];
         for (auto& carried : character.carried) {
             carried.worn = carried.worn && std::ranges::count(of_its_class.takes_off, carried.item) == 0;
         }
-        give(character, of_its_class.kit, items);
+        give(character, of_its_class.kit, items, steam_version);
     }
     const int vitality = character.attributes[data::Vitality];
     if (!steam_version) {

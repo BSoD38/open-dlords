@@ -322,6 +322,23 @@ over the whole time (`03412cec`).
 - Damage that delays the cast adds to what is left (`00427b00`), so the bar goes back.
 - It goes when the time is over and when the cast is broken.
 
+## What the code here does
+
+`odl::data::Character::quick_slots` has 24 item numbers, 0 for an empty slot, of which the
+Collector's Edition uses the first 8. `engine/rules/quick_slots.h` has the rules for both versions:
+what fits a slot, putting an item there, the item of the pack that a use takes, how many are left,
+and the emptying of the slots whose item is gone.
+
+A slot has the number of the item and not its place in the pack, which differs from both games:
+
+- It stands for every item with that number. A use takes one that is worn, else the first that the
+  player carries.
+- Another stack that the player has already serves a slot of Steam as soon as the first is used up.
+- When several slots of Steam wait for the same item, the next one that the player gets serves them
+  all.
+
+A number that no item has counts as an empty slot. The Steam version does not check for one.
+
 ## Showing the game of the other version
 
 | Part | Shows the other version's game? |

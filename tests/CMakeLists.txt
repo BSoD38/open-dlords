@@ -85,6 +85,7 @@ add_executable(odl_tests
     terrain_test.cpp
     rulesets_test.cpp
     pack_list_test.cpp
+    quick_slots_test.cpp
     ui_parts_test.cpp
     ui_pointer_test.cpp
     ui_atlas_test.cpp
