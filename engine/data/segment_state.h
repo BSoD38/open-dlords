@@ -89,6 +89,9 @@ struct ScriptState {
         std::string text;
         // A short line shown over its head, outside a conversation.
         bool overhead = false;
+        // The number of the message in the script, which names its recording. Empty for a text of several messages and
+        // for what the player says.
+        std::optional<std::int32_t> message{};
 
         bool operator==(const Line&) const = default;
     };
@@ -122,6 +125,8 @@ struct ScriptState {
     // Where the script continues once the player has read what the NPC said.
     std::optional<std::size_t> awaits;
     bool read = false;
+    // Where the script continues after each line over the NPC's head that is not over yet, oldest first.
+    std::vector<std::size_t> overhead;
     bool done = false;
     std::optional<std::string> asked;
     // What the player asked about last.
@@ -421,6 +426,8 @@ struct SegmentState {
         // See `level::SpawnFlag`, and `exactly_there`.
         std::uint32_t spawn_flags = 0;
         bool onto_the_ground = false;
+        // The sound effect that is heard when it comes. None for 0 and below.
+        std::int32_t sound = 0;
 
         bool operator==(const NewCreature&) const = default;
     };
@@ -432,6 +439,8 @@ struct SegmentState {
         // The kind of the effect that comes before each creature, -1 for none. It starts from the prop, or from the
         // spot when `prop` is 0, and goes up by `effect_height`.
         std::int32_t effect = -1;
+        // The sound effect that goes with it. None for 0 and below.
+        std::int32_t effect_sound = 0;
         formats::SceneObjectId prop;
         float effect_height = 0;
         // The seconds from the effect to the creature, and from there to the next effect.

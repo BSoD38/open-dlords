@@ -24,6 +24,7 @@ odl_module(simulation
         spawners.cpp
         spells.cpp
         spell_flights.cpp
+        spoken_lines.cpp
         summons.cpp
         walking.cpp
 )

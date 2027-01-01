@@ -18,6 +18,7 @@ struct HandEmitter {
     // A kind of emitter. Each texture that is set replaces the one of the kind at its place.
     std::uint8_t emitter = 0;
     std::array<std::optional<std::uint16_t>, data::EmitterKind::max_textures> textures{};
+    bool silent = false;
 
     auto operator<=>(const HandEmitter&) const = default;
 };

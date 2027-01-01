@@ -447,9 +447,10 @@ the player why: the game shows a line of text. A key that a switch holds is one 
 
 Events that call each other in a circle, which no file has, end after 4,096 instructions.
 
-Not there: specials about the clock and about items, the sounds
-of doors and of props, messages and everything else that events do. A door of opcode 47
-goes as far as it does in the game at 35 ms a frame, at any frame rate. A creature that an
+Not there: specials about the clock and about items, messages and everything else that
+events do. A switch that is a part of the level is silent: the game would play the sound of its
+record at the door, and every record has 0. A door of opcode 47 goes as far as it does in the
+game at 35 ms a frame, at any frame rate. A creature that an
 event sends to another level stays where it is.
 
 Two rules of segment 45 are in the game's code and in no table: flag 137 is set once 126

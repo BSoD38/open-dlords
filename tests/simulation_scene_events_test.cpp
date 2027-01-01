@@ -99,7 +99,7 @@ EventScripts events() {
     add("end", {instruction(EventScripts::EndGame, {0})});
     add("area to prop", {instruction(EventScripts::MoveAreaToProp, {0, 1, 2})});
     add("spawn", {instruction(EventScripts::SpawnCreatures, {0, 1, 2, 3, 4, 5, 6, 7, 8})});
-    add("spawn one", {instruction(EventScripts::SpawnCreature, {0, 1, 2, 3, 4, 5, 6, 7})});
+    add("spawn one", {instruction(EventScripts::SpawnCreature, {0, 1, 2, 3, 4, 5, 6, 7, 8})});
     add("spawner", {instruction(EventScripts::StartSpawner,
                                 {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18})});
     add("encounters", {instruction(EventScripts::SetEncounters, {0, 1, 2})});
@@ -368,6 +368,25 @@ TEST_CASE("a switch turns its prop only where its record says so") {
     CHECK(scene.running->operate(prop));
     CHECK(scene.flag(7) == 1);
     CHECK(scene.switched() == std::vector<std::pair<std::uint32_t, bool>>{{200021, true}});
+}
+
+TEST_CASE("each prop of a ring is heard as it turns, with the sound of its switch or its own") {
+    using Sounds = std::vector<SceneEvents::Sound>;
+    Scene scene;
+    scene.add_switch(prop, 7, 2);
+    scene.add_switch({200021}, 8, 3);
+    scene.add_switch({200022}, 9, 1);
+    scene.tables.switches.switches[1].sound = 44;
+    scene.tables.switches.switches[2].level_part = true;
+    scene.start();
+    CHECK(scene.running->operate(prop));
+    const Sounds of_the_ring{{0, prop}, {44, SceneObjectId{200021}}};
+    CHECK(scene.running->take_outcome(this_level).sounds == of_the_ring);
+    scene.running->turn_switch(1, true);
+    CHECK(scene.running->take_outcome(this_level).sounds.empty());
+    scene.running->turn_switch(1, false);
+    CHECK(scene.running->take_outcome(this_level + 1).sounds.empty());
+    CHECK(scene.running->take_outcome(this_level).sounds.empty());
 }
 
 TEST_CASE("a switch that starts on sets its flag, one that works once stays, and one that is off does nothing") {
@@ -1004,11 +1023,11 @@ TEST_CASE("an event sends a door on its way and goes on once it has arrived") {
     constexpr SceneObjectId door{200031};
     for (const bool opens : {true, false}) {
         Scene scene;
-        scene.trigger(opens ? "open" : "shut", {200031, 6, 12, 0, 5, 1}, 9);
+        scene.trigger(opens ? "open" : "shut", {200031, 6, 12, 34, 5, 1}, 9);
         scene.change(9);
         CHECK(scene.running->take_outcome(1).doors.empty());
         CHECK(scene.running->take_outcome(this_level).doors ==
-              std::vector<SceneEvents::SentDoor>{{door, std::nullopt, opens, 6.0F, std::nullopt}});
+              std::vector<SceneEvents::SentDoor>{{door, std::nullopt, opens, 6.0F, std::nullopt, false, 34}});
         scene.update(this_level, 10.0F);
         CHECK(scene.flag(5) == 0);
         scene.running->door_arrived({200099}, opens, true);
@@ -1023,10 +1042,10 @@ TEST_CASE("an event sends a door on its way and goes on once it has arrived") {
 
 TEST_CASE("two doors go together, the second in the level of the first") {
     Scene scene;
-    scene.trigger("open two", {200031, 700032, 4, 12, 0, 5, 1}, 9);
+    scene.trigger("open two", {200031, 700032, 4, 12, 2, 5, 1}, 9);
     scene.change(9);
     CHECK(scene.running->take_outcome(this_level).doors ==
-          std::vector<SceneEvents::SentDoor>{{{200031}, SceneObjectId{200032}, true, 4.0F, std::nullopt}});
+          std::vector<SceneEvents::SentDoor>{{{200031}, SceneObjectId{200032}, true, 4.0F, std::nullopt, false, 2}});
     scene.running->door_arrived({200032}, true, true);
     CHECK(scene.flag(5) == 0);
     scene.running->door_arrived({200031}, true, true);
@@ -1051,7 +1070,7 @@ TEST_CASE("an event that sends a door takes it from the event that was waiting f
 TEST_CASE("a door is moved a limited way, and the other way once it is at an end") {
     constexpr SceneObjectId door{200031};
     Scene scene;
-    scene.trigger("move", {200031, 3, 12, 8, 0, 0, 0, 5, 1}, 9);
+    scene.trigger("move", {200031, 3, 12, 8, 0, 0, 3, 5, 1}, 9);
     const auto sent = [&] {
         scene.change(9);
         const auto doors = scene.running->take_outcome(this_level).doors;
@@ -1059,7 +1078,7 @@ TEST_CASE("a door is moved a limited way, and the other way once it is at an end
         return doors.front();
     };
     // As far as three frames of the game take it at 35 ms each.
-    CHECK(sent() == SceneEvents::SentDoor{door, std::nullopt, true, 3.0F, 9.0F});
+    CHECK(sent() == SceneEvents::SentDoor{door, std::nullopt, true, 3.0F, 9.0F, false, 3});
     scene.running->door_arrived(door, true, false);
     CHECK(scene.flag(5) == 1);
     CHECK(scene.running->take_outcome(this_level).waypoints.empty());
@@ -1296,17 +1315,18 @@ TEST_CASE("an event launches an effect at a prop, from its bone along an angle, 
         return scene.running->take_outcome(level).launched;
     };
     CHECK(launched_by(7, this_level) ==
-          std::vector{Launched{.kind = 121, .level = 2, .prop = prop, .direction = {0, 2078, 0}}});
+          std::vector{Launched{.kind = 121, .sound = 63, .level = 2, .prop = prop, .direction = {0, 2078, 0}}});
     const auto fire = launched_by(8, this_level);
     REQUIRE(fire.size() == 1);
     CHECK(fire[0].spell == 18);
+    CHECK(fire[0].sound == 19);
     CHECK(fire[0].from_its_bone);
     CHECK(length(fire[0].direction - formats::Vec3{2048, 0, 0}) < 0.01F);
     CHECK(launched_by(9, this_level) ==
-          std::vector{Launched{.kind = 123, .level = 2, .from = {10, 20, 30}, .direction = {1, 20, 0}}});
+          std::vector{Launched{.kind = 123, .sound = 54, .level = 2, .from = {10, 20, 30}, .direction = {1, 20, 0}}});
     CHECK(launched_by(10, 0) ==
           std::vector{Launched{
-              .kind = 33, .spell = 38, .from = {10, 0, 30}, .onto_the_ground = true, .direction = {0, 128, 0}}});
+              .kind = 33, .sound = 36, .spell = 38, .from = {10, 0, 30}, .onto_the_ground = true, .direction = {0, 128, 0}}});
     CHECK(launched_by(11, this_level).empty());
     // Nobody sees what is launched on another level, and it does not wait for the player.
     CHECK(launched_by(7, 3).empty());
@@ -1560,13 +1580,13 @@ TEST_CASE("an event asks for creatures on a level of the segment or on the terra
 
 TEST_CASE("an event asks for one creature on a level of the segment or on the terrain") {
     Scene scene;
-    scene.trigger("spawn one", {7, 100, 200, 300, this_level, 512, 90, 0xA8}, 3);
+    scene.trigger("spawn one", {7, 100, 200, 300, this_level, 512, 90, 0xA8, 60}, 3);
     scene.trigger("spawn one", {8, 4, 5, 6, SceneBounds::terrain}, 3);
     scene.change(3);
     using New = SceneEvents::NewCreature;
     CHECK(scene.running->take_outcome(this_level + 1).new_creatures.empty());
     CHECK(scene.running->take_outcome(this_level).new_creatures ==
-          std::vector<New>{{7, this_level, {100.0F, 200.0F, 300.0F}, 512.0F, 90.0F, 0xA8, false}});
+          std::vector<New>{{7, this_level, {100.0F, 200.0F, 300.0F}, 512.0F, 90.0F, 0xA8, false, 60}});
     CHECK(scene.running->take_outcome(this_level).new_creatures.empty());
     CHECK(scene.running->take_outcome(0).new_creatures ==
           std::vector<New>{{8, SceneBounds::terrain, {4.0F, 5.0F, 6.0F}, 0.0F, 0.0F, 0, true}});
@@ -1582,9 +1602,10 @@ TEST_CASE("an event starts a spawner, which asks whether anybody is in its area,
     scene.trigger("spawner", {box, 7, 100, 200, 300, this_level, 512, 90, 0, 1, -1, 2, 0, 0, 0, 0, 0, -1, 0}, 3);
     scene.change(3);
     SceneEvents::Spawner expected;
-    expected.next = {7, this_level, {100.0F, 200.0F, 300.0F}, 512.0F, 90.0F, 0x80, false};
+    expected.next = {7, this_level, {100.0F, 200.0F, 300.0F}, 512.0F, 90.0F, 0x80, false, 1};
     expected.area = box;
     expected.effect = 40;
+    expected.effect_sound = 2;
     expected.prop = SceneObjectId::in_segment(segment, 20);
     expected.effect_height = -64.0F;
     expected.delay = 1.5F;

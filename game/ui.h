@@ -4,6 +4,7 @@
 #include "ui_held_item.h"
 #include "ui_parts.h"
 #include "ui_pointer.h"
+#include "ui_sounds.h"
 #include "ui_windows.h"
 
 #include "engine/render/sprite_renderer.h"
@@ -33,6 +34,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <span>
 #include <string>
 #include <string_view>
@@ -77,11 +79,13 @@ public:
 
     // Opens the window where the player creates the character of a new game, or goes on with one of `saves`.
     void create_character(std::vector<SavedGame> saves) { open(Role::NewCharacter, std::move(saves)); }
+    // shortcut: the window for a new character stands in for the main menu; ask the menu once there is one.
+    bool in_the_menu() const { return windows_.window() == Role::NewCharacter; }
     void choose_a_save(std::vector<SavedGame> saves) { open(Role::SavedGames, std::move(saves)); }
     // The file of the saved game that the player has chosen since the last call.
     std::optional<std::filesystem::path> take_chosen_save() { return std::exchange(chosen_save_, std::nullopt); }
-    // The number in MONSOUND.DAT of the sound that the player asked to hear in the settings since the last call.
-    std::optional<std::int32_t> take_chosen_sound() { return std::exchange(chosen_sound_, std::nullopt); }
+    // The sounds that the interface asks for, which the main loop takes once a frame.
+    UiSounds& sounds() { return sounds_; }
     // Returns true when a window consumes the event, so that the game must ignore it.
     bool handle(const SDL_Event& event, Play& play);
     // Moves the parts that are animated on by `seconds`. To be called once a frame.
@@ -287,7 +291,8 @@ private:
     OpenWindows windows_;
     std::vector<SavedGame> saves_;
     std::optional<std::filesystem::path> chosen_save_;
-    std::optional<std::int32_t> chosen_sound_;
+    UiSounds sounds_{steam_version_};
+    std::minstd_rand random_{std::random_device{}()};
     std::int32_t offered_sound_ = 25;
     bool talks_ = false;
     bool searches_ = false;

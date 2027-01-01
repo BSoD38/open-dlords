@@ -50,6 +50,8 @@ struct HandEmitter {
     std::array<int, 2> textures{-1, -1};
     int socket = 0;
     float until = 0;
+    // The second hand of a cast makes no sound.
+    bool silent = false;
 
     bool operator==(const HandEmitter&) const = default;
 };

@@ -889,8 +889,8 @@ bool Inventory::mend(Character& character, std::size_t place) const {
     return true;
 }
 
-bool Inventory::mend_with_kit(Character& character, std::size_t kit, std::size_t place, const Growth& growth,
-                              std::minstd_rand& random) const {
+Inventory::KitMend Inventory::mend_with_kit(Character& character, std::size_t kit, std::size_t place,
+                                            const Growth& growth, std::minstd_rand& random) const {
     constexpr std::uint16_t repair_kit = 1;
     constexpr int repair_of_steam = 35;
     const auto* tool = item_at(character, kit);
@@ -900,20 +900,23 @@ bool Inventory::mend_with_kit(Character& character, std::size_t kit, std::size_t
         lost == 0 ||
         (item->category != ItemRecord::Weapon && item->category != ItemRecord::Armour &&
          item->category != ItemRecord::Shield)) {
-        return false;
+        return KitMend::Failed;
     }
     const int by_the_kit = 5 * tool->level;
     const int most = 5 * (skill_of(character, repair_of_steam) + by_the_kit);
     const int points = std::min(most, lost);
     if (points == 0) {
-        return false;
+        return KitMend::Failed;
     }
     mend_by(character, place, points);
     growth.add_skill_experience(character, repair_of_steam, 5 + below(random, by_the_kit), character.level + 1);
-    if (below(random, most) < points && --character.carried[kit].amount <= 0) {
+    if (below(random, most) >= points) {
+        return KitMend::KitLeft;
+    }
+    if (--character.carried[kit].amount <= 0) {
         character.carried.erase(character.carried.begin() + static_cast<std::ptrdiff_t>(kit));
     }
-    return true;
+    return KitMend::KitUsedUp;
 }
 
 } // namespace odl::rules

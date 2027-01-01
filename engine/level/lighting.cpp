@@ -23,8 +23,6 @@ constexpr float range_per_radius = 20.0F;
 // One world unit: a light of a shorter range is summed as if it had this range.
 constexpr float min_range = 1.0F / world_units_per_level_unit;
 constexpr float main_light_in_ambient = 0.33F;
-// The height, in world units, of a prop whose kind has no size of its own.
-constexpr float height_without_a_size = 512.0F;
 
 // A model is tested when its bounding box comes this near the bounding box of the two points.
 constexpr float box_margin = 8.0F;
@@ -131,7 +129,7 @@ bool may_reach(const LevelBsp::Model& model, const ModelPlacement& placement, co
 // does not have.
 std::optional<Vec3> position_of(const data::PropAnchor& anchor, const PlacedProp& prop,
                                 const formats::PropRecord& kind, const BonePosition& bone_position) {
-    const float height = (kind.flags & formats::PropRecord::Sized) != 0 ? kind.height : height_without_a_size;
+    const float height = kind.middle();
     const float angle = prop.angles.y / model::angle_units_per_turn * 2.0F * std::numbers::pi_v<float>;
     const Vec3 ahead{std::sin(angle), 0.0F, std::cos(angle)};
     const Vec3 aside{std::cos(angle), 0.0F, -std::sin(angle)};

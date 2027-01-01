@@ -112,6 +112,8 @@ public:
     std::span<const PlacedProp> placed_props() const { return placed_props_; }
     // The props that a player character can use, with their current bounding spheres, in world units.
     std::vector<PlacedProp> usable_props() const;
+    // Of the props, where these are now.
+    std::vector<level::PropSound> prop_sounds() const;
     // Makes the player character use a prop. False when nothing comes of it.
     bool use(std::uint32_t object);
     // The number of props that are drawn now.

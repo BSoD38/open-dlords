@@ -151,8 +151,8 @@ and trade.
 
 | Keyword | Effect |
 |---|---|
-| `msg "text"` | Shows a dialogue message; suspends until it is dismissed |
-| `blurbmsg "text"` | Shows a short overhead line; suspends |
+| `msg "text"` | Shows a dialogue message; suspends until its [recording](audio.md#speech) has started or is found missing, a frame or two |
+| `blurbmsg "text"` | Shows a short overhead line; suspends until it [is over](audio.md#speech) |
 | `newmsg`, `addmsg`, `outmsg` | Build one message from several pieces; `outmsg` adds the last piece, shows it and suspends |
 | `qa "question" "reply"…` | Shows a question with up to 16 replies; suspends. A `msg` is a question without replies (`004c77d0`). The reply that the player picks is added to the dialogue as a line of their character's, `NAME: reply` with the name in capitals (`004c7c10`). Closing the dialogue while a question is open picks its last reply, and then ends the conversation (`0043e300`) |
 | `priorityqa` | The same, queued with priority |
@@ -337,10 +337,11 @@ the same (`00536dd0`, `0053c540`), with its longer records of the stock.
 each NPC number the `pflag` bits and the topics learned. A player without one has nothing,
 and nothing is kept of them.
 
-- `msg` and `outmsg` hand over a line and suspend until the player has read on; `blurbmsg`
-  hands over a line for over the head and goes on with the next update. The text is in UTF-8
-  and without the `~` marks, and each word between two marks becomes a topic that the player
-  knows for this NPC.
+- `msg` and `outmsg` hand over a line and suspend until told that it has been read, which the game
+  does at once in a conversation. Outside `talkmode` it waits for the player, as its window does not
+  stay open like that of the original. `blurbmsg` hands over a line for over the head and suspends
+  until told that it is over. The text is in UTF-8 and without the `~` marks, and each word between
+  two marks becomes a topic that the player knows for this NPC.
 - While `talkmode` is on and `interrupt` is 0, the player is offered topics: those of
   `addlexiop` first, then the ones they know that the script has a `talkkey` for, the ones not
   asked about before the others and each group by the alphabet. Asking runs `act-talk`, and
@@ -377,8 +378,9 @@ and nothing is kept of them.
 
 The game shows the lines, the replies and the topics in [a
 window](player-movement.md#the-windows). Still passed over: `enablelexiop` and `disablelexiop`,
-trade and training, what a script does to the player's body and classes, `equipitem`,
-`incombat` and all sounds. How far a script has come is kept with [what became of its
+trade and training, what a script does to the player's body and classes, `equipitem`
+and `incombat`. `playsfx` follows the NPC, and the sound of `playefx` is where its effect goes
+to, as in the game (`004caed0`). How far a script has come is kept with [what became of its
 segment](../formats/engine-saves.md#what-became-of-a-segment).
 
 ## Not yet known

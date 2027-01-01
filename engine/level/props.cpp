@@ -38,6 +38,15 @@ std::optional<std::size_t> second_model_of(const formats::PropRecord& kind, cons
     return has_it ? std::optional(second) : std::nullopt;
 }
 
+// 1.5C `00454300`, Steam `00468ed0`.
+std::optional<PropSound> sound_of(const formats::PropRecord& kind, const formats::Vec3& position,
+                                  std::uint32_t object) {
+    if (kind.sound <= 0 || kind.sound_range <= 0) {
+        return std::nullopt;
+    }
+    return PropSound{kind.sound, static_cast<float>(kind.sound_range), position, kind.middle(), object};
+}
+
 PlacedProps placed_props(const formats::LevelObjects& objects, const formats::RecordTable& kinds,
                          const data::ModelTable& models, const formats::LevelBsp& bsp) {
     PlacedProps placed;
@@ -73,6 +82,9 @@ PlacedProps placed_props(const formats::LevelObjects& objects, const formats::Re
                                 object.options[0] != 0 || (kind.flags & formats::PropRecord::StartsOff) != 0,
                                 second_model_of(kind, models), object.options[0] != 0,
                                 object_number, object.options[2] != 0});
+        if (const auto sound = sound_of(kind, position, object_number)) {
+            placed.sounds.push_back(*sound);
+        }
     }
     return placed;
 }

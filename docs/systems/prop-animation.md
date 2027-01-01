@@ -150,7 +150,7 @@ player then plays action 10 over what it does and cannot act again for 0.5 secon
 (`0042a640`, Steam `004363b0`). After 0.35 seconds the prop breaks, wherever the player is by
 then (`0042a6f0`, `0053b420`, Steam `00436490`, `0056e610`), unless a stagger has broken off
 the attack (`0044ad00`). It shows its second model and does action 19, launches [effect
-113](effect-launching.md#props-and-places) with a sound, and drops its
+113](effect-launching.md#props-and-places) with sound 585 where the effect goes to, and drops its
 [treasure](treasure.md#where-treasure-is-used). Every one breaks at the first hit, whatever
 the player holds.
 
@@ -209,7 +209,6 @@ of their levels are of them.
 It does not do:
 
 - The rest pose of the records with flag `0x200000`.
-- The sound of a prop that breaks.
 - A prop of the overworld that both walks and turns: creatures would collide with it where
   it was placed. No prop there does both.
 - The rest of what asks for an action: events, the device that turns a prop, and the traps'

@@ -220,6 +220,8 @@ void MovingDoors::send(std::size_t door, const Order& order, std::optional<std::
             moving.sent = true;
             moving.left = order.max_distance;
             moving.loops = order.loops;
+            moving.counts = one == door;
+            moving.under_way = false;
         }
     }
     if (partner && *partner != door) {
@@ -269,10 +271,18 @@ void MovingDoors::open(bool wanted) {
 
 bool MovingDoors::are_open() const { return std::ranges::any_of(doors_, &Moving::opens); }
 
+void MovingDoors::ends_leg(Moving& moving) {
+    if (moving.counts) {
+        legs_.push_back({moving.door.id, true});
+    }
+    moving.under_way = false;
+}
+
 void MovingDoors::turn_back(Moving& moving) const {
     if (moving.loops) {
         return;
     }
+    moving.under_way = false;
     if (moving.left) {
         moving.opens = !moving.opens;
     } else if (blocked_try_again) {
@@ -294,6 +304,9 @@ bool MovingDoors::arrives(std::size_t door) {
         return false;
     }
     arrivals_.push_back({moving.door.id, moving.opens, at_the_end});
+    if (at_the_end) {
+        ends_leg(moving);
+    }
     moving.sent = false;
     moving.left.reset();
     moving.course = at_the_end ? Course::Forth : Course::Stopped;
@@ -339,6 +352,7 @@ bool MovingDoors::update(float seconds, const AskClearance& ask) {
                 if (moving.partner) {
                     doors_[*moving.partner].opens = moving.opens;
                     doors_[*moving.partner].course = moving.course;
+                    doors_[*moving.partner].under_way = moving.under_way;
                 }
             }
             if (clearance != Clearance::Free) {
@@ -349,8 +363,16 @@ bool MovingDoors::update(float seconds, const AskClearance& ask) {
         moving.position = starts_again ? 0.0F : position;
         placements_[door.model] = starts_again ? door.placement(0.0F) : placement;
         moved = true;
+        if (moving.counts && !moving.under_way) {
+            legs_.push_back({door.id, false});
+            moving.under_way = true;
+        }
         if (moving.left) {
             *moving.left -= amount;
+        }
+        const bool is_back = moving.course == Course::Back || moving.course == Course::GaveUp;
+        if (is_back && !endless && position == (towards_open ? door.open_at : 0.0F)) {
+            ends_leg(moving);
         }
         arrives(i);
     }

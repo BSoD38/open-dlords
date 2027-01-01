@@ -284,6 +284,48 @@ TEST_CASE("a door that is sent goes by itself at its own speed, and tells when i
     CHECK(doors.take_arrivals() == Arrivals{{7, false, true}});
 }
 
+TEST_CASE("a door tells when it starts to move one way and when it gets to the end of it") {
+    using Legs = std::vector<level::MovingDoors::Leg>;
+    const auto bsp = level_of(world);
+    const Door slides{1, 7, Door::Kind::Sliding, 1, 40.0F, {}};
+    const Door further{2, 9, Door::Kind::Sliding, 1, 80.0F, {}};
+    level::MovingDoors doors(bsp, {slides, further}, 0.0F);
+    constexpr float step = level::seconds_per_door_speed;
+    bool in_the_way = false;
+    const auto ask = [&](const Door&, const std::vector<ModelPlacement>&, const formats::Vec3&) {
+        return in_the_way ? level::Clearance::Blocked : level::Clearance::Free;
+    };
+    const auto after = [&](int steps) {
+        for (int i = 0; i < steps; ++i) {
+            doors.update(step, ask);
+        }
+        return doors.take_legs();
+    };
+    // Of two doors that go together only the first tells, and it goes on without the other.
+    doors.send(0, {true, 8.0F}, 1);
+    CHECK(after(1) == Legs{{7, false}});
+    CHECK(after(3).empty());
+    CHECK(after(20) == Legs{{7, true}});
+    // One that is there already.
+    doors.send(0, {true, 8.0F});
+    CHECK(after(3) == Legs{{7, true}});
+
+    // One that is blocked goes back to the end and comes again.
+    doors.send(0, {false, 8.0F});
+    CHECK(after(2) == Legs{{7, false}});
+    in_the_way = true;
+    CHECK(after(1).empty());
+    in_the_way = false;
+    CHECK(after(3) == Legs{{7, false}, {7, true}});
+    CHECK(after(20) == Legs{{7, false}, {7, true}});
+
+    // One that stops before the end only starts, and one that no event has sent does not tell.
+    doors.send(0, {true, 8.0F, 16.0F});
+    CHECK(after(20) == Legs{{7, false}});
+    doors.open(false);
+    CHECK(after(20).empty());
+}
+
 TEST_CASE("a door that goes a limited way stops there, and turns round for good when it is blocked") {
     using Arrivals = std::vector<level::MovingDoors::Arrival>;
     const auto bsp = level_of(world);

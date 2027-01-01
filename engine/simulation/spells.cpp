@@ -734,6 +734,7 @@ std::vector<HandEmitter> Simulation::hand_emitters() const {
                     shown.textures.at(i) = static_cast<std::uint16_t>(emitter.textures.at(i));
                 }
             }
+            shown.silent = emitter.silent;
             emitters.push_back(shown);
         }
         for (const auto& given : on.statuses) {

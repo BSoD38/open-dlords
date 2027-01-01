@@ -807,9 +807,8 @@ the prices of `rules::Growth`, and `Ui::press_the_character_page` does what the 
 who is dead raises nothing. The page takes the place of the plain window in a game of the
 Collector's Edition alone, as [the rules differ](ui.md#which-parts-can-be-exchanged).
 
-Not as in the game: the personal stats have no DEATHS and KILLS, which the engine does not count, a
-raise makes no sound, and the fight does not count all that the heraldries add to the numbers of the
-page.
+Not as in the game: the personal stats have no DEATHS and KILLS, which the engine does not count,
+and the fight does not count all that the heraldries add to the numbers of the page.
 
 **The pack** of the Collector's Edition is four such parts, each with `under` and `add`:
 `ui::PackPage`, `ui::GearPage`, `ui::QuantityBox` and `ui::MixturePanel`, in files of these names.

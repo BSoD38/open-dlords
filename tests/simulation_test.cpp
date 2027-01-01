@@ -471,12 +471,14 @@ TEST_CASE("the attacks of a creature cost the player hit points and stagger it, 
     character.hit_points = 120;
     player.character = &character;
     std::vector<double> struck;
+    int frames_of_a_choice = 0;
     std::set<std::uint8_t> played;
     const auto place = player.movement.feet();
     while (!player.dead()) {
         const auto before = character.hit_points;
         world.live(frame);
         REQUIRE(world.now < 30.0);
+        frames_of_a_choice += world.simulation->fighting().at_the_player ? 1 : 0;
         const auto blood = world.simulation->effect_launches();
         REQUIRE(blood.size() == (character.hit_points != before ? 1 : 0));
         if (character.hit_points != before) {
@@ -498,6 +500,7 @@ TEST_CASE("the attacks of a creature cost the player hit points and stagger it, 
     }
     CHECK(character.hit_points == 0);
     REQUIRE(struck.size() >= 4);
+    CHECK(frames_of_a_choice >= static_cast<int>(struck.size()));
     for (std::size_t i = 1; i < struck.size(); ++i) {
         // At least half a second plus the attack delay of its kind.
         CHECK(struck[i] - struck[i - 1] >= 1.0 - double{frame});
@@ -516,6 +519,7 @@ TEST_CASE("the attacks of a creature cost the player hit points and stagger it, 
     world.live(frame);
     CHECK(played_by(&player.playing()) == 12);
     world.live(2.0F);
+    CHECK(!world.simulation->fighting().at_the_player);
     const auto lies_at = player.movement.feet();
     world.live(3.0F);
     CHECK(player.movement.feet() == lies_at);
@@ -1244,6 +1248,7 @@ TEST_CASE("the attacks of the player hit the creature ahead until it is dead, wh
         bled.insert(bled.end(), effects.begin(), effects.end());
         REQUIRE(world.now - from < 30.0);
     }
+    CHECK(world.simulation->fighting().death);
     // Each hit takes 4 of the 10 hit points. The third hit lands after the attack delay of the second swing: 0.8
     // seconds for the first swing, 0.61 for one with this Agility, and 0.65 until it lands.
     CHECK(world.now - from >= 2.06 - 2.0 * double{frame});
@@ -2107,6 +2112,10 @@ TEST_CASE("the player breaks a prop with one swing, whose hit may be broken off,
     CHECK(dust.kind == 113);
     CHECK(dust.from == Vec3{100, 200, 300});
     CHECK(dust.to == Vec3{100, 712, 300});
+    const auto heard = world.simulation->take_sounds();
+    REQUIRE(heard.size() == 1);
+    CHECK(heard[0].number == 585);
+    CHECK(heard[0].from == dust.to);
     CHECK(!world.simulation->can_break(crate));
     CHECK(!world.simulation->use(crate, world.now));
 

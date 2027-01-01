@@ -14,6 +14,7 @@ endif()
 add_executable(odl_tests
     main.cpp
     status_effects_test.cpp
+    ambience_test.cpp
     assets_test.cpp
     audio_test.cpp
     camera_test.cpp
@@ -52,6 +53,7 @@ add_executable(odl_tests
     simulation_player_character_test.cpp
     simulation_prop_animation_test.cpp
     simulation_scene_events_test.cpp
+    simulation_sounds_test.cpp
     simulation_spell_flights_test.cpp
     simulation_spells_test.cpp
     simulation_walking_test.cpp
@@ -59,6 +61,7 @@ add_executable(odl_tests
     lock_attempt_test.cpp
     model_playback_test.cpp
     model_test.cpp
+    music_test.cpp
     npc_script_test.cpp
     rules_test.cpp
     save_test.cpp
@@ -73,6 +76,7 @@ add_executable(odl_tests
     sky_models_test.cpp
     sky_test.cpp
     summoning_test.cpp
+    speech_test.cpp
     spells_test.cpp
     terrain_ground_test.cpp
     terrain_light_test.cpp
@@ -94,6 +98,7 @@ add_executable(odl_tests
     ui_pack_page_test.cpp
     ui_player_frame_test.cpp
     ui_quantity_box_test.cpp
+    ui_sounds_test.cpp
     ui_status_bar_test.cpp
     ui_steam_bag_test.cpp
     ui_steam_classes_test.cpp

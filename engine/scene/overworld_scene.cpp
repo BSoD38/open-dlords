@@ -458,6 +458,18 @@ void OverworldScene::use(std::uint32_t object) {
     }
 }
 
+std::vector<level::PropSound> OverworldScene::prop_sounds() const {
+    std::vector<level::PropSound> sounds;
+    for (const auto& [number, block] : blocks_) {
+        sounds.insert(sounds.end(), block.scenery.sounds.begin(), block.scenery.sounds.end());
+        for (auto sound : block.placed.sounds) {
+            sound.position = sound.position + (simulation_ ? simulation_->prop_offset(sound.object) : formats::Vec3{});
+            sounds.push_back(sound);
+        }
+    }
+    return sounds;
+}
+
 void OverworldScene::add_emitters(const terrain::LoadedBlock& block) {
     for (const auto* emitters : {&block.scenery.emitters, &block.placed.emitters}) {
         for (const auto& made : *emitters) {

@@ -99,8 +99,8 @@ with a sound and a spell:
 | 97 | The bone `EmitBase` of a prop | 2,048 units from it along an angle, level with it |
 
 Opcode 68 plays a sound that has no place: everybody hears it in full. Opcode 113 plays one
-at a prop, in full within 1,024 units and fading out to 49,152 (`00401a20`). The sounds of
-both are loaded with the segment, like [those of
+at a prop, at the middle of its height, in full within 1,024 units and fading out to 49,152
+(`00401a20`). The sounds of both are loaded with the segment, like [those of
 doors](../formats/scene-tables.md#the-sounds-of-doors).
 
 Opcode 90 gives a prop with an emitter the light that the game gives a torch, at the
@@ -469,12 +469,9 @@ release calls. What they do, for those not named above:
 
 ## What the code here does
 
-`odl::simulation::SceneEvents` does every instruction that a trigger runs, but for these,
-which it passes over:
-
-- the sounds (68 and 113, and those that go with the effects),
-- of the [changes of a prop](carried-emitters.md#an-event-changes-a-prop) (41), all but the
-  first, which shows and hides a prop or starts and stops its emitter.
+`odl::simulation::SceneEvents` does every instruction that a trigger runs. Of the [changes of
+a prop](carried-emitters.md#an-event-changes-a-prop) (41) it does the first alone, which shows
+and hides a prop or starts and stops its emitter.
 
 Of the instructions that no trigger runs it does opcode 105 alone. What opcode 93 says of a
 creature, and what opcode 99 makes at a prop, on a level where the player is not is kept,
@@ -483,14 +480,15 @@ and done when the player comes there.
 What an event says of a prop or of an item that lies is in `data::SegmentState::Prop`:
 whether it is shown, on, or can be used, whose place it has, its walk and its circle.
 `Simulation::sync_with_events` puts the prop where the events have it, and carries the player
-who stands on an isle of shadow. Not as in the game: opcode 64 has no sound, and does actions
-19 and 21 alone, which are all that the triggers ask for; an item of the overworld that an
-event moves would stay where it was placed, which no trigger does.
+who stands on an isle of shadow. Not as in the game: opcode 64 does actions 19 and 21 alone,
+which are all that the triggers ask for; an item of the overworld that an event moves would
+stay where it was placed, which no trigger does.
 
 `Simulation::launch_event_effect` launches the effects of opcodes 38, 78 and 97, and those with
 a spell as [flights](spells.md) that nobody casts. An effect on a level where the player is not
-is dropped. Opcode 90 keeps a light in `SegmentState::Prop`, and both scenes light the models by
-it. In a level it lights the walls as a [moving light](level-drawing.md#moving-lights) without a
+is dropped, and so is a sound at a prop there. [The audio](audio.md#the-parts) takes the sounds
+from the simulation. Opcode 90 keeps a light in `SegmentState::Prop`, and both scenes light the
+models by it. In a level it lights the walls as a [moving light](level-drawing.md#moving-lights) without a
 widening does, which comes to the same as painting it. `Simulation::beams` places the beams of
 opcode 103 between their props for every frame, and `scene::show_beams` has them drawn. Not as
 in the game: such a light and a beam are saved, and are still there when the player comes back

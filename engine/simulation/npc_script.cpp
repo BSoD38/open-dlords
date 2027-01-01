@@ -70,6 +70,7 @@ enum Opcode : std::uint8_t {
     SetBit = 0x69,
     Teleport = 0x6B,
     PlayEffect = 0x6C,
+    PlaySound = 0x6D,
     GoToPosition = 0x6E,
     Fade = 0x6F,
     DropItem = 0x70,
@@ -205,6 +206,10 @@ void NpcScript::update(float seconds, const Situation& situation) {
             target.reset();
         }
     }
+    // Nobody has taken what it said in the updates before.
+    if (std::ranges::any_of(state_.lines, &Line::overhead)) {
+        overhead_over_ = state_.overhead.size();
+    }
     if (std::exchange(state_.alone, false) && state_.handlers[nobody_left]) {
         run(*state_.handlers[nobody_left], situation);
     }
@@ -226,6 +231,12 @@ void NpcScript::update(float seconds, const Situation& situation) {
     }
     if (std::exchange(state_.read, false) && state_.awaits) {
         run(*std::exchange(state_.awaits, std::nullopt), situation);
+    }
+    const auto over = state_.overhead.begin() + static_cast<std::ptrdiff_t>(std::exchange(overhead_over_, 0));
+    const std::vector goes_on_from(state_.overhead.begin(), over);
+    state_.overhead.erase(state_.overhead.begin(), over);
+    for (const auto next : goes_on_from) {
+        run(next, situation);
     }
     if (const auto reply = std::exchange(state_.answered, std::nullopt);
         reply && state_.awaits && *reply < state_.replies.size()) {
@@ -341,8 +352,9 @@ std::string_view NpcScript::text(const NpcOperand& operand) const {
     return operand.value >= 0 && index < texts.size() ? std::string_view(texts[index]) : std::string_view();
 }
 
-void NpcScript::show(std::string_view marked, bool overhead, const Situation& situation) {
-    Line line{{}, overhead};
+void NpcScript::show(std::string_view marked, bool overhead, const Situation& situation,
+                     std::optional<std::int32_t> message) {
+    Line line{{}, overhead, message};
     for (bool in_a_topic = false; !marked.empty(); in_a_topic = !in_a_topic) {
         const auto part = marked.substr(0, marked.find(topic_mark));
         line.text += part;
@@ -358,10 +370,11 @@ void NpcScript::show(std::string_view marked, bool overhead, const Situation& si
     state_.lines.push_back(std::move(line));
 }
 
-bool NpcScript::tell(std::string_view marked, const Situation& situation) {
+bool NpcScript::tell(std::string_view marked, const Situation& situation, std::optional<std::int32_t> message) {
     if (situation.player) {
-        show(marked, false, situation);
+        show(marked, false, situation, message);
         state_.awaits = next_;
+        state_.read = false;
     }
     return false;
 }
@@ -371,6 +384,8 @@ void NpcScript::take_back() {
     state_.read = false;
     state_.replies.clear();
     state_.answered.reset();
+    state_.overhead.clear();
+    overhead_over_ = 0;
 }
 
 // shortcut: the nearest foe in sight is taken; the game also weighs the level of each and prefers one that the NPC
@@ -472,7 +487,7 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
             for (const auto& reply : std::span(operands).subspan(1)) {
                 state_.replies.emplace_back(text(reply));
             }
-            return tell(text(operands[0]), situation);
+            return tell(text(operands[0]), situation, operands[0].value);
         }
         return false;
     case ContinueByReply:
@@ -480,13 +495,13 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
             jump(operand(state_.reply));
         }
         break;
-    case Message: return tell(text(operands[0]), situation);
+    case Message: return tell(text(operands[0]), situation, operands[0].value);
     case StartMessage: state_.in_parts = text(operands[0]); break;
     case AddToMessage: state_.in_parts += text(operands[0]); break;
     case OutMessage: return tell(std::exchange(state_.in_parts, {}) + std::string(text(operands[0])), situation);
     case Blurb:
-        show(text(operands[0]), true, situation);
-        wait(*next_, 0.0F);
+        show(text(operands[0]), true, situation, operands[0].value);
+        state_.overhead.push_back(*next_);
         return false;
     case AskedAbout:
         if (formats::same_ignoring_case(text(operands[0]), state_.keyword)) {
@@ -715,13 +730,13 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
         commands_.emplace_back(Place{to, operand(4) != 0});
         break;
     }
-    // shortcut: its sound is left out, and the spell that it can name, which no script of the game does. Add the sound
-    // with the others.
+    // shortcut: the spell that it can name is left out, which no script of the game does. Launch it once a mod does.
     case PlayEffect:
         if (const auto kind = operand(0); std::in_range<std::uint8_t>(kind)) {
-            commands_.emplace_back(static_cast<std::uint8_t>(kind));
+            commands_.emplace_back(ShownEffect{static_cast<std::uint8_t>(kind), operand(1)});
         }
         break;
+    case PlaySound: commands_.emplace_back(Sound{operand(0)}); break;
     default: break;
     }
     return true;

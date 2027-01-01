@@ -54,8 +54,26 @@ struct PlacedProp {
 // The model that a prop of this kind shows once it is opened or broken, where the model table has it.
 std::optional<std::size_t> second_model_of(const formats::PropRecord& kind, const data::ModelTable& models);
 
+// The sound that a prop of a kind with a `PropRecord::sound_range` plays all the time, drawn or not.
+struct PropSound {
+    // In MONSOUND.DAT.
+    std::int32_t number = 0;
+    // It plays while the player is less than this far from the prop.
+    float range = 0;
+    // That of the prop. The sound comes from `height` above it.
+    formats::Vec3 position;
+    float height = 0;
+    // `PlacedProp::object`. Scenery of the overworld, which has none, has a number of its own above all of those.
+    std::uint32_t object = 0;
+
+    bool operator==(const PropSound&) const = default;
+};
+
+std::optional<PropSound> sound_of(const formats::PropRecord& kind, const formats::Vec3& position, std::uint32_t object);
+
 struct PlacedProps {
     std::vector<PlacedProp> props;
+    std::vector<PropSound> sounds;
     // Props the game refuses: of a kind its table does not have, or of a model it does not have.
     std::size_t refused = 0;
     // Props whose kind has no model, which the game makes with nothing to draw.

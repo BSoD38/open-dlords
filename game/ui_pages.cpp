@@ -276,7 +276,10 @@ void Ui::press_the_lock_screen(float x, float y, Play& play) {
     }
     switch (press->action) {
     case Action::Start: play.start_lock(); break;
-    case Action::Bash: play.bash_lock(); break;
+    case Action::Bash:
+        sounds_.bash(play.lock()->attempt, random_);
+        play.bash_lock();
+        break;
     case Action::Inventory: windows_.open(Role::Inventory, OpenWindows::keys_tab); break;
     case Action::Leave:
     case Action::Close: play.leave_lock(); break;
@@ -490,9 +493,9 @@ void Ui::press_the_character_page(float x, float y, Play& play) {
         return;
     }
     if (press->kind == Kind::Attribute) {
-        play.raise(static_cast<data::Attribute>(press->number));
+        sounds_.raised(play.raise(static_cast<data::Attribute>(press->number)));
     } else {
-        play.raise_skill(press->number);
+        sounds_.raised(play.raise_skill(press->number));
     }
     character_page_->throw_sparks(*press, shown, width, height);
 }
@@ -620,7 +623,7 @@ void Ui::press_the_steam_classes(float x, float y, Play& play) {
             rules::skill_of(character, static_cast<int>(press->number)) >= character.level) {
             notices_.push_back({name_of(strings_, at_its_highest_string), notice_seconds});
         } else {
-            play.raise_skill(press->number);
+            sounds_.raised(play.raise_skill(press->number));
         }
     }
 }
@@ -931,11 +934,11 @@ void Ui::perform(const HeldItem::Asked& asked, Play& play) {
         return;
     }
     switch (asked.action) {
-    case Action::Move: play.move_item(asked.from, asked.to); break;
-    case Action::Drop: play.drop(*place, play.inventory().max_drop(character, *place)); break;
+    case Action::Move: sounds_.moved(play.move_item(asked.from, asked.to)); break;
+    case Action::Drop: sounds_.tried(play.drop(*place, play.inventory().max_drop(character, *place))); break;
     case Action::Mend:
         if (const auto mended = character.place_in(asked.to)) {
-            play.mend_with_kit(*place, *mended);
+            sounds_.mended(play.mend_with_kit(*place, *mended));
         }
         break;
     case Action::Use: use_from_the_pack(*place, play); break;
@@ -964,13 +967,17 @@ void Ui::use_from_the_pack(std::size_t place, Play& play) {
             }
             notices_.push_back({std::move(text), notice_seconds});
             play.learn(place);
+        } else {
+            sounds_.tried(false);
         }
     } else if (item.category == ItemRecord::Tool && item.kind == repair_kit) {
         held_item_.mend_with(*carried.slot, character);
     } else if (is_used && play.inventory().can_use(character, place)) {
         play.use_item(place);
     } else if (is_used) {
-        play.cast(place);
+        if (item.use_effect != 0) {
+            sounds_.cast(play.cast(place));
+        }
     } else if (item.pickup_text != 0) {
         letter_ = letter_ != item.pickup_text ? item.pickup_text : 0;
     }

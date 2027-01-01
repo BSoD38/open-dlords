@@ -103,7 +103,7 @@ bytes:
 **Making one** (`00529520`) takes the creature in ECX, the kind of emitter in EDX, and on
 the stack the place, three effect textures, a sound or -1, and the item number of a weapon
 or 0. An emitter that the creature already has at that place is freed first. The sound is a
-number of [`MONSOUND.DAT`](../formats/data-tables.md#monsounddat): the maker has it played
+number of [`MONSOUND.DAT`](../formats/data-tables.md#monsounddat): the maker has it loop
 at the creature (`00401be0`) and keeps its handle. The game's table of the sounds it has
 loaded is at `009c8060`.
 
@@ -343,8 +343,7 @@ Not there:
   a [body that holds something](treasure.md#what-the-dead-leave) (`0056e3e0`, called from
   `004ac0a0`), which goes through change 10.
 - What object flag `0x4000` does, and what field `+0xf0` of an object is.
-- How the light at an emitter on a creature flickers for each kind (`005290b0`), and whether
-  the sound that the emitter keeps loops.
+- How the light at an emitter on a creature flickers for each kind (`005290b0`).
 - The texture of the glow that is drawn with five kinds of emitter on a creature.
 - Whether the Steam release's spells and attacks ask for the same emitters. Its routines for
   the item, the level's loader and the change were compared; the others were only found.

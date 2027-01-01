@@ -9,6 +9,7 @@ odl_module(assets
         overworld.cpp
         scene_logic.cpp
         sound_library.cpp
+        speech_files.cpp
         tables.cpp
         textures.cpp
 )

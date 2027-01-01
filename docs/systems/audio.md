@@ -2,8 +2,8 @@
 
 How the two versions play sounds, speech and music, and how this engine is to do it. The
 first part was read from the code of both executables, their `mss32.dll` and their files;
-nothing was compared by ear with the running games. The second part is a plan, of which
-[step 1](#the-steps) is built.
+nothing was compared by ear with the running games. The second part is the design of this
+engine's audio, most of whose [steps](#the-steps) are built.
 
 Both versions work alike, on the Miles Sound System 6.6 with the same `mss32.dll`. Where only
 one address is given, the routine was read in 1.5C and not looked up in Steam.
@@ -131,20 +131,103 @@ The footsteps and the swings are in a table that the executable fills in code: 1
 2) and up to 8 pairs of a cue and a frame. Cues 370 to 391 and 608 to 613, the footsteps, are
 replaced at random by the cue 2 higher. A creature does not play the same cue twice at once.
 
+### Loops
+
+- A **prop** of a kind with a [range of sound](../formats/data-tables.md#d6propdat) plays its
+  sound again and again while the player is nearer to it than that range (`00454300`). The
+  sound comes from above the prop, by the height in its record, or by 512 units for a kind
+  that does not give its size. A prop that is hidden or switched off sounds too, and one that
+  an event moves takes its sound along. The files place 29 such kinds: fires, water wheels,
+  water spouts and the blades of traps.
+- The **emitter on a hand** keeps cue 18 at the position of the creature, but for that on the
+  second hand of a cast (`00529520`). An enchanted weapon does the same for as long as the
+  enchantment lasts (`00529a40`). Cue 17 plays once when an emitter of either sort is made.
+- The **effects** of kinds 32 and 42 keep cue 31 where they are (`0051deb0`).
+- The **time spell** keeps cue 15 (`00441550`).
+
+Each frame `loops_around_the_player` lists those of the first three, and
+`Mixer::set_loops` starts, moves and fades what differs. Of a cue that more than eight ask
+for, the eight loudest are heard, and a loop that found no voice gets one as soon as there is
+room. In the game the first eight have it, and a prop that found no voice is silent until the
+player has gone out of its range and come back.
+
+The engine has no time spell, so its loop and the slower rate under it are left out. It does
+not make the [emitter along a weapon with a strike
+effect](carried-emitters.md#an-attack) either, and cue 17 waits for the sounds of
+casts.
+
 ### The player
 
-Cues 683, 684 and 685 loop while the player swims, is under water, or is in lava. Cue 50 plays
-when a fall ends in water, and 662 or 665 when the player comes up for air (`00490760`).
+One loop goes on while the player is in a liquid, or up to 1,512 units over the surface of
+one: 685 in lava, 684 with its head under water, and otherwise 683 on the overworld and 49 in
+a level (`00490760`). No level has lava.
+
+Cue 662, or 665 for a woman, plays when the head comes up from under water. Cue 50 plays when
+a fall ends in water or lava, if the player came down from 512 units over it or more; one
+that levitates does not fall.
+
+In the game a player who runs out of the water keeps the loop until it slows down. It looks
+like a mistake, and the engine ends the loop at the shore (`LiquidSounds`).
 
 ### Interface
 
-22 is an error, 23, 24 and 26 are buttons, 25 a bell, 27 a skill raised, 53 armour; 400, 401,
-413 and 414 are the doors of the main menu.
+These are the sounds of category 0, which `00401b90` plays (Steam `00402720`). 22 is an error and
+25 a bell, and where the table has both, 25 is for an action that worked. A dash is for a version
+that plays nothing there.
+
+| Action | Cue | 1.5C | Steam |
+|---|---|---|---|
+| Drop an item | 25, 22 | `004dd140` | `004f9db0` |
+| Right press on an item that cannot be dropped, or is worn | 22 | `004dd550`, `004e3480` | – |
+| Identify an item | 25, 22 | `004dd300` | – |
+| Mend an item by the skill | 25, 22 | `004dd460` | – |
+| Mend an item with the kit: the kit is left, it is used up, nothing is mended | 431, 421, 22 | – | `00509890`, `00453d80` |
+| Put on an item of the junk | 22 | `004df810` | – |
+| Take an item out of the junk | 25, 22 | `004dd550` | – |
+| Give an item to a quick key | 25, 22 | `004dd550` | – |
+| Move an item to a slot where it cannot go | 22 | – | `0044c1a0` |
+| Put on a weapon or a shield that the hand cannot take, or without a slot for what comes off | 22 | – | `00509800` |
+| Learn a spell that the player already has, or lacks the skill, the level or a slot for | 22 | – | `00453d80`, `0052cb50` |
+| Press on the action bar while the pointer mends or identifies | 22 | – | `00453d80` |
+| Mix reagents | 53 | `004dc8d0` | – |
+| Use an item that lacks a charge or cools down | 22 | `004ad8c0` | `004c7760` |
+| Cast a spell that lacks something, see below | 22 | `004adb30` | `004c7ad0` |
+| Raise an attribute or a skill; open the character page after the level has risen | 27 | `004ec760` | – |
+| Change one of the six choices for a new character | 27 | `004da510` | – |
+| Press BASH at a lock or a trap | one of 419–422 and one of 460, 485–487, at once | – | `004530d0`, table `007556f8` |
+| Get off a mount without room | 22 | `0042b390` | `004371c0` |
+| A message box opens; its button | 25; 24 | `0049eed0` | `004b76e0` |
+| A question box: YES, NO | 24 | `0049f2d0` | `004b7200` |
+| The box for a name | 24 | `0049e8d0` | – |
+| A button of the options and of the keys | 23 | `004361c0` | `005078a0`, `00441e40` |
+| A slot or a button of the page with the saved games | 26 | `0052c820` | – |
+| A savegame name with a character that it cannot have | 22 | – | `0050b8a0` |
+| In a shop: sell, buy, repair or identify; refused | 529; 22 | – | `00453d80` |
+| The screen that sets up the party again | 23 | `004d7960` | `004f3710` |
+
+- 400, 401, 413 and 414 are the doors of the main menu.
+- What is put on or taken off otherwise is silent, and so are conversations, the quest log and the
+  notices of quests, experience and loot.
+- A cast is heard to fail without a charge, a scroll, a potion, a reagent or mana, without a weapon
+  to work on or a target in reach, with a ring that is not worn, and before the spell is ready
+  again. One of a player who is dead, held, busy, ill or silenced is silent, and in Steam so is
+  sneaking in a fight (1.5C `00422e30`, Steam `00433a50`).
+
+`UiSounds` (`game/ui_sounds.h`) has the cues of what the engine does so far. The interface tells it
+what the rules made of an action, and the main loop gives the cues to `GameAudio::play_sound`. The
+plain windows have them too, but offer little that can fail. Not heard yet, because the engine does
+not have them: the boxes, the options, the quick keys, the shops and the mounts.
 
 ### Ambience
 
-There are three slots. Each waits 3 to 6 seconds, then plays a cue of its list at a random
-place around the view, and waits again once that has ended.
+There are three slots, each with a timer that starts at 0. When it runs out it is set to 3 to
+6 seconds, and the slot plays a cue of its list, unless its last sound still plays: then it
+tries again when the timer runs out next. Under water, and on the rest screen, the timers
+stand still.
+
+A sound comes from between 4,608 and 11,520 units from the view on each axis, always towards
+the high end of the axis (`00441470`), so from the same side and from above, wherever the
+player looks. It goes along with the view.
 
 | List | Cues |
 |---|---|
@@ -174,6 +257,8 @@ place around the view, and waits again once that has ended.
 | 47 | C, G, J |
 | 49 | B, nothing, J |
 
+The levels of the other segments have none.
+
 In the overworld it goes by the hour, but for the region of the red sky, which has K or D at
 even odds and I.
 
@@ -183,41 +268,99 @@ even odds and I.
 | 9–18 | 500–502 | 504 or 506 |
 | Night | 507 | L |
 
-All of this is the same in Steam, in the segments and in the overworld.
+All of this is the same in Steam, in the segments and in the overworld. The engine follows it
+(`Ambience`), but has no rest screen yet.
 
 ## Speech
 
-A line is `speech/NNN-1622wav/<language><type><line, 4 digits><part, 2 digits>_NNN.wav`, with
-`NNN` the number of the NPC, such as `003-1622wav/EC004500_003.wav`. The type is `C` for an
-NPC. The languages in the files are `E` and `F`; the executable of 1.5C starts with `F`, that
-of Steam with `E`. Up to 32 lines wait in a queue, one at a time for each speaker. A
-conversation goes on when the line has ended, or after a time set by the length of the text
-if there is no file (`0044d5c0`).
+A line is `speech/NNN-1622wav/<language><type><line, 4 digits><part, 2 digits>_NNN.wav`, such
+as `003-1622wav/EC004500_003.wav`:
+
+- `NNN` is the number of the NPC, which is that of its [script](npc-scripts.md).
+- The line is the number of the message in the script, the operand of `msg`, `blurbmsg` or the
+  question of `qa` and `priorityqa`. What `outmsg` puts together and the replies of the player have
+  no recording (`004c75b0`).
+- About 1180 of the 3000 lines have a recording: all of 54 NPCs, some of 55 others, none of 27.
+- The parts go from 0 up for as long as there is such a file. Every file on disk is part 0.
+- The type is `C` for an NPC. `N`, a narrator, has no files, and nothing asks for `K` and `P`.
+- The files have the languages `E` and `F`. The Collector's Edition looked at always takes `F`
+  (`00606a84`), Steam the letter of its [`language.txt`](../formats/configuration.md#languagetxt),
+  or else `E`. Neither looks for a line in another language.
+
+The recordings wait in a queue of 32, and more are dropped (1.5C `0051d520`, `0051d600`; Steam
+`005413d0`, `005414a0`). A speaker's next one starts when its last has ended; two speakers can be
+heard at once, except that NPC 55 waits for 54 and 59 for 58 (`0051d580`). Nothing cuts a line off
+but leaving the game or starting another: no click, no new line, no end of the conversation.
+
+What the NPCs have to say waits in one queue for all of them (1.5C `0044d5c0`, Steam `00460a00`):
+
+- A message is over as soon as its recording has started, so its script goes on at once, and a
+  conversation does not wait for the voice. A question waits for its reply.
+- A line over a head stays, and holds up the queue and its script, until its recording has ended.
+  Without one it takes 50 ms for each letter and 41 more (`004c6a50`).
+- While a conversation is open the lines over heads are not shown and hold up nothing, but are
+  heard (`0044ceb0`).
+
+`odl::simulation::SpokenLines` says which recording starts when and which line is shown, by the
+lengths of the files that `odl::assets::SpeechFiles` finds, and `GameAudio` plays them. Not as in
+the game:
+
+- The language is always `E`, that of the texts.
+- Only the lines over heads take turns, and messages and questions wait for none of them.
+- The queues are not in the saved games: a script goes on from a line that was being said.
+- The NPC does not move as it speaks.
 
 ## Music
 
-The Collector's Edition has the theme at the main menu, again and again, and no music in play.
+The Collector's Edition has the theme and no other music. It starts after the first films and at
+each return to the main menu (`0050b430`), begins again as soon as it ends (`0050b5f0`), and
+plays on while the player creates a character and the level loads. When play begins it fades out
+(`0050b450`).
 
 The Steam release has a list of 14 tracks (`00789a9c`): 0 and 5 the menu theme, 1 `openmix`,
 2 `Outro`, 3 `Dephts`, 4 `Tension`, 6 `Credits`, 7 `Fight`, 8 `Soulscreamer`, 9 `Warrior`, 10
-`Dangercombat`, 11 `Enigma_flute`, 12 `Death_DL`, 13 `Dungeonlordscredits`.
+`Dangercombat`, 11 `Enigma_flute`, 12 `Death_DL`, 13 `Dungeonlordscredits`. The main menu has
+track 0. In play the segment and the last track of this table decide (`0052e0b0`). A new segment
+or another game does not reset the last track:
 
 | Segments | Tracks |
 |---|---|
-| 0, the overworld | 0, 1, 2 in turn |
+| 0, the overworld | 2 after 1, 0 after 2, else 1 |
 | 4–8, 10 | 13 |
 | 11, 12 | 3 |
 | 14, 37, 42 | 6 |
-| 36, 40, 41 | 5, or 0 and 6 after it |
-| The others | 3 and 4 in turn |
+| 36, 40, 41 | 5, and after it 0 or 6 at even odds |
+| The others | 4 after 3, else 3 |
 
-- **Combat.** When a creature attacks the player and no combat timer runs, 4 times in 10 one
-  of the tracks 7 to 10 begins. The timer is 60 seconds, and is cut to 3 when the target is
-  gone or a monster dies. A kill during such a track leads to track 11.
-- **Fades.** A second stream lets the combat music interrupt and the other track resume. A
-  fade takes 2 seconds, and so does the pause between two tracks.
-- Tracks 11 and 12 go back to the music of the segment. That 12 is for the death of the player
-  is taken from its name.
+- **Pause.** The next track, and the theme again, comes 2 seconds after the end of the last
+  (`0052e400`). It comes at once in a new segment, after the theme has faded out, and when the
+  combat timer has run out.
+- **Combat.** When a creature is free to act and has the player as a target in sight, and no
+  combat timer runs, 4 times in 10 a track begins: 9, 8, 7 or 10, each as often (`00435ac0`).
+  With or without one the timer is then 60 seconds. It is cut to 3 while no creature that the
+  player can fight is within 32,768 units in a clear line, whatever way the player looks
+  (`0044b450`), and when any creature dies (`00427eb0`). A fight track plays again and again until
+  the timer runs out (`0044ab40`).
+- **Victory.** After a kill during a fight track, 11 follows when the timer runs out, unless a
+  creature acts against the player before that. With the timer out already, 11 begins at once.
+- **Death.** 12 begins when the player dies (`00428668`). A dead player has no foe in sight, so a
+  running timer cuts it after 3 seconds.
+- **The way back** (`0052e270`). A second stream lets these tracks interrupt the track of the
+  segment, which goes on from there after the fight, 11 or 12.
+- **Fades** (`004b6af0`) go by 64 of 127 steps a second, from or to the volume that is set: 2
+  seconds at the full volume, and as much less at a lower one. There are two, the theme when play
+  begins and a track that goes on. All else starts and stops at once.
+- **A new segment** (`00452730`) stops the music, and its track begins when it has loaded. The
+  combat timer runs on.
+
+`rules::Music` makes these choices, from what `GameAudio` tells it each frame of the game
+(`Simulation::fighting`, `Play::loads`) and of the mixer. Not as in the game:
+
+- The window for a new character stands in for the main menu, so the theme begins with it. There
+  are no films yet to stop the music.
+- A game loaded during play stops the music and starts a track of its segment. The original can
+  only load from the main menu, with the theme in between.
+- A track that a fight interrupts fades out over 10 milliseconds, against clicks.
 
 ## The plan
 
@@ -241,13 +384,14 @@ and its licence is the LGPL.
   - the engine itself works out the levels of the two channels, by the rules above, as a plain
     function that a test can call (`levels_at`);
   - without a device, or in a test, it runs with none and mixes when asked to.
-- **The simulation** never calls the audio. It leaves *sound requests* (a cue, and what makes
-  it: the interface, a place, a creature, a prop or a door), which the game takes each frame as
-  it takes the other results of the simulation.
+- **The simulation** never calls the audio. It leaves *sound requests*
+  (`Simulation::SoundStart`: a cue, where it comes from and how far it is heard, and the
+  creature that it stays with or the door that makes it), which `Play` collects and `GameAudio`
+  plays each frame.
 - **Loops are not started and stopped but stated**: each frame the game lists the loops that
   should sound, each with a key, and the mixer starts and fades what differs. A saved game
   needs nothing about sound that way.
-- **What differs between the versions** is the music and the letter of the language. All else
+- **What differs between the versions** is the music and some sounds of the interface. All else
   is shared.
 
 ### Not as in the game
@@ -261,7 +405,7 @@ and its licence is the LGPL.
 
 ### The steps
 
-Step 1 is done. F1 has the five volumes, and a button that plays a cue by its number.
+Steps 1 to 3 and 6 to 8 are done. F1 has the five volumes, and a button that plays a cue by its number.
 
 | Step | What | After |
 |---|---|---|
@@ -279,4 +423,3 @@ Step 1 is done. F1 has the five volumes, and a button that plays a cue by its nu
 
 - Groups 8 and up of `D6MONSND.DAT`.
 - The cues of attacks, of the player's voice and of the code of effects are not all listed.
-- What plays track 12.

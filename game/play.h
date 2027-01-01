@@ -5,6 +5,7 @@
 #include "engine/assets/install.h"
 #include "engine/assets/level_library.h"
 #include "engine/assets/model_library.h"
+#include "engine/assets/speech_files.h"
 #include "engine/assets/tables.h"
 #include "engine/camera/follow.h"
 #include "engine/data/save.h"
@@ -20,6 +21,7 @@
 #include "engine/scene/overworld_scene.h"
 #include "engine/simulation/player_character.h"
 #include "engine/simulation/scene_events.h"
+#include "engine/simulation/spoken_lines.h"
 #include "engine/simulation/world_flags.h"
 
 #include <cstddef>
@@ -29,6 +31,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Data read from the installed game.
@@ -111,6 +114,7 @@ public:
     void answer(std::size_t reply);
     void end_talk();
     std::vector<OverheadText> overhead_texts() const;
+    const odl::simulation::SpokenLines& spoken_lines() const { return spoken_lines_; }
     // The corpse that the player is searching. Null when there is none.
     const odl::simulation::Actor* searched() const;
     // `which` is an index into `Actor::holds`.
@@ -142,6 +146,8 @@ public:
     // Projects a world position to screen coordinates, from 0 (left, top) to 1, for a screen of aspect ratio `aspect`
     // (width over height). Nothing when the position is off screen.
     std::optional<glm::vec2> on_screen(const odl::formats::Vec3& place, float aspect) const;
+    // The sound effects that have started since the last call.
+    std::vector<odl::simulation::Simulation::SoundStart> take_sounds() { return std::exchange(sounds_, {}); }
     // The quest that an NPC has shown the player since the last call.
     std::optional<std::int32_t> take_shown_quest() { return std::exchange(shown_quest_, std::nullopt); }
     // Gives the character an id if it has none. Throws when the player is dead, or when the current level belongs to no
@@ -150,6 +156,8 @@ public:
     // Throws for a save from the other release, or in a level that cannot be read, and leaves the game unchanged. A
     // saved player without a character gets a new game's starting character.
     void load(const odl::data::Save& save);
+    // How many times `load` or `play_as` has succeeded.
+    std::uint32_t loads() const { return loads_; }
     // The player character, and its maximum hit points and mana.
     const odl::data::Character& character() const { return character_; }
     std::int32_t max_hit_points() const;
@@ -162,7 +170,7 @@ public:
     // What the player can put on and use. A dead player does nothing of what follows. `place` is an index into
     // `Character::carried`.
     const odl::rules::Inventory& inventory() const { return inventory_; }
-    void put_on(std::size_t place, odl::rules::Inventory::Hand hand);
+    bool put_on(std::size_t place, odl::rules::Inventory::Hand hand);
     void take_off(std::size_t place);
     // Steam version: moves the item of one `data::PackSlot` to another. False when it stays where it is.
     bool move_item(std::uint16_t from, std::uint16_t to);
@@ -172,29 +180,33 @@ public:
     bool drop(std::size_t place, std::int32_t amount) { return simulation().drop_carried(place, amount); }
     bool identify(std::size_t place);
     bool mend(std::size_t place);
-    bool mend_with_kit(std::size_t kit, std::size_t place);
+    odl::rules::Inventory::KitMend mend_with_kit(std::size_t kit, std::size_t place);
     // Collector's Edition: takes a duplicate out of the junk.
-    void keep_duplicate(std::size_t place) { inventory_.keep_duplicate(character_, place); }
-    // What the player can cast, mix and learn. `cast_again` repeats the spell of the last `cast`.
+    bool keep_duplicate(std::size_t place) { return inventory_.keep_duplicate(character_, place); }
+    // What the player can cast, mix and learn. `cast_again` repeats the spell of the last `cast`, and refuses nothing
+    // without one.
     const odl::rules::SpellBook& spell_book() const { return spell_book_; }
     std::vector<odl::rules::SpellBook::Entry> spells() const {
         return spell_book_.entries(character_, simulation().state_of_the_caster());
     }
-    void cast(std::size_t place);
-    void cast_again();
+    odl::rules::Refusal cast(std::size_t place);
+    odl::rules::Refusal cast_again();
     void mix(const odl::data::SpellRecipe& recipe, int amount);
     void learn(std::size_t place);
     // Swaps the melee weapon in hand for the ranged weapon, or back, once the player is done with what it is doing.
     void swap_weapons();
-    // How the player grows. `open_character_page` is when the Collector's Edition works out the player's level.
+    // How the player grows. `open_character_page` is when the Collector's Edition works out the player's level, and
+    // returns true when it has risen.
     const odl::rules::Growth& growth() const { return growth_; }
-    void open_character_page() { level_up(); }
-    void raise(odl::data::Attribute attribute) { growth_.raise(character_, attribute); }
+    bool open_character_page() { return level_up(); }
+    bool raise(odl::data::Attribute attribute) { return growth_.raise(character_, attribute); }
     // A player that learns Kung Fu holds its fists another way.
-    void raise_skill(std::size_t skill) {
-        if (growth_.raise_skill(character_, skill)) {
+    bool raise_skill(std::size_t skill) {
+        const bool raised = growth_.raise_skill(character_, skill);
+        if (raised) {
             dress_player();
         }
+        return raised;
     }
     // Steam version: what the player puts into its attributes, from when its equipment window opens to when it closes,
     // which raises them. Nothing while it is closed.
@@ -240,6 +252,14 @@ public:
     }
     // The level that the player is on. Null on the overworld.
     const odl::assets::Level* level() const { return level_ != nullptr ? &level_->level() : nullptr; }
+    // Of the props around the player: see `scene::LevelScene::prop_sounds`.
+    std::vector<odl::level::PropSound> prop_sounds() const {
+        return level_ != nullptr ? level_->prop_sounds() : overworld_->prop_sounds();
+    }
+    // Whether the view is under water, by the head of the player.
+    bool under_water() const { return level_ != nullptr ? level_->under_water : overworld_->under_water; }
+    // From 0 to 24.
+    float hour() const { return hour_; }
 
 private:
     struct Spot {
@@ -253,7 +273,7 @@ private:
         return level_ != nullptr ? level_->simulation() : *overworld_->simulation();
     }
     odl::data::Character new_character(const odl::rules::Choice& choice);
-    void level_up();
+    bool level_up();
     // Null when there are no scene events here.
     odl::simulation::SceneEvents* events();
     // Null for a segment that the player has not visited.
@@ -342,18 +362,16 @@ private:
     std::optional<odl::scene::OverworldScene> overworld_;
     odl::camera::FollowCamera camera_;
 
-    struct Said {
-        std::size_t actor = 0;
-        std::string text;
-        float seconds_left = 0;
-    };
     // The simulation actor index of the NPC that the player is talking with.
     std::optional<std::size_t> talking_;
     std::optional<Talk> talk_;
-    std::vector<Said> overhead_texts_;
+    odl::assets::SpeechFiles speech_files_;
+    odl::simulation::SpokenLines spoken_lines_;
     // The simulation actor index of the corpse that the player is searching.
     std::optional<std::size_t> searched_;
     std::optional<Lock> lock_;
     std::vector<Gain> gains_;
     std::optional<std::int32_t> shown_quest_;
+    std::vector<odl::simulation::Simulation::SoundStart> sounds_;
+    std::uint32_t loads_ = 0;
 };

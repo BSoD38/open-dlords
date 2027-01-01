@@ -80,8 +80,9 @@ bool Simulation::update_spawner(Spawner& spawner, float seconds, std::span<const
         if (is_clear) {
             if (spawner.effect >= 0) {
                 const auto from = spawner.prop.value != 0 && prop != nullptr ? prop->position : next.position;
-                effects_to_come_.push_back({static_cast<std::uint8_t>(spawner.effect), from,
-                                            {from.x, from.y + spawner.effect_height, from.z}});
+                const formats::Vec3 to{from.x, from.y + spawner.effect_height, from.z};
+                effects_to_come_.push_back({static_cast<std::uint8_t>(spawner.effect), from, to});
+                start_sound(spawner.effect_sound, to);
             }
             spawner.effect_shown = true;
             spawner.seconds_left = spawner.delay;

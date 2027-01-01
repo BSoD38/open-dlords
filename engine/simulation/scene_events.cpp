@@ -531,6 +531,8 @@ void SceneEvents::door_arrived(SceneObjectId door, bool open, bool at_the_end, d
 SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
     auto launched = std::exchange(outcome_.launched, {});
     auto blasts = std::exchange(outcome_.blasts, {});
+    auto sounds = std::exchange(outcome_.sounds, {});
+    std::erase_if(sounds, [&](const Sound& sound) { return sound.prop && sound.prop->level() != level; });
     std::optional<Chessmen> chess_reset;
     if (outcome_.chess_reset && outcome_.chess_reset->front().level() == level) {
         chess_reset = std::exchange(outcome_.chess_reset, std::nullopt);
@@ -554,7 +556,8 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             asked_for_on(launched, level),
             asked_for_on(blasts, level),
             on_level(outcome_.chess_moves, level, &ChessMove::creature),
-            chess_reset};
+            chess_reset,
+            std::move(sounds)};
 }
 
 void SceneEvents::roll(std::size_t trap) {
@@ -727,6 +730,11 @@ void SceneEvents::turn(std::int32_t number, bool on, bool at_rest) {
             one->on = on;
             one->enabled = one->enabled && !one->once;
             show_switch(*one, on, at_rest);
+            // shortcut: a door that is a switch is silent; play its sound at the door once a table of the game or of
+            // a mod gives one.
+            if (!one->level_part) {
+                outcome_.sounds.push_back({one->sound, one->object});
+            }
             if (!on && !one->level_part && one->key > 0 && (one->flags & SceneSwitches::HoldsKey) != 0) {
                 outcome_.attached.push_back({one->object});
             }
@@ -785,6 +793,7 @@ SceneEvents::SentDoor SceneEvents::order_of(Trigger& trigger, const EventScripts
     const SceneObjectId door{static_cast<std::uint32_t>(operand(0))};
     SentDoor sent{door, std::nullopt, opcode == EventScripts::OpenDoor || opcode == EventScripts::OpenDoors,
                   static_cast<float>(operand(two ? 2 : 1)), std::nullopt};
+    sent.sounds = operand(two || opcode == EventScripts::RotateDoor ? 4 : opcode == EventScripts::MoveDoor ? 6 : 3);
     if (two) {
         // The game looks for the second door in the level of the first.
         const SceneObjectId second{static_cast<std::uint32_t>(operand(1))};
@@ -919,7 +928,6 @@ void SceneEvents::push_out(Trigger& trigger, const EventScripts::Instruction& in
 }
 
 // Opcodes 38, 78 and 97 (1.5C `00457e7b`, `00459512` and `0045a06c`; Steam `0046fc8e`, `00471511` and `004720f1`).
-// shortcut: the sound that each names is left out; play it with the audio.
 void SceneEvents::launch(Trigger& trigger, const EventScripts::Instruction& instruction) {
     constexpr float reach = 2048.0F;
     const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
@@ -927,11 +935,12 @@ void SceneEvents::launch(Trigger& trigger, const EventScripts::Instruction& inst
         return Vec3{static_cast<float>(operand(first)), static_cast<float>(operand(first + 1)),
                     static_cast<float>(operand(first + 2))};
     };
-    if (operand(0) < 1 || operand(0) > std::numeric_limits<std::uint8_t>::max()) {
+    if (operand(0) > std::numeric_limits<std::uint8_t>::max()) {
         return;
     }
     Launched launched;
-    launched.kind = static_cast<std::uint8_t>(operand(0));
+    launched.kind = static_cast<std::uint8_t>(std::max(operand(0), 0));
+    launched.sound = operand(1);
     launched.spell = static_cast<std::uint16_t>(std::clamp(operand(2), 0, 0xFFFF));
     if (instruction.opcode == EventScripts::LaunchFromPlace) {
         launched.level = operand(9);
@@ -949,7 +958,9 @@ void SceneEvents::launch(Trigger& trigger, const EventScripts::Instruction& inst
     } else {
         return;
     }
-    outcome_.launched.push_back(launched);
+    if (launched.kind != 0 || launched.sound > 0) {
+        outcome_.launched.push_back(launched);
+    }
 }
 
 // Opcode 90 (1.5C `00459c28`, Steam `00471c52`).
@@ -1173,11 +1184,11 @@ void SceneEvents::spawn_creature(Trigger& trigger, const EventScripts::Instructi
          static_cast<float>(operand(5)),
          static_cast<float>(operand(6)),
          static_cast<std::uint32_t>(operand(7)),
-         level == SceneBounds::terrain});
+         level == SceneBounds::terrain,
+         operand(8)});
 }
 
 // Opcode 94 (1.5C `0045ca10`, Steam `0046bca0`).
-// shortcut: the sounds of a spawner and of its effect are left out; play them with the audio.
 void SceneEvents::start_spawner(Trigger& trigger, const EventScripts::Instruction& instruction) {
     constexpr std::int32_t max_living = 25;
     const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
@@ -1186,8 +1197,9 @@ void SceneEvents::start_spawner(Trigger& trigger, const EventScripts::Instructio
     Spawner spawner;
     spawner.area = operand(0);
     spawner.next = {operand(1), operand(5), {number(2), number(3), number(4)}, number(6), number(7),
-                    static_cast<std::uint32_t>(operand(8))};
+                    static_cast<std::uint32_t>(operand(8)), false, operand(9)};
     spawner.effect = operand(10);
+    spawner.effect_sound = operand(11);
     if (operand(12) > 0) {
         spawner.prop = object_of(operand(12));
     }
@@ -1349,6 +1361,17 @@ SceneEvents::Trigger* SceneEvents::run_until_call(Trigger& trigger, const Actor&
             if (operand(0) > 0 && (operand(1) == action_of(PropAction::TurnOn) ||
                                    operand(1) == action_of(PropAction::TurnOff))) {
                 turn_prop(object_of(operand(0)), operand(1) == action_of(PropAction::TurnOn));
+                outcome_.sounds.push_back({0, object_of(operand(0))});
+            }
+            break;
+        case EventScripts::PlaySound:
+            if (operand(0) > 0) {
+                outcome_.sounds.push_back({operand(0)});
+            }
+            break;
+        case EventScripts::PlaySoundAtProp:
+            if (operand(0) > 0 && operand(1) > 0) {
+                outcome_.sounds.push_back({operand(0), object_of(operand(1))});
             }
             break;
         case EventScripts::BreakProp:

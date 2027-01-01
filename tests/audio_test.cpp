@@ -1,10 +1,13 @@
+#include "temporary_directory.h"
 #include "wav_file.h"
 
 #include "engine/audio/mixer.h"
 #include "engine/audio/sound.h"
+#include "engine/formats/io.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -139,4 +142,138 @@ TEST_CASE("audio: a sound plays eight times at most, and the quietest makes room
     CHECK(mixer.is_playing(*quietest));
     CHECK(mixer.play(sounds.back(), Bus::Effects, at({0, 0, 3000})));
     CHECK(!mixer.is_playing(*quietest));
+}
+
+TEST_CASE("audio: a loop goes on for as long as it is stated, at the place it is stated at") {
+    const auto sound = constant(1000);
+    Mixer mixer(Output::Null);
+    mixer.set_loops({{1, &sound, Bus::Effects, at({0, 0, 1000})}});
+    CHECK(heard(mixer).left == Approx(0.5F).epsilon(0.001));
+    mixer.set_loops({{1, &sound, Bus::Effects, at({-4000, 0, 0})}});
+    const auto levels = heard(mixer);
+    CHECK(levels.left == Approx(0.25F).epsilon(0.001));
+    CHECK(levels.right == Approx(0.0F));
+    mixer.set_loops({{1, &sound, Bus::Effects, at({0, 0, 1000})}, {2, &sound, Bus::Effects, at({0, 0, 1000})}});
+    CHECK(heard(mixer).left == Approx(1.0F).epsilon(0.001));
+    mixer.set_loops({});
+    CHECK(heard(mixer).left == 0.0F);
+}
+
+TEST_CASE("audio: of a sound with many loops the eight loudest are heard, wherever the listener goes") {
+    const auto sound = constant(1000);
+    Mixer mixer(Output::Null);
+    std::vector<Mixer::Loop> loops;
+    for (std::uint64_t key = 0; key < 10; ++key) {
+        const bool is_near = key < 8;
+        loops.push_back({key, &sound, Bus::Effects, at({is_near ? -100.0F : -100000.0F, 0, 0})});
+    }
+    // The far ones are stated first.
+    std::ranges::reverse(loops);
+    mixer.set_loops(loops);
+    CHECK(heard(mixer).left == Approx(8).epsilon(0.001));
+    mixer.set_listener({{-100000, 0, 0}, {0, 0, 1}});
+    mixer.set_loops(loops);
+    // The voices of those that are given up are free once they have faded out.
+    heard(mixer);
+    mixer.set_loops(loops);
+    CHECK(heard(mixer).left == Approx(2 * 0.5F).epsilon(0.001));
+}
+
+TEST_CASE("audio: a loop that gave its voice to louder sounds is heard again once there is room") {
+    const std::vector<Sound> louder(Mixer::max_voices / Mixer::max_voices_of_a_sound, constant(1000));
+    const auto sound = constant(1000);
+    Mixer mixer(Output::Null);
+    const std::vector<Mixer::Loop> loops{{1, &sound, Bus::Effects, at({-4000, 0, 0})}};
+    mixer.set_loops(loops);
+    for (std::size_t i = 0; i < Mixer::max_voices; ++i) {
+        REQUIRE(mixer.play(louder[i / Mixer::max_voices_of_a_sound], Bus::Effects, at({500, 0, 0})));
+    }
+    mixer.set_loops(loops);
+    CHECK(heard(mixer, 0.01F).left == Approx(0.0F));
+    heard(mixer);
+    mixer.set_loops(loops);
+    CHECK(heard(mixer).left == Approx(0.25F).epsilon(0.001));
+}
+
+TEST_CASE("audio: a file is streamed, music at the full level of its channels") {
+    const TemporaryDirectory folder;
+    std::vector<std::int16_t> music;
+    for (std::size_t i = 0; i < rate / 2; ++i) {
+        music.push_back(16384);
+        music.push_back(8192);
+    }
+    formats::write_file(folder.path / "music.wav", wav_file(music, rate, 2));
+    formats::write_file(folder.path / "line.wav", wav_file(constant(rate / 2).samples, rate));
+    Mixer mixer(Output::Null);
+    mixer.set_volumes({0.5F, 1, 0.5F, 1, 1});
+    const auto theme = mixer.stream(folder.path / "music.wav", Bus::Music);
+    auto levels = heard(mixer);
+    CHECK(levels.left == Approx(0.5F).epsilon(0.001));
+    CHECK(levels.right == Approx(0.25F).epsilon(0.001));
+    mixer.stop(theme);
+    heard(mixer);
+    const auto line = mixer.stream(folder.path / "line.wav", Bus::Speech, at({500, 0, 0}));
+    levels = heard(mixer);
+    CHECK(levels.left == Approx(0.0F));
+    CHECK(levels.right == Approx(std::pow(0.25F, 5.0F / 3.0F)).epsilon(0.001));
+    CHECK(mixer.is_playing(line));
+    heard(mixer, 0.6F);
+    CHECK(!mixer.is_playing(line));
+    CHECK_THROWS_AS(mixer.stream(folder.path / "gone.wav", Bus::Speech), std::runtime_error);
+}
+
+TEST_CASE("audio: a paused stream keeps its voice, and goes on where it stopped") {
+    const TemporaryDirectory folder;
+    // One second at the full level, and then half of it. miniaudio reads the first two seconds at once, and what
+    // follows on another thread, which a test would have to wait for.
+    std::vector<std::int16_t> music(rate, 16384);
+    music.insert(music.end(), rate / 2, 8192);
+    formats::write_file(folder.path / "music.wav", wav_file(music, rate));
+    Mixer mixer(Output::Null);
+    const auto theme = mixer.stream(folder.path / "music.wav", Bus::Music);
+    CHECK(heard(mixer, 0.5F).left == Approx(1.0F).epsilon(0.001));
+    mixer.pause(theme, 0.2F);
+    CHECK(heard(mixer).left == Approx(0.5F).epsilon(0.01));
+    CHECK(mixer.is_playing(theme));
+    CHECK(heard(mixer, 0.2F).left == Approx(0.0F));
+    CHECK(!mixer.is_playing(theme));
+    heard(mixer, 3);
+
+    const std::vector<Sound> sounds(Mixer::max_voices / Mixer::max_voices_of_a_sound + 1, constant());
+    for (std::size_t i = 0; i < Mixer::max_voices + 1; ++i) {
+        mixer.play(sounds[i / Mixer::max_voices_of_a_sound], Bus::Ambient);
+    }
+    mixer.set_volumes({1, 1, 1, 1, 0});
+    mixer.resume(theme, 0.2F);
+    CHECK(heard(mixer).left == Approx(0.5F).epsilon(0.01));
+    CHECK(heard(mixer).left == Approx(1.0F).epsilon(0.01));
+    CHECK(mixer.is_playing(theme));
+    CHECK(heard(mixer, 0.2F).left == Approx(0.5F).epsilon(0.01));
+    heard(mixer, 1);
+    CHECK(!mixer.is_playing(theme));
+}
+
+TEST_CASE("audio: a stream that fades out is resumed at once, and stopped for good") {
+    const TemporaryDirectory folder;
+    formats::write_file(folder.path / "music.wav", wav_file(constant(rate * 4).samples, rate));
+    Mixer mixer(Output::Null);
+    const auto theme = mixer.stream(folder.path / "music.wav", Bus::Music);
+    heard(mixer);
+    mixer.pause(theme, 0.4F);
+    CHECK(heard(mixer, 0.2F).left == Approx(0.5F).epsilon(0.01));
+    mixer.resume(theme, 0.2F);
+    CHECK(heard(mixer).left == Approx(0.75F).epsilon(0.01));
+    CHECK(heard(mixer, 0.5F).left == Approx(1.0F).epsilon(0.01));
+    mixer.stop(theme, 0.4F);
+    CHECK(!mixer.is_playing(theme));
+    CHECK(heard(mixer, 0.2F).left == Approx(0.5F).epsilon(0.01));
+    mixer.resume(theme);
+    CHECK(heard(mixer, 0.3F).left == Approx(0.0F));
+
+    const auto paused = mixer.stream(folder.path / "music.wav", Bus::Music);
+    mixer.pause(paused);
+    heard(mixer);
+    mixer.stop(paused);
+    mixer.resume(paused);
+    CHECK(heard(mixer).left == Approx(0.0F));
 }

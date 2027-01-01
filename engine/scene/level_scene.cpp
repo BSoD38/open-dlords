@@ -1071,6 +1071,14 @@ const simulation::ActiveProp* LevelScene::active_prop(std::uint32_t object) cons
     return found != props.end() ? &*found : nullptr;
 }
 
+std::vector<level::PropSound> LevelScene::prop_sounds() const {
+    auto sounds = level_.props.sounds;
+    for (auto& sound : sounds) {
+        sound.position = sound.position + simulation_->prop_offset(sound.object);
+    }
+    return sounds;
+}
+
 std::vector<LevelScene::PlacedProp> LevelScene::usable_props() const {
     std::vector<PlacedProp> usable;
     for (const auto& [object, sphere] : placed_props_) {

@@ -143,6 +143,8 @@ public:
     bool in_the_air() const { return !swims_ && !grounded_; }
     // How far it fell before it landed in the last update. Empty when it did not land.
     std::optional<float> landed_after() const { return landed_after_; }
+    // Whether a fall ended in water or lava in the last update.
+    bool fell_into_a_liquid() const { return fell_into_a_liquid_; }
 
 private:
     struct Numbers;
@@ -250,6 +252,7 @@ private:
     float buoyed_up_ = 0;
     Motion motion_ = Motion::Stands;
     std::optional<float> landed_after_;
+    bool fell_into_a_liquid_ = false;
     formats::Vec3 last_footing_;
 };
 

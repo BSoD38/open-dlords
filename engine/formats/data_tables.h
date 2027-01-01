@@ -290,6 +290,9 @@ struct PropRecord {
     // Above 0, the prop's emitter: a number of the game's table of emitters.
     std::int16_t emitter = 0;
 
+    // How far over its position its middle is, in world units.
+    float middle() const { return (flags & Sized) != 0 ? height : 512.0F; }
+
     static PropRecord parse(std::span<const std::byte> record);
 };
 

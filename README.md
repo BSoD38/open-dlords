@@ -14,9 +14,9 @@ Steam Edition.
 The goals are better performance, native Windows, macOS and Linux builds, the ability to mix
 parts of the two releases (rules, UI, content), and eventually better graphics and modding.
 
-**Status: early.** One player character can walk about in the game's world, with its
-creatures, doors and effects around it. There is no fighting, no dialogue and no sound yet.
-See [docs/roadmap.md](docs/roadmap.md).
+**Status: early.** One player character can walk about in the game's world, fight its
+creatures, cast spells and talk with its NPCs, with sound effects, speech and music. There is
+no main menu, no trade and no multiplayer yet. See [docs/roadmap.md](docs/roadmap.md).
 
 ## You need your own copy of the game
 

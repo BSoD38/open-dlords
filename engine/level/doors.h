@@ -107,12 +107,21 @@ public:
 
         bool operator==(const Arrival&) const = default;
     };
+    // A door moved with `send` starts to move one way, or gets to the end of its way. Of a pair only the first counts.
+    struct Leg {
+        // The id of the door.
+        std::uint32_t door = 0;
+        bool is_over = false;
+
+        bool operator==(const Leg&) const = default;
+    };
 
     MovingDoors() = default;
     // `open` goes from 0 for shut to 1. The level has to outlive it.
     MovingDoors(const formats::LevelBsp& bsp, std::vector<Door> doors, float open);
 
     std::optional<std::size_t> with_id(std::uint32_t id) const;
+    const Door& door(std::size_t which) const { return doors_.at(which).door; }
     // Sends one door, as an event does. A door that rotates endlessly then rotates whether `order.open` is true or
     // false. A `partner` door moves with it, and both turn back when either is blocked.
     void send(std::size_t door, const Order& order, std::optional<std::size_t> partner = std::nullopt);
@@ -127,6 +136,8 @@ public:
     bool update(float seconds, const AskClearance& ask = {});
     // The arrivals, since the last call, of doors moved with `send`.
     std::vector<Arrival> take_arrivals() { return std::exchange(arrivals_, {}); }
+    // What the doors have done since the last call, in order.
+    std::vector<Leg> take_legs() { return std::exchange(legs_, {}); }
 
     // The doors to save: those not shut, and those with some `max_distance` left to move.
     std::vector<data::LevelState::Door> state() const;
@@ -154,7 +165,11 @@ private:
         std::optional<float> left = {};
         std::optional<std::size_t> partner = {};
         bool loops = false;
+        // Whether `legs_` tells of the door, and whether it has told of the start of this one.
+        bool counts = false;
+        bool under_way = false;
     };
+    void ends_leg(Moving& moving);
     void turn_back(Moving& moving) const;
     void part(std::size_t door);
     bool arrives(std::size_t door);
@@ -162,6 +177,7 @@ private:
     std::vector<Moving> doors_;
     std::vector<ModelPlacement> placements_;
     std::vector<Arrival> arrivals_;
+    std::vector<Leg> legs_;
     bool moving_ = false;
 };
 

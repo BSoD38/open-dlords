@@ -2,7 +2,9 @@
 #include "installs.h"
 
 #include "engine/assets/overworld.h"
+#include "engine/assets/sound_library.h"
 #include "engine/data/character_id.h"
+#include "engine/formats/text.h"
 #include "engine/importer/settings_import.h"
 #include "engine/platform/overlay.h"
 #include "engine/platform/window.h"
@@ -13,6 +15,7 @@
 #include "engine/simulation/creature_animation.h"
 #include "game/controls.h"
 #include "game/play.h"
+#include "game/surrounding_sounds.h"
 #include "game/ui.h"
 
 #include <doctest/doctest.h>
@@ -769,9 +772,13 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         const bool steam = game.install.is_steam_version();
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        std::vector<std::string> heard;
         const auto wait = [&] {
             for (int i = 0; i < 3; ++i) {
                 play->advance(frame, {});
+                for (const auto& file : play->spoken_lines().started()) {
+                    heard.push_back(formats::lower(file.filename().string()));
+                }
             }
         };
         const auto go_near = [&](const formats::Vec3& place) {
@@ -806,11 +813,8 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         speak_to(37);
         REQUIRE(play->talk() != nullptr);
         CHECK(play->talk()->said.size() == 1);
-        CHECK(play->talk()->more_to_read);
-        CHECK(play->talk()->topics.empty());
-        play->read_on();
-        wait();
-        REQUIRE(play->talk() != nullptr);
+        CHECK(!play->talk()->more_to_read);
+        CHECK(std::ranges::find(heard, "ec000200_037.wav") != heard.end());
         const auto topics = play->talk()->topics;
         CHECK(std::ranges::find(topics, "Letter", &simulation::NpcScript::Topic::text) != topics.end());
         CHECK(!play->character().carries(120));
@@ -895,9 +899,17 @@ RELEASE_TEST_CASE("game data: in the play scene the gate of the sewer goes up wh
         CHECK(there().prop_offset(331) == formats::Vec3{});
         CHECK(in_the_gateway() > 0);
 
+        // Whether something was heard within 100 units of `place` on the map since the last call.
+        const auto heard_at = [&](const formats::Vec3& place) {
+            return std::ranges::any_of(play->take_sounds(), [&](const auto& sound) {
+                return sound.from && std::hypot(sound.from->x - place.x, sound.from->z - place.z) < 100.0F;
+            });
+        };
+        CHECK(!heard_at(gate));
         go_near(outside, true);
         wait();
         CHECK(there().prop_offset(331) == formats::Vec3{0.0F, 2048.0F, 0.0F});
+        CHECK(heard_at(gate));
         CHECK(in_the_gateway() == 0);
 
         // A saved game keeps the player on the floor of the hall, which is a prop, far over the ground.
@@ -916,6 +928,7 @@ RELEASE_TEST_CASE("game data: in the play scene the gate of the sewer goes up wh
         // The event of the lever sets its switch back off at once, so that the lever is not seen to move.
         play->advance(frame, {});
         play->advance(frame, {});
+        CHECK(heard_at(lever));
         const auto props = there().props();
         const auto pulled = std::ranges::find(props, 25U, [](const auto& prop) { return prop.prop().object; });
         REQUIRE(pulled != props.end());
@@ -987,8 +1000,6 @@ RELEASE_TEST_CASE("game data: the opening of the play scene goes from the messen
         play->use_what_is_ahead();
         wait(0.1F);
         REQUIRE(play->talk() != nullptr);
-        play->read_on();
-        wait(0.1F);
         play->ask("Letter");
         wait(0.1F);
         play->ask("Letter");
@@ -1956,6 +1967,90 @@ RELEASE_TEST_CASE("game data: in the play scene a player at the bottom of the se
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene the props, the water and the ambience around a player are heard") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const LoadedGame game(root);
+        const assets::SoundLibrary library(game.install);
+        render::OffscreenTarget target(*graphics, {320, 180});
+        audio::Mixer mixer(audio::Output::Null);
+        SurroundingSounds sounds;
+        std::set<std::int32_t> asked;
+        // The numbers of what plays while the player does nothing.
+        const auto heard = [&](Play& play, int frames) {
+            asked.clear();
+            for (int i = 0; i < frames; ++i) {
+                play.advance(frame, {});
+                mixer.set_listener({play.camera().position(), play.camera().ahead()});
+                const auto find = [&](std::int32_t number) {
+                    asked.insert(number);
+                    return library.find(number);
+                };
+                sounds.advance(frame, play, find, mixer);
+            }
+            return asked;
+        };
+        const auto loudest = [&] {
+            std::vector<float> stereo(9600);
+            mixer.mix(stereo);
+            return std::ranges::max(stereo);
+        };
+
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        auto save = play->save();
+        save.players.front().character->hit_points = 30000;
+        const auto placed = play->prop_sounds();
+        const auto fire = std::ranges::find_if(placed, [](const auto& sound) { return sound.object < 0x80000000U; });
+        REQUIRE(fire != placed.end());
+        save.players.front().position = fire->position + formats::Vec3{fire->range + 200.0F, 0, 0};
+        play->load(save);
+        play->advance(frame, {});
+        const auto is_the_fire = [&](const StatedLoop& loop) {
+            return loop.number == fire->number && loop.place.position.x == fire->position.x;
+        };
+        CHECK(std::ranges::none_of(loops_around_the_player(*play), is_the_fire));
+        save.players.front().position = fire->position + formats::Vec3{fire->range / 2.0F, 0, 0};
+        play->load(save);
+        play->advance(frame, {});
+        CHECK(std::ranges::count_if(loops_around_the_player(*play), is_the_fire) == 1);
+        // It is noon.
+        const auto by_the_fire = heard(*play, 2);
+        CHECK(by_the_fire.contains(fire->number));
+        CHECK((by_the_fire.contains(504) || by_the_fire.contains(506)));
+        CHECK(loudest() > 0.0F);
+
+        const formats::Vec3 sea{1998848.0F, 0.0F, 1712128.0F};
+        save.players.front().position = sea;
+        play->load(save);
+        CHECK(heard(*play, 5) == std::set<std::int32_t>{684});
+        CHECK(loudest() > 0.0F);
+        // The surface, from below.
+        const auto& paths = std::as_const(*play).simulation().paths();
+        auto surface = play->player().movement.feet();
+        while (paths.liquid_at(surface) == simulation::Liquid::Water) {
+            surface.y += 10.0F;
+        }
+        save.players.front().position = surface - formats::Vec3{0, play->player().movement.body().height * 0.8F, 0};
+        play->load(save);
+        const auto at_the_surface = heard(*play, 2);
+        CHECK(at_the_surface.contains(683));
+        CHECK(at_the_surface.contains(662));
+
+        Start inside = quiet();
+        inside.level = "Inn21";
+        const auto inn = std::make_unique<Play>(*graphics, target.render_pass(), game, inside);
+        REQUIRE(!inn->prop_sounds().empty());
+        auto by_the_hearth = inn->save();
+        by_the_hearth.players.front().position = inn->prop_sounds().front().position + formats::Vec3{0, 0, 600};
+        inn->load(by_the_hearth);
+        inn->advance(frame, {});
+        CHECK(!loops_around_the_player(*inn).empty());
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene creatures come at a player who waits east of the start, and a "
                   "saved game has them") {
     for (const auto& root : install_dirs<Release>()) {
@@ -2517,7 +2612,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player drops an item, identifi
         CHECK(play->identify(place) == !steam);
         CHECK(carried[place].identified == !steam);
         CHECK(play->mend(place) == !steam);
-        CHECK(play->mend_with_kit(place + 2, place) == steam);
+        CHECK((play->mend_with_kit(place + 2, place) != rules::Inventory::KitMend::Failed) == steam);
         CHECK(carried[place].condition > 10);
         CHECK(!play->drop(place + 1, 4));
         CHECK(play->drop(place + 1, 1));
@@ -3009,21 +3104,21 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         }
         CHECK(!ui.is_open());
         CHECK(ui.take_chosen_save() == "quick.json");
+        CHECK(ui.sounds().take().size() == (game.install.is_steam_version() ? 0 : 1));
         CHECK(!ui.take_chosen_save());
 
-        // A conversation opens its window by itself. Space advances the text, and Escape ends the conversation.
+        // A conversation opens its window by itself. Space goes to it, and Escape ends the conversation.
         stand_before(*play, 37);
         shown_after(3);
         play->use_what_is_ahead();
         CHECK(shown_after(3) > 0);
         CHECK(ui.is_open());
         REQUIRE(play->talk() != nullptr);
-        CHECK(play->talk()->more_to_read);
+        CHECK(!play->talk()->more_to_read);
         CHECK(taken(SDL_SCANCODE_SPACE));
         CHECK(taken(SDL_SCANCODE_SPACE, false));
         shown_after(4);
         REQUIRE(play->talk() != nullptr);
-        CHECK(!play->talk()->more_to_read);
         CHECK(!play->player().movement.in_the_air());
         CHECK(taken(SDL_SCANCODE_ESCAPE));
         CHECK(shown_after(4) == 0);
@@ -3297,6 +3392,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             };
             for (int presses = 0; presses < 20 && !bashed_at(); ++presses) {
                 pressed_at(281.0F, 374.0F);
+                CHECK(ui.sounds().take().size() == 2);
             }
             CHECK(bashed_at());
             pressed_at(281.0F, 400.0F);
@@ -3383,6 +3479,8 @@ TEST_CASE("game data: a press on the character page of the Collector's Edition r
         pressed_at(100.0F, 120.0F);
         CHECK(character.attributes[data::Strength] == strength + 1);
         CHECK(character.points == 100000 - price);
+        const std::vector<std::int32_t> heard_as_it_rises{27};
+        CHECK(ui.sounds().take() == heard_as_it_rises);
 
         // The first skill of the first group, which the page lists because a Fighter may start it.
         const auto& rules = game.tables.character_rules;
@@ -3397,6 +3495,7 @@ TEST_CASE("game data: a press on the character page of the Collector's Edition r
         pressed_at(430.0F, 160.0F);
         CHECK(character.skills.at(*first) == 1);
         CHECK(character.points == points - *price_of_skill);
+        CHECK(ui.sounds().take() == heard_as_it_rises);
         // The icon has its colours now, a level and sparks.
         CHECK(light_of(drawn(), 413, 146, 35, 35) != without_a_level);
 
@@ -3417,6 +3516,16 @@ TEST_CASE("game data: a press on the character page of the Collector's Edition r
         CHECK(character.points == 100000);
         CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
         CHECK(!ui.is_open());
+        CHECK(ui.sounds().take().empty());
+
+        // The page is where a player finds that it has risen a level.
+        saved_character.hit_points = 10;
+        saved_character.experience = play->growth().next_level(character).asked;
+        play->load(saved);
+        const int level = character.level;
+        CHECK(ui.handle(key(SDL_SCANCODE_C, true), *play));
+        CHECK(character.level > level);
+        CHECK(ui.sounds().take() == heard_as_it_rises);
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -4408,6 +4517,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player casts every spell that 
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const auto& simulation = std::as_const(*play).simulation();
+        CHECK(play->cast_again() == rules::Refusal::None);
         // Before the goblins of the opening, who are not awake yet.
         auto ready = play->save();
         ready.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
@@ -4420,6 +4530,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player casts every spell that 
         }
         const auto kit = character.carried;
         std::set<std::uint16_t> cast;
+        std::set<std::int32_t> loops;
         const auto& items = game.tables.items;
         for (std::size_t number = 1; number <= items.count(); ++number) {
             using data::ItemRecord;
@@ -4444,9 +4555,12 @@ RELEASE_TEST_CASE("game data: in the play scene a player casts every spell that 
                 continue;
             }
             cast.insert(item.use_parameter);
-            play->cast(place);
+            CHECK(play->cast(place) == rules::Refusal::None);
             for (int i = 0; i < 90; ++i) {
                 play->advance(1.0F / 30.0F, {});
+                for (const auto& loop : loops_around_the_player(*play)) {
+                    loops.insert(loop.number);
+                }
                 if (i % 15 == 0) {
                     static_cast<void>(target.render(
                         [&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
@@ -4456,6 +4570,14 @@ RELEASE_TEST_CASE("game data: in the play scene a player casts every spell that 
             CHECK(!simulation.player()->dead());
         }
         CHECK(cast.size() > 60);
+        CHECK(loops.contains(18));
+        // That of Locust Swarm. Here a player of the Steam version has no reagent for it.
+        CHECK(loops.contains(31) != game.install.is_steam_version());
+
+        auto dead = play->save();
+        dead.players.front().character->hit_points = 0;
+        play->load(dead);
+        CHECK(play->cast_again() == rules::Refusal::Dead);
         CHECK(graphics->validation_messages() == 0);
     }
 }

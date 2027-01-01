@@ -25,7 +25,7 @@ inline odl::formats::LevelBsp solid_level(const std::vector<std::vector<Planes>>
     constexpr auto solid = LevelBsp::ClipNode::solid;
     LevelBsp bsp;
     for (const auto& solids : models) {
-        const auto first = static_cast<std::int32_t>(bsp.clip_nodes.size());
+        const auto first_node = static_cast<std::int32_t>(bsp.clip_nodes.size());
         for (std::size_t i = 0; i < solids.size(); ++i) {
             const auto next = static_cast<std::int32_t>(bsp.clip_nodes.size() + solids[i].size());
             const auto beside = i + 1 < solids.size() ? next : empty;
@@ -41,7 +41,7 @@ inline odl::formats::LevelBsp solid_level(const std::vector<std::vector<Planes>>
         LevelBsp::Model model;
         model.mins = {-4000, -4000, -4000};
         model.maxs = {4000, 4000, 4000};
-        model.head_nodes = {0, solids.empty() ? empty : first, empty, empty};
+        model.head_nodes = {0, solids.empty() ? empty : first_node, empty, empty};
         bsp.models.push_back(model);
     }
     if (water) {

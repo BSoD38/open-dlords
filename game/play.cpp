@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <iterator>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
@@ -36,7 +37,6 @@ constexpr float reach = 2048.0F;
 // The cosine of the angle to either side of where the player faces.
 constexpr float in_front = 0.5F;
 constexpr float turn = 2.0F * std::numbers::pi_v<float>;
-constexpr float overhead_text_seconds = 5.0F;
 constexpr float gain_seconds = 5.0F;
 // An item on the ground that is nearer than this takes priority over everything else (1.5C `00494bf0`).
 constexpr float at_the_feet = 512.0F;
@@ -105,7 +105,7 @@ Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& g
       inventory_(steam_version_, game.tables.items), growth_(steam_version_, game.tables.character_rules),
       spell_book_(steam_version_, game.tables.items, game.tables.spells),
       random_encounters_(start.random_encounters), monster_difficulty_(start.monster_difficulty), rules_(start.rules),
-      no_random_encounters_(start.no_random_encounters) {
+      no_random_encounters_(start.no_random_encounters), speech_files_(game.install) {
     const auto& segments = game.tables.segments;
     character_ = new_character({.name = "Adventurer"});
     if (start.save) {
@@ -129,10 +129,12 @@ data::Character Play::new_character(const rules::Choice& choice) {
     return character;
 }
 
-void Play::level_up() {
-    if (growth_.level_up(character_) > 0) {
+bool Play::level_up() {
+    const bool rose = growth_.level_up(character_) > 0;
+    if (rose) {
         spell_book_.learn_of_the_level(character_);
     }
+    return rose;
 }
 
 std::int32_t Play::max_hit_points() const { return rules::CombatRules(steam_version_).max_hit_points(character_); }
@@ -283,7 +285,7 @@ void Play::stand(Spot spot, bool onto_the_ground) {
     simulation().player()->character = &character_;
     talking_.reset();
     talk_.reset();
-    overhead_texts_.clear();
+    spoken_lines_.clear_overhead();
     camera_.jump();
     follow(0.0F, false);
 }
@@ -312,10 +314,8 @@ void Play::dress_player() {
     }
 }
 
-void Play::put_on(std::size_t place, rules::Inventory::Hand hand) {
-    if (!player().dead()) {
-        inventory_.put_on(character_, place, hand);
-    }
+bool Play::put_on(std::size_t place, rules::Inventory::Hand hand) {
+    return !player().dead() && inventory_.put_on(character_, place, hand);
 }
 
 void Play::take_off(std::size_t place) {
@@ -334,25 +334,32 @@ bool Play::identify(std::size_t place) { return !player().dead() && inventory_.i
 
 bool Play::mend(std::size_t place) { return !player().dead() && inventory_.mend(character_, place); }
 
-bool Play::mend_with_kit(std::size_t kit, std::size_t place) {
-    return !player().dead() && inventory_.mend_with_kit(character_, kit, place, growth_, random_);
+rules::Inventory::KitMend Play::mend_with_kit(std::size_t kit, std::size_t place) {
+    return player().dead() ? rules::Inventory::KitMend::Failed
+                           : inventory_.mend_with_kit(character_, kit, place, growth_, random_);
 }
 
-void Play::cast(std::size_t place) {
-    if (place < character_.carried.size()) {
-        last_cast_ = character_.carried[place].item;
-        face_the_view();
-        simulation().cast(place);
+rules::Refusal Play::cast(std::size_t place) {
+    if (place >= character_.carried.size()) {
+        return rules::Refusal::NoCharge;
     }
+    last_cast_ = character_.carried[place].item;
+    face_the_view();
+    return simulation().cast(place);
 }
 
-void Play::cast_again() {
+rules::Refusal Play::cast_again() {
+    auto refusal = rules::Refusal::None;
     for (const auto& entry : spells()) {
-        if (character_.carried[entry.place].item == last_cast_ && entry.refusal == rules::Refusal::None) {
-            cast(entry.place);
-            return;
+        if (character_.carried[entry.place].item != last_cast_) {
+            continue;
         }
+        if (entry.refusal == rules::Refusal::None) {
+            return cast(entry.place);
+        }
+        refusal = entry.refusal;
     }
+    return refusal;
 }
 
 void Play::mix(const data::SpellRecipe& recipe, int amount) {
@@ -505,6 +512,7 @@ void Play::load(const data::Save& save) {
     if (!stays && place != assets::LevelPlace{scene::OverworldScene::segment, 0}) {
         level = game_.levels.load(place);
     }
+    ++loads_;
     flags_ = {};
     for (const auto& flag : save.flags) {
         flags_.set(flag.segment, flag.number, flag.value);
@@ -512,6 +520,7 @@ void Play::load(const data::Save& save) {
     segments_ = save.segments;
     hour_ = save.hour;
     swaps_weapons_ = false;
+    spoken_lines_.silence();
     character_ = std::move(character);
     bonus_points_.reset();
     if (stays) {
@@ -595,6 +604,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
         overworld_->advance(seconds, camera_position(), std::nullopt);
         overworld_->stream(camera_position(), blocks_taken_a_frame);
     }
+    std::ranges::move(simulation().take_sounds(), std::back_inserter(sounds_));
     if (steam_version_) {
         level_up();
     }
@@ -627,7 +637,6 @@ void Play::advance(float seconds, const Controls::Input& input) {
 }
 
 void Play::listen(float seconds) {
-    std::erase_if(overhead_texts_, [&](Said& said) { return (said.seconds_left -= seconds) <= 0.0F; });
     const auto was_talking = std::exchange(talking_, std::nullopt);
     const auto actors = simulation().actors();
     for (std::size_t i = 0; i < actors.size(); ++i) {
@@ -643,16 +652,25 @@ void Play::listen(float seconds) {
             talk_ = Talk{actors[i].creature.kind, {}, {}, {}, false};
         }
         for (auto& line : script->take_lines()) {
-            if (line.overhead) {
-                std::erase_if(overhead_texts_, [&](const Said& said) { return said.actor == i; });
-                overhead_texts_.push_back({i, std::move(line.text), overhead_text_seconds});
-            } else if (talks) {
-                talk_->said.push_back(std::move(line.text));
+            if (!line.overhead && talks) {
+                talk_->said.push_back(line.text);
             }
+            const auto recording = line.message ? speech_files_.find(script->number(), *line.message) : std::nullopt;
+            spoken_lines_.say({i, script->number(), std::move(line.text), line.overhead, recording});
+        }
+        // The script has taken back its oldest lines, or goes on from those that are over.
+        spoken_lines_.keep_overhead(i, script->overhead_lines());
+        while (script->overhead_lines() > spoken_lines_.overhead_of(i)) {
+            script->end_overhead_line();
         }
         if (talks) {
             talking_ = i;
-            talk_->more_to_read = script->waits_to_be_read();
+            // 1.5C `0044d5c0`: in a conversation the script goes on from a message at once, and waits at a question.
+            const bool goes_on = script->talks() && script->replies().empty();
+            if (goes_on) {
+                script->read_on();
+            }
+            talk_->more_to_read = script->waits_to_be_read() && !goes_on;
             talk_->replies.assign(script->replies().begin(), script->replies().end());
             talk_->topics =
                 talk_->more_to_read ? std::vector<simulation::NpcScript::Topic>() : script->topics(character_);
@@ -661,6 +679,7 @@ void Play::listen(float seconds) {
     if (!talking_) {
         talk_.reset();
     }
+    spoken_lines_.advance(seconds, talking_.has_value());
 }
 
 simulation::NpcScript* Play::talking() { return talking_ ? simulation().actors()[*talking_].life.script() : nullptr; }
@@ -691,11 +710,9 @@ void Play::end_talk() {
 
 std::vector<Play::OverheadText> Play::overhead_texts() const {
     std::vector<OverheadText> texts;
-    const auto actors = simulation().actors();
-    for (const auto& said : overhead_texts_) {
-        const auto& actor = actors[said.actor];
-        if (actor.is_seen()) {
-            texts.push_back({actor.creature.position + Vec3{0.0F, actor.life.body_height(), 0.0F}, said.text});
+    if (const auto* line = spoken_lines_.overhead()) {
+        if (const auto& actor = simulation().actors()[line->speaker]; actor.is_seen()) {
+            texts.push_back({actor.creature.position + Vec3{0.0F, actor.life.body_height(), 0.0F}, line->text});
         }
     }
     return texts;

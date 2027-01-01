@@ -403,7 +403,7 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
 - **The saved games** of all NPCs, with the level of each and when it was saved, for a player that
   F9 finds no saved game of.
 - **A conversation** opens when an NPC has something to say to the player: what it has
-  said, then *Continue* (Space or Enter) while there is more to read, the replies to a
+  said, then *Continue* (Space or Enter) after a message outside a conversation, the replies to a
   question, or the topics that the player can ask about, those asked before in grey, and
   *Goodbye*.
 - **The quests** that have a value, with the text that the Steam release has for each, and
@@ -444,7 +444,7 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   bar](ui.md#the-status-bar) or [the player frame](ui.md#the-player-frame), one of which a game
   has unless the settings ask for the plain vitals, the line has the breath alone, and that only
   in a game of Steam that has no player frame, which shows the breath itself.
-- What an NPC says over its head stays there for five seconds.
+- What an NPC says over its head stays there [until it is over](audio.md#speech).
 
 While any other window is open it has the mouse and the keys, and the player stands. They are drawn
 with Dear ImGui by `odl::platform::Overlay`, which the debug windows of the programs are to share.

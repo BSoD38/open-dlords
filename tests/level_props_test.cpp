@@ -457,6 +457,27 @@ TEST_CASE("placed_props sets a prop of a kind that is set down on the floor unde
     }
 }
 
+TEST_CASE("a prop of a kind with a range of sound plays all the time from above it, hidden or not") {
+    ByteBuilder table;
+    table.u32(3).pad_to(formats::PropRecord::size);
+    constexpr std::uint32_t sized = formats::PropRecord::Sized;
+    for (const auto& [flags, range] : {std::pair{0U, 2048}, {sized, 8192}, {0U, 0}}) {
+        ByteBuilder record;
+        record.fixed_text("prop", 22).i16(1).pad_to(0x20).u32(flags).f32(100.0F).f32(768.0F);
+        record.pad_to(0x34).i16(601).pad_to(0x38).i32(range).pad_to(formats::PropRecord::size);
+        table.append(record);
+    }
+    const auto kinds = formats::RecordTable::parse(table.bytes, formats::PropRecord::size);
+    LevelObjects objects;
+    objects.objects = {{Kind::Prop, 3, {}, {}, {}},
+                       {Kind::Prop, 1, {1, 2, 3}, {}, {1, 0, 0, 0}},
+                       {Kind::Prop, 2, {4, 5, 6}, {}, {}}};
+    const auto placed =
+        level::placed_props(objects, kinds, models_with_scales({{"", 1.0F}, {"torch.grn", 1.0F}}), formats::LevelBsp{});
+    CHECK(placed.sounds ==
+          std::vector<level::PropSound>{{601, 2048, {1, 2, 3}, 512, 2}, {601, 8192, {4, 5, 6}, 768, 3}});
+}
+
 TEST_CASE("placed_props skips the props the game cannot make or has nothing to draw for") {
     const auto kinds = kinds_with_models({1, 0, -1, 2, 3});
     const auto models = models_with_scales({{"", 8.0F}, {"chair.grn", 3.0F}, {"", 4.0F}});

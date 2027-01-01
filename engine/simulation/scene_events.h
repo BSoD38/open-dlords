@@ -65,6 +65,8 @@ public:
         float speed = 0;
         std::optional<float> max_distance;
         bool loops = false;
+        // The row of `data::SceneRules::door_sounds`.
+        std::int32_t sounds = 0;
 
         bool operator==(const SentDoor&) const = default;
     };
@@ -162,9 +164,21 @@ public:
 
         bool operator==(const Push&) const = default;
     };
+    // A sound effect of an event or of a switch.
+    struct Sound {
+        // In MONSOUND.DAT. 0 for the sound of the prop itself.
+        std::int32_t number = 0;
+        // None for a sound without a place.
+        std::optional<formats::SceneObjectId> prop{};
+
+        bool operator==(const Sound&) const = default;
+    };
     // An effect that an event launches, from a prop or from a place.
     struct Launched {
+        // 0 for the sound alone.
         std::uint8_t kind = 0;
+        // The sound effect that is heard where it goes to. None for 0 and below.
+        std::int32_t sound = 0;
         // The first number of the spell's record, 0 for none.
         std::uint16_t spell = 0;
         // A level of the segment, or `SceneBounds::terrain`.
@@ -248,6 +262,7 @@ public:
         std::vector<ChessMove> chess_moves;
         // The men, in order, once the chess puzzle goes back to its start.
         std::optional<Chessmen> chess_reset;
+        std::vector<Sound> sounds;
     };
 
     // `scripts` and `flags` have to outlive it. With `state`, it resumes from that state, and each level's outcome
@@ -302,8 +317,8 @@ public:
     // Null for a prop that no event has given a light.
     const data::SegmentState::AddedLight* light_of(formats::SceneObjectId prop) const;
     std::span<const data::SegmentState::Beam> beams() const { return beams_; }
-    // What has happened to the objects of a level since the last call. Level 0 is the terrain. Effects and blasts on
-    // other levels are dropped: nobody is there.
+    // What has happened to the objects of a level since the last call. Level 0 is the terrain. Effects, blasts and
+    // sounds on other levels are dropped: nobody is there.
     Outcome take_outcome(std::uint32_t level);
     // The items that events have placed and that are still there, on every level.
     std::span<const data::SegmentState::PlacedItem> placed_items() const { return placed_items_; }

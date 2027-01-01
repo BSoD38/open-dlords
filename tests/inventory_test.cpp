@@ -1104,8 +1104,9 @@ TEST_CASE("a repair kit of the Steam release mends by its level and the skill, a
     worn_down.level = 5;
     worn_down.carried[kit].amount = 2;
     worn_down.carried[blade].condition = 100;
+    using KitMend = Inventory::KitMend;
     const auto mend = [&](Character& character) {
-        return rules.mend_with_kit(character, kit, blade, growth, random);
+        return rules.mend_with_kit(character, kit, blade, growth, random) != KitMend::Failed;
     };
 
     SUBCASE("without the skill, and with a kit that mends all that it can, which is always used up") {
@@ -1130,9 +1131,10 @@ TEST_CASE("a repair kit of the Steam release mends by its level and the skill, a
         for (int i = 0; i < 1000; ++i) {
             auto character = worn_down;
             character.carried[blade].condition = 190;
-            CHECK(mend(character));
+            const auto result = rules.mend_with_kit(character, kit, blade, growth, random);
             CHECK(!character.carried.back().condition);
-            used_up += character.carried[kit].amount == 1 ? 1 : 0;
+            CHECK(result == (character.carried[kit].amount == 1 ? KitMend::KitUsedUp : KitMend::KitLeft));
+            used_up += result == KitMend::KitUsedUp ? 1 : 0;
         }
         CHECK(used_up == doctest::Approx(200).epsilon(0.2));
     }
@@ -1140,7 +1142,7 @@ TEST_CASE("a repair kit of the Steam release mends by its level and the skill, a
         auto character = worn_down;
         const auto refuses = [&](const Inventory& by) {
             const auto before = character;
-            return !by.mend_with_kit(character, kit, blade, growth, random) && character == before;
+            return by.mend_with_kit(character, kit, blade, growth, random) == KitMend::Failed && character == before;
         };
         CHECK(refuses(Inventory(false, items)));
         for (const auto [category, mends] : {std::pair{ItemRecord::Jewellery, false}, {ItemRecord::Armour, true},

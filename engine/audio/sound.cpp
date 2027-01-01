@@ -22,4 +22,22 @@ Sound decode(std::span<const std::byte> file) {
     return {{samples, samples + count}, config.sampleRate};
 }
 
+float seconds_of(const std::filesystem::path& file) {
+    const auto check = [](ma_result result) {
+        if (result != MA_SUCCESS) {
+            throw std::runtime_error(std::string("a file that cannot be played: ") + ma_result_description(result));
+        }
+    };
+    ma_decoder decoder;
+#ifdef _WIN32
+    check(ma_decoder_init_file_w(file.c_str(), nullptr, &decoder));
+#else
+    check(ma_decoder_init_file(file.c_str(), nullptr, &decoder));
+#endif
+    const std::unique_ptr<ma_decoder, decltype(&ma_decoder_uninit)> owner(&decoder, ma_decoder_uninit);
+    float seconds = 0;
+    check(ma_data_source_get_length_in_seconds(&decoder, &seconds));
+    return seconds;
+}
+
 } // namespace odl::audio

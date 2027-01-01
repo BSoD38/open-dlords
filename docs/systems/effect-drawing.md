@@ -961,7 +961,6 @@ What is not done:
 - Flag 0x100000 changes nothing: the renderer draws without multisample antialiasing.
 - The game's own scenes launch what a spell and a magic weapon, a status and a condition, a hit, a
   door that hurts somebody and a player under water show. The viewer launches any kind.
-- Kinds 32 and 42 play no sound.
 - A spell applies where its missile stopped, also for the kinds that the game first moves 256
   units nearer the camera.
 - Over the overworld a socket is found only on a creature that is animated, within the

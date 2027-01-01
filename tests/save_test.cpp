@@ -126,9 +126,10 @@ SegmentState some_segment() {
     segment.chessmen[2] = {-1, 3};
     segment.encounter_tables = {{std::nullopt, 13}, {2, 7}};
     auto& spawner = segment.spawners.emplace_back();
-    spawner.next = {659, 1, {10, 20, 30}, 512, 300, 0x90, false};
+    spawner.next = {659, 1, {10, 20, 30}, 512, 300, 0x90, false, 60};
     spawner.area = 4;
     spawner.effect = 40;
+    spawner.effect_sound = 54;
     spawner.prop = {200009};
     spawner.effect_height = 128;
     spawner.delay = 0.5F;

@@ -88,6 +88,8 @@ struct Asked {
     formats::Vec3 angles;
     float scale = 1;
     float widening = 1;
+    // See `level::PropSound::object`.
+    std::uint32_t object = 0;
 };
 
 // What the game's prop creation routine does with an overworld prop (1.5C `0050e7e0`).
@@ -134,6 +136,9 @@ void make(Scenery& scenery, const Asked& asked, const Corner& corner, const form
         if (const auto emitter = level::carried_emitter(*tables.lights, placed, kind, bone_position)) {
             scenery.emitters.push_back(*emitter);
         }
+    }
+    if (const auto sound = level::sound_of(kind, prop.position, asked.object)) {
+        scenery.sounds.push_back(*sound);
     }
     if ((kind.flags & formats::PropRecord::StartsOff) != 0) {
         ++scenery.switched_off;
@@ -194,13 +199,15 @@ Scenery scenery_of(std::span<const formats::TerrainObject> objects, std::size_t 
                    const Rules& rules) {
     const auto corner = corner_of(block);
     Scenery scenery;
+    std::uint32_t number = 0x80000000U | static_cast<std::uint32_t>(block) << 20;
     for (const auto& object : objects) {
+        ++number;
         if (object.kind == formats::TerrainObject::Kind::Prop) {
             const float scale = rules.halves_a_place && halved(object.position) ? 0.5F : object.scale;
             const bool tree = std::ranges::binary_search(widening_trees, object.number);
             const float widening = tree ? std::max(1.0F, rules.tree_widening * scale) : 1.0F;
-            make(scenery, {object.number, object.position, object.angles, scale, widening}, corner, grid, tables,
-                 shade_at);
+            make(scenery, {object.number, object.position, object.angles, scale, widening, number}, corner, grid,
+                 tables, shade_at);
         }
     }
     return scenery;
@@ -216,8 +223,8 @@ Scenery placed_scenery_of(std::span<const formats::TerrainPlacement> placements,
             const auto made_before = scenery.props.size();
             const auto emitters_before = scenery.emitters.size();
             const auto object = static_cast<std::uint32_t>(std::max(placement.id, 0));
-            make(scenery, {placement.number, placement.position, placement.angles, 1.0F}, corner, grid, tables,
-                 shade_at);
+            make(scenery, {placement.number, placement.position, placement.angles, 1.0F, 1.0F, object}, corner, grid,
+                 tables, shade_at);
             if (scenery.props.size() > made_before) {
                 scenery.props.back().object = object;
                 scenery.props.back().heading = placement.angles.y;

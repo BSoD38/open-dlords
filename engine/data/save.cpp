@@ -252,12 +252,12 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Behaviour, mode, stays_awake_in_
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Wait, next, seconds, greets)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Destination, level, waypoint, position)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Orders, destination, facing, runs, flees, gone, cannot_be_hurt, unseen)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Line, text, overhead)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState::Line, text, overhead, message)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState, waits, handlers, greets_within, lets_go_beyond, linked,
                                                 left, goes, alone, spoken_to, attacked, said_goodbye, flags,
                                                 player_flags, bits, timers, orders, action, talks, holds_topics,
-                                                offered, awaits, read, done, asked, keyword, in_parts, replies,
-                                                answered, reply, gold, lines, shown_quest)
+                                                offered, awaits, read, overhead, done, asked, keyword, in_parts,
+                                                replies, answered, reply, gold, lines, shown_quest)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CreatureState, object, position, heading, hit_points, action, lies_for,
                                                 holds, shield_condition, weapon_condition, second_weapon_condition,
                                                 hides, cannot_be_hurt, flies, behaviour, script, status_effects)
@@ -318,10 +318,11 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::PlacedItem, slot, item, prop, o
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Chessman, direction, square)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Waiting, trigger, at, actor, seconds_left, door, while_set)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GivenEncounterTable, level, table)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::NewCreature, monster, level, position, heading, radius, spawn_flags,
-                                   onto_the_ground)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Spawner, next, area, effect, prop, effect_height, delay, pause, flag,
-                                   limit, counts, seconds_left, effect_shown, spawned, left_in_group, living)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState::NewCreature, monster, level, position, heading, radius,
+                                                spawn_flags, onto_the_ground, sound)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState::Spawner, next, area, effect, effect_sound, prop,
+                                                effect_height, delay, pause, flag, limit, counts, seconds_left,
+                                                effect_shown, spawned, left_in_group, living)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState, number, triggers, areas, switches, specials, traps,
                                                 rolled_traps, props, beams, waiting, woken, vulnerabilities,
                                                 attached, encounters_on, encounter_tables, spawners, stops_healing,

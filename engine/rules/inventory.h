@@ -119,10 +119,11 @@ public:
     bool asks_for_mending(const data::Character& character, std::size_t place) const;
     // Mends them, which tires the player. False when there are none (1.5C `004dd460`).
     bool mend(data::Character& character, std::size_t place) const;
-    // Mends a weapon, armour or a shield with the repair kit at the place `kit`, which may be used up. False when the
+    enum class KitMend : std::uint8_t { Failed, KitLeft, KitUsedUp };
+    // Mends a weapon, armour or a shield with the repair kit at the place `kit`, which may be used up. Fails when the
     // item has lost nothing or cannot be mended (Steam `00509890`).
-    bool mend_with_kit(data::Character& character, std::size_t kit, std::size_t place, const Growth& growth,
-                       std::minstd_rand& random) const;
+    KitMend mend_with_kit(data::Character& character, std::size_t kit, std::size_t place, const Growth& growth,
+                          std::minstd_rand& random) const;
 
 private:
     const data::ItemRecord* item_at(const data::Character& character, std::size_t place) const;

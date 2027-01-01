@@ -1,6 +1,7 @@
 odl_module(rules
     USES data
     SOURCES
+        ambience.cpp
         casting.cpp
         status_effects.cpp
         collectors_rules.cpp
@@ -12,8 +13,10 @@ odl_module(rules
         item_description.cpp
         item_quality.cpp
         kill_quests.cpp
+        liquid_sounds.cpp
         lock_attempt.cpp
         making.cpp
+        music.cpp
         pack_list.cpp
         spell_book.cpp
         spells.cpp

@@ -64,8 +64,16 @@ public:
         Destination at;
         bool onto_the_ground = false;
     };
-    // A place, or the kind of an effect that the script shows on its NPC.
-    using Command = std::variant<Place, std::uint8_t>;
+    // An effect that the script shows on its NPC, and the sound effect that goes with it. None for 0 and below.
+    struct ShownEffect {
+        std::uint8_t kind = 0;
+        std::int32_t sound = 0;
+    };
+    // A sound effect that the NPC makes.
+    struct Sound {
+        std::int32_t number = 0;
+    };
+    using Command = std::variant<Place, ShownEffect, Sound>;
 
     struct Topic {
         std::string text;
@@ -149,6 +157,10 @@ public:
     std::vector<Topic> topics(const data::Character& character) const;
     // The lines it has said since the last call, oldest first, and the quest that it has shown.
     std::vector<Line> take_lines() { return std::exchange(state_.lines, {}); }
+    // The number of lines over its head that are not over yet. The script continues after a line only once it is over.
+    std::size_t overhead_lines() const { return state_.overhead.size() - overhead_over_; }
+    // Ends the oldest of them. Lines that nobody takes with `take_lines` end with the next update.
+    void end_overhead_line() { overhead_over_ += overhead_lines() > 0 ? 1U : 0U; }
     std::optional<std::int32_t> take_shown_quest() { return std::exchange(state_.shown_quest, std::nullopt); }
 
     const Orders& orders() const { return state_.orders; }
@@ -193,10 +205,11 @@ private:
     std::int32_t call(const formats::NpcOperand& function, const Situation& situation) const;
     // The text of a message or keyword operand. Empty when the script does not have it.
     std::string_view text(const formats::NpcOperand& operand) const;
-    // Shows a text to the player, who learns the topics marked in it.
-    void show(std::string_view marked, bool overhead, const Situation& situation);
+    // Shows a text to the player, who learns the topics marked in it. `message` is as in `Line`.
+    void show(std::string_view marked, bool overhead, const Situation& situation,
+              std::optional<std::int32_t> message = std::nullopt);
     // Shows a message and waits until the player has read it. Always returns false, which suspends the script.
-    bool tell(std::string_view marked, const Situation& situation);
+    bool tell(std::string_view marked, const Situation& situation, std::optional<std::int32_t> message = std::nullopt);
     // Takes back what it has said and the player has not read or answered.
     void take_back();
     // `findtarget` for a kind of creature, or for the nearest foe.
@@ -212,6 +225,8 @@ private:
     std::optional<bool> flight_;
     std::vector<std::uint16_t> dropped_;
     std::vector<Command> commands_;
+    // How many of the oldest `ScriptState::overhead` are over.
+    std::size_t overhead_over_ = 0;
     data::ScriptState state_;
 };
 

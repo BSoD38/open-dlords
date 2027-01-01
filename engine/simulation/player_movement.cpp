@@ -89,6 +89,8 @@ constexpr float ease_of_a_jump_in_water = 2.0F;
 // between standing and swimming.
 constexpr float slack_of_a_swimmer = 128.0F;
 constexpr float over_lava = 16.0F;
+// A jump or a drop from less than this over a liquid is no fall into it.
+constexpr float falls_into_a_liquid_from = 512.0F;
 
 // After a step up, it is drawn at most this far below its feet, and this is how fast it catches up.
 constexpr float max_behind = 192.0F;
@@ -810,6 +812,8 @@ void PlayerMovement::step(float seconds, const Steering& steering, const Paths& 
     const bool swam = swims_;
     swims_ = depth >= body_.height * swims_from - (swam ? slack_of_a_swimmer : 0.0F);
     submerged_ = depth >= body_.height;
+    const bool falls = !grounded_ && !swam && !in_water_;
+    const float fell_from = highest_;
     if (swims_) {
         if (!swam) {
             jump_.reset();
@@ -832,13 +836,19 @@ void PlayerMovement::step(float seconds, const Steering& steering, const Paths& 
     if (rolling_ && (rolling_->left -= seconds) <= -seconds_after_a_roll) {
         rolling_.reset();
     }
-    if (const float lava = depth_in(Liquid::Lava, paths, body_, feet_); lava > 0.0F) {
+    const float lava = depth_in(Liquid::Lava, paths, body_, feet_);
+    if (const float into = falls ? std::max(lava, depth_in(Liquid::Water, paths, body_, feet_)) : 0.0F;
+        into > 0.0F && fell_from - (feet_.y + into) >= falls_into_a_liquid_from) {
+        fell_into_a_liquid_ = true;
+    }
+    if (lava > 0.0F) {
         land({feet_.y + lava + over_lava});
     }
 }
 
 void PlayerMovement::update(float seconds, const Steering& steering, const Paths& paths) {
     landed_after_.reset();
+    fell_into_a_liquid_ = false;
     pitch_ = std::clamp(pitch_ + steering.pitch, numbers_->min_pitch, numbers_->max_pitch);
     if (can_turn()) {
         heading_ = std::fmod(heading_ + steering.turn + 2.0F * heading_units_per_turn, heading_units_per_turn);

@@ -644,7 +644,7 @@ simulation::SceneTables with_a_spawner(const SpawnerSettings& of) {
     constexpr auto exactly_there = simulation::SceneEvents::NewCreature::exactly_there;
     simulation::SceneTables tables;
     tables.triggers.triggers = {when(1, "spawner", {1, 1, 520000, 0, 500000, -1, 256, 500, exactly_there, 0, of.effect,
-                                                    0, of.prop, 200, of.delay, of.pause, of.flag, of.limit,
+                                                    54, of.prop, 200, of.delay, of.pause, of.flag, of.limit,
                                                     of.counts ? 1 : 0})};
     formats::SceneBounds::Area area;
     area.level = formats::SceneBounds::terrain;
@@ -728,6 +728,10 @@ TEST_CASE("a spawner waits while anybody is in its area, and shows its effect be
     CHECK(effect_shown.kind == effect);
     CHECK(effect_shown.from == Vec3{520000.0F, 0.0F, 500000.0F});
     CHECK(effect_shown.to == Vec3{520000.0F, 200.0F, 500000.0F});
+    const auto heard = world.simulation.take_sounds();
+    REQUIRE(heard.size() == 1);
+    CHECK(heard[0].number == 54);
+    CHECK(heard[0].from == effect_shown.to);
     CHECK(world.met_within(1.1F).size() == 1);
 }
 

@@ -953,6 +953,25 @@ TEST_CASE("a player swims with its head over the water, dives where it looks and
     CHECK(player.feet().y == doctest::Approx(rest));
 }
 
+TEST_CASE("a player falls into water or lava from 512 units over it, and jumps into it from less") {
+    World world({box({-4000, -1000, -4000}, {4000, -900, 4000})}, box({-4000, -900, -4000}, {4000, 0, 4000}));
+    for (const int contents : {-3, -5}) {
+        world.bsp.leaves[1].contents = contents;
+        for (const float from : {400.0F, 600.0F, 3000.0F}) {
+            CAPTURE(contents);
+            CAPTURE(from);
+            auto player = world.player_at({0, from, 0});
+            int falls = 0;
+            for (int i = 0; i < 120; ++i) {
+                player.update(frame, {}, world.paths);
+                falls += player.fell_into_a_liquid() ? 1 : 0;
+            }
+            CHECK(player.swims() == (contents == -3));
+            CHECK(falls == (from < 512.0F ? 0 : 1));
+        }
+    }
+}
+
 TEST_CASE("a player stays at the surface until it looks far down, and then keeps its depth while it swims") {
     const World lake({box({-4000, -1000, -4000}, {4000, -900, 4000})}, box({-4000, -900, -4000}, {4000, 0, 4000}));
     const auto looks = [](float pitch) {

@@ -16,6 +16,7 @@
 #include <initializer_list>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -33,6 +34,8 @@ struct KindOf {
     float radius = 0;
     float height = 0;
     std::int16_t emitter = 0;
+    std::int16_t sound = 0;
+    std::int32_t sound_range = 0;
 };
 
 // A table of prop kinds numbered from 1.
@@ -42,7 +45,7 @@ formats::RecordTable kinds_of(const std::vector<KindOf>& kinds) {
     for (const auto& kind : kinds) {
         ByteBuilder record;
         record.fixed_text("prop", 22).i16(kind.model).pad_to(0x20).u32(kind.flags).f32(kind.radius).f32(kind.height);
-        record.pad_to(0x3C).i16(kind.emitter);
+        record.pad_to(0x34).i16(kind.sound).pad_to(0x38).i32(kind.sound_range).i16(kind.emitter);
         table.append(record.pad_to(formats::PropRecord::size));
     }
     return formats::RecordTable::parse(table.bytes, formats::PropRecord::size);
@@ -250,6 +253,28 @@ TEST_CASE("the scenery of a block is its props, each of its kind's model at the 
         CHECK(unmeasured.props[0].centre == unmeasured.props[0].position);
         CHECK(unmeasured.props[0].radius == 300.0F);
         CHECK(unmeasured.props[1].radius == 512.0F);
+    }
+    SUBCASE("each prop that sounds has a number of its own, that of its object for one placed by hand") {
+        const auto sounding = kinds_of({{.model = 1, .sound = 601, .sound_range = 2048}});
+        const terrain::SceneryTables loud{sounding, models, tables.bounds_vertices};
+        const std::vector<TerrainObject> two{prop(1, {100, 20, 100}), prop(1, {900, 20, 100})};
+        const auto made = terrain::scenery_of(two, block, grid, loud, everywhere_40);
+        REQUIRE(made.sounds.size() == 2);
+        CHECK(made.sounds[1] ==
+              level::PropSound{601, 2048, {corner + 900, 20, corner + 100}, 512, made.sounds[1].object});
+        const auto beside = terrain::scenery_of(two, block + 1, grid, loud, everywhere_40);
+        std::set<std::uint32_t> numbers;
+        for (const auto& scenery_of_a_block : {made, beside}) {
+            for (const auto& sound : scenery_of_a_block.sounds) {
+                numbers.insert(sound.object);
+            }
+        }
+        CHECK(numbers.size() == 4);
+        auto by_hand = placed(1, {100, 20, 100});
+        by_hand.id = 7;
+        const auto campfire = terrain::placed_scenery_of(std::vector{by_hand}, block, grid, loud, everywhere_40);
+        REQUIRE(campfire.sounds.size() == 1);
+        CHECK(campfire.sounds[0].object == 7);
     }
     SUBCASE("a prop of a kind that starts switched off is not made, and its model not asked for") {
         const auto some = kinds_of({{1, formats::PropRecord::StartsOff}, {2}, {7, formats::PropRecord::StartsOff},

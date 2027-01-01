@@ -356,8 +356,8 @@ is built in this phase at the latest.
       script gives, and how it heals its NPC; further classes; the topics that it turns on and off;
       the flags and the timers of the world; what an NPC puts on, which way it turns at once, and
       the props that it moves; whether a player is in a fight or in a given level; and the riddle of
-      script 84. Trade waits for the shop, the choice of a heraldry for its screen, and the sounds
-      for the audio ([systems/npc-scripts.md](systems/npc-scripts.md#instructions))
+      script 84. Trade waits for the shop, and the choice of a heraldry for its screen
+      ([systems/npc-scripts.md](systems/npc-scripts.md#instructions))
 - [ ] The rest of a fight hand to hand: the skills that add to an attack as a status does
       (Sneak, Backstab, Critical Strike, Inflict Wounds, Crushing Blow). A player has its
       combos by the direction it steps in, its attack in a jump, their finishers, its second
@@ -425,7 +425,7 @@ is built in this phase at the latest.
       difficulty and by its encounter. Still to do: the creatures that an event asks for on a
       level where the player is not
       ([systems/random-encounters.md](systems/random-encounters.md#what-the-code-here-does))
-- [ ] The rest of what events do: their sounds, and the film at the end
+- [ ] The rest of what events do: the film at the end
       ([systems/event-instructions.md](systems/event-instructions.md#what-the-code-here-does)),
       and the screen of a lock or a trap ([systems/scene-logic.md](systems/scene-logic.md#traps))
 - [ ] More than one player character
@@ -449,8 +449,9 @@ is built in this phase at the latest.
       leaving a game and after its end. Without one the program opens the window for a new character,
       and it takes a restart to make another, or to load another's saved game once the player has
       a quick save ([systems/ui.md](systems/ui.md#not-there-yet))
-- [ ] Audio, with the sounds of attacks, casts, doors, props and events, speech and music. Planned
-      in nine steps ([systems/audio.md](systems/audio.md#the-plan))
+- [ ] The rest of the audio: the sounds of animations, attacks, casts and effects, and the voices
+      of the creatures and the player. Doors, props, events, the interface, ambience, speech and
+      music are heard ([systems/audio.md](systems/audio.md#the-steps))
 - [ ] Video playback
 - [ ] Multiplayer between copies of this engine only: direct IP and LAN first, then an
       optional Steamworks backend. Interoperating with the original clients is a non-goal.

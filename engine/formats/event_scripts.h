@@ -59,6 +59,7 @@ struct EventScripts {
         TurnProp = 64,
         SwapProps = 65,
         JumpIfSwitch = 67,
+        PlaySound = 68,
         PlaceItem = 72,
         SpawnCreature = 76,
         LaunchFromPlace = 78,
@@ -88,6 +89,7 @@ struct EventScripts {
         SetPlacedItemUsable = 110,
         MoveParty = 111,
         BreakProp = 112,
+        PlaySoundAtProp = 113,
     };
 
     struct Instruction {

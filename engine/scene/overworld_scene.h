@@ -109,6 +109,8 @@ public:
     // The props of the loaded blocks that a player character can use now.
     std::vector<PlacedProp> usable_props() const;
     void use(std::uint32_t object);
+    // Of the props of the loaded blocks, where the props are now.
+    std::vector<level::PropSound> prop_sounds() const;
     // For the effects: the ground only.
     effects::Obstacle obstacle() const;
     // The camera barriers, the props of the loaded blocks included. Valid until something moves.

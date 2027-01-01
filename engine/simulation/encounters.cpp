@@ -209,6 +209,9 @@ std::optional<std::uint32_t> Simulation::spawn_one(const SceneEvents::NewCreatur
     const bool stays = (flags & level::KeepsPosition) != 0;
     spawn_at(static_cast<std::uint16_t>(wanted.monster), stays ? spot : on_the_ground(spot).value_or(spot),
              wanted.heading, flags, 0);
+    if (!exactly_there) {
+        start_sound(wanted.sound, spot);
+    }
     return spawns_.back().number;
 }
 

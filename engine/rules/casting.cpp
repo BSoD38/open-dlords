@@ -484,7 +484,7 @@ std::vector<HandEmitter> emitters_of(std::uint16_t spell, const Caster& caster, 
         {glow->kind, glow->textures, hands.first, motion.emitters_until + stays_on}};
     if (glow->on_both_hands) {
         emitters.push_back({glow->kind, glow->textures, hands.second,
-                            (spell == 16 ? motion.second_until : motion.emitters_until) + stays_on});
+                            (spell == 16 ? motion.second_until : motion.emitters_until) + stays_on, true});
     }
     return emitters;
 }

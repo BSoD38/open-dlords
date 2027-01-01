@@ -19,6 +19,8 @@ struct Choice {
     std::uint8_t first_class = 1;
     // Index of one of the first five heraldries.
     std::uint8_t heraldry = 0;
+
+    bool operator==(const Choice&) const = default;
 };
 
 // Creates a player as either release does, with no points spent. The player gets the common kit and the class kit, and

@@ -486,7 +486,7 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
             play.end_talk();
         } else if (asked_for && windows_.toggle(asked_for->window, asked_for->page)) {
             if (asked_for->window == Role::Character && windows_.window() == Role::Character) {
-                play.open_character_page();
+                sounds_.raised(play.open_character_page());
             }
             return true;
         }
@@ -592,7 +592,7 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
     ImGui::InputInt("##sound", &offered_sound_);
     ImGui::SameLine();
     if (ImGui::Button("play the sound with this number")) {
-        chosen_sound_ = offered_sound_;
+        sounds_.play(offered_sound_);
     }
     ImGui::SeparatorText("fixes");
     ImGui::Checkbox("run_diagonally: run at 45 degrees with the body turned", &edited.fixes.run_diagonally);
@@ -638,6 +638,7 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
 }
 
 void Ui::show_character_creation(Play& play) {
+    const auto chosen_before = choice_;
     const auto& display = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos({display.x / 2.0F, display.y / 2.0F}, ImGuiCond_Always, {0.5F, 0.5F});
     ImGui::Begin("A new character", nullptr, in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
@@ -655,6 +656,7 @@ void Ui::show_character_creation(Play& play) {
     ImGui::EndDisabled();
     choose("Class", choice_.first_class, 1, classes_offered, strings_, first_class);
     choose("Heraldry", choice_.heraldry, 0, heraldries_offered, strings_, first_heraldry);
+    sounds_.chose(choice_ != chosen_before);
     ImGui::PopItemWidth();
     ImGui::Spacing();
     if (ImGui::Button("Play")) {
@@ -694,6 +696,7 @@ void Ui::list_saves() {
     for (const auto& save : saves_) {
         ImGui::PushID(&save);
         if (ImGui::Button(save.label.c_str())) {
+            sounds_.chose_a_save();
             chosen_save_ = save.file;
             windows_.close();
         }
@@ -762,6 +765,7 @@ void Ui::show_lock(const Play::Lock& lock, Play& play) {
     } else if (starts) {
         play.start_lock();
     } else if (bashes) {
+        sounds_.bash(attempt, random_);
         play.bash_lock();
     } else if (leaves) {
         play.leave_lock();
@@ -906,10 +910,10 @@ void Ui::show_items(Play& play) {
             offer("Take off", [&play, i] { play.take_off(i); });
         }
         if (inventory.can_put_on(character, i)) {
-            offer("Put on", [&play, i] { play.put_on(i, Hand::Main); });
+            offer("Put on", [this, &play, i] { sounds_.moved(play.put_on(i, Hand::Main)); });
         }
         if (inventory.can_put_on(character, i, Hand::Second)) {
-            offer("Second hand", [&play, i] { play.put_on(i, Hand::Second); });
+            offer("Second hand", [this, &play, i] { sounds_.moved(play.put_on(i, Hand::Second)); });
         }
         if (carried.cooldown > 0.0F) {
             ImGui::SameLine();
@@ -969,7 +973,7 @@ void Ui::show_spells(Play& play) {
         ImGui::PushID(static_cast<int>(entry.place));
         ImGui::BeginDisabled(entry.refusal != rules::Refusal::None);
         if (ImGui::SmallButton("Cast")) {
-            asked_for = [&play, place = entry.place] { play.cast(place); };
+            asked_for = [this, &play, place = entry.place] { sounds_.cast(play.cast(place)); };
             open = false;
         }
         ImGui::EndDisabled();
@@ -1006,7 +1010,10 @@ void Ui::show_spells(Play& play) {
         }
         ImGui::PushID(&recipe);
         if (ImGui::SmallButton("Mix")) {
-            asked_for = [&play, &recipe, max_count] { play.mix(recipe, max_count); };
+            asked_for = [this, &play, &recipe, max_count] {
+                sounds_.mixed(!play.player().dead());
+                play.mix(recipe, max_count);
+            };
         }
         ImGui::PopID();
         ImGui::SameLine();
@@ -1057,7 +1064,7 @@ void Ui::show_character(Play& play) {
         ImGui::Text("%s: %d", name_of(strings_, first_attribute + i).c_str(),
                     rules::attribute_in_use(character, attribute));
         offer(growth.price(character, attribute), steam_version_ ? character.attribute_points : character.points,
-              [&play, attribute] { play.raise(attribute); });
+              [this, &play, attribute] { sounds_.raised(play.raise(attribute)); });
         ImGui::PopID();
     }
     ImGui::SeparatorText("Skills");
@@ -1076,7 +1083,7 @@ void Ui::show_character(Play& play) {
                                 growth.skill_experience_for_next_level(character, skill));
         }
         if (price) {
-            offer(*price, character.points, [&play, skill] { play.raise_skill(skill); });
+            offer(*price, character.points, [this, &play, skill] { sounds_.raised(play.raise_skill(skill)); });
         }
         ImGui::PopID();
     }

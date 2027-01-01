@@ -178,7 +178,9 @@ TEST_CASE("a player of the Collector's Edition invokes a spell from an item") {
     const auto streams = invoked_cast_of(spell_of(71), player);
     REQUIRE(streams);
     CHECK(times_of(*streams) == std::vector<float>{0.53F, 0.53F});
-    CHECK(streams->emitters.size() == 2);
+    REQUIRE(streams->emitters.size() == 2);
+    CHECK(!streams->emitters[0].silent);
+    CHECK(streams->emitters[1].silent);
     const auto summons = invoked_cast_of(spell_of(6), player);
     REQUIRE(summons);
     CHECK(summons->busy == 1.6F);

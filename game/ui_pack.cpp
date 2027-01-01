@@ -353,6 +353,8 @@ void Ui::press_an_item(std::size_t place, Pointer::Button button, Play& play) {
             windows_.open_quantity_box(place);
             pack_.slider = {};
             pack_.in_the_box = carried.item;
+        } else {
+            sounds_.tried(false);
         }
         return;
     }
@@ -365,7 +367,7 @@ void Ui::press_an_item(std::size_t place, Pointer::Button button, Play& play) {
     if (tab == PackTab::Equip) {
         play.put_on(place, rules::Inventory::Hand::Main);
     } else if (tab == PackTab::Junk) {
-        play.keep_duplicate(place);
+        sounds_.tried(play.keep_duplicate(place));
     } else if (tab == PackTab::Nether &&
                record_of(*item_table_, carried.item).category == data::ItemRecord::Reagent) {
         if (pack_.reagents.size() < ui::MixturePanel::max_reagents) {
@@ -375,8 +377,11 @@ void Ui::press_an_item(std::size_t place, Pointer::Button button, Play& play) {
     } else {
         windows_.close();
         if (play.spell_book().spell_of(carried) != nullptr) {
-            play.cast(place);
+            sounds_.cast(play.cast(place));
         } else {
+            if (record_of(*item_table_, carried.item).use_effect != 0 && !play.inventory().can_use(character, place)) {
+                sounds_.tried(false);
+            }
             play.use_item(place);
         }
     }
@@ -398,12 +403,12 @@ void Ui::press_the_box(std::size_t place, Play& play) {
     case Spot::Right: pack_.slider.step(Part::Right, most_of_the_slider(play)); return;
     case Spot::Skull: pack_.dragged = PackInUse::Dragged::Slider; return;
     case Spot::Cross: break;
-    case Spot::Drop: play.drop(place, pack_.slider.amount); break;
+    case Spot::Drop: sounds_.tried(play.drop(place, pack_.slider.amount)); break;
     case Spot::Offer:
         if (state.offer == Offer::Identify) {
-            play.identify(place);
+            sounds_.tried(play.identify(place));
         } else if (state.offer == Offer::Repair) {
-            play.mend(place);
+            sounds_.tried(play.mend(place));
         }
         break;
     }
@@ -426,7 +431,10 @@ void Ui::press_the_mixture(Play& play) {
     case Kind::Right: pack_.slider.step(Part::Right, most_of_the_slider(play)); return;
     case Kind::Skull: pack_.dragged = PackInUse::Dragged::Slider; return;
     case Kind::Reagent: pack_.reagents.erase(pack_.reagents.begin() + static_cast<std::ptrdiff_t>(spot->index)); break;
-    case Kind::Mix: play.mix(*mixture.recipe, pack_.slider.amount); [[fallthrough]];
+    case Kind::Mix:
+        sounds_.mixed(!play.player().dead());
+        play.mix(*mixture.recipe, pack_.slider.amount);
+        [[fallthrough]];
     case Kind::Clear: pack_.reagents.clear(); break;
     }
     pack_.slider = {};

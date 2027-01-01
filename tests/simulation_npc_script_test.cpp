@@ -622,7 +622,7 @@ TEST_CASE("an NPC's script says a message, and goes on once the player has read 
     running.meet();
     CHECK(running.mode_after(0.0F) == Behaviour::goes_about);
     CHECK(running.script.waits_to_be_read());
-    CHECK(running.script.take_lines() == Lines{{"I carry a Letter for Fargrove, and no more", false}});
+    CHECK(running.script.take_lines() == Lines{{"I carry a Letter for Fargrove, and no more", false, 0}});
     CHECK(running.script.take_lines().empty());
     CHECK(running.mode_after(100.0F) == Behaviour::goes_about);
     const auto& known = running.sheet.dialogue_states[37].topics;
@@ -638,7 +638,7 @@ TEST_CASE("an NPC's script says a message, and goes on once the player has read 
     running.script.read_on();
     CHECK(running.mode_after(0.0F) == 8);
     // A message that the script does not have gives an empty line, which still waits to be read.
-    CHECK(running.script.take_lines() == Lines{{"", false}});
+    CHECK(running.script.take_lines() == Lines{{"", false, 9}});
     CHECK(running.script.waits_to_be_read());
 
     // `TakeBackMessages` withdraws a message that nobody has read yet.
@@ -672,9 +672,13 @@ TEST_CASE("what an NPC says over its head it goes on from by itself") {
     running.meet();
     CHECK(running.mode_after(0.0F) == Behaviour::goes_about);
     CHECK(!running.script.waits_to_be_read());
-    CHECK(running.script.take_lines() == Lines{{"Closed, by order of Lord Davenmor!", true}});
+    CHECK(running.script.take_lines() == Lines{{"Closed, by order of Lord Davenmor!", true, 0}});
     CHECK(running.sheet.dialogue_states[87].topics.front().word == "Lord Davenmor");
-    CHECK(running.mode_after(0.1F) == -1);
+    CHECK(running.mode_after(100.0F) == Behaviour::goes_about);
+    CHECK(running.script.overhead_lines() == 1);
+    running.script.end_overhead_line();
+    CHECK(running.script.overhead_lines() == 0);
+    CHECK(running.mode_after(0.0F) == -1);
 
     // Only the latest lines are kept when nobody takes them.
     ScriptBuilder chatty;
@@ -687,7 +691,43 @@ TEST_CASE("what an NPC says over its head it goes on from by itself") {
     }
     const auto kept = unheard.script.take_lines();
     CHECK(kept.size() == 16);
-    CHECK(kept.back() == Line{"b", true});
+    CHECK(kept.back() == Line{"b", true, 1});
+}
+
+TEST_CASE("an NPC's script goes on from each line over its head in turn, unless it has taken them back") {
+    ScriptBuilder script;
+    script.then(HandleEvent, {12, 40}).then(Blurb, {message(0)}).then(SetMode, {-1}).then(End);
+    const NpcScript::Texts texts{{"a", "b"}, {}};
+    const auto both_said = [&] {
+        Running running(script, 0, 0, texts);
+        running.meet();
+        running.after(0.0F);
+        CHECK(running.script.take_lines() == Lines{{"a", true, 0}});
+        REQUIRE(running.script.speak({1000.0F, true, false}));
+        running.after(0.0F);
+        return running;
+    };
+    SUBCASE("in turn, also in a saved game") {
+        script.then(Blurb, {message(1)}).then(SetMode, {8});
+        auto said = both_said();
+        CHECK(said.script.take_lines() == Lines{{"b", true, 1}});
+        Running resumed(script, 0, 0, texts);
+        resumed.script.resume(said.script.state());
+        CHECK(resumed.script.overhead_lines() == 2);
+        resumed.script.end_overhead_line();
+        CHECK(resumed.mode_after(0.0F) == -1);
+        resumed.script.end_overhead_line();
+        resumed.script.end_overhead_line();
+        CHECK(resumed.mode_after(0.0F) == 8);
+        CHECK(resumed.script.overhead_lines() == 0);
+    }
+    SUBCASE("taken back") {
+        script.then(TakeBackMessages, {-1});
+        auto said = both_said();
+        CHECK(said.script.overhead_lines() == 0);
+        said.script.end_overhead_line();
+        CHECK(said.mode_after(100.0F) == Behaviour::goes_about);
+    }
 }
 
 TEST_CASE("an NPC's script is told of each attack of the player's, and can have none hit it") {
@@ -705,7 +745,7 @@ TEST_CASE("an NPC's script is told of each attack of the player's, and can have 
         running.behaviour.has_target = true;
         running.script.be_attacked();
         running.after(0.0F);
-        CHECK(running.script.take_lines() == Lines{{"I mean you no harm!", true}});
+        CHECK(running.script.take_lines() == Lines{{"I mean you no harm!", true, 0}});
         CHECK(!running.behaviour.has_target);
         CHECK(running.script.is_with_player());
         running.after(0.1F);
@@ -760,7 +800,7 @@ TEST_CASE("a player asks an NPC about what it has spoken of, and ends the conver
 
     running.script.ask("fargrove");
     running.after(0.0F);
-    CHECK(running.script.take_lines().back() == Line{"A town.", false});
+    CHECK(running.script.take_lines().back() == Line{"A town.", false, 1});
     CHECK(running.script.topics(running.sheet) == Topics{{"Rumours", false}, {"Letter", false}, {"FARGROVE", true}});
     // Asking counts as having read what was said.
     running.script.ask("LETTER");
@@ -894,7 +934,7 @@ TEST_CASE("an NPC's script asks a question, and goes on by the reply that the pl
     CHECK(running.script.replies().empty());
     CHECK(running.mode_after(0.0F) == Behaviour::goes_about);
     CHECK(running.script.waits_to_be_read());
-    CHECK(running.script.take_lines() == Lines{{"Do you vow it?", false}});
+    CHECK(running.script.take_lines() == Lines{{"Do you vow it?", false, 0}});
     CHECK(running.sheet.dialogue_states[17].topics.size() == 1);
     REQUIRE(running.script.replies().size() == 3);
     CHECK(running.script.replies()[2] == "NOT NOW");

@@ -186,6 +186,8 @@ Simulation::StandingProp Simulation::standing(const ModelledProp& made) {
                       .position = made.prop.position,
                       .heading = made.prop.angles.y,
                       .radius = made.kind.radius,
+                      .sound = made.kind.sound,
+                      .middle = made.kind.middle(),
                       .usable = !made.prop.unusable};
     if (const auto bone = made.model.drawable->bone_of("GemBase")) {
         prop.gem_base = model::multiply(made.model.drawable->initial_pose().bones[*bone], made.prop.transform);
@@ -293,6 +295,7 @@ void Simulation::update(float seconds, double now, const std::optional<Target>& 
     doors_moved_ = false;
     walked_props_.clear();
     effect_launches_ = std::exchange(effects_to_come_, {});
+    fighting_ = {};
     spell_flights_.drop_what_is_over();
     for (float left = seconds; left > 0.0F;) {
         const float taken = std::min(left, max_time_step);
@@ -405,6 +408,9 @@ void Simulation::move_doors(float seconds) {
         obstacles_.set_doors(doors_.placements());
         doors_moved_ = true;
     }
+    for (const auto& leg : doors_.take_legs()) {
+        start_door_sound(leg);
+    }
     for (const auto& arrival : doors_.take_arrivals()) {
         if (events_ != nullptr) {
             events_->door_arrived(id_of(arrival.door), arrival.open, arrival.at_the_end, character_of_the_player());
@@ -508,6 +514,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
         const auto target = target_or_candidate(actor, seconds, player);
         const bool minds_the_player = target && target->number == level::player_number;
         if (!actor.life.stands_for_a_talk(player)) {
+            fighting_.at_the_player |= minds_the_player && actor.life.is_ready_for(*target);
             choose_a_spell(actor, target);
         }
         actor.update(seconds, now, paths_, level_, *flags_, target, fellows_, minds_the_player ? std::nullopt : player);
@@ -534,6 +541,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
             effect_launches_.push_back(blood_of(side_of(actor), *blood));
         }
         if (actor.take_death() && !actor.life.gone()) {
+            fighting_.death = true;
             reward_kill(actor);
             update_kill_quests(actor);
             drop_carried_items(actor);
@@ -566,10 +574,13 @@ void Simulation::run_script_commands(Actor& actor, const std::vector<NpcScript::
             const bool on_the_overworld = place->at.level == formats::SceneBounds::terrain;
             teleport_creature(actor, place->at.level, on_the_overworld ? on_the_ground(at).value_or(at) : at,
                               place->onto_the_ground);
-        } else {
+        } else if (const auto* effect = std::get_if<NpcScript::ShownEffect>(&command)) {
             const auto feet = actor.life.position();
-            effect_launches_.push_back(
-                {std::get<std::uint8_t>(command), feet, feet + Vec3{0.0F, up_to * actor.life.body_height(), 0.0F}});
+            const auto to = feet + Vec3{0.0F, up_to * actor.life.body_height(), 0.0F};
+            effect_launches_.push_back({effect->kind, feet, to});
+            start_sound(effect->sound, to);
+        } else if (const auto number = std::get<NpcScript::Sound>(command).number; number > 0) {
+            sounds_.push_back({.number = number, .from = actor.life.position(), .creature = actor.creature.number});
         }
     }
 }
@@ -1244,15 +1255,19 @@ void Simulation::update_breath(float seconds) {
 void Simulation::break_prop(std::uint32_t object, double now) {
     constexpr std::int16_t with_an_effect = 1;
     constexpr std::uint8_t dust = 113;
+    constexpr std::int32_t breaks = 585;
     constexpr Vec3 up{0.0F, 512.0F, 0.0F};
     if (!can_break(object)) {
         return;
     }
     auto& prop = *prop_that_turns(id_of(object));
     prop.turn(true, now);
+    const auto& at = prop.prop().position;
     if (prop.kind().breaking == with_an_effect) {
-        const auto& at = prop.prop().position;
         effect_launches_.push_back({dust, at, at + up});
+    }
+    if (prop.kind().breaking > 0) {
+        start_sound(breaks, at + up);
     }
     // Update collision first, so that the broken prop does not block the items that fall out of it.
     until_props_move_ = 0.0F;
@@ -1676,6 +1691,9 @@ void Simulation::apply_event_outcome(double now) {
     for (const auto& launched : outcome.launched) {
         launch_event_effect(launched);
     }
+    for (const auto& sound : outcome.sounds) {
+        start_event_sound(sound);
+    }
     for (const auto& blast : outcome.blasts) {
         push_away(blast);
     }
@@ -1703,12 +1721,62 @@ void Simulation::launch_event_effect(const SceneEvents::Launched& launched) {
         from.y = ground ? ground->height : from.y;
     }
     const auto to = from + launched.direction;
+    start_sound(launched.sound, to);
+    if (launched.kind == 0) {
+        return;
+    }
     if (launched.spell == 0) {
         effects_to_come_.push_back({launched.kind, from, to});
     } else if (spell_rules_ && !spell_flights_.launch({.kind = launched.kind, .spell = launched.spell, .from = from,
                                                        .to = to})) {
         apply_spell(launched.spell, std::nullopt, to, std::nullopt);
     }
+}
+
+void Simulation::start_sound(std::int32_t number, const Vec3& from) {
+    if (number > 0) {
+        sounds_.push_back({.number = number, .from = from});
+    }
+}
+
+void Simulation::start_event_sound(const SceneEvents::Sound& sound) {
+    if (!sound.prop) {
+        sounds_.push_back({.number = sound.number});
+        return;
+    }
+    const auto* prop = standing_prop(*sound.prop);
+    if (prop == nullptr) {
+        return;
+    }
+    if (const auto number = sound.number != 0 ? sound.number : prop->sound; number > 0) {
+        sounds_.push_back({.number = number,
+                           .from = prop->position + Vec3{0.0F, prop->middle, 0.0F},
+                           .full_within = SoundStart::full_near_a_prop,
+                           .silent_beyond = SoundStart::silent_far_from_a_prop});
+    }
+}
+
+// 1.5C `0045acf0` and `0045ac40`.
+void Simulation::start_door_sound(const level::MovingDoors::Leg& leg) {
+    constexpr float too_far = 24576.0F;
+    const auto row = sounds_of_doors_.find(leg.door);
+    if (scene_rules_ == nullptr || row == sounds_of_doors_.end() || row->second >= scene_rules_->door_sounds.size()) {
+        return;
+    }
+    const auto& sounds = scene_rules_->door_sounds[row->second];
+    const auto number = leg.is_over ? sounds.arrival : sounds.moving;
+    const auto& door = doors_.door(*doors_.with_id(leg.door));
+    const auto& box = paths_.level()->models[door.model];
+    const auto middle = doors_.placements()[door.model].to_world((box.mins + box.maxs) * 0.5F) *
+                        level::world_units_per_level_unit;
+    if (number == 0 || (player_ && length(player_->movement.feet() - middle) > too_far)) {
+        return;
+    }
+    sounds_.push_back({.number = number,
+                       .from = middle,
+                       .full_within = SoundStart::full_near_a_door,
+                       .door = leg.door,
+                       .ends_the_movement = leg.is_over});
 }
 
 std::vector<Simulation::Beam> Simulation::beams() const {
@@ -1740,6 +1808,7 @@ std::vector<Simulation::Beam> Simulation::beams() const {
 
 void Simulation::send(const SceneEvents::SentDoor& sent) {
     if (const auto door = doors_.with_id(sent.door.record())) {
+        sounds_of_doors_[sent.door.record()] = static_cast<std::size_t>(std::max(sent.sounds, 0));
         doors_.send(*door, {sent.open, sent.speed, sent.max_distance, sent.loops},
                     sent.with ? doors_.with_id(sent.with->record()) : std::nullopt);
     } else if (!sent.loops) {

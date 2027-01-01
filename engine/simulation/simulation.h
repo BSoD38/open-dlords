@@ -73,6 +73,27 @@ public:
         std::optional<std::uint32_t> flight{};
     };
 
+    // A sound effect that starts.
+    struct SoundStart {
+        // Of those near a prop, in world units.
+        static constexpr float full_near_a_prop = 1024.0F;
+        static constexpr float silent_far_from_a_prop = 49152.0F;
+        static constexpr float full_near_a_door = 2048.0F;
+
+        // In MONSOUND.DAT, above 0.
+        std::int32_t number = 0;
+        // Empty for one without a place, which is heard in full everywhere.
+        std::optional<formats::Vec3> from{};
+        // In world units: heard in full up to the first distance, and not at all beyond the second.
+        float full_within = 5120.0F;
+        float silent_beyond = 98304.0F;
+        // The number of the creature that the sound stays with.
+        std::optional<std::uint32_t> creature{};
+        // The id of the door that makes it, and whether it ends the sound of the door's movement.
+        std::optional<std::uint32_t> door{};
+        bool ends_the_movement = false;
+    };
+
     // A beam of light between two props, in world units.
     struct Beam {
         // The row of `data::SceneRules::beams`.
@@ -297,6 +318,16 @@ public:
     bool circles(std::uint32_t object) const;
     // The effects of the hits and other damage of the last update, and those of the spells launched in it.
     std::span<const EffectLaunch> effect_launches() const { return effect_launches_; }
+    // The sound effects that have started since the last call.
+    std::vector<SoundStart> take_sounds() { return std::exchange(sounds_, {}); }
+    // What happened in the last update.
+    struct Fighting {
+        // A creature chose what to do to the player.
+        bool at_the_player = false;
+        // A creature died.
+        bool death = false;
+    };
+    const Fighting& fighting() const { return fighting_; }
     // The beams that events have put between props of this level.
     std::vector<Beam> beams() const;
     // The light that an event has given a prop with an emitter. Null for a prop without one.
@@ -514,6 +545,10 @@ private:
         formats::Vec3 position;
         float heading = 0;
         float radius = 0;
+        // Its own sound effect, 0 for none.
+        std::int32_t sound = 0;
+        // How far over its position its sounds come from.
+        float middle = 0;
         // The world transform of its bone for items, if it has that bone.
         std::optional<model::Matrix> gem_base{};
         bool usable = true;
@@ -545,6 +580,10 @@ private:
     void apply_event_outcome(double now);
     void send(const SceneEvents::SentDoor& sent);
     void launch_event_effect(const SceneEvents::Launched& launched);
+    // Nothing for a number of 0 and below.
+    void start_sound(std::int32_t number, const formats::Vec3& from);
+    void start_event_sound(const SceneEvents::Sound& sound);
+    void start_door_sound(const level::MovingDoors::Leg& leg);
     // What the events did to the player in this update.
     void apply_events_to_the_player(float seconds);
     void fully_heal_the_player();
@@ -669,6 +708,10 @@ private:
     std::vector<EffectLaunch> effect_launches_;
     // For the next update.
     std::vector<EffectLaunch> effects_to_come_;
+    std::vector<SoundStart> sounds_;
+    // The row of `data::SceneRules::door_sounds` for each door that an event has sent, by the door's id.
+    std::map<std::uint32_t, std::size_t> sounds_of_doors_;
+    Fighting fighting_;
     float until_props_move_ = 0;
     std::vector<Actor> actors_;
     // The creatures as they were when the update began.
