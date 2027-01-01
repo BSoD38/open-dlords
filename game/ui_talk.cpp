@@ -1,6 +1,7 @@
 #include "ui.h"
 
 #include "engine/formats/text.h"
+#include "engine/ui/player_frame.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -36,8 +37,19 @@ std::vector<ui::TalkTopic> rows_of(const std::vector<simulation::NpcScript::Topi
 void Ui::load_talk(const Game& game) {
     using ui::ConversationPage;
     using ui::Transparency;
+    using ui::SteamConversation;
     conversation_page_.reset();
-    if (ui_skin_of(Role::Conversation, skins_, steam_version_) != data::UiSkin::Collectors) {
+    steam_conversation_.reset();
+    const auto skin = ui_skin_of(Role::Conversation, skins_, steam_version_);
+    if (skin == data::UiSkin::Steam) {
+        // The names of the player and of a topic can have letters that the font has not.
+        steam_conversation_ =
+            SteamConversation{.texture = art(game, SteamConversation::texture_file, Transparency::Alpha),
+                              .white = steam_item_frame_->white,
+                              .title_font = atlas_font(game, SteamConversation::title_font_number, false),
+                              .text_font = atlas_font(game, SteamConversation::text_font_number, true)};
+    }
+    if (skin != data::UiSkin::Collectors) {
         return;
     }
     const auto marked = [&](std::uint32_t word) { return "\x02 " + name_of(strings_, word) + " \x02"; };
@@ -69,6 +81,12 @@ void Ui::keep_the_talk_in_step(const Play& play) {
     if (talks_) {
         talk_scroll_.keep_in_step(rows_of(talk->topics));
     }
+    // Steam `0044df90`, `00452ff0`.
+    const bool by_steam = play.talks_by_steam();
+    if (std::exchange(talks_by_steam_, by_steam) != by_steam && !shows_a_page() && !shows_text_page()) {
+        windows_.close();
+        windows_.close_bags();
+    }
 }
 
 ui::Conversation Ui::shown_talk(const Play& play) const {
@@ -85,6 +103,9 @@ std::vector<ui::SaidLine> Ui::shown_lines(const Play& play) const {
     constexpr std::size_t most = 14;
     using Kind = simulation::NpcScript::Line::Kind;
     const auto& said = play.said();
+    const auto written = [this](const std::string& name) {
+        return steam_conversation_ ? ui::PlayerFrame::shown_name(name) : ui::with_ascii_capitals(name);
+    };
     std::vector<ui::SaidLine> lines;
     for (std::size_t i = said.size() - std::min(said.size(), most); i < said.size(); ++i) {
         const auto& line = said[i];
@@ -95,16 +116,27 @@ std::vector<ui::SaidLine> Ui::shown_lines(const Play& play) const {
         }
         const bool of_the_npc = line.kind == Kind::Npc;
         lines.push_back({of_the_npc ? ui::SaidLine::Kind::Npc : ui::SaidLine::Kind::Player,
-                         ui::with_ascii_capitals(of_the_npc ? name_of_creature(line.npc_kind) : play.character().name),
+                         written(of_the_npc ? name_of_creature(line.npc_kind) : play.character().name),
                          std::move(text)});
     }
     return lines;
 }
 
+std::optional<ui::TalkSpot> Ui::under_the_talk(const ui::Conversation& shown, float x, float y, float width,
+                                               float height) const {
+    return conversation_page_ ? conversation_page_->under(shown, x, y, width, height)
+                              : ui::SteamConversation::under(shown, x, y, width, height);
+}
+
 void Ui::add_talk(const Play& play, float width, float height) {
     auto shown = shown_talk(play);
     shown.said = shown_lines(play);
-    const auto lit = conversation_page_->under(shown, pointer_.x, pointer_.y, width, height);
+    const auto lit = under_the_talk(shown, pointer_.x, pointer_.y, width, height);
+    if (steam_conversation_) {
+        steam_conversation_->add(sprites_, shown, lit, width, height);
+        steam_conversation_->add_said(sprites_, shown, shows_steam_equipment(), width, height);
+        return;
+    }
     conversation_page_->add_said(sprites_, shown, *item_frame_, width, height);
     // 1.5C `0043e300`: a page that the script opens takes the place of this one.
     if (!shows_text_page()) {
@@ -132,12 +164,13 @@ bool Ui::use_the_talk(const Pointer& pointer, Play& play) {
         talk_scroll_.turn(pointer.wheel, scrolled);
         return true;
     }
-    if (pointer.pressed == Pointer::Button::Right) {
+    if (pointer.pressed == Pointer::Button::Right && conversation_page_) {
         talk_scroll_.down(scrolled);
         return true;
     }
-    const auto spot = pointer.pressed ? conversation_page_->under(shown, pointer.x, pointer.y, width, height)
-                                      : std::nullopt;
+    const auto spot = pointer.pressed == Pointer::Button::Left
+                          ? under_the_talk(shown, pointer.x, pointer.y, width, height)
+                          : std::nullopt;
     if (!spot) {
         return false;
     }
@@ -176,8 +209,21 @@ void Ui::press_in_the_talk(SDL_Scancode key, Play& play) {
     }
 }
 
-// 1.5C `0043e300`: the page of the conversation opens that of the quests alone.
-bool Ui::talk_keeps_shut(Role window) const { return stands_in_a_talk_ && window != Role::Quests; }
+bool Ui::talk_keeps_shut(Role window, std::size_t page, Play& play) const {
+    if (!windows_.has(window, page)) {
+        return false;
+    }
+    // Steam `00453cd0`: a window closes at once with the conversation that it ends. That of the equipment ends none.
+    if (play.talks_by_steam()) {
+        const bool stays = window == Role::Inventory || (window == Role::Character && page == OpenWindows::equipment);
+        if (!stays) {
+            play.end_talk();
+        }
+        return !stays;
+    }
+    // 1.5C `0043e300`: the page of the conversation opens that of the quests alone.
+    return stands_in_a_talk_ && window != Role::Quests;
+}
 
 void Ui::load_remark_box(const Game& game) {
     remark_box_.reset();

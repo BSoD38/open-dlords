@@ -32,9 +32,9 @@ inline std::vector<odl::ui::Sprite> with_texture(const std::vector<odl::ui::Spri
 
 // Whether `sprites` has `text` in `font` with its top left corner at `x`, `y`.
 inline bool shows(const std::vector<odl::ui::Sprite>& sprites, const odl::ui::Font& font, std::string_view text,
-                  float x, float y) {
+                  float x, float y, const odl::ui::Colour& colour = {1, 1, 1, 1}) {
     std::vector<odl::ui::Sprite> line;
-    odl::ui::add_text(line, font, text, x, y);
+    odl::ui::add_text(line, font, text, x, y, colour);
     return !std::ranges::search(sprites, line).empty();
 }
 

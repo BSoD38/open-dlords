@@ -105,6 +105,11 @@ public:
         steam_texts_ = steam;
     }
 
+    // Whether a key opens this page of `window`: only Steam's part for the character has a second one.
+    bool has(Role window, std::size_t page) const {
+        return page == 0 || (window == Role::Character && steam_character_);
+    }
+
     void open(Role window, std::size_t page = 0) {
         if (window == Role::Inventory && steam_pack_) {
             // Steam `00453d80`.
@@ -134,6 +139,7 @@ public:
         }
         quantity_of_.reset();
     }
+    void close_bags() { bags_.clear(); }
     // Steam `0044c3e0`.
     void toggle_bag(std::size_t bag) {
         if (std::erase(bags_, bag) == 0) {
@@ -156,14 +162,13 @@ public:
         if (window == Role::Quests) {
             close_text();
         }
-        const bool has_pages = window == Role::Character && steam_character_;
         const bool in_a_menu = window_ == Role::NewCharacter || window_ == Role::SavedGames;
-        if (in_a_menu || (page != 0 && !has_pages)) {
+        if (in_a_menu || !has(window, page)) {
             return false;
         }
         if (window == Role::Inventory && !bags_.empty()) {
             bags_.clear();
-        } else if (window_ != window || (has_pages && page_ != page)) {
+        } else if (window_ != window || (window == Role::Character && page_ != page)) {
             open(window, page);
         } else {
             close_by_a_key();

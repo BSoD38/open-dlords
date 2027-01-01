@@ -115,6 +115,7 @@ The skins are `plain`, `collectors`, `steam` and `custom`:
   version, and that of Steam, in a game of Steam;
 - [the page of the Collector's Edition](conversation.md#the-window-of-the-collectors-edition) for a conversation, with
   what was said, in a game of either version;
+- [the window of Steam](conversation.md#the-window-of-steam) for a conversation, with what was said, in a game of Steam;
 - [the page of the Collector's Edition](quests.md#what-this-engine-does) for the quests and the text of an item, in a game
   of either version;
 - [the quest log and the panel of Steam](quests.md#what-this-engine-does), in a game of Steam;

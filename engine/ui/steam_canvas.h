@@ -20,9 +20,10 @@ public:
         sprites_->push_back(
             {texture, source, layout_.on_screen({x, y, source.width, source.height}), Filter::Linear});
     }
-    // A line of white text that stands on `y`.
-    void write(const Font& font, std::string_view text, float x, float y) const {
-        add_text(*sprites_, font, text, x * layout_.across + layout_.margin, y * layout_.down, {1.0F, 1.0F, 1.0F, 1.0F},
+    // A line of text that stands on `y`.
+    void write(const Font& font, std::string_view text, float x, float y,
+               const Colour& colour = {1.0F, 1.0F, 1.0F, 1.0F}) const {
+        add_text(*sprites_, font, text, x * layout_.across + layout_.margin, y * layout_.down, colour,
                  {layout_.across, layout_.down});
     }
     // With its middle at `x`, by a half of its width that is a whole number.

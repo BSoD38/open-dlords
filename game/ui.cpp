@@ -630,15 +630,11 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
         } else if (key == SDL_SCANCODE_ESCAPE && talks_) {
             play.end_talk();
             return true;
-        } else if (asked_for && talk_keeps_shut(asked_for->window)) {
+        } else if (asked_for && talk_keeps_shut(asked_for->window, asked_for->page, play)) {
             return true;
         } else if (asked_for && windows_.toggle(asked_for->window, asked_for->page)) {
             if (asked_for->window == Role::Character && windows_.window() == Role::Character) {
                 sounds_.raised(play.open_character_page());
-            }
-            if (asked_for->window == Role::Quests && shows_steam_quest_log()) {
-                // Steam `00452ff0`.
-                play.end_talk();
             }
             return true;
         }

@@ -87,7 +87,8 @@ list says otherwise. Behind some of them [the creatures stand still](systems/ui/
 - **Conversation.** Shows what was said, and your replies or the topics you can ask about. Topics you have asked
   about are darker, and the mouse wheel scrolls a long list. By the [rules](systems/rulesets.md) of the Collector's
   Edition you stand still, W and S scroll too, Space or Shift ends the conversation, and L alone opens a window. By those
-  of Steam you can still move, and walking away ends the conversation.
+  of Steam you can still move, and walking away or opening a window other than the bags and the equipment ends the
+  conversation.
 - **Quests**, as [the version you play lists them](systems/ui/quests.md#which-quests-are-listed), in the look of that version. A
   quest that an NPC gives you is shown at once.
 - **What you carry.** The game shows [the pack or the bags](systems/ui/pages.md) of its version. The plain window lists everything with

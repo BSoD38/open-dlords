@@ -794,8 +794,8 @@ void Play::listen(float seconds) {
     }
 }
 
-bool Play::talks_by_steam() {
-    const auto* script = talking();
+bool Play::talks_by_steam() const {
+    const auto* script = talking_ ? simulation().actors()[*talking_].life.script() : nullptr;
     return script != nullptr && script->talks() && goes_by_steam(data::RuleGroup::Conversation);
 }
 

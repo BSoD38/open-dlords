@@ -166,16 +166,19 @@ TEST_CASE("of the parts that are built, the message box has that of the version 
     CHECK(ui_skin_of(Role::MessageBox, asking(Skin::Plain), true) == Skin::Plain);
 }
 
-TEST_CASE("of the parts that are built, the quests have that of the version in play, the Collector's Edition's in a game of "
-          "Steam for who asks, and the plain window for who asks") {
-    for (const bool is_steam_version : {false, true}) {
-        CAPTURE(is_steam_version);
-        CHECK(ui_skin_of(Role::Quests, asking(Skin::Collectors), is_steam_version) == Skin::Collectors);
-        CHECK(ui_skin_of(Role::Quests, asking(Skin::Plain), is_steam_version) == Skin::Plain);
+TEST_CASE("of the parts that are built, the quests and a conversation have that of the version in play, the "
+          "Collector's Edition's in a game of Steam for who asks, and the plain window for who asks") {
+    for (const auto role : {Role::Quests, Role::Conversation}) {
+        CAPTURE(static_cast<int>(role));
+        for (const bool is_steam_version : {false, true}) {
+            CAPTURE(is_steam_version);
+            CHECK(ui_skin_of(role, asking(Skin::Collectors), is_steam_version) == Skin::Collectors);
+            CHECK(ui_skin_of(role, asking(Skin::Plain), is_steam_version) == Skin::Plain);
+        }
+        CHECK(ui_skin_of(role, {}, false) == Skin::Collectors);
+        CHECK(ui_skin_of(role, {}, true) == Skin::Steam);
+        CHECK(ui_skin_of(role, asking(Skin::Steam), false) == Skin::Collectors);
     }
-    CHECK(ui_skin_of(Role::Quests, {}, false) == Skin::Collectors);
-    CHECK(ui_skin_of(Role::Quests, {}, true) == Skin::Steam);
-    CHECK(ui_skin_of(Role::Quests, asking(Skin::Steam), false) == Skin::Collectors);
 }
 
 TEST_CASE("of the parts that are built, the saved games have that of the version in play alone, and the plain window for "

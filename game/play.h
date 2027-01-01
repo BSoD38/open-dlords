@@ -114,6 +114,8 @@ public:
     // Applies at once. A player who is at a lock leaves it when the rules of the locks change.
     void set_rules(odl::data::RuleChoice rules);
     bool goes_by_steam(odl::data::RuleGroup group) const;
+    // Whether the player is in a conversation that goes by the rules of Steam. A question outside one does not count.
+    bool talks_by_steam() const;
 
     void advance(float seconds, const Controls::Input& input);
     // Whether a full page lies over the game. Creatures and random encounters stand still behind it. What stops in a
@@ -347,8 +349,6 @@ private:
     void listen(float seconds);
     // Null when the player is not in a conversation.
     odl::simulation::NpcScript* talking();
-    // Whether it is in one that goes by the rules of Steam. A question outside a conversation is none.
-    bool talks_by_steam();
     void use(std::uint32_t prop);
     // Does to the lock or the trap what an outcome of the attempt says, and closes an attempt that is over.
     // `by_the_player` is false for what a Bash or the attempt that the player makes by itself comes to.

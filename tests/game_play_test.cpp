@@ -3415,12 +3415,18 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 CHECK(taken(SDL_SCANCODE_B));
                 CHECK(shown_after(1) == 0);
             }
-            // The keys go to the page, which Space closes, or still control the player.
+            // The keys still control the player, or go to the window: Space closes that of the Collector's Edition.
             CHECK(taken(SDL_SCANCODE_SPACE) == stands);
             CHECK(taken(SDL_SCANCODE_SPACE, false) == stands);
             shown_after(4);
             CHECK(play->player().movement.in_the_air() != stands);
-            CHECK((play->talk() == nullptr) == stands);
+            if (!stands) {
+                // To open a window ends the conversation, and the window does not open.
+                REQUIRE(play->talk() != nullptr);
+                CHECK(taken(SDL_SCANCODE_B));
+                CHECK(shown_after(4) == 0);
+            }
+            CHECK((play->talk() == nullptr) == (!stands || !game.install.is_steam_version()));
             play->end_talk();
             shown_after(4);
         }
@@ -5646,7 +5652,7 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
         show_a_few();
         CHECK(light_of_the_panel() == 0);
 
-        // Play goes on beside Steam's log, and a conversation ends as it opens.
+        // Play goes on beside Steam's log.
         const auto light_of_the_names = [&] { return light_of(show(), 200, 145, 170, 220); };
         const auto light_of_the_task = [&] { return light_of(show(), 36, 140, 150, 60); };
         const auto press = [&](float layout_x, float layout_y) {
@@ -5661,9 +5667,18 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
         play->use_what_is_ahead();
         show_a_few();
         REQUIRE(play->talk() != nullptr);
+        // The bags and the equipment open beside a conversation. Any other window ends it, which closes them all.
+        CHECK(takes_the_key(SDL_SCANCODE_I));
+        CHECK(takes_the_key(SDL_SCANCODE_C));
+        show_a_few();
+        CHECK(play->talk() != nullptr);
+        CHECK(play->bonus_points().has_value());
+        CHECK(takes_the_key(SDL_SCANCODE_L));
+        show_a_few();
+        CHECK(play->talk() == nullptr);
+        CHECK(!ui.is_open());
         CHECK(takes_the_key(SDL_SCANCODE_L));
         const int first_page = light_of_the_names();
-        CHECK(play->talk() == nullptr);
         CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
         CHECK(!ui.shows_a_page());
         const int no_task = light_of_the_task();

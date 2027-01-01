@@ -169,8 +169,9 @@ The quest log is window 3 of the windows that open one at a time (drawn by `0050
 | A click on its cross (`00455277`) | Closes it |
 | Escape (`00456226`) | Closes the windows in their usual order |
 
-Opening the quest log closes every other window (`00453cd0`), and ends a conversation or a trade (`00452ff0`). The game
-goes on behind the window, and the pointer is free while the window is open.
+Opening the quest log closes every other window (`00453cd0`). In a conversation or a trade it ends that, which closes
+the quest log at once too (`00452ff0`), so it has to be opened again. The game goes on behind the window, and the
+pointer is free while the window is open.
 
 ### Where everything goes
 
@@ -246,7 +247,7 @@ There is no time limit. These things close the popup, and the text of an item wi
 |---|---|
 | A click on its cross | `004551a5` |
 | The key of the quest log | `0041b120` |
-| The end of the conversation or the trade, and a window that is opened in one | `00452ff0` |
+| The end of the conversation or the trade, which [any window but the equipment](conversation.md#when-it-opens-and-closes) brings about | `00452ff0` |
 | A conversation that becomes a trade | `0044cb30` |
 | A segment that loads, and the start of a game | `0044e0b0`, `004516b0` |
 
@@ -408,7 +409,6 @@ a press counts on it only while a window or a bag is open. Not as in the game:
 
 - Escape closes it before any window.
 - A press on it does not reach the window under it.
-- Of the windows that are opened in a conversation, only the quest log closes it.
 
 The plain windows of the quests and of a text (`Ui::show_quests` and `Ui::show_text` in
 `game/ui.cpp`) are for who asks for them. Event 28 is not done, as no event of the game has it.

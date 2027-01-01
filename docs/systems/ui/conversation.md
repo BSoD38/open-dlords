@@ -30,17 +30,19 @@ answers.
 
 | | Collector's Edition | Steam version |
 |---|---|---|
-| Begins | Clears what was said, sets the activity of the player to 21 hex, and shows the topics from the first one (`004ab750`) | The same with activity 10, and it also closes the open windows (`004c5920`, `0044c380`) |
+| Begins | Clears what was said, sets the activity of the player to 21 hex, and shows the topics from the first one (`004ab750`) | The same with activity 10, and it also closes the open windows and the bags (`004c5920`, `0044df90`) |
 | A question | `004aaf50` | `004c5180` |
 | Is run by | A loop of its own, as a page (from `004449a0`) | The loop of play (`00453d80`): the window is not a page |
 | The script ends it | `goodbye`, a change of the segment | `goodbye` |
 | A trade | Its page takes the place of the window (activity 13 hex), and the conversation goes on after it (`004e55c0`) | The same (activity 9, `0044cb30`) |
 | The player ends it | The cross, Escape, the keys of `jump` and `run_toggle` (`00697b70`, `006a34d4`) | The cross, Escape (`007d1904`), opening any window but that of the equipment (`00453cd0`), using or clicking another creature (`00453920`), [walking away](#walking-away-in-steam) |
-| Then | The handler of `act-donetalk` runs (`004ab6e0`) | The same (`004c58b0`) |
+| Then | The handler of `act-donetalk` runs (`004ab6e0`) | The same (`004c58b0`), and every open window and bag closes, so the window that ended the conversation has to be opened again (`00452ff0`) |
 | With a question open | **The last reply** is picked first (`004c8ea0`) | **The first reply** is picked first (`0044c820`). After a press on a scroll button, it is the reply at that edge of the view |
 
-In the Collector's Edition, a letter, `showquest` and `heraldry` open their page over the page of the conversation, and
-the conversation goes on afterwards.
+In Steam the bags open and close during a conversation without ending it (`0044c3e0`).
+
+In the Collector's Edition, L opens the quest log (`0043ebaa`), and no other key opens a window. A letter, `showquest`
+and `heraldry` open their page over the page of the conversation. The conversation goes on afterwards.
 
 ### What goes on meanwhile
 
@@ -150,7 +152,7 @@ which has the shape 4:3. The places below are measured from that corner.
 | | Topics (`004e3f30`) | Replies (`004e3d40`) |
 |---|---|---|
 | Rows | 14, 18 apart | 26 apart. Replies from the eleventh on would be below the window, but no shipped question has more than five |
-| Text | Font 35, from 26, cut to a width of 288, the first on the line at 58. Each word of a topic has a capital | Font 35, from 26, cut to a width of 288, the first on the line at 58 |
+| Text | Font 35, from 26, cut to a width of 288, the first on the line at 58. Each word has a capital (`004a2210`) | The same |
 | What can be pressed | 292 × 17, from 15 above the line | 292 × 25, from 23 above the line |
 | Under the pointer | `FFFFFF` | `FFFFFF` |
 | Else | Ready-made `00FF00`, not asked about yet `FFC040`, asked about `906824` | `FFC040` |
@@ -223,8 +225,8 @@ The panel is one black rectangle with an alpha of 112, without a frame. It goes 
 | In a conversation while the window of the equipment is open | 5 | 10, 783, 875 × 126 |
 | In a trade | 5 | 10, 791, 875 × 118 |
 
-The text is in font 35 and starts at 16. The newest row stands on the line at 895, and the rows
-are 22 apart. An empty row takes only 7. A line is wrapped at 863.
+The text is in font 35 and starts at 16. The rows are 22 apart, the lowest on the line at 895. An empty row follows
+each line, the newest too, and takes only 7, so the newest text stands on the line at 888. A line is wrapped at 863.
 
 | Row | Colour |
 |---|---|
@@ -280,9 +282,10 @@ have the art of the Collector's Edition, but the Collector's Edition does not ha
 lines with who said them. `Play::Talk` has the topics and the replies of the window, `Play::said` what was said, and
 `SpokenLines` which remark is shown and for how long.
 
-A conversation is in the window of the Collector's Edition, `ui::ConversationPage`, in a game of either version, with
-the panel of what was said. What the windows share is in `engine/ui/conversation.h`: which topics are in view, and how
-what was said is split into rows. The plain window has the text, and the topics or the replies as buttons.
+A conversation is in the window of the version in play, `ui::ConversationPage` or `ui::SteamConversation`, with the
+panel of what was said. A game of Steam can also have those of the Collector's Edition. What the two share is in
+`engine/ui/conversation.h`: which topics are in view, and how what was said is split into rows. The plain window has the
+text, and the topics or the replies as buttons.
 
 A remark is in the box of the version in play, `ui::RemarkBox` or `ui::SteamRemarkBox`. A game of Steam can also have
 the box of the Collector's Edition. The plain part shows a remark over the head of its speaker, and not at all while the
@@ -292,20 +295,23 @@ speaker is out of view.
 walking away or using somebody does, and which reply is picked when the conversation is closed at a question. Either
 window works with the rules of either version. Under the rules of Steam the keys still control the player, the
 conversation ends [as it does there](#walking-away-in-steam), and using the same NPC again ends it without beginning
-another.
+another. A key that opens a window ends the conversation too, and the window does not open (`Ui::talk_keeps_shut`). The
+keys of the pack and of the equipment end nothing. In a game of Steam, the windows and the bags close as such a
+conversation begins and as it ends.
 
 Differences from the game:
 
 - The lines of `setpcdata` do not appear, as the instruction does nothing yet. An `@` does not begin a row.
 - The mouse wheel scrolls the topics.
-- The keys that scroll the page and end the conversation are always W, S, the arrows, Space, 0 of the keypad and Shift,
-  also when the player has set others in `settings.json`.
+- The portrait of the speaker is missing in Steam, as [the target frame](hud.md#the-target-frame-of-steam) is.
+- The keys that scroll the page of the Collector's Edition and end the conversation are always W, S, the arrows, Space,
+  0 of the keypad and Shift, also when the player has set others in `settings.json`. They do nothing in the window of
+  Steam, whatever the rules are.
 - The pointer is not put on the page when a conversation begins.
 - With a question open, closing picks the last reply under the rules of the Collector's Edition and the first one under
   those of Steam, also after a press on a scroll button.
 - In the plain window, the topics are buttons side by side, with no empty row among them, and the topics on offer look
   like the new ones.
-- Under the rules of Steam, opening a window does not end a conversation.
 - What was said is kept as 128 lines, not rows.
 
 ## Open points
