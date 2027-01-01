@@ -14,6 +14,8 @@ namespace odl::rules {
 
 class Growth;
 
+// The item that an empty hand fights with.
+inline constexpr std::size_t empty_hand = 1;
 // The weapon in the player's main hand: the worn ranged one while `Character::ranged_in_hand` is set, else the first
 // worn melee weapon that is not in `PackSlot::SecondHand`. Null when it fights with its fists.
 const data::Character::Carried* carried_in_hand(const data::Character& character, const data::ItemTable& items);

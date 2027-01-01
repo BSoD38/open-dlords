@@ -805,6 +805,11 @@ WeaponSpell StatusRules::weapon_spell(std::uint8_t spell) const {
     }
 }
 
+int StatusRules::armour_percent(const StatusEffects& on) const {
+    return (on.has(Status::RuneArmour) ? 15 : 0) + (on.has(Status::RuneWarrior) ? 5 : 0) +
+           (on.has(Condition::InVines) ? 10 : 0) - (on.has(Status::Softened) ? 25 : 0);
+}
+
 void StatusRules::weigh(Fighter& attacker, const StatusEffects& of_attacker, Fighter& target,
                         const StatusEffects& of_target, bool missile, std::minstd_rand& random) const {
     const auto& by = of_attacker;
@@ -861,8 +866,7 @@ void StatusRules::weigh(Fighter& attacker, const StatusEffects& of_attacker, Fig
             target.dodge /= 2;
         }
         target.dodge += on.has(Status::RuneWarrior) ? 5 : 0;
-        target.armour_percent = (on.has(Status::RuneArmour) ? 15 : 0) + (on.has(Status::RuneWarrior) ? 5 : 0) +
-                                (on.has(Condition::InVines) ? 10 : 0) - (on.has(Status::Softened) ? 25 : 0);
+        target.armour_percent = armour_percent(on);
         return;
     }
     if (is_open) {

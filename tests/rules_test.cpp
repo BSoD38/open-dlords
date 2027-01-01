@@ -962,6 +962,111 @@ TEST_CASE("the numbers of a player in the Collector's Edition, without its gear 
     CHECK(rules.sheet(character, items, true).speed_percent == -19);
 }
 
+TEST_CASE("the numbers of the fight in the equipment window of Steam") {
+    using odl::data::ItemRecord;
+    using odl::data::PackSlot;
+    using Damage = odl::rules::CombatRules::FightNumbers::Damage;
+    const odl::rules::CombatRules rules(true);
+    constexpr std::uint16_t bow = 2;
+    odl::data::ItemTable items;
+    items.items.resize(6);
+    auto& fist = items.items[0];
+    auto& sword = items.items[1];
+    auto& dagger = items.items[2];
+    auto& armour = items.items[3];
+    fist.category = sword.category = dagger.category = items.items[4].category = ItemRecord::Weapon;
+    fist.damage = {1, 3, 0};
+    sword.damage = {2, 4, 3};
+    sword.skill = 2;
+    sword.strike_bonus = -6;
+    sword.damage_bonus_percent = 10;
+    dagger.damage = {1, 6, 1};
+    dagger.skill = 3;
+    armour.category = ItemRecord::Armour;
+    armour.armour = 40;
+    armour.critical_bonus = 50;
+    armour.parry_bonus = 4;
+    armour.damage_bonus_percent = 5;
+    armour.attack_delay = -261;
+    items.items[4].kind = bow;
+    items.items[4].skill = 5;
+    items.items[5].category = ItemRecord::Shield;
+
+    odl::data::Character character;
+    character.level = 11;
+    character.attributes[Attribute::Dexterity] = 15;
+    character.attributes[Attribute::Agility] = 20;
+    // 17 is Parry.
+    character.skills = {{2, 4}, {3, 20}, {5, 40}, {17, 6}};
+
+    const auto bare = rules.fight_numbers(character, items);
+    CHECK(bare.strike == 80 + 15);
+    CHECK(bare.damage == Damage{1, 3});
+    CHECK(!bare.second_damage);
+    // 300 and 1500 / 7, in hundredths.
+    CHECK(bare.critical == doctest::Approx(5.14));
+    // It attacks every 610 ms, and 724 / 610 is 1.
+    CHECK(bare.speed == 0);
+    CHECK(bare.parry == doctest::Approx(6.0 / 2.1));
+    CHECK(bare.dodge == doctest::Approx(0.2 * 20 / 1.1));
+    CHECK(bare.protection == 0.0);
+
+    const auto worn = [](std::int32_t item, std::uint16_t slot, std::vector<odl::data::ItemMake::Bonus> bonuses) {
+        return odl::data::Character::Carried{
+            .item = item, .worn = true, .make = odl::data::ItemMake{1, 1, std::move(bonuses)}, .slot = slot};
+    };
+    using namespace odl::rules;
+    character.carried = {worn(2, PackSlot::MainHand, {{damage_bonus, 2}, {critical_bonus, 25}}),
+                         worn(3, PackSlot::SecondHand, {{damage_bonus, 1}}),
+                         worn(4, PackSlot::Torso, {{damage_bonus, 4}, {strike_bonus, 3}, {dodge_bonus, 1}}),
+                         worn(5, PackSlot::Ranged, {{damage_bonus, 50}})};
+    for (const bool ranged : {false, true}) {
+        character.ranged_in_hand = ranged;
+        const auto geared = rules.fight_numbers(character, items);
+        CHECK(geared.strike == 80 + 15 - 6 + 3);
+        // 15 % of 11 to 17, and of 3 to 8, each cut to an integer. The armour adds to the main hand.
+        CHECK(geared.damage == Damage{11 + 1, 17 + 2});
+        CHECK(geared.second_damage == Damage{3 + 0, 8 + 1});
+        CHECK(geared.critical == doctest::Approx(5.14 + 0.5 + 0.25));
+        // 724 / 349 is 2.
+        CHECK(geared.speed == 100);
+        CHECK(geared.parry == doctest::Approx((6 + 0.5 * 4) / 2.1));
+        CHECK(geared.dodge == doctest::Approx(0.2 * 20 / 1.1 + 4 + 1));
+        // 40 × 0.9 / 2.1 / 1.1 is 15.58.
+        CHECK(geared.protection == doctest::Approx(15.5));
+    }
+
+    // 22 adds 10 % damage and 10 speed, and 35 adds 2 to the strike, 10 % damage and 2 to the dodge.
+    character.heraldries = std::uint64_t{1} << 22 | std::uint64_t{1} << 35;
+    character.status_effects.statuses = {{odl::data::Status::RuneArmour, 10}};
+    const auto honoured = rules.fight_numbers(character, items);
+    CHECK(honoured.strike == 80 + 15 - 6 + 3 + 2);
+    CHECK(honoured.damage == Damage{11 + 3, 17 + 5});
+    CHECK(honoured.second_damage == Damage{3 + 1, 8 + 2});
+    CHECK(honoured.speed == 110);
+    CHECK(honoured.dodge == doctest::Approx(0.2 * 20 / 1.1 + 4 + 1 + 2));
+    // 15 % more armour is 17.92.
+    CHECK(honoured.protection == doctest::Approx(17.9));
+
+    character.heraldries = 0;
+    armour.damage_bonus_percent = -50;
+    armour.attack_delay = 200;
+    armour.armour = 1000;
+    sword.strike_bonus = -200;
+    character.carried[1] = worn(6, PackSlot::SecondHand, {});
+    const auto worse = rules.fight_numbers(character, items);
+    CHECK(worse.strike == 5);
+    // The 40 % that come off are cut to an integer too.
+    CHECK(worse.damage == Damage{11 - 4, 17 - 6});
+    CHECK(!worse.second_damage);
+    CHECK(worse.speed == -100);
+    CHECK(worse.protection == 75.0);
+    character.attributes[Attribute::Dexterity] = 300;
+    CHECK(rules.fight_numbers(character, items).strike == 100);
+    character.level = 1;
+    CHECK(rules.fight_numbers(odl::data::Character{}, {}).damage == Damage{0, 0});
+}
+
 TEST_CASE("the attack delay of a player goes by its Agility, and it swings quicker with its level in the Steam release "
           "alone") {
     odl::data::Character character;

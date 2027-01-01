@@ -1053,19 +1053,16 @@ int Simulation::wear_player_equipment(const rules::AttackResult& result) {
     return combat_rules_->wear_armour(character, *items_, result, random_);
 }
 
-// The item id that the game gives an empty hand.
-constexpr std::size_t empty_hand = 1;
-
 // The player starts the next move of its combo (1.5C `0042cbb0`, Steam `004389d0`). A sweep of the move reaches the
 // creatures that are inside its arc now, within the reach of the weapon in the main hand (1.5C `004181f0`).
 void Simulation::strike_with_the_player(std::uint8_t held_combo_state) {
     constexpr int skilled_from = 5;
     const auto& character = *player_->character;
-    if (items_->count() < empty_hand) {
+    if (items_->count() < rules::empty_hand) {
         return;
     }
     const auto* in_hand = rules::carried_in_hand(character, *items_);
-    const auto& held = items_->item(in_hand != nullptr ? static_cast<std::size_t>(in_hand->item) : empty_hand);
+    const auto& held = items_->item(in_hand != nullptr ? static_cast<std::size_t>(in_hand->item) : rules::empty_hand);
     const auto player = player_->as_a_target();
     const auto in_arc = [&](const rules::Hit::Sweep& sweep) {
         std::vector<Swept> reached;
@@ -1092,7 +1089,7 @@ void Simulation::strike_with_the_player(std::uint8_t held_combo_state) {
 void Simulation::land(const PlayerLanding& landing) {
     constexpr std::uint8_t light_pair = 3;
     constexpr std::uint8_t medium_pair = 4;
-    if (!combat_rules_ || player_->character == nullptr || player_->dead() || items_->count() < empty_hand ||
+    if (!combat_rules_ || player_->character == nullptr || player_->dead() || items_->count() < rules::empty_hand ||
         !attacks_in_melee(*player_->character)) {
         return;
     }
@@ -1100,7 +1097,7 @@ void Simulation::land(const PlayerLanding& landing) {
     const bool pair = player_->style() == light_pair || player_->style() == medium_pair;
     const auto* second = landing.second && pair ? rules::carried_in_second_hand(character, *items_) : nullptr;
     const auto* in_hand = second != nullptr ? second : rules::carried_in_hand(character, *items_);
-    const auto& held = items_->item(in_hand != nullptr ? static_cast<std::size_t>(in_hand->item) : empty_hand);
+    const auto& held = items_->item(in_hand != nullptr ? static_cast<std::size_t>(in_hand->item) : rules::empty_hand);
     const auto weapon = in_hand != nullptr ? combat_rules_->weapon(held, in_hand->make, in_hand->condition)
                                            : combat_rules_->weapon(held);
     Actor* met = nullptr;

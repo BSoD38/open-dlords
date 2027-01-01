@@ -678,9 +678,12 @@ ending at 444, on the lines at 85 + 18 × i:
 | STRIKE | `(Lvl n)  p%`, the chance to hit a target of the player's own level, from 5 to 100 |
 | DAMAGE | `a-b`, and `/a-b` for a second weapon |
 | CRITICAL | `p%` with two decimals |
-| SPEED | With its sign, as in the Collector's Edition |
+| SPEED | With its sign |
 | PARRY/DODGE | `p/d`, both with two decimals |
 | PROTECTION | `p%` with one decimal: how much of 1,000 points of damage the armour takes off |
+
+[How they are worked out](combat.md#the-numbers-in-steams-equipment-window) is among the rules of
+the fight.
 
 **With points**, record 99 is the panel, 211 × 108 at 242, 72: Bonus Points (5211) in the font 33
 on the line at 85, centred on 398, and how many in the font 34 on the line at 130, centred on
@@ -834,5 +837,4 @@ Not as in the game:
 ## Open points
 
 - In the Collector's Edition: the camera that the player in the page of the gear is seen by.
-- In Steam: the exact rounding of the damage (`004fe260`).
 - Whether a player of Steam can walk while a window is open.

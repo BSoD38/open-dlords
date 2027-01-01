@@ -249,6 +249,28 @@ public:
     };
     // Without its gear a player keeps what the gear adds to its attributes.
     Sheet sheet(const data::Character& character, const data::ItemTable& items, bool with_gear) const;
+    // The numbers in the equipment window of the Steam version, with what the gear and the heraldries add (`004ff950`,
+    // `004f4d20`). All are in percent but the damage. The weapons are the melee ones, also with the ranged one in hand.
+    struct FightNumbers {
+        struct Damage {
+            int least = 0;
+            int most = 0;
+
+            bool operator==(const Damage&) const = default;
+        };
+        // The chance to hit a target of the player's own level.
+        int strike = 0;
+        Damage damage;
+        std::optional<Damage> second_damage;
+        double critical = 0;
+        // How much quicker than one with an Agility of 12 it attacks.
+        int speed = 0;
+        double parry = 0;
+        double dodge = 0;
+        // What the armour takes off the damage of an attacker of the player's own level.
+        double protection = 0;
+    };
+    FightNumbers fight_numbers(const data::Character& character, const data::ItemTable& items) const;
     // The player as the attacker of one hit of a melee move (1.5C `00426d60`, Steam `0042b0d0`). `weapon` deals the
     // hit: the empty hand is an item too. `style` is `Move::style`, and `second` is `Hit::second`. It adds the skill
     // of the weapon, or Kung Fu for a style that counts it. The second hit of a move has 10 less strike and half the

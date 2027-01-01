@@ -1163,6 +1163,31 @@ player when the creature that shot fights for one.
   flies and the hand keeps what it shows. And a creature is also free to shoot in state
   0x12, which was not followed further.
 
+### The numbers in Steam's equipment window
+
+[The window](ui-pages.md#the-equipment-window) shows six numbers (`004ff950`). Each counts what is
+worn, by the record of the item and by its rolled bonuses, and [the
+heraldries](character-growth.md#the-heraldries) (`004f4d20`). Of [the fight itself](#who-hits) they
+leave out what the target, the difficulty and the statuses add, but for the statuses of the armour.
+
+- **Strike**: 80 + Dexterity + the strike bonuses, held from 5 to 100. The skill with the weapon
+  does not count.
+- **Damage** (`004fe260`) is that of the weapon in the main hand, or of the fist, and beside it
+  that of a second weapon. It is that of the melee weapons also with the ranged one in hand. The
+  lowest roll is count + base + b and the highest count × sides + base + b, with b the rolled
+  bonus of that weapon. The b of all that is no weapon adds to the main hand. To each of the two
+  comes its share of the damage bonuses in percent, cut to a whole number towards 0. Strength, the
+  grade and the condition do not count.
+- **Critical**: 3 + a seventh of the Dexterity, cut to hundredths, + the critical bonuses / 100.
+  No heraldry adds to it.
+- **Speed**: 100 × (724 / the time between two attacks) − 100 + that of the heraldries. **The
+  division is one of whole numbers**, so that it is −100, 0, 100 or 200 before the heraldries.
+  724 ms is the time at an Agility of 12, and the least time is 200.
+- **Parry and dodge**: [as in the fight](#who-hits) for an attacker of the same level, with the
+  skill of the melee weapon in the main hand.
+- **Protection**: [the share of the armour](#the-damage-of-an-attack) for an attacker of the same
+  level whose weapon has no accuracy, cut to tenths.
+
 ## Oddities of the original
 
 - Collector's Edition: **a much stronger attacker hits less often**, by the second step of the
@@ -1177,6 +1202,8 @@ player when the creature that shot fights for one.
   an index that is one too high.
 - Steam: the sheet shows a critical bonus of the gear (0xE8 of the item) that the attack
   never reads, and nothing reads the power bonus (0xEA).
+- Steam: the speed in the equipment window is divided as whole numbers, so nearly every player
+  has 0 or 100 there.
 - Steam: Kung Fu counts twice for the hit.
 - Both: the monsters of body types 32, 49, 64, 66 and 75 that strike have the plain attack
   alone, action 10, and the set of animations that the five share has none for it. This is from

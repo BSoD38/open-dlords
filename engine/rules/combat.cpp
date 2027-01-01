@@ -205,19 +205,40 @@ int gap_between(int attacker_level, int target_level) {
     return apart + 10 * (apart / 3);
 }
 
+// The chances of `target` to parry and to dodge, and the share of the damage that its armour takes off, all in percent.
+// `gap` is that of `gap_between` its attacker and it.
+double parry_chance(const Fighter& target, double gap) {
+    return target.parry_skill > 0 ? std::max((target.parry_skill + 0.5 * target.weapon_skill) /
+                                                     (1.0 + target.level / 10.0) -
+                                                 gap / 5.0,
+                                             0.0)
+                                  : 0.0;
+}
+
+double dodge_chance(const Fighter& target, double gap) {
+    const double quickness = (0.2 * target.agility / (1.0 + (target.level - 1) / 100.0) - gap / 5.0) *
+                             (target.dodges == Fighter::Dodges::Half ? 0.5 : 1.0);
+    return std::max(quickness + target.dodge, 0.0);
+}
+
+double share_of_armour(const Fighter& target, int quality, int more_armour, double gap) {
+    const double armour = std::max(target.armour * (1.0 + more_armour / 100.0) * target.armour_skill, 0.0);
+    return std::clamp(armour / (1.0 + target.level / 10.0) / (1.0 + quality / 10.0) - gap, 0.0, 75.0);
+}
+
 // Steam `00427eb0` and `00426150`: the damage that gets through the armour of `target`. `more_armour` is in percent.
 int past_armour(const CombatRules& rules, int force, int attacker_level, const Fighter& target, int more_armour,
                 std::minstd_rand& random) {
     const double factor = rules.strength_of_a_creature(random);
     const int keeps = factor > 1.0 ? static_cast<int>(factor + 0.5) : 0;
     const int quality = std::clamp(target.is_player ? target.armour_quality - keeps : target.level / 5 + keeps, 1, 10);
-    const double armour = std::max(target.armour * (1.0 + more_armour / 100.0) * target.armour_skill, 0.0);
-    const double share = std::clamp(armour / (1.0 + target.level / 10.0) / (1.0 + quality / 10.0) -
-                                        gap_between(attacker_level, target.level),
-                                    0.0, 75.0);
+    const double share = share_of_armour(target, quality, more_armour, gap_between(attacker_level, target.level));
     const auto off = static_cast<int>(std::floor(force * share / 100.0));
     return std::max(force - (off > 0 ? off : below(random, 2)), 0);
 }
+
+// In hundredths of a percent (Steam `004fda70`).
+int critical_chance(int dexterity) { return 300 + 100 * dexterity / 7; }
 
 // Steam `0042b0d0`. A missile (`0042d9b0`) rolls its damage in its own way, and a raised shield that still has a rating
 // stops all of it.
@@ -238,13 +259,8 @@ AttackResult resolve_steam_attack(const CombatRules& rules, const Fighter& attac
         return {AttackResult::Outcome::Missed};
     }
     const bool is_open = target.dodges == Fighter::Dodges::None;
-    const double parry =
-        target.parry_skill > 0 && !is_open
-            ? std::max((target.parry_skill + 0.5 * target.weapon_skill) / (1.0 + target.level / 10.0) - gap / 5.0, 0.0)
-            : 0.0;
-    const double quickness = (0.2 * target.agility / (1.0 + (target.level - 1) / 100.0) - gap / 5.0) *
-                             (target.dodges == Fighter::Dodges::Half ? 0.5 : 1.0);
-    const double dodge = is_open ? 0.0 : std::max(quickness + target.dodge, 0.0);
+    const double parry = is_open ? 0.0 : parry_chance(target, gap);
+    const double dodge = is_open ? 0.0 : dodge_chance(target, gap);
     const double drawn = percent(random);
     if (drawn < parry) {
         return {AttackResult::Outcome::Parried};
@@ -267,7 +283,7 @@ AttackResult resolve_steam_attack(const CombatRules& rules, const Fighter& attac
     damage += kung_fu_damage(attacker, random);
     if (attacker.weakened) {
         damage *= 0.75;
-    } else if (attacker.is_player && below(random, 10000) < 300 + 100 * attacker.dexterity / 7) {
+    } else if (attacker.is_player && below(random, 10000) < critical_chance(attacker.dexterity)) {
         damage *= 2.0;
     }
     if (!attacker.is_player && target.is_player && factor > 1.0) {
@@ -331,6 +347,43 @@ void each_item_that_adds(const data::Character& character, const data::ItemTable
             use(item, carried);
         }
     });
+}
+
+// 1.5C `004d8c20`, Steam `004f4d20`. The dead have them too.
+CombatRules::Sheet added_by_heraldries(const data::Character& character) {
+    struct OfHeraldry {
+        int number;
+        CombatRules::Sheet adds;
+    };
+    static constexpr std::array of_heraldries{
+        OfHeraldry{0, {.strike = 2}},
+        OfHeraldry{3, {.speed_percent = 10}},
+        OfHeraldry{6, {.damage_percent = 10}},
+        OfHeraldry{9, {.strike = 2, .parry = 2}},
+        OfHeraldry{11, {.influence = 15}},
+        OfHeraldry{12, {.strike = 2, .speed_percent = 10, .parry = 4}},
+        OfHeraldry{21, {.strike = 3}},
+        OfHeraldry{22, {.damage_percent = 10, .speed_percent = 10}},
+        OfHeraldry{24, {.parry = 4}},
+        OfHeraldry{25, {.strike = 4, .damage_percent = 20, .speed_percent = 20}},
+        OfHeraldry{28, {.strike = 4, .speed_percent = 20}},
+        OfHeraldry{31, {.speed_percent = 20, .parry = 5}},
+        OfHeraldry{32, {.speed_percent = 10}},
+        OfHeraldry{33, {.strike = 2, .damage_percent = 10, .speed_percent = 10}},
+        OfHeraldry{35, {.strike = 2, .damage_percent = 10, .parry = 2}},
+        OfHeraldry{38, {.strike = 1, .damage_percent = 5, .parry = 1}},
+    };
+    CombatRules::Sheet sum;
+    for (const auto& [number, adds] : of_heraldries) {
+        if ((character.heraldries >> number & 1U) != 0) {
+            sum.strike += adds.strike;
+            sum.damage_percent += adds.damage_percent;
+            sum.speed_percent += adds.speed_percent;
+            sum.parry += adds.parry;
+            sum.influence += adds.influence;
+        }
+    }
+    return sum;
 }
 
 // The Steam release spares the armour and the weapons of players below this level.
@@ -510,28 +563,6 @@ std::array<int, 6> CombatRules::resistances(const data::Character& character, co
 
 CombatRules::Sheet CombatRules::sheet(const data::Character& character, const data::ItemTable& items,
                                       bool with_gear) const {
-    struct OfHeraldry {
-        int number;
-        Sheet adds;
-    };
-    static constexpr std::array of_heraldries{
-        OfHeraldry{0, {.strike = 2}},
-        OfHeraldry{3, {.speed_percent = 10}},
-        OfHeraldry{6, {.damage_percent = 10}},
-        OfHeraldry{9, {.strike = 2, .parry = 2}},
-        OfHeraldry{11, {.influence = 15}},
-        OfHeraldry{12, {.strike = 2, .speed_percent = 10, .parry = 4}},
-        OfHeraldry{21, {.strike = 3}},
-        OfHeraldry{22, {.damage_percent = 10, .speed_percent = 10}},
-        OfHeraldry{24, {.parry = 4}},
-        OfHeraldry{25, {.strike = 4, .damage_percent = 20, .speed_percent = 20}},
-        OfHeraldry{28, {.strike = 4, .speed_percent = 20}},
-        OfHeraldry{31, {.speed_percent = 20, .parry = 5}},
-        OfHeraldry{32, {.speed_percent = 10}},
-        OfHeraldry{33, {.strike = 2, .damage_percent = 10, .speed_percent = 10}},
-        OfHeraldry{35, {.strike = 2, .damage_percent = 10, .parry = 2}},
-        OfHeraldry{38, {.strike = 1, .damage_percent = 5, .parry = 1}},
-    };
     const auto fighter = player_fighter(character, items);
     const int over = fighter.strength - 25;
     const int least_agile_ms = collectors::attack_interval_ms(0);
@@ -549,18 +580,67 @@ CombatRules::Sheet CombatRules::sheet(const data::Character& character, const da
             sheet.influence += item.influence_bonus + bonus_of(carried.make, influence_bonus);
         });
     }
-    for (const auto& [number, adds] : of_heraldries) {
-        if ((character.heraldries >> number & 1U) != 0) {
-            sheet.strike += adds.strike;
-            sheet.damage_percent += adds.damage_percent;
-            sheet.speed_percent += adds.speed_percent;
-            sheet.parry += adds.parry;
-            sheet.influence += adds.influence;
-        }
-    }
+    const auto added = added_by_heraldries(character);
+    sheet.strike += added.strike;
+    sheet.damage_percent += added.damage_percent;
+    sheet.speed_percent += added.speed_percent;
+    sheet.parry += added.parry;
+    sheet.influence += added.influence;
     // The whole sum is cut to an integer, towards 0.
     sheet.speed_percent = (100 * least_agile_ms + (sheet.speed_percent - 100) * interval_ms) / interval_ms;
     return sheet;
+}
+
+CombatRules::FightNumbers CombatRules::fight_numbers(const data::Character& character,
+                                                     const data::ItemTable& items) const {
+    using data::PackSlot;
+    auto fighter = player_fighter(character, items);
+    const auto* in_main_hand = melee_weapon_of(character, items);
+    fighter.weapon_skill =
+        in_main_hand != nullptr && in_main_hand->skill > 0 ? skill_of(character, in_main_hand->skill) : 0;
+    const auto added = added_by_heraldries(character);
+    fighter.dodge += added.parry;
+
+    int critical = critical_chance(fighter.dexterity);
+    int main_bonus = 0;
+    int second_bonus = 0;
+    const data::ItemRecord* second_weapon = nullptr;
+    each_worn(character, items, [&](const data::ItemRecord& item, const data::Character::Carried& carried) {
+        critical += item.critical_bonus + bonus_of(carried.make, critical_bonus);
+        const int bonus = bonus_of(carried.make, damage_bonus);
+        if (item.category != data::ItemRecord::Weapon || carried.slot == PackSlot::MainHand) {
+            main_bonus += bonus;
+        } else if (carried.slot == PackSlot::SecondHand) {
+            second_weapon = &item;
+            second_bonus += bonus;
+        }
+    });
+    // `004fe260`: the percent of each end is cut to an integer, towards 0.
+    const auto damage_of = [&](const formats::Dice& dice, int bonus) {
+        const auto with_percent = [&](int points) {
+            return points + points * (fighter.damage_bonus_percent + added.damage_percent) / 100;
+        };
+        const int base = static_cast<int>(dice.base) + bonus;
+        const auto count = static_cast<int>(dice.count);
+        return FightNumbers::Damage{with_percent(base + count),
+                                    with_percent(base + count * static_cast<int>(dice.sides))};
+    };
+    if (in_main_hand == nullptr && items.count() >= empty_hand) {
+        in_main_hand = &items.item(empty_hand);
+    }
+    const int interval_ms = std::max(delay_ms(character, items), min_attack_delay_ms);
+    const int more_armour = StatusRules(steam_version_).armour_percent(character.status_effects);
+    const double share = share_of_armour(fighter, std::clamp(fighter.armour_quality, 1, 10), more_armour, 0.0);
+    return {.strike = std::clamp(80 + fighter.dexterity + fighter.skill + added.strike, 5, 100),
+            .damage = in_main_hand != nullptr ? damage_of(in_main_hand->damage, main_bonus) : FightNumbers::Damage{},
+            .second_damage = second_weapon != nullptr ? std::optional(damage_of(second_weapon->damage, second_bonus))
+                                                      : std::nullopt,
+            .critical = critical / 100.0,
+            // An integer division, so 0, 100 or 200 before the heraldries.
+            .speed = added.speed_percent + 100 * (collectors::attack_interval_ms(0) / interval_ms) - 100,
+            .parry = parry_chance(fighter, 0.0),
+            .dodge = dodge_chance(fighter, 0.0),
+            .protection = std::floor(share * 10.0) / 10.0};
 }
 
 int CombatRules::damage_past_armour(int damage, std::optional<int> attacker_level, const Fighter& target,

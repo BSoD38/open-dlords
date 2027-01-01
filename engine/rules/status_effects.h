@@ -244,6 +244,8 @@ public:
     // shortcut: an attack from hiding adds nothing in the Steam version; add it with the skill Sneak.
     void weigh(Fighter& attacker, const StatusEffects& of_attacker, Fighter& target, const StatusEffects& of_target,
                bool missile, std::minstd_rand& random) const;
+    // Steam version only: `Fighter::armour_percent` of one under these.
+    int armour_percent(const StatusEffects& on) const;
     std::optional<TouchWeapon> touch_weapon(const StatusEffects& of_attacker) const;
     // The damage that the Spitting Shield does to an attacker whose attack it blocks. In the Steam version it grows as
     // spell level 5 does.
