@@ -36,6 +36,8 @@ enum class Refusal : std::uint8_t {
     OnCooldown,
     // The player has dealt or taken a hit in the last 5 seconds, and cannot sneak.
     InCombat,
+    // Charge from a quick slot of the Steam version without a target. The player is told of it, with no sound.
+    NeedsTarget,
 };
 
 // What bears on a cast besides the player's sheet.

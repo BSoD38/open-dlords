@@ -212,6 +212,7 @@ const char* reason_of(rules::Refusal refusal) {
     case Refusal::OutOfReach: return "out of reach";
     case Refusal::OnCooldown: return "not ready";
     case Refusal::InCombat: return "in a fight";
+    case Refusal::NeedsTarget: return "needs a target";
     }
     return "";
 }
@@ -459,9 +460,7 @@ void Ui::advance(float seconds, const Play& play) {
     if (steam_notices_) {
         steam_notices_->advance(seconds);
     }
-    if (message_bar_) {
-        message_bar_->advance(seconds);
-    }
+    advance_hits(seconds);
     pack_.scroll.advance(seconds);
     pack_.slider.advance(seconds);
     if (breath_meter_) {
@@ -532,10 +531,10 @@ void Ui::show_image(ui::Texture& shown, const formats::Image& image) {
 
 void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     sprites_.clear();
+    add_hits(play, static_cast<float>(extent.width), static_cast<float>(extent.height));
     if (steam_notices_) {
         steam_notices_->add(sprites_, static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
-    add_hits(static_cast<float>(extent.width), static_cast<float>(extent.height));
     if (status_bar_) {
         const auto& character = play.character();
         // Of what Steam asks for and what it shows, the bar goes by what it asks for: it is full when the player rises.
@@ -659,7 +658,9 @@ void Ui::show(Play& play) {
         }
         return;
     }
-    sounds_.cast(play.use_pressed_quick_slot());
+    const auto refusal = play.use_pressed_quick_slot();
+    sounds_.cast(refusal);
+    tell_why_not(refusal);
     if (play.take_shown_quest() && !windows_.window()) {
         windows_.open(Role::Quests);
     }

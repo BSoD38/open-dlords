@@ -89,10 +89,15 @@ public:
     // Whether using the item does something, and its cooldown is over.
     // `SpellBook` has the items with a spell.
     bool can_use(const data::Character& character, std::size_t place) const;
-    // Uses one of the item, and returns how long the player is busy with it, in seconds (1.5C `00424070`, Steam
-    // `00435460`). A crystal is not used up; that of the Collector's Edition takes charges and fills every other
-    // crystal (`0042aab0`). Requires `can_use`.
-    float use(data::Character& character, std::size_t place, std::minstd_rand& random) const;
+    struct Used {
+        // How long the player is busy with it, in seconds.
+        float busy = 0;
+        // The hit points that it gives, which can be more than the player lacked.
+        std::int32_t healed = 0;
+    };
+    // Uses one of the item (1.5C `00424070`, Steam `00435460`). A crystal is not used up; that of the Collector's
+    // Edition takes charges and fills every other crystal (`0042aab0`). Requires `can_use`.
+    Used use(data::Character& character, std::size_t place, std::minstd_rand& random) const;
 
     // The most of the item that the player can drop at once, 0 for an item that it cannot drop. 1 for what is only
     // dropped as a whole, however many there are (1.5C `004dd140` and `004dd550`, Steam `004f9db0`).

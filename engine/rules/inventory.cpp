@@ -710,7 +710,7 @@ void Inventory::fill_other_crystals(Character& character, std::size_t place) con
     character.carried[place].spent += charges_of_a_use(*item_at(character, place));
 }
 
-float Inventory::use(Character& character, std::size_t place, std::minstd_rand& random) const {
+Inventory::Used Inventory::use(Character& character, std::size_t place, std::minstd_rand& random) const {
     constexpr int alchemist = 10;
     constexpr float busy = 1.8F;
     constexpr float busy_with_a_crystal = 1.5F;
@@ -718,9 +718,10 @@ float Inventory::use(Character& character, std::size_t place, std::minstd_rand& 
     const auto& item = *item_at(character, place);
     if (!steam_version_ && item.use_effect == ItemRecord::RestoreMagic) {
         fill_other_crystals(character, place);
-        return busy_with_the_crystals;
+        return {busy_with_the_crystals};
     }
     const StatusRules status_rules(steam_version_);
+    int healed = 0;
     if (item.use_effect == ItemRecord::Cure) {
         status_rules.cure(character.status_effects, {.is_player = true, .hit_points = character.hit_points},
                           static_cast<Cure>(item.use_parameter));
@@ -738,7 +739,9 @@ float Inventory::use(Character& character, std::size_t place, std::minstd_rand& 
         if ((character.heraldries >> alchemist & 1U) != 0) {
             amount += amount / 10 + below(random, 2);
         }
-        amount = heals ? status_rules.healed(character.status_effects, amount, random) : amount;
+        if (heals) {
+            amount = healed = status_rules.healed(character.status_effects, amount, random);
+        }
         auto& restored = heals ? character.hit_points : character.mana;
         restored = std::min(restored + amount, std::max(max_points, restored));
     }
@@ -749,7 +752,7 @@ float Inventory::use(Character& character, std::size_t place, std::minstd_rand& 
     } else if (item.category != ItemRecord::Crystal && --carried.amount <= 0) {
         character.carried.erase(character.carried.begin() + static_cast<std::ptrdiff_t>(place));
     }
-    return item.use_effect == ItemRecord::RestoreMagic ? busy_with_a_crystal : busy;
+    return {item.use_effect == ItemRecord::RestoreMagic ? busy_with_a_crystal : busy, healed};
 }
 
 bool Inventory::can_part_with(const Character& character, std::size_t place) const {

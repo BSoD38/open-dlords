@@ -1331,8 +1331,11 @@ bool Simulation::use_item(std::size_t place) {
     if (!inventory.can_use(*player_->character, place)) {
         return false;
     }
-    // shortcut: no report of what a potion heals, as `use` does not say it; have it do so for the text of Steam.
-    player_->use_item(inventory.use(*player_->character, place, random_));
+    const auto used = inventory.use(*player_->character, place, random_);
+    player_->use_item(used.busy);
+    if (used.healed > 0) {
+        report(Combatant{}, Combatant{}, HitReport::Kind::Healed, used.healed);
+    }
     return true;
 }
 

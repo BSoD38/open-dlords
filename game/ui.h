@@ -27,6 +27,7 @@
 #include "engine/ui/steam_bag.h"
 #include "engine/ui/steam_cast_bar.h"
 #include "engine/ui/steam_classes.h"
+#include "engine/ui/steam_combat_text.h"
 #include "engine/ui/steam_equipment.h"
 #include "engine/ui/steam_lock_screen.h"
 #include "engine/ui/steam_message_box.h"
@@ -319,10 +320,12 @@ private:
     void load_remark_box(const Game& game);
     void add_remark_box(const Play& play, float width, float height);
 
-    // In ui_hits.cpp: what shows the hits of the player.
+    // In ui_hits.cpp: what shows the hits, and in Steam why an ability cannot be used.
     void load_hits(const Game& game);
+    void advance_hits(float seconds);
     void tell_hits(Play& play);
-    void add_hits(float width, float height);
+    void tell_why_not(odl::rules::Refusal refusal);
+    void add_hits(const Play& play, float width, float height);
     std::string name_of_creature(std::uint16_t kind) const;
 
     // Has the part for the notices show `text`, which is of `kind` in Steam. One that `waits` lets the bar of the
@@ -431,11 +434,15 @@ private:
     std::vector<Notice> notices_;
     // There when Steam's part shows the notices.
     std::optional<odl::ui::SteamNotices> steam_notices_;
+    // There when the Collector's Edition's part shows them.
+    std::optional<odl::ui::MessageBar> message_bar_;
+    // There when Steam's part shows them.
+    std::optional<odl::ui::SteamCombatText> steam_combat_text_;
+    // Of the last hits: `Play::loads` and the level, which is that of the overworld outside the levels.
+    std::pair<std::uint32_t, std::optional<odl::assets::LevelPlace>> scene_of_the_hits_;
     // There when the Collector's Edition's part shows what a character says in passing, and when Steam's does.
     std::optional<odl::ui::RemarkBox> remark_box_;
     std::optional<odl::ui::SteamRemarkBox> steam_remark_box_;
-    // There when the Collector's Edition's part shows them.
-    std::optional<odl::ui::MessageBar> message_bar_;
     // There when the Collector's Edition's part shows the pack.
     std::optional<PackPages> pack_pages_;
     PackInUse pack_;

@@ -410,12 +410,11 @@ rules::Refusal Play::use_pressed_quick_slot() {
         }
         return refusal;
     }
-    // Steam `00453d80`: the key of Charge wants a target.
-    // shortcut: the texts 6800 and 6801 over the player are left out; show them once the game draws its combat text.
+    // Steam `00453d80`.
     const auto& carried = character_.carried[*place];
     const auto* spell = spell_book_.spell_of(carried);
     if (spell != nullptr && spell->number == charge && !simulation().state_of_the_caster().has_a_target) {
-        return None;
+        return NeedsTarget;
     }
     // Steam `004f9ed0`: a spell of the book whose target is out of reach fails without a sound.
     const bool in_the_book = rules::school_of(items.item(static_cast<std::size_t>(carried.item))).has_value();

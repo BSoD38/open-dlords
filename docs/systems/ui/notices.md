@@ -238,20 +238,17 @@ The role `notices` shows [what the player is told of](../inventory.md#what-this-
 
 - A game of the Collector's Edition has [the bar](#the-message-bar). A game of Steam can have it too, when the settings
   ask for the skin `collectors` for this role.
-- A game of Steam has [the part of Steam](#the-notices-of-steam-here).
-  [`ui::SteamCombatText`](#the-combat-text-of-steam-here) draws the combat text, which the game program does not show
-  yet.
-- The plain part lists each text at the top left of the screen for 5 seconds, when the player asks for it.
+- A game of Steam has [the part of Steam](#the-notices-of-steam-here) with [the combat
+  text](#the-combat-text-of-steam-here).
+- The plain part lists each text at the top left of the screen for 5 seconds, when the player asks for it. It shows
+  nothing of the hits.
 
 `Simulation::take_hit_reports` gives what the game would show of the hits, by the rules of its version on this page. An
 `odl::simulation::HitReport` (`engine/simulation/hit_report.h`) says who hit whom, the damage, the miss, the block or
 the healing, what the target has left, and whether the number is marked. `Play::take_hit_reports` passes on the reports
 of the last frame, and `Ui::tell_hits` shows them.
 
-Not as in the game:
-
-- A potion that heals is not reported.
-- An attack out of sneaking has no mark, because it does no more damage here either.
+Not as in the game: an attack out of sneaking has no mark, because it does no more damage here either.
 
 ### The message bar
 
@@ -300,7 +297,8 @@ as the game draws them at the end of its scene.
 ### The combat text of Steam here
 
 `ui::SteamCombatText` (`engine/ui/steam_combat_text.h`) draws [the numbers and the words](#the-combat-text-of-steam)
-that rise over the creature or player that an attack hit (steam `0056ab10`). It is not plugged into the game yet.
+that rise over the creature or player that an attack hit (steam `0056ab10`).
+`Ui::add_hits` adds them first, under the notices and every other part.
 
 - `push` takes what happened, the number of the creature or the player that the text is over, and the damage or the
   healing. The kind gives the text and its atlas font: 28, gold, over a creature; 29, red, over the player; 27, white,
@@ -309,6 +307,8 @@ that rise over the creature or player that an attack hit (steam `0056ab10`). It 
   above its feet. A text without a position is not drawn.
 - Each text moves by its own age, and is gone after the square root of 2 seconds. 32 texts are held, and a text that
   comes while there are 32 is dropped.
+- All texts go when the player enters another level or loads a game, because the creatures there have the same numbers.
+- A quick slot that refuses Sneak in a fight, or Charge without a target, says so over the player.
 
 ## Open points
 

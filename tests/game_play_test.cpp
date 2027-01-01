@@ -227,6 +227,8 @@ struct SteamScreen {
         }
         return light;
     }
+    // Of the texts over the creatures and the player in front of the camera.
+    int light_over_the_heads() { return light_in(320.0F, 270.0F, 960.0F, 850.0F); }
     int light_on_the_pointer() {
         move_to(beside);
         return light_in(beside.x + 4.0F, beside.y + 4.0F, beside.x + 40.0F, beside.y + 40.0F);
@@ -4792,6 +4794,8 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
         CHECK(drinks([] {}));
         CHECK(play->character().hit_points > 1);
         CHECK(ui.sounds().take().empty());
+        screen.shown();
+        CHECK((screen.light_over_the_heads() > 0) == is_steam_version);
         // While the player drinks, a press waits in the Collector's Edition and is lost in Steam.
         press(SDL_SCANCODE_1);
         CHECK(amount() == 2);
@@ -4882,7 +4886,7 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
         CHECK(play->player().can_use_items());
         CHECK(ui.sounds().take() == std::vector<std::int32_t>{22});
 
-        // Charge does nothing without a target.
+        // Charge only says that it needs a target.
         if (is_steam_version) {
             const auto charge = screen.first_item([](const ItemRecord& item) {
                 return item.category == ItemRecord::ClassAbility && item.use_parameter == 142;
@@ -4890,9 +4894,12 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
             character.carried = {{.item = charge, .learned = true}};
             character.quick_slots = {charge};
             play->load(ready);
+            screen.shown();
+            CHECK(screen.light_over_the_heads() == 0);
             press(SDL_SCANCODE_1);
             CHECK(play->character().carried.front().cooldown == 0.0F);
             CHECK(ui.sounds().take().empty());
+            CHECK(screen.light_over_the_heads() > 0);
         }
         CHECK(graphics->validation_messages() == 0);
     }
@@ -5155,20 +5162,39 @@ RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at onc
         before_the_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
         before_the_gate.players.front().character->hit_points = 30000;
         before_the_gate.flags.push_back({0, 7, 1});
-        play->load(before_the_gate);
-        const auto is_hurt = [](const auto& actor) { return actor.hit_points() < actor.max_hit_points(); };
-        const auto actors = std::as_const(*play).simulation().actors();
-        REQUIRE(std::ranges::none_of(actors, is_hurt));
-        for (int i = 0; i < 3600 && std::ranges::none_of(actors, is_hurt); ++i) {
-            strike_at_the_nearest(*play, 20);
-        }
-        REQUIRE(std::ranges::any_of(actors, is_hurt));
-        screen.overlay.begin_frame();
-        ui.show(*play);
-        ImGui::Render();
+        const auto show = [&] {
+            screen.overlay.begin_frame();
+            ui.show(*play);
+            ImGui::Render();
+        };
+        const auto hurt_a_goblin = [&] {
+            play->load(before_the_gate);
+            show();
+            const auto is_hurt = [](const auto& actor) { return actor.hit_points() < actor.max_hit_points(); };
+            const auto actors = std::as_const(*play).simulation().actors();
+            REQUIRE(std::ranges::none_of(actors, is_hurt));
+            for (int i = 0; i < 3600 && std::ranges::none_of(actors, is_hurt); ++i) {
+                strike_at_the_nearest(*play, 20);
+            }
+            REQUIRE(std::ranges::any_of(actors, is_hurt));
+            show();
+        };
+        hurt_a_goblin();
         CHECK(light() > 0);
+        CHECK(screen.light_over_the_heads() == 0);
         ui.advance(1.0F, *play);
         CHECK(light() == 0);
+
+        // Steam's own number over the goblin, which does not outlast the scene.
+        if (screen.game.install.is_steam_version()) {
+            ui.set_skins(screen.game, {});
+            hurt_a_goblin();
+            CHECK(light() == 0);
+            CHECK(screen.light_over_the_heads() > 0);
+            play->load(before_the_gate);
+            show();
+            CHECK(screen.light_over_the_heads() == 0);
+        }
         CHECK(graphics->validation_messages() == 0);
     }
 }

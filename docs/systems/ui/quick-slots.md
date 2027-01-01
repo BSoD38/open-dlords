@@ -346,7 +346,6 @@ code here differs from the games:
   game of the original games, and by [the kit](#when-a-slots-item-moves-or-is-used-up) of a new character in Steam.
 - A key with a spell that attacks casts the spell at once in the Collector's Edition too: no spell is [made
   ready](#a-spell-that-is-ready).
-- The texts 6800 and 6801 are left out. The two keys that would show them then do nothing.
 - No spell of Steam starts [the second of waiting](#the-shade-of-a-slot) in which no other spell can be cast or used.
 
 A slot here has the number of the item, not its place in the pack, which differs from both games:

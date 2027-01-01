@@ -665,7 +665,7 @@ TEST_CASE("a potion gives health back, by its record or by a part of the most th
         CHECK(rules.can_use(character, 0));
         CHECK(!rules.can_use(character, 2));
         CHECK(!rules.can_use(character, 3));
-        CHECK(rules.use(character, 0, random) == doctest::Approx(1.8F));
+        CHECK(rules.use(character, 0, random).busy == doctest::Approx(1.8F));
         CHECK(character.hit_points == 1 + (steam ? std::max(40, max_points * 15 / 100) : 40));
         CHECK(character.carried[0].amount == 1);
         CHECK(character.carried[0].cooldown == 15.0F);
@@ -676,8 +676,9 @@ TEST_CASE("a potion gives health back, by its record or by a part of the most th
         rules.use(character, 0, random);
         CHECK(character.carried.size() == 2);
         character.hit_points = max_points - 5;
-        rules.use(character, 0, random);
+        const int healed = rules.use(character, 0, random).healed;
         CHECK(character.hit_points == max_points);
+        CHECK(healed > 5);
     }
     // An alchemist gets a tenth more, and sometimes one point besides.
     const Inventory rules(false, items);
@@ -706,7 +707,7 @@ TEST_CASE("a crystal of the Collector's Edition takes its charges and fills ever
     character.carried[1].spent = 90;
     character.carried[2].spent = 40;
     REQUIRE(rules.can_use(character, 0));
-    CHECK(rules.use(character, 0, random) == doctest::Approx(2.75F));
+    CHECK(rules.use(character, 0, random).busy == doctest::Approx(2.75F));
     CHECK(character.carried[0].spent == 100);
     CHECK(character.carried[1].spent == 0);
     CHECK(character.carried[2].spent == 40);
@@ -745,7 +746,7 @@ TEST_CASE("only the Steam release has mana, which its potions and crystals give 
     CHECK(!Inventory(false, items).can_use(character, 1));
     const int max_points = odl::rules::CombatRules(true).max_mana(character);
     REQUIRE(max_points > 100);
-    CHECK(rules.use(character, 1, random) == doctest::Approx(1.5F));
+    CHECK(rules.use(character, 1, random).busy == doctest::Approx(1.5F));
     // A crystal is not used up.
     REQUIRE(character.carried.size() == 2);
     CHECK(character.carried[1].amount == 1);
@@ -753,7 +754,7 @@ TEST_CASE("only the Steam release has mana, which its potions and crystals give 
     CHECK(character.carried[1].cooldown == 600.0F);
     CHECK(!rules.can_use(character, 1));
     character.mana = 0;
-    CHECK(rules.use(character, 0, random) == doctest::Approx(1.8F));
+    CHECK(rules.use(character, 0, random).busy == doctest::Approx(1.8F));
     CHECK(character.mana == std::min(max_points, std::max(100, max_points * 35 / 100)));
 }
 

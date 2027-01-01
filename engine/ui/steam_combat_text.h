@@ -55,6 +55,8 @@ public:
     // `over` is the number of the creature or the player in the scene. `amount` is for the damage and the healing. The
     // text is dropped while `max_held` others are there.
     void push(Kind kind, std::uint32_t over, bool is_player, int amount = 0);
+    // To be called when the scene changes, as another one numbers its creatures anew.
+    void clear() { texts_.clear(); }
     // To be called once a frame, with the seconds since the last call.
     void advance(float seconds);
     // Adds its sprites for a screen of `screen_width` by `screen_height` pixels.
