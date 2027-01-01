@@ -21,6 +21,7 @@
 #include "engine/ui/pack_page.h"
 #include "engine/ui/player_frame.h"
 #include "engine/ui/quantity_box.h"
+#include "engine/ui/remark_box.h"
 #include "engine/ui/status_bar.h"
 #include "engine/ui/steam_bag.h"
 #include "engine/ui/steam_cast_bar.h"
@@ -313,6 +314,10 @@ private:
     void press_the_box(std::size_t place, Play& play);
     void press_the_mixture(Play& play);
 
+    // In ui_talk.cpp: the box for what a character says in passing.
+    void load_remark_box(const Game& game);
+    void add_remark_box(const Play& play, float width, float height);
+
     // Has the part for the notices show `text`, which is of `kind` in Steam.
     void tell(odl::ui::SteamNotices::Kind kind, std::string text);
     void show_notices() const;
@@ -418,6 +423,9 @@ private:
     std::vector<Notice> notices_;
     // There when Steam's part shows the notices.
     std::optional<odl::ui::SteamNotices> steam_notices_;
+    // There when the Collector's Edition's part shows what a character says in passing, and when Steam's does.
+    std::optional<odl::ui::RemarkBox> remark_box_;
+    std::optional<odl::ui::SteamRemarkBox> steam_remark_box_;
     // There when the Collector's Edition's part shows the pack.
     std::optional<PackPages> pack_pages_;
     PackInUse pack_;

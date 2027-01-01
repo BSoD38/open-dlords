@@ -6,6 +6,7 @@ add_library(odl_game
     ui.cpp
     ui_pack.cpp
     ui_pages.cpp
+    ui_talk.cpp
 )
 target_link_libraries(odl_game
     PUBLIC odl::scene odl::platform odl::assets odl::audio odl::camera odl::simulation odl::rules

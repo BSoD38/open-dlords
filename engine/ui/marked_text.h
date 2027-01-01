@@ -23,4 +23,7 @@ struct MarkedLine {
 // `00502450`). The caller limits how many there are, and adds the empty lines that Steam has after an `@`.
 std::vector<MarkedLine> lines_of(const Font& font, std::string_view text, float width);
 
+// The same for a text without markers, in which those characters stand for themselves.
+std::vector<std::string_view> wrapped(const Font& font, std::string_view text, float width);
+
 } // namespace odl::ui

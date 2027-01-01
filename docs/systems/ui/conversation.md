@@ -278,7 +278,11 @@ have the art of the Collector's Edition, but the Collector's Edition does not ha
 `odl::simulation::NpcScript` has the topics, in the order of the game and with the kind of each, the replies, and the
 lines with who said them. `Play::Talk` has the topics and the replies of the window, `Play::said` what was said, and
 `SpokenLines` which remark is shown and for how long. The window is a plain one with the text, the topics and the
-replies, and a remark is a plain text over the head of its speaker.
+replies.
+
+A remark is in the box of the version in play, `ui::RemarkBox` or `ui::SteamRemarkBox`. A game of Steam can also have
+the box of the Collector's Edition. The plain part shows a remark over the head of its speaker, and not at all while the
+speaker is out of view.
 
 [The group of rules `conversation`](../rulesets.md) decides whether the player can walk during a conversation, what
 walking away or using somebody does, and which reply is picked when the conversation is closed at a question. Either

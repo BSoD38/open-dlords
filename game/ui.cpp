@@ -571,6 +571,7 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
         steam_cast_bar_->add(sprites_, name_of(strings_, first_spell + cast->spell), cast->done,
                              static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
+    add_remark_box(play, static_cast<float>(extent.width), static_cast<float>(extent.height));
     add_pages(play, static_cast<float>(extent.width), static_cast<float>(extent.height));
     add_message_box(static_cast<float>(extent.width), static_cast<float>(extent.height));
     drawn_on_ = extent;

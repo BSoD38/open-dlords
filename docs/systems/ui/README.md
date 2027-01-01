@@ -109,6 +109,8 @@ The skins are `plain`, `collectors`, `steam` and `custom`:
 - the two windows of Steam for the character, in a game of Steam: [the equipment, and the classes and
   the skills](pages-steam.md#what-this-engine-does);
 - [the notices of Steam](notices.md#the-notices-of-steam-here), in a game of Steam;
+- [the box of a remark](conversation.md#the-box-of-a-remark) of the Collector's Edition, in a game of either
+  version, and that of Steam, in a game of Steam;
 - [the message box](message-box.md#the-box-of-the-collectors-edition-here) of the Collector's Edition, in a game of either version;
 - [the message box of Steam](message-box.md#the-box-of-steam-here), in a game of Steam. It shows the questions. A
   message has the box of the Collector's Edition there too, as in the game;

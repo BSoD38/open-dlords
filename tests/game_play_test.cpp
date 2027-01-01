@@ -3327,6 +3327,24 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(play->talk() == nullptr);
         CHECK(!ui.is_open());
 
+        // What the messenger says to that is in a box at the top middle of the screen.
+        const auto light_of_the_box = [&] {
+            const auto image = target.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                {0.0F, 0.0F, 0.0F, 1.0F});
+            int light = 0;
+            for (std::size_t y = 22; y < 34; ++y) {
+                for (std::size_t x = 140; x < 180; ++x) {
+                    light += std::to_integer<int>(image.rgba[(y * image.width + x) * 4]);
+                }
+            }
+            return light;
+        };
+        CHECK(light_of_the_box() > 1000);
+        ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::OverheadTexts, data::UiSkin::Plain}}});
+        CHECK(light_of_the_box() == 0);
+        ui.set_skins(game, {});
+
         // The window of a corpse takes the mouse, and the keys still control the player.
         auto with_a_body = at_the_start;
         auto& body = with_a_body.segments.front().levels.front().creatures.front();

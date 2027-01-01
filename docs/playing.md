@@ -102,4 +102,5 @@ Some things are on the screen without a window:
 - Your hit points are in [the status bar](systems/ui/player-frame.md#the-status-bar) or, in Steam, [the player
   frame](systems/ui/player-frame.md#the-player-frame). The plain version is a line at the lower left.
 - When you are dead you cannot save. Home loads your last quick save.
-- What an NPC says in passing is shown over its head [until it has finished](systems/audio.md#speech).
+- What an NPC says in passing is shown in [a box at the top](systems/ui/conversation.md#the-box-of-a-remark) until 2 seconds
+  after it [has finished](systems/audio.md#speech).

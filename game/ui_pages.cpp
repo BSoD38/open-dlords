@@ -144,6 +144,7 @@ void Ui::load_pages(const Game& game) {
     if (lock_screen_ || steam_lock_screen_ || steam_bags_ || pack_pages_ || steam_equipment_) {
         load_item_icons(game);
     }
+    load_remark_box(game);
     load_item_frames(game);
 }
 
@@ -754,7 +755,8 @@ void Ui::load_item_frames(const Game& game) {
     steam_item_frame_.reset();
     const auto shown_by = [this](data::UiSkin skin) {
         return ui_skin_of(Role::Inventory, skins_, steam_version_) == skin ||
-               ui_skin_of(Role::Character, skins_, steam_version_) == skin;
+               ui_skin_of(Role::Character, skins_, steam_version_) == skin ||
+               ui_skin_of(Role::OverheadTexts, skins_, steam_version_) == skin;
     };
     if (shown_by(data::UiSkin::Collectors)) {
         using ui::ItemFrame;

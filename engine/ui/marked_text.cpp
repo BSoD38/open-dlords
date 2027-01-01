@@ -41,4 +41,16 @@ std::vector<MarkedLine> lines_of(const Font& font, std::string_view text, float 
     return lines;
 }
 
+std::vector<std::string_view> wrapped(const Font& font, std::string_view text, float width) {
+    std::vector<std::string_view> lines;
+    for (auto start = text.find_first_not_of(' '); start != std::string_view::npos;
+         start = text.find_first_not_of(' ')) {
+        text.remove_prefix(start);
+        const auto size = size_of_a_line(font, text, width);
+        lines.push_back(text.substr(0, size));
+        text.remove_prefix(size);
+    }
+    return lines;
+}
+
 } // namespace odl::ui
