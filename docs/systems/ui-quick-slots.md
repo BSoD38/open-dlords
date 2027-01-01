@@ -319,6 +319,8 @@ over the whole time (`03412cec`).
 
 - It is there for [a spell that works at the end of its time](spells.md#learning-mana-and-cooldowns),
   from its start (`00424440`, from `00431e40`). A spell without a time shows none.
+- The name is [that of the spell](../formats/character-tables.md), string 9000 + its number (`00431eb1`,
+  from the table that `00457760` fills).
 - Damage that delays the cast adds to what is left (`00427b00`), so the bar goes back.
 - It goes when the time is over and when the cast is broken.
 

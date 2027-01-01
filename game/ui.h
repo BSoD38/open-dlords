@@ -21,6 +21,7 @@
 #include "engine/ui/quantity_box.h"
 #include "engine/ui/status_bar.h"
 #include "engine/ui/steam_bag.h"
+#include "engine/ui/steam_cast_bar.h"
 #include "engine/ui/steam_classes.h"
 #include "engine/ui/steam_equipment.h"
 #include "engine/ui/steam_lock_screen.h"
@@ -372,5 +373,7 @@ private:
     Pointer pointer_;
     // There when the custom part shows the breath.
     std::optional<odl::ui::custom::BreathMeter> breath_meter_;
+    // There in a game of Steam. It is of no role, as the Collector's Edition shows nothing of a cast.
+    std::optional<odl::ui::SteamCastBar> steam_cast_bar_;
     std::vector<odl::ui::Sprite> sprites_;
 };

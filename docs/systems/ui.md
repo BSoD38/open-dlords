@@ -652,8 +652,10 @@ casts (steam `004f8230`): its frame, the part that is over, and the name of the 
 small letters in the middle. It is in the middle area of a wide screen, and its pieces and
 its text are scaled as those of the player frame. `simulation::Casting::progress` gives the
 spell and the part, for a cast with [a countdown](spells.md#a-cast-that-is-struck) alone, as
-in the game. Damage puts the cast off, and so sets the bar back. No part of the UI shows it
-yet.
+in the game. Damage puts the cast off, and so sets the bar back.
+
+Every game of Steam has the bar. It is of no role: the Collector's Edition shows nothing of a
+cast, and its install does not have the art, so there is nothing to choose.
 
 ### The action bar of Steam
 
@@ -1048,7 +1050,7 @@ its sprites.
 
 - The widgets, and every part that is not a plain one, but for the status bar, the player
   frame, the two lock screens, the pack and the character page of the Collector's Edition, the
-  bags and the two windows of the character of Steam, and the custom breath meter.
+  bags, the two windows of the character and the cast bar of Steam, and the custom breath meter.
 - The rest of the player frame of Steam: the frame of another creature and the entries of
   the other players.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the

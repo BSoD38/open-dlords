@@ -30,13 +30,14 @@ using namespace odl;
 
 namespace {
 
-// The strings of D6STRING.DAT that name the races, the classes, the sexes and the heraldries.
+// The strings of D6STRING.DAT that name the races, the classes, the sexes, the heraldries and the spells.
 constexpr std::uint32_t first_attribute = 1100;
 constexpr std::uint32_t first_race = 1300;
 constexpr std::uint32_t first_class = 1400;
 constexpr std::uint32_t first_sex = 1500;
 constexpr std::uint32_t first_skill = 1800;
 constexpr std::uint32_t first_heraldry = 2400;
+constexpr std::uint32_t first_spell = 9000;
 // How many of each a new character can choose from: docs/systems/character-growth.md.
 constexpr std::uint8_t races_offered = 7;
 constexpr std::uint8_t classes_offered = 4;
@@ -328,6 +329,11 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
                                             game.install.read(BreathMeter::bubble_file),
                                             [&](const formats::Image& image) { return texture(image); });
     }
+    if (steam_version_) {
+        using ui::SteamCastBar;
+        steam_cast_bar_ = SteamCastBar{.texture = art(game, SteamCastBar::texture_file, ui::Transparency::Alpha),
+                                       .name_font = atlas_font(game, SteamCastBar::name_font_number, true)};
+    }
 }
 
 ui::Font Ui::bitmap_font(const Game& game, std::size_t slot) {
@@ -484,6 +490,10 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     }
     if (breath_meter_) {
         breath_meter_->add(sprites_, static_cast<float>(extent.width), static_cast<float>(extent.height));
+    }
+    if (const auto cast = play.player().casting().progress(); cast && steam_cast_bar_) {
+        steam_cast_bar_->add(sprites_, name_of(strings_, first_spell + cast->spell), cast->done,
+                             static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
     add_pages(play, static_cast<float>(extent.width), static_cast<float>(extent.height));
     drawn_on_ = extent;

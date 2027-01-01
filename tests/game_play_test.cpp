@@ -4676,3 +4676,70 @@ RELEASE_TEST_CASE("game data: in the play scene a player casts every spell that 
         CHECK(graphics->validation_messages() == 0);
     }
 }
+
+RELEASE_TEST_CASE("game data: in the play scene the cast bar of Steam fills while the player casts, and a game of the "
+                  "Collector's Edition shows nothing of a cast") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const LoadedGame game(root);
+        const bool is_steam_version = game.install.is_steam_version();
+        render::OffscreenTarget target(*graphics, {640, 512});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        Ui ui(game, *graphics, target.render_pass());
+        // On the left and on the right half of the bar.
+        const auto light_of_the_halves = [&] {
+            const auto shown = target.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                {0.0F, 0.0F, 0.0F, 1.0F});
+            return std::pair(light_of(shown, 262, 433, 58, 16), light_of(shown, 320, 433, 58, 16));
+        };
+        const std::pair nothing(0, 0);
+
+        constexpr std::uint16_t magic_missile = 2;
+        const auto& items = game.tables.items;
+        std::size_t page = 1;
+        while (items.item(page).category != data::ItemRecord::ArcaneSpell ||
+               items.item(page).use_parameter != magic_missile) {
+            ++page;
+        }
+        auto ready = play->save();
+        auto& character = *ready.players.front().character;
+        character.level = 30;
+        character.mana = 1000;
+        for (std::uint8_t skill = 1; skill < 50; ++skill) {
+            character.skills[skill] = 15;
+        }
+        character.carried.push_back(
+            {.item = static_cast<std::int32_t>(page), .amount = 5, .learned = is_steam_version});
+        play->load(ready);
+        CHECK(light_of_the_halves() == nothing);
+
+        CHECK(play->cast(play->character().carried.size() - 1) == rules::Refusal::None);
+        play->advance(frame, {});
+        const auto at_first = light_of_the_halves();
+        if (is_steam_version) {
+            const auto cast = [&] { return play->player().casting().progress(); };
+            REQUIRE(cast());
+            CHECK(cast()->spell == magic_missile);
+            while (cast() && cast()->done < 0.8F) {
+                play->advance(frame, {});
+            }
+            REQUIRE(cast());
+            const auto near_the_end = light_of_the_halves();
+            CHECK(at_first.second > 0);
+            CHECK(near_the_end.first > at_first.first);
+            CHECK(near_the_end.second > at_first.second);
+        } else {
+            CHECK(play->player().casting().under_way());
+            CHECK(at_first == nothing);
+        }
+        for (int i = 0; i < 300; ++i) {
+            play->advance(frame, {});
+        }
+        CHECK(light_of_the_halves() == nothing);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
