@@ -316,8 +316,6 @@ private:
     void listen(float seconds);
     // Null when the player is not in a conversation.
     odl::simulation::NpcScript* talking();
-    // For an attack, which goes where the player itself faces.
-    odl::simulation::Simulation::Ahead what_is_ahead(bool items_too) const;
     void use(std::uint32_t prop);
     // Does to the lock or the trap what an outcome of the attempt says, and closes an attempt that is over.
     // `by_the_player` is false for what a Bash or the attempt that the player makes by itself comes to.

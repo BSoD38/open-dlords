@@ -46,7 +46,7 @@ float distance_to(const Upright& thing, const Vec3& feet, float up) {
 
 } // namespace
 
-Simulation::Ahead Simulation::what_is_ahead(float heading, bool items_too) const {
+Simulation::Ahead Simulation::what_is_ahead(float heading) const {
     if (!player_ || player_->dead()) {
         return {};
     }
@@ -62,17 +62,15 @@ Simulation::Ahead Simulation::what_is_ahead(float heading, bool items_too) const
         return paths_.sees(feet, height, others_feet, others_height, top);
     };
 
-    if (items_too) {
-        for (const auto& item : ground_items_.all()) {
-            const Upright thing{item.ground_item.position, height_of_an_item};
-            const float away = distance_to(thing, feet, reach_up);
-            // shortcut: of several items at the feet the game takes the first of its own list; here it is the one with
-            // the lowest score.
-            const float score = score_of(thing, away) - (away < at_the_feet ? before_all_else : 0.0F);
-            if (away <= reach && score < lowest && can_be_picked_up(item) && sees(thing.feet, thing.height)) {
-                lowest = score;
-                ahead = {.item = item.id};
-            }
+    for (const auto& item : ground_items_.all()) {
+        const Upright thing{item.ground_item.position, height_of_an_item};
+        const float away = distance_to(thing, feet, reach_up);
+        // shortcut: of several items at the feet the game takes the first of its own list; here it is the one with
+        // the lowest score.
+        const float score = score_of(thing, away) - (away < at_the_feet ? before_all_else : 0.0F);
+        if (away <= reach && score < lowest && can_be_picked_up(item) && sees(thing.feet, thing.height)) {
+            lowest = score;
+            ahead = {.item = item.id};
         }
     }
 

@@ -1662,6 +1662,13 @@ RELEASE_TEST_CASE("game data: in the play scene a player breaks one crate as it 
         strikes.steering.strikes = true;
 
         stand_before(struck, 0.0F);
+        // An item at its feet comes before the crate, so the attack leaves the crate alone.
+        REQUIRE(play->drop(0, 1));
+        REQUIRE(play->what_is_ahead().item);
+        play->advance(frame, strikes);
+        CHECK(wait() == 0);
+        play->use_what_is_ahead();
+        REQUIRE(play->what_is_ahead() == simulation::Simulation::Ahead{.prop = struck});
         CHECK(broken().empty());
         play->advance(frame, strikes);
         CHECK(broken().empty());

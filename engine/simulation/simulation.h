@@ -263,7 +263,7 @@ public:
         bool operator==(const Ahead&) const = default;
     };
     // For a player who stands where it is and faces `heading`. Empty for a dead one.
-    Ahead what_is_ahead(float heading, bool items_too = true) const;
+    Ahead what_is_ahead(float heading) const;
     // The player character uses the prop with this number in the level. The player swings at a breakable prop. False
     // when nothing can happen.
     bool use(std::uint32_t object, double now);

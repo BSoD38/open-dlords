@@ -618,7 +618,8 @@ void Play::advance(float seconds, const Controls::Input& input) {
     }
     // 1.5C `00443af0`: with no enemy ahead, the attack goes to a breakable prop there.
     if (steering.strikes && !player().as_a_target().foe) {
-        if (const auto prop = what_is_ahead(false).prop; prop && simulation().can_break(*prop)) {
+        const auto prop = simulation().what_is_ahead(player().movement.heading()).prop;
+        if (prop && simulation().can_break(*prop)) {
             use(*prop);
             steering.strikes = false;
         }
@@ -766,10 +767,6 @@ std::vector<Play::OverheadText> Play::overhead_texts() const {
 
 simulation::Simulation::Ahead Play::what_is_ahead() const {
     return simulation().what_is_ahead(heading_of_the_view().value_or(player().movement.heading()));
-}
-
-simulation::Simulation::Ahead Play::what_is_ahead(bool items_too) const {
-    return simulation().what_is_ahead(player().movement.heading(), items_too);
 }
 
 void Play::use(std::uint32_t prop) {

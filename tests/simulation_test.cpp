@@ -3848,7 +3848,6 @@ TEST_CASE("an item at the feet goes before everything else, and one farther away
     CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.prop = 1});
     const auto nearer = world.lay(world.sword, {0, 0, 650});
     CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.item = nearer});
-    CHECK(world.simulation->what_is_ahead(0.0F, false) == Ahead{.prop = 1});
     world.lay(world.altar, {0, 0, -100});
     CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.item = nearer});
     const auto at_the_feet = world.lay(world.potion, {0, 0, -500});
