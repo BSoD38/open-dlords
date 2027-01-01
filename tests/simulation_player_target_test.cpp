@@ -165,3 +165,56 @@ TEST_CASE("a shot makes the foe ahead the target if it is in range of the weapon
     CHECK(shoot().z > 0.99F);
     CHECK(!duel.target());
 }
+
+TEST_CASE("the key goes from one foe ahead to the next by their distance, and then to the first again") {
+    Duel duel;
+    const auto cycle = [&] {
+        duel.simulation->cycle_target(0.0F);
+        return duel.target();
+    };
+    CHECK(!cycle());
+    const auto far_away = duel.stand({0.0F, 0.0F, 9000.0F}, first);
+    // The foe ahead is the one with the lowest sum of distance and angle, and this is another order.
+    const auto aside = duel.stand({5500.0F, 0.0F, 6500.0F}, first + 1);
+    const auto ahead = duel.stand({0.0F, 0.0F, 8600.0F}, first + 2);
+    duel.stand({0.0F, 0.0F, -3000.0F}, first + 3);
+    duel.stand({0.0F, 0.0F, 33000.0F}, first + 4);
+    const auto ally = duel.summon_one(beast, {.speed = 0, .strike = 0});
+    duel.actor(ally).life.set_position(start + Vec3{0.0F, 0.0F, 2000.0F});
+    duel.live(frame);
+    CHECK(duel.player().foe() == ahead);
+    for (int round = 0; round < 2; ++round) {
+        CHECK(cycle() == aside);
+        CHECK(cycle() == ahead);
+        duel.live(frame);
+        CHECK(cycle() == far_away);
+    }
+    duel.simulation->cycle_target(backwards);
+    CHECK(duel.target() == first + 3);
+    // Nobody is there, so the target stays.
+    duel.simulation->cycle_target(768.0F);
+    CHECK(duel.target() == first + 3);
+    duel.character.status_effects.stone = true;
+    duel.simulation->cycle_target(0.0F);
+    CHECK(duel.target() == first + 3);
+}
+
+TEST_CASE("the key goes round among the twelve nearest foes") {
+    Duel duel;
+    for (std::uint32_t i = 0; i < 14; ++i) {
+        duel.stand({0.0F, 0.0F, 2000.0F + 1000.0F * static_cast<float>(i)}, first + i);
+    }
+    for (std::uint32_t i = 0; i < 13; ++i) {
+        duel.simulation->cycle_target(0.0F);
+        CHECK(duel.target() == first + i % 12);
+    }
+}
+
+TEST_CASE("the key does nothing in the Collector's Edition") {
+    Duel duel(false);
+    const auto nearer = duel.stand({0.0F, 0.0F, 3000.0F}, first);
+    duel.stand({0.0F, 0.0F, 6000.0F}, second);
+    duel.live(frame);
+    duel.simulation->cycle_target(0.0F);
+    CHECK(duel.target() == nearer);
+}

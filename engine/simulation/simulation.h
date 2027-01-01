@@ -300,6 +300,9 @@ public:
     const Actor* target() const;
     // Steam version only. Returns whether there was a target.
     bool clear_target();
+    // Steam version only. Makes the next of the foes ahead of a player who faces `heading` the target. Does nothing
+    // when there is none.
+    void cycle_target(float heading);
     // Ends the casts and the flying spells, when the player leaves the level.
     void end_casts();
     // The spell with this number works as the player or the creature with the number `caster` cast it, or nobody. It

@@ -669,6 +669,30 @@ bool Simulation::clear_target() {
     return had_one;
 }
 
+// Steam `0044b340`, `004aa280`.
+void Simulation::cycle_target(float heading) {
+    constexpr std::size_t max_foes = 12;
+    if (!combat_rules_ || !combat_rules_->is_steam_version() || !player_ || !player_->can_have_a_target()) {
+        return;
+    }
+    const auto player = player_->as_a_target();
+    std::vector<std::pair<float, std::uint32_t>> foes;
+    for (const auto& actor : actors_) {
+        if (actor.life.away_as_a_foe(player, heading, combat_rules_->combat_range(), combat_rules_->combat_arc(),
+                                     paths_)) {
+            foes.emplace_back(actor.life.away_from(player), actor.creature.number);
+        }
+    }
+    if (foes.empty()) {
+        return;
+    }
+    std::ranges::sort(foes);
+    foes.resize(std::min(foes.size(), max_foes));
+    const auto now = std::ranges::find_if(foes, [&](const auto& foe) { return foe.second == player_->target; });
+    const auto next = now != foes.end() ? std::next(now) : foes.begin();
+    player_->target = (next != foes.end() ? next : foes.begin())->second;
+}
+
 // Steam `00427eb0`: also when it was another creature that the player has killed.
 void Simulation::clear_target_after_a_kill(Combatant by, const Actor& struck) {
     if (by.actor == nullptr && struck.life.dead()) {

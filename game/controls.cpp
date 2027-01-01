@@ -24,9 +24,10 @@ constexpr float ease_of_keys = 5.0F;
 
 Controls::Controls(const odl::data::Settings& settings, bool steam_version)
     : fixes_(settings.fixes), steam_version_(steam_version) {
-    constexpr std::array<std::pair<std::string_view, Action>, 20> actions{{
+    constexpr std::array<std::pair<std::string_view, Action>, 21> actions{{
         // Listed first, so that any other action wins a key that is bound to both: an action that the settings file
         // leaves out keeps its default key.
+        {"cycle_target", Action::CycleTarget},
         {"quick_save", Action::QuickSave},
         {"quick_load", Action::QuickLoad},
         {"swap_weapon", Action::SwapWeapon},
@@ -157,6 +158,8 @@ Controls::Command Controls::handle(const SDL_Event& event) {
         return Command::SwapWeapon;
     case Action::Cast:
         return Command::Cast;
+    case Action::CycleTarget:
+        return Command::CycleTarget;
     case Action::CameraNearer:
         next_.zoom += 1.0F;
         return Command::None;

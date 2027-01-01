@@ -771,6 +771,10 @@ simulation::Simulation::Ahead Play::what_is_ahead() const {
     return simulation().what_is_ahead(heading_of_the_view().value_or(player().movement.heading()));
 }
 
+void Play::cycle_target() {
+    simulation().cycle_target(heading_of_the_view().value_or(player().movement.heading()));
+}
+
 void Play::use(std::uint32_t prop) {
     if (level_ != nullptr) {
         level_->use(prop);

@@ -83,7 +83,7 @@ int usage() {
                  "doors of a level. F5 saves the game and F9 goes back to where the character was saved, or\n"
                  "shows the saved games of all characters if it has none. L shows the quests and I what the\n"
                  "player carries. Escape shuts a window, ends a conversation or, in the Steam release,\n"
-                 "clears the target before it leaves.\n\n"
+                 "clears the target before it leaves. Tab makes the next foe the target there.\n\n"
                  "settings.json also has the fixes, each off until it is set to true: run_diagonally has\n"
                  "forward and a sideways key together run at 45 degrees, as in the Steam release, and\n"
                  "tilt_under_water has the body lean to where the player looks also while it hovers and\n"
@@ -307,6 +307,9 @@ int play(const Options& options) {
                 break;
             case Controls::Command::Cast:
                 ui.sounds().cast(play.cast_again());
+                break;
+            case Controls::Command::CycleTarget:
+                play.cycle_target();
                 break;
             case Controls::Command::Save:
                 or_say_why_not([&] {

@@ -78,6 +78,7 @@ TEST_CASE("Settings") {
         CHECK(settings.options.view_distance == Settings().options.view_distance);
         CHECK(settings.keys.find("jump")->second == Keys{"J"});
         CHECK(settings.keys.find("forward")->second == Keys{"W", "Up"});
+        CHECK(settings.keys.find("cycle_target")->second == Keys{"Tab"});
         CHECK(!settings.fixes.run_diagonally);
         CHECK(!settings.fixes.tilt_under_water);
         CHECK(!settings.fixes.damage_stops_healing);
@@ -144,8 +145,10 @@ TEST_CASE("the keys of the game become those of the engine's actions") {
         take_keys(settings,
                   script("bind e object_action\nbind K_DEL +cam_zoomin\nbind K_ESCAPE game_menu\n"
                          "bind K_LSHIFT run_toggle\nbind K_LCONTROL +safemode_override\nbind K_END +cam_swingright\n"
-                         "bind K_NUMPAD1 +actionbutton\nbind K_LSHIFT +blockbutton\nbind z swap_weapon\n"),
+                         "bind K_NUMPAD1 +actionbutton\nbind K_LSHIFT +blockbutton\nbind z swap_weapon\n"
+                         "bind t target_cycle\n"),
                   true);
+        CHECK(settings.keys["cycle_target"] == Keys{"T"});
         CHECK(settings.keys["swap_weapon"] == Keys{"Z"});
         CHECK(settings.keys["use"] == Keys{"E"});
         CHECK(settings.keys["attack"] == Keys{"Keypad 1"});

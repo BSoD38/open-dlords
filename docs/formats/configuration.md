@@ -234,7 +234,7 @@ uses what is ahead, and `+cam_swingleft` brings the camera nearer.
 | `+blockbutton` | SHIELD BLOCK MODE | Left and right Shift | In point-and-click mode, turns the shield block mode on or off (`0041af70`) |
 | `run_lock` | RUNLOCK TOGGLE | Caps Lock | Holds forward for the player (`0041b060`) |
 | `object_action` | GET-ACTIVATE-TALK | E | Uses what is ahead |
-| `target_cycle` | TARGET ENEMY CYCLE | Tab | |
+| `target_cycle` | TARGET ENEMY CYCLE | Tab | Makes the next foe [the target](../systems/ui-hud.md#who-is-the-target) (`0044b340`) |
 | `pc_revive` | REVIVE | R | |
 | `equip_page` | CHARACTER STATS & EQUIPMENT | C | |
 | `magic_display` | SPELLBOOK | B | |
@@ -369,9 +369,11 @@ and `saves`. `odl::data::Settings` reads and writes it:
 
 The actions are `forward`, `back`, `left`, `right`, `turn_left`, `turn_right`, `look_up`,
 `look_down`, `jump`, `attack`, `block`, `use`, `camera`, `camera_nearer`, `camera_farther`,
-`menu`, `swap_weapon`, `cast`, `quick_save` and `quick_load`. `attack` is the action button and `block`
-the block button. The game has no command for the last three, which are R, F5 and F9 unless the file says
-otherwise, and a key that has another action as well does that one.
+`menu`, `swap_weapon`, `cycle_target`, `cast`, `quick_save` and `quick_load`. `attack` is the action
+button and `block` the block button. The game has no command for the last three, which are R, F5 and
+F9 unless the file says otherwise, and the Collector's Edition has none for `cycle_target`, which is
+Tab and does nothing in its games. A key of one of these four that has another action as well does
+that one.
 
 The game program writes the file when there is none (`odl::importer::settings_in`): the
 options of `gameopt.dat` or `config.dat`, and for each action the keys that `default.kbd`

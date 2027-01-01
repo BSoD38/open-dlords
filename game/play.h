@@ -113,6 +113,7 @@ public:
     void use_what_is_ahead();
     // See `Simulation::clear_target`.
     bool clear_target() { return simulation().clear_target(); }
+    void cycle_target();
     // Opens or closes every door of the level.
     void move_doors();
     const Talk* talk() const { return talk_ ? &*talk_ : nullptr; }

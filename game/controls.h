@@ -14,7 +14,7 @@
 // physical position on the keyboard: docs/systems/player-movement.md.
 class Controls {
 public:
-    enum class Command { None, Use, Doors, SwapWeapon, Cast, Save, Load, Menu, Leave };
+    enum class Command { None, Use, Doors, SwapWeapon, Cast, CycleTarget, Save, Load, Menu, Leave };
 
     // Throws for a key name that SDL does not know.
     // The keys turn the player as in the release whose rules its movement goes by.
@@ -62,6 +62,7 @@ private:
         Use,
         SwapWeapon,
         Cast,
+        CycleTarget,
         Camera,
         CameraNearer,
         CameraFarther,

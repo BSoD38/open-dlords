@@ -384,6 +384,8 @@ TEST_CASE("a jump is asked for once, a player always runs, and a key does what t
     CHECK(controls.handle(key(SDL_SCANCODE_F, true)) == Controls::Command::Doors);
     CHECK(controls.handle(key(SDL_SCANCODE_F, true, true)) == Controls::Command::None);
     CHECK(controls.handle(key(SDL_SCANCODE_Q, true)) == Controls::Command::SwapWeapon);
+    CHECK(controls.handle(key(SDL_SCANCODE_TAB, true)) == Controls::Command::CycleTarget);
+    CHECK(controls.handle(key(SDL_SCANCODE_TAB, true, true)) == Controls::Command::None);
     CHECK(controls.handle(key(SDL_SCANCODE_ESCAPE, true)) == Controls::Command::Menu);
     CHECK(controls.handle(key(SDL_SCANCODE_F5, true)) == Controls::Command::Save);
     CHECK(controls.handle(key(SDL_SCANCODE_F9, true)) == Controls::Command::Load);
@@ -398,10 +400,12 @@ TEST_CASE("a jump is asked for once, a player always runs, and a key does what t
     settings.keys["forward"] = {"Keypad 8"};
     settings.keys["menu"] = {"F9"};
     settings.keys["back"] = {"Q"};
+    settings.keys["swap_weapon"] = {"Tab"};
     Controls others(settings);
     CHECK(others.handle(key(SDL_SCANCODE_F9, true)) == Controls::Command::Menu);
     CHECK(others.handle(key(SDL_SCANCODE_E, true)) == Controls::Command::Use);
     CHECK(others.handle(key(SDL_SCANCODE_LSHIFT, true)) == Controls::Command::None);
+    CHECK(others.handle(key(SDL_SCANCODE_TAB, true)) == Controls::Command::SwapWeapon);
     CHECK(others.handle(key(SDL_SCANCODE_Q, true)) == Controls::Command::None);
     others.handle(key(SDL_SCANCODE_W, true));
     CHECK(!others.take(frame).steering.forward);
