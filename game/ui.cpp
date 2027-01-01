@@ -851,6 +851,16 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
     if (ImGui::Button("play the sound with this number")) {
         sounds_.play(offered_sound_);
     }
+    ImGui::SeparatorText("mouse and camera");
+    slide("mouse_x_sensitivity", edited.options.mouse_x_sensitivity);
+    slide("mouse_y_sensitivity", edited.options.mouse_y_sensitivity);
+    ImGui::Checkbox("mouse_x_inverted", &edited.options.mouse_x_inverted);
+    ImGui::Checkbox("mouse_y_inverted", &edited.options.mouse_y_inverted);
+    // These two do nothing in Steam.
+    if (!steam_version_) {
+        ImGui::Checkbox("mouse_y_locked: the mouse does not look up and down", &edited.options.mouse_y_locked);
+        slide("camera_smoothing", edited.options.camera_smoothing);
+    }
     ImGui::SeparatorText("fixes");
     ImGui::Checkbox("run_diagonally: run at 45 degrees with the body turned", &edited.fixes.run_diagonally);
     ImGui::Checkbox("tilt_under_water: lean to the pitch also while hovering and fighting",

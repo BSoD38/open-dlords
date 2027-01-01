@@ -26,7 +26,8 @@ constexpr float from_the_surface = 200.0F;
 constexpr float farther_in_a_swing = 1024.0F;
 constexpr float swing_of_a_walk = 4.0F;
 
-// Exponential easing rates per second: the remaining difference is multiplied by exp(-rate * seconds).
+// Exponential easing rates per second: the remaining difference is multiplied by exp(-rate * seconds). The rates of
+// the yaw, the pitch and the tilt are those at a smoothing of 50.
 constexpr float ease_of_yaw = 8.0F;
 constexpr float ease_of_pitch = 12.0F;
 constexpr float ease_of_zoom = 7.5F;
@@ -111,14 +112,19 @@ void FollowCamera::update(float seconds, const Followed& whom, const Barriers& b
     const auto follow = [&](float& value, float target, float ease, bool now) {
         value = now ? target : eased(value, target, ease, seconds);
     };
+    // 2 at a smoothing of 0, 1 at 50, 0 at 100.
+    const float slack = static_cast<float>(100U - std::min(handling_.smoothing, 100U)) / 50.0F;
+    const float angle_speed = slack > 1.0F ? std::pow(slack, 5.0F) : (1.0F + slack) / 2.0F;
+    const float tilt_speed = 1.0F + 4.0F * std::max(slack - 1.0F, 0.0F);
     placed_ = true;
     feet_ = whom.feet;
     if (!holds && !handling_.orbits) {
         swing_ = at_once ? 0.0F : eased(swing_, 0.0F, ease_of_swing, seconds);
     }
     const float turn = std::remainder(whom.heading + swing_ - yaw_, units_per_turn);
-    yaw_ = std::remainder(yaw_ + (stiff ? turn : turn - eased(turn, 0.0F, ease_of_yaw, seconds)), units_per_turn);
-    follow(pitch_, whom.pitch, ease_of_pitch, stiff);
+    yaw_ = std::remainder(yaw_ + (stiff ? turn : turn - eased(turn, 0.0F, ease_of_yaw * angle_speed, seconds)),
+                          units_per_turn);
+    follow(pitch_, whom.pitch, ease_of_pitch * angle_speed, stiff);
     follow(zoomed_, wanted_distance_, ease_of_zoom, at_once);
     const float farther =
         handling_.orbits
@@ -163,7 +169,7 @@ void FollowCamera::update(float seconds, const Followed& whom, const Barriers& b
         facing_ = std::atan2(offset.x, offset.z);
     }
     follow(tilt_, std::atan2(offset.y, flat),
-           barriers.ground && !whom.in_the_air ? ease_of_tilt_on_the_overworld : ease_of_tilt, stiff);
+           (barriers.ground && !whom.in_the_air ? ease_of_tilt_on_the_overworld : ease_of_tilt) * tilt_speed, stiff);
 }
 
 } // namespace odl::camera

@@ -484,14 +484,14 @@ TEST_CASE("every key the importer can name is one that SDL knows") {
 TEST_CASE("the mouse turns the player, or the camera round it, and the keys do so more and more") {
     Controls controls{data::Settings()};
     // The turn per mouse count: seven frame weights, each half of the one before, summed, divided by 7 and multiplied
-    // by 0.8.
-    constexpr float of_a_count = 0.8F * 127.0F / 64.0F / 7.0F;
+    // by 0.8. The sensitivity gives the rest.
+    constexpr float of_a_count = 0.030003F * 0.8F * 127.0F / 64.0F / 7.0F;
     controls.handle(mouse(10.0F, -5.0F));
     controls.handle(mouse(10.0F, 0.0F));
     auto input = controls.take(frame);
-    CHECK(input.steering.turn == doctest::Approx(20.0F * 1.5F * of_a_count));
-    CHECK(input.steering.turn == doctest::Approx(6.80357F));
-    CHECK(input.steering.pitch == doctest::Approx(-5.0F * 0.75F * of_a_count));
+    CHECK(input.steering.turn == doctest::Approx(20.0F * 50.0F * of_a_count));
+    CHECK(input.steering.turn == doctest::Approx(6.80425F));
+    CHECK(input.steering.pitch == doctest::Approx(-5.0F * 25.0F * of_a_count));
     CHECK(input.swing == 0.0F);
     CHECK(controls.take(frame).steering.turn == 0.0F);
 
@@ -499,7 +499,7 @@ TEST_CASE("the mouse turns the player, or the camera round it, and the keys do s
     controls.handle(mouse(10.0F, 0.0F));
     input = controls.take(frame);
     CHECK(input.steering.turn == 0.0F);
-    CHECK(input.swing == doctest::Approx(10.0F * 1.5F * of_a_count));
+    CHECK(input.swing == doctest::Approx(10.0F * 50.0F * of_a_count));
     CHECK(input.holds_the_swing);
     controls.handle(key(SDL_SCANCODE_LCTRL, false));
 
@@ -515,6 +515,72 @@ TEST_CASE("the mouse turns the player, or the camera round it, and the keys do s
     CHECK(turned < -300.0F);
     CHECK(turned > -384.0F);
     CHECK(pitched == doctest::Approx(-turned * 128.0F / 192.0F));
+}
+
+TEST_CASE("the options set how far the mouse turns the player, which way, and whether it looks up and down") {
+    struct Turned {
+        std::uint32_t sensitivity;
+        float in_collectors;
+        float in_steam;
+    };
+    // By 100 counts, in units of angle.
+    constexpr std::array<Turned, 6> expected{{{0, 2.26786F, 5.83333F},
+                                              {10, 6.80425F, 11.6667F},
+                                              {25, 17.0106F, 29.1667F},
+                                              {50, 34.0213F, 58.3333F},
+                                              {100, 68.0357F, 116.667F},
+                                              {4000, 68.0357F, 116.667F}}};
+    for (const bool steam_version : {false, true}) {
+        CAPTURE(steam_version);
+        Controls controls{data::Settings(), steam_version};
+        for (const auto& [sensitivity, in_collectors, in_steam] : expected) {
+            CAPTURE(sensitivity);
+            const float turned = steam_version ? in_steam : in_collectors;
+            formats::GameOptions options;
+            options.mouse_x_sensitivity = sensitivity;
+            controls.set_options(options);
+            controls.handle(mouse(100.0F, 0.0F));
+            CHECK(controls.take(frame).steering.turn == doctest::Approx(turned));
+            options = {};
+            options.mouse_y_sensitivity = sensitivity;
+            controls.set_options(options);
+            controls.handle(mouse(0.0F, 100.0F));
+            CHECK(controls.take(frame).steering.pitch == doctest::Approx(turned));
+        }
+
+        formats::GameOptions options;
+        options.mouse_y_sensitivity = 50;
+        const auto moved = [&] {
+            controls.set_options(options);
+            controls.handle(mouse(1.0F, 1.0F));
+            return controls.take(frame);
+        };
+        const float turned = moved().steering.turn;
+        CHECK(moved().steering.pitch == turned);
+        options.mouse_x_inverted = true;
+        CHECK(moved().steering.turn == -turned);
+        CHECK(moved().steering.pitch == turned);
+        options.mouse_x_inverted = false;
+        options.mouse_y_inverted = true;
+        CHECK(moved().steering.turn == turned);
+        CHECK(moved().steering.pitch == -turned);
+
+        // Only the Collector's Edition has the lock, and it does not hold while the camera is swung.
+        options.mouse_y_locked = true;
+        CHECK(moved().steering.turn == turned);
+        CHECK(moved().steering.pitch == (steam_version ? -turned : 0.0F));
+        controls.handle(key(SDL_SCANCODE_LCTRL, true));
+        CHECK(moved().steering.pitch == -turned);
+        CHECK(moved().swing == turned);
+        controls.handle(key(SDL_SCANCODE_LCTRL, false));
+
+        // The rules of the movement are about the keys alone.
+        controls.turn_as_in(!steam_version);
+        CHECK(moved().steering.turn == turned);
+
+        options.camera_smoothing = 80;
+        CHECK(moved().handling.smoothing == (steam_version ? 50 : 80));
+    }
 }
 
 TEST_CASE("each event of the mouse gives the pointer to a page once") {

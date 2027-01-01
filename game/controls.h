@@ -18,7 +18,7 @@ public:
     enum class Command { None, Use, Doors, SwapWeapon, Cast, ReadySpell, CycleTarget, Save, Load, Menu, Leave };
 
     // Throws for a key name that SDL does not know.
-    // The keys turn the player as in the release whose rules its movement goes by.
+    // `steam_version` is the version that is played. The options do what they do there.
     explicit Controls(const odl::data::Settings& settings, bool steam_version = false);
 
     // Returns the command that an event triggers immediately, and accumulates the other input for `take`.
@@ -39,8 +39,10 @@ public:
     Input take(float seconds);
     // The slot of `Character::quick_slots` whose key the event presses.
     std::optional<std::size_t> quick_slot_of(const SDL_Event& event) const;
+    void set_options(const odl::formats::GameOptions& options) { options_ = options; }
     void set_fixes(const odl::data::Fixes& fixes) { fixes_ = fixes; }
-    void turn_as_in(bool steam_version) { steam_version_ = steam_version; }
+    // Has the keys, but not the mouse, turn the player as in that version. At first it is the one that is played.
+    void turn_as_in(bool steam_version) { keys_turn_as_in_steam_ = steam_version; }
     // Releases all held keys, because something else now receives the keyboard.
     void let_go() {
         held_ = {};
@@ -98,8 +100,10 @@ private:
     };
     std::optional<Press> last_press_;
     Input next_;
+    odl::formats::GameOptions options_;
     odl::data::Fixes fixes_;
     bool steam_version_ = false;
+    bool keys_turn_as_in_steam_ = false;
     // Turn and pitch rates from the keys, in angle units per second.
     float turn_rate_ = 0;
     float pitch_rate_ = 0;

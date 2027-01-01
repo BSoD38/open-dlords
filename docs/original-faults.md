@@ -74,6 +74,7 @@ Steam also moves differently, and it is not settled which of these are fixes:
   ([details](systems/ui/conversation.md#the-window-of-steam)).
 - The page of the keys does not scroll, so seven commands cannot get other keys there
   ([details](systems/ui/options.md#the-keys-in-steam)).
+- The slider for the camera smoothing does nothing ([details](systems/camera.md#the-two-versions)).
 
 ## Wrong in both
 

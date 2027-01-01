@@ -11,21 +11,28 @@
 
 namespace {
 
-// The game spreads each mouse count over seven frames, each applying half as much as the one before. This is the
-// total (1.5C `0049d6a0`).
+// The game spreads each mouse count over seven frames, or three in Steam, each applying half as much as the one before.
+// This is the total (1.5C `0049d6a0`, Steam `004b5b00`).
 constexpr float share_of_a_count = 0.8F * (2.0F - 1.0F / 64.0F) / 7.0F;
-// In units of angle, 1024 to a full turn.
-constexpr float turn_of_a_count = 1.5F * share_of_a_count;
-constexpr float pitch_of_a_count = 0.75F * share_of_a_count;
+constexpr float share_of_a_count_in_steam = (2.0F - 1.0F / 4.0F) / 3.0F;
 constexpr float turn_by_keys = 192.0F;
 constexpr float turn_by_keys_in_steam = 400.0F;
 constexpr float pitch_by_keys = 128.0F;
 constexpr float ease_of_keys = 5.0F;
 
+// In units of angle, 1024 to a full turn (1.5C `00434ad0`, Steam `004402c0`).
+float turn_of_a_count(std::uint32_t sensitivity, bool is_inverted, bool steam_version) {
+    const auto set = static_cast<float>(sensitivity);
+    const float turn = steam_version ? std::clamp(set / 50.0F, 0.1F, 2.0F) * share_of_a_count_in_steam
+                                     : std::clamp(set * 0.030003F, 0.1F, 3.0F) * share_of_a_count;
+    return is_inverted ? -turn : turn;
+}
+
 } // namespace
 
 Controls::Controls(const odl::data::Settings& settings, bool steam_version)
-    : fixes_(settings.fixes), steam_version_(steam_version) {
+    : options_(settings.options), fixes_(settings.fixes), steam_version_(steam_version),
+      keys_turn_as_in_steam_(steam_version) {
     const auto bind = [&](std::string_view name, Action action, std::size_t quick_slot = 0) {
         const auto keys = settings.keys.find(name);
         if (keys == settings.keys.end()) {
@@ -121,8 +128,13 @@ Controls::Command Controls::handle(const SDL_Event& event) {
         held_[event.key.scancode] = event.key.down;
         break;
     case SDL_EVENT_MOUSE_MOTION:
-        turn(event.motion.xrel * turn_of_a_count);
-        next_.steering.pitch += event.motion.yrel * pitch_of_a_count;
+        turn(event.motion.xrel *
+             turn_of_a_count(options_.mouse_x_sensitivity, options_.mouse_x_inverted, steam_version_));
+        // Steam has the lock in its file and never reads it (`007d18e4`).
+        if (steam_version_ || !options_.mouse_y_locked || held(Action::Camera)) {
+            next_.steering.pitch += event.motion.yrel * turn_of_a_count(options_.mouse_y_sensitivity,
+                                                                        options_.mouse_y_inverted, steam_version_);
+        }
         return Command::None;
     case SDL_EVENT_MOUSE_WHEEL:
         next_.zoom += event.wheel.y;
@@ -201,10 +213,11 @@ Controls::Input Controls::take(float seconds) {
     const auto rate = [&](float& now, float max_rate, Action more, Action less) {
         const float wanted = (held(more) ? max_rate : 0.0F) - (held(less) ? max_rate : 0.0F);
         // The Steam release turns at the full rate at once (`004069b0`).
-        now = steam_version_ ? wanted : wanted + (now - wanted) * std::exp(-ease_of_keys * seconds);
+        now = keys_turn_as_in_steam_ ? wanted : wanted + (now - wanted) * std::exp(-ease_of_keys * seconds);
         return now * seconds;
     };
-    turn(rate(turn_rate_, steam_version_ ? turn_by_keys_in_steam : turn_by_keys, Action::TurnRight, Action::TurnLeft));
+    turn(rate(turn_rate_, keys_turn_as_in_steam_ ? turn_by_keys_in_steam : turn_by_keys, Action::TurnRight,
+              Action::TurnLeft));
     next_.steering.pitch += rate(pitch_rate_, pitch_by_keys, Action::LookDown, Action::LookUp);
     next_.steering.forward = held(Action::Forward);
     next_.steering.back = held(Action::Back);
@@ -218,6 +231,10 @@ Controls::Input Controls::take(float seconds) {
     next_.steering.holds_strike = holds_after_a_double_click_;
     next_.holds_the_swing = held(Action::Camera);
     next_.handling = {.orbits = fixes_.orbit_camera, .stiff = fixes_.stiff_camera};
+    // Steam works out a speed from the smoothing and never uses it (`00540370`).
+    if (!steam_version_) {
+        next_.handling.smoothing = options_.camera_smoothing;
+    }
     next_.damage_stops_healing = fixes_.damage_stops_healing;
     next_.goblin_mage_footsteps = fixes_.goblin_mage_footsteps;
     return std::exchange(next_, {});

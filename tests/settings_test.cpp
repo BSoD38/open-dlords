@@ -213,6 +213,7 @@ TEST_CASE("the settings are made of the game's own files") {
     CHECK(import_settings(game.path, false) == Settings());
     Settings of_steam;
     of_steam.options.target_cone = true;
+    of_steam.options.mouse_y_sensitivity = 50;
     CHECK(import_settings(game.path, true) == of_steam);
 
     ByteBuilder options;

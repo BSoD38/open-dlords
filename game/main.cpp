@@ -251,7 +251,8 @@ int play(const Options& options) {
     start.rules = settings.rules;
     Play play(device, target.render_pass(), game, start);
     const auto saves = platform::save_dir(game.install.is_steam_version());
-    Controls controls(settings, play.goes_by_steam(data::RuleGroup::Movement));
+    Controls controls(settings, game.install.is_steam_version());
+    controls.turn_as_in(play.goes_by_steam(data::RuleGroup::Movement));
     platform::Overlay overlay(window.handle, device, target.render_pass());
     if (pointers) {
         overlay.leave_the_cursor();
@@ -366,6 +367,7 @@ int play(const Options& options) {
                 }
                 ui.set_compass(changed->options.compass);
                 play.show_target_cone(changed->options.target_cone);
+                controls.set_options(changed->options);
                 controls.set_fixes(changed->fixes);
                 game_audio.set_volumes(changed->options);
                 if (changed->rules != settings.rules) {
@@ -375,6 +377,12 @@ int play(const Options& options) {
                 settings = *changed;
                 // The player may have edited the rest of the file since the start.
                 auto kept = read_settings();
+                kept.options.mouse_x_sensitivity = settings.options.mouse_x_sensitivity;
+                kept.options.mouse_y_sensitivity = settings.options.mouse_y_sensitivity;
+                kept.options.mouse_x_inverted = settings.options.mouse_x_inverted;
+                kept.options.mouse_y_inverted = settings.options.mouse_y_inverted;
+                kept.options.mouse_y_locked = settings.options.mouse_y_locked;
+                kept.options.camera_smoothing = settings.options.camera_smoothing;
                 kept.options.master_volume = settings.options.master_volume;
                 kept.options.music_volume = settings.options.music_volume;
                 kept.options.speech_volume = settings.options.speech_volume;

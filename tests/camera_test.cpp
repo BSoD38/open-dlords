@@ -206,6 +206,41 @@ TEST_CASE("a stiff camera turns, tilts and goes with the player in the same fram
     CHECK(stiff.position().z > -1200.0F);
 }
 
+TEST_CASE("the camera smoothing sets how fast the camera comes round, goes up and down and tilts") {
+    struct Speeds {
+        std::uint32_t smoothing;
+        // How many times as fast as at a smoothing of 50.
+        float angles;
+        float tilt;
+    };
+    for (const auto& [smoothing, angles, tilt] : std::initializer_list<Speeds>{
+             {0, 32.0F, 5.0F}, {25, 7.59375F, 3.0F}, {50, 1.0F, 1.0F}, {100, 0.5F, 1.0F}, {4000, 0.5F, 1.0F}}) {
+        CAPTURE(smoothing);
+        constexpr float seconds = 0.01F;
+        const auto closed_in = [](float rate) { return 1.0F - std::exp(-rate * seconds); };
+        camera::FollowCamera follower;
+        follower.set_handling({.smoothing = smoothing});
+        camera::Followed player{{}, 1648.0F};
+        follower.update(seconds, player, {});
+        const auto from = follower.position();
+        const float tilted = std::asin(follower.ahead().y);
+        player.heading = 100.0F;
+        player.pitch = 100.0F;
+        follower.update(seconds, player, {});
+        const auto to = follower.position();
+        // The place that the camera eases to at 14 a second, from its focus 1580 above the feet.
+        const auto wanted = from + (to - from) * (1.0F / closed_in(14.0F));
+        constexpr float units_of_a_radian = 512.0F / std::numbers::pi_v<float>;
+        CHECK(std::atan2(-wanted.x, -wanted.z) * units_of_a_radian ==
+              doctest::Approx(100.0F * closed_in(8.0F * angles)).epsilon(0.001));
+        CHECK(std::asin((wanted.y - 1580.0F) / 2432.0F) * units_of_a_radian ==
+              doctest::Approx(100.0F * closed_in(12.0F * angles)).epsilon(0.001));
+        const float wanted_tilt = std::atan2(1648.0F * 0.825F - to.y, std::hypot(to.x, to.z));
+        CHECK((std::asin(follower.ahead().y) - tilted) / (wanted_tilt - tilted) ==
+              doctest::Approx(closed_in(24.0F * tilt)).epsilon(0.01));
+    }
+}
+
 TEST_CASE("the camera stays over the ground, and on the player's side of the water") {
     camera::FollowCamera follower;
     camera::Followed player{{0, 0, 0}, 1648.0F, 0.0F, -192.0F};

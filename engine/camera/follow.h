@@ -2,6 +2,7 @@
 
 #include "engine/formats/vec3.h"
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 
@@ -27,12 +28,14 @@ struct Barriers {
     std::function<bool(const formats::Vec3& place)> under_water;
 };
 
-// Where the camera departs from the game's, as the player's settings ask.
+// What the player's settings ask of the camera.
 struct Handling {
     // It stays where it is swung to, at the distance that the player set.
     bool orbits = false;
-    // Its angles and its place are not eased. The zoom and the way back from an obstacle are.
+    // Its angles and its place are not eased, whatever the smoothing. The zoom and the way back from an obstacle are.
     bool stiff = false;
+    // The option of the Collector's Edition, from 0 to 100. Its angles ease more slowly with a higher value.
+    std::uint32_t smoothing = 50;
 };
 
 // The game's camera behind a player character (1.5C `0051c1c0`), in world units. Where the game updates per frame, this

@@ -59,8 +59,8 @@ The effects are short here: [the tables of the files](../../formats/configuratio
 | MOUSE X SENSITIVITY | 4020 | 0 to 100 | 50 | 50 | [How far the mouse turns the player](../../formats/configuration.md#the-mouse) |
 | MOUSE Y SENSITIVITY | 4021 | 0 to 100 | 25 | 50 | The same, up and down |
 | MOUSE X INVERT, MOUSE Y INVERT | 4022, 4023 | On, off | Off | Off | Turns the direction round |
-| MOUSE Y AXIS LOCK | 4024 | On, off | Off | – | The mouse does not look up and down |
-| CAMERA SMOOTHING | 4064 | 0 to 100 | 50 | 50 | [How fast the camera follows](../camera.md#following-the-player) |
+| MOUSE Y AXIS LOCK | 4024 | On, off | Off | – | The mouse does not look up and down, except while it swings the camera |
+| CAMERA SMOOTHING | 4064 | 0 to 100 | 50 | 50 | [How fast the camera follows](../camera.md#following-the-player). [Nothing](../camera.md#the-two-versions) in Steam |
 | POINT&CLICK MODE | 4063 | On, off | – | Off | The pointer is free while the player plays |
 | SHIELD BLOCK MODE | 4065 | On, off | – | On | In point-and-click mode, whether the right button raises the shield: *inferred* |
 | AUTO-SWAP MELEE/RANGE WEAPON | 4069 | On, off | – | Off | An attack picks the melee or the ranged weapon by itself |
@@ -306,10 +306,11 @@ window](../../playing.md#settings) in play. Its changes apply at once and are wr
 | Option of the original | In this engine |
 |---|---|
 | The five volumes, the compass and the target cone | Work, and are in the window |
+| Mouse sensitivity, both inverts | Work as in the version that is played, and are in the window |
+| Y axis lock, camera smoothing | Work in a game of the Collector's Edition, and are in the window there. In a game of Steam they do nothing, as in the original |
 | Monster difficulty, random encounters | Are read from the file when the program starts |
 | Screen resolution | Is not used. `display` has the size of the window, or the display mode with `fullscreen`, and changes at once without a restart |
 | View distance, tree & grass detail | Do nothing, as in the original |
-| Mouse sensitivity, both inverts, the Y axis lock, camera smoothing | Are kept in the file and do nothing. The mouse and the camera act as at the defaults of the Collector's Edition |
 | Gamma, shadows, toon shader | Are kept in the file and do nothing |
 | Point-and-click mode, shield block mode, auto-swap | Are kept in the file and do nothing |
 
@@ -322,6 +323,8 @@ These settings of this engine have no place on the pages of either version:
 | `rules` | Whose [rules](../rulesets.md) each of six groups follows |
 | `ui` | The skin of all parts, and of each of the 15 roles |
 | The keys of `cast`, `quick_save`, `quick_load` and the quick slots | Actions that [no command of the original](../../formats/configuration.md#what-this-engine-does) has |
+
+The command Y-AXIS LOCK has no key here. Only the window turns the lock on and off.
 
 ## Open points
 

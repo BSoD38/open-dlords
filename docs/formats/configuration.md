@@ -72,7 +72,7 @@ is set by the view distance of the [segment](tables/segment-table.md#the-setting
 | 4, 5 | Mouse X and Y sensitivity | `mouse_x_sensitivity`, `mouse_y_sensitivity` | 50, 50 | A fiftieth of the value, kept between 0.1 and 2 (`004402c0`) |
 | 6, 7 | Mouse X and Y invert | `mouse_x_inverted`, `mouse_y_inverted` | 0 | |
 | 8 | | `mouse_y_locked` | 0 | Not on the options screen. Kept at `007d18e4`, which nothing reads |
-| 9 | Camera smoothing | `camera_smoothing` | 50 | |
+| 9 | Camera smoothing | `camera_smoothing` | 50 | Kept at `0078cf64`. The camera works out a speed from it that [nothing uses](../systems/camera.md#the-two-versions) (`00540370`) |
 | 10, 11, 12 | The size of the screen and its refresh rate | `width`, `height`, `refresh_rate` | 1280, 1024, 60 | If there is no `config.dat`, the game takes the size of the desktop |
 | 13 | POINT&CLICK MODE | `point_and_click` | 0 | Kept at `007dab10` |
 | 14 | SHIELD BLOCK MODE | `shield_block` | 1 | Kept at `00752490` |
@@ -96,12 +96,14 @@ routine keeps seven numbers. Each frame it:
 
 So one count turns the player for seven frames, by half as much in each frame as in the frame before. In total the
 player turns by 0.8 × (2 − 1/64) ÷ 7 = 0.227 of the count. That is 0.34 units at a sensitivity of 50, and for the pitch
-0.17 units at a sensitivity of 25. A count up or down is handled the same way, unless the Y axis lock drops it. The
-result for the frame is added to the turn that the keys give the player in that frame (`00404830`).
+0.17 units at a sensitivity of 25. A count up or down is handled the same way, unless the Y axis lock drops it. The lock
+does not work while the key of the camera is held. The result for the frame is added to the turn that the keys give the
+player in that frame (`00404830`).
 
 The Steam routine (`004b5b00`) keeps three numbers for each axis. It halves them the same way and returns a third of
 their sum, times 1. In total the player turns by 0.58 of a count, which is 0.58 units on either axis at the Steam
-sensitivity of 50. Steam has no lock of the Y axis.
+sensitivity of 50. Steam has no lock of the Y axis. Once the left button has been held for 150 ms, a count to the side
+swings the camera round the player instead of turning the player (`004af370`).
 
 In point-and-click mode the counts move a pointer and do not turn the player, unless one of these is true:
 
@@ -400,24 +402,31 @@ take their place. Any other keys stay as they are written.
 
 If there is no file, the game program writes one (`odl::importer::settings_in`). It takes the options from
 `gameopt.dat` or `config.dat`, and for each action the keys that `default.kbd` binds to the command of that version.
-Without an options file each option has its default, and `target_cone` has the one of the version that is played. After
-that the file is the player's, and it is the same file for both versions. These are not taken over from `default.kbd`:
+Without an options file each option has its default, and `target_cone` and `mouse_y_sensitivity` have those of the
+version that is played. After that the file is the player's, and it is the same file for both versions. These are not
+taken over from `default.kbd`:
 
 - an action that `default.kbd` gives no key keeps the engine's key;
 - Steam has no command for `camera`, which keeps Control, and no command that holds the block up, so `block` keeps
   Numpad 3;
 - the buttons of the mouse.
 
-In the game, Pause opens a plain [window of the settings](../playing.md#the-windows). It changes `display`, `fixes`,
-`rules`, `ui` and, among the `options`, `compass`, `target_cone` and the five volumes. The changes apply at once and are
-written to the file. The rest of what the engine reads from the file is kept as it is there.
+In the game, Pause opens a plain [window of the settings](../playing.md#settings). It changes `display`, `fixes`,
+`rules`, `ui` and, among the `options`, `compass`, `target_cone`, the five volumes, the four of the mouse, and in a game
+of the Collector's Edition `mouse_y_locked` and `camera_smoothing`. The changes apply at once and are written to the
+file. The rest of what the engine reads from the file is kept as it is there.
 
 If there is a `settings.json` in the folder `imported` and none in its proper place yet, the file is moved there.
 `--import-dir` does not change where the file is.
 
 The [game program](../playing.md) takes its keys, fixes, rules, display and skins from the file. Of the options it takes
-`compass`, `target_cone` and the five volumes, and `random_encounters` and `monster_difficulty` when it starts. It does
-nothing with the other options yet.
+those that the window changes, and `random_encounters` and `monster_difficulty` when it starts. It does nothing with the
+other options yet.
+
+`mouse_x_sensitivity`, `mouse_y_sensitivity`, `mouse_x_inverted` and `mouse_y_inverted` work by [the
+numbers](#the-mouse) of the version that is played, whatever the `rules` of the movement say. So the same value turns
+the player farther in a game of Steam. A count turns the player at once by its total, and is not spread over several
+frames. `mouse_y_locked` and `camera_smoothing` do nothing in a game of Steam, as in the original.
 
 ## Open points
 
@@ -425,4 +434,4 @@ nothing with the other options yet.
   Steam (`00477870`, `004778d0`).
 - What three flags of the Steam mouse routine are for: a left press released within 150 ms (`007dac50`), a second press
   within 200 ms (`008b8604`), and a flag that a count up or down clears (`007dab24`).
-- The engine does nothing with most of the options, and has no screen to change them or the keys.
+- The engine does nothing with some of the options, and has no screen to change the keys.

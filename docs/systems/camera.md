@@ -3,8 +3,8 @@
 This page explains how the game's camera sees the world and how it follows the player. `odl::camera` implements this
 page, for [the viewer](../viewer/README.md#the-camera) and [the game](../playing.md).
 
-**Source:** the code of the Collector's Edition (1.5C), and the addresses belong to it. Steam works the same way, with
-[one number changed](#the-two-versions).
+**Source:** the code of the Collector's Edition (1.5C), and the addresses belong to it. What is known to differ in Steam
+is under [the two versions](#the-two-versions).
 
 ## The perspective
 
@@ -54,7 +54,8 @@ play.
 ## Following the player
 
 While the player walks, the camera stays behind the player and above them (`0051c1c0`). Lengths are in world units.
-Angles are in units of 1024 to the full turn. The camera of the Steam version was not compared.
+Angles are in units of 1024 to the full turn. This section is about the Collector's Edition. [The camera of
+Steam](#the-two-versions) moves at other speeds.
 
 The camera goes round a **focus**, a point 1580 above the player's feet:
 
@@ -80,8 +81,9 @@ difference shrinks by a factor of e in this many seconds:
 On its first frame the camera takes its target position at once. It does the same when the player is more than 16,384
 from where the player was.
 
-The times in the table apply when the option [camera smoothing](../formats/configuration.md#options) is at 50, the value
-that the game ships with. Let `s` = (100 − smoothing) / 50. Then the smoothing changes the times like this:
+The player can set how slowly the camera follows, with the option [camera
+smoothing](../formats/configuration.md#options) from 0 to 100. The times in the table apply at 50, the value that the
+game ships with. Let `s` = (100 − smoothing) / 50. Then the smoothing changes the times like this:
 
 - From 50 up, the times of the first two rows are divided by (1 + `s`) / 2. At 100 they are twice as long.
 - Below 50, the times of the first two rows are divided by `s`⁵. At 0 they are next to nothing.
@@ -118,6 +120,12 @@ When the Steam version finds no `config.dat`, it uses the size of the desktop as
 says. On a wide screen it therefore shows less of the world from top to bottom than on a 4 to 3 screen, and no more from
 side to side.
 
+The camera that follows the player has speeds of its own in Steam (`00540370`). The direction it stands in and how high
+it stands both close in on their targets by a factor of e in 0.2 seconds.
+
+**The camera smoothing does nothing in Steam.** The options have a slider for it, and the camera works out a speed from
+its value with the formula of the Collector's Edition. But no instruction reads the result (`0078cf6c`).
+
 ## What this engine does
 
 `odl::camera::vertical_field_of_view` gives the vertical field of view for a zoom and the aspect ratio of a frame.
@@ -126,9 +134,12 @@ side to side.
 Nothing here widens the field of view on a wide screen. A setting that keeps the vertical field of view of a 4 to 3
 screen and shows more at the sides is for [later](../roadmap.md#phase-4-beyond-the-original).
 
-`odl::camera::FollowCamera` follows a player character. The follow camera works by elapsed time, where parts of the
-game's camera work by frames. It therefore moves the same at any frame rate. It does not yet know that a player is on a
-lift.
+`odl::camera::FollowCamera` follows a player character. It is the camera of the Collector's Edition, in a game of Steam
+too. The follow camera works by elapsed time, where parts of the game's camera work by frames. It therefore moves the
+same at any frame rate. It does not yet know that a player is on a lift.
+
+`odl::camera::Handling` has the camera smoothing and the two settings below. A change applies from the next frame on. A
+game of Steam always has the speeds of a smoothing of 50.
 
 When something is in the way, the follow camera decides how far to raise itself from the room that it would have without
 being raised. The game uses the distance that the camera actually has. With the game's rule, the camera jumps to and fro
@@ -148,11 +159,13 @@ without the other.
   - An attack, a raised guard, a cast and the key that uses things turn the player the same way, as each of them goes by
     the player's heading. A player who cannot turn, as in a jump or while staggering, turns once they can.
   - With Control held, the camera goes round a moving player without turning the player.
+  - The camera smoothing works as it does without this fix, also while the camera goes round a player who stands still.
 - **`stiff_camera`.** These take their target values at once: the direction the camera stands in, how high it stands,
   its place and how far up or down it looks. The distance that the player sets, the way back from an obstacle and the
-  raise over it are eased as before. The game's own smoothing option does not go that far: at 0 the place is still
-  eased.
+  raise over it are eased as before. The camera smoothing changes nothing then, whatever its value. Without this fix it
+  does not go that far: at a smoothing of 0 the place is still eased.
 
 ## Open points
 
-- The follow camera here has the times of a smoothing of 50, whatever the settings say.
+- Of the camera of Steam, only what the smoothing does and the two speeds above were read. How it deals with the
+  distance, walls, ceilings and water was not compared.
