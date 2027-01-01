@@ -1,6 +1,7 @@
 #include "engine/rules/pack_list.h"
 
 #include "engine/rules/inventory.h"
+#include "engine/rules/lock_attempt.h"
 
 #include <algorithm>
 #include <array>
@@ -128,7 +129,7 @@ std::vector<std::size_t> listed_in(PackTab tab, const data::Character& character
 
 std::vector<std::size_t> lockpicks_of(const data::Character& character, const data::ItemTable& items) {
     return in_order(character, items, [](const Carried& carried, const ItemRecord& item) {
-        return item.category == ItemRecord::Tool && !carried.duplicate;
+        return LockAttempt::is_lockpick(item) && !carried.duplicate;
     });
 }
 

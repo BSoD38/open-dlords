@@ -28,8 +28,6 @@ The fix would be Steam's rule.
 
 - A trap still goes off after the automatic attempt has opened it
   ([details](systems/scene-logic.md#the-steam-version)).
-- On the lock screen, choosing an item that is no lockpick keeps the bonus of the lockpick chosen before it
-  ([details](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap)).
 - A creature that changes weapons in the middle of a throw throws its sword
   ([details](systems/combat/README.md#oddities-of-the-original)).
 - A much stronger attacker hits less often, and one random number decides both the parry and the armour

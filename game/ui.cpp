@@ -7,6 +7,7 @@
 #include "engine/formats/text.h"
 #include "engine/formats/text_pak.h"
 #include "engine/rules/item_quality.h"
+#include "engine/rules/pack_list.h"
 #include "engine/scene/portrait.h"
 #include "engine/ui/fallback_font.h"
 #include "engine/ui/steam_layout.h"
@@ -1052,6 +1053,7 @@ void Ui::show_items(Play& play) {
     if (lock != nullptr && !lock->attempt.can_start()) {
         lock = nullptr;
     }
+    const auto lockpicks = lock != nullptr ? rules::lockpicks_of(character, *item_table_) : std::vector<std::size_t>{};
     // Performed after the list is shown, because it can change the list.
     std::function<void()> asked_for;
     bool open = true;
@@ -1091,8 +1093,7 @@ void Ui::show_items(Play& play) {
         if (play.spell_book().can_learn(character, carried.item)) {
             offer("Learn", [&play, i] { play.learn(i); });
         }
-        // 1.5C `0043f9c0`: an item of any kind can be chosen.
-        if (lock != nullptr) {
+        if (std::ranges::find(lockpicks, i) != lockpicks.end()) {
             if (lock->helper == carried.item) {
                 offer("Put back", [&play] { play.choose_for_lock({}); });
             } else {

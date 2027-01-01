@@ -867,8 +867,10 @@ void Play::choose_for_lock(std::optional<std::size_t> place) {
     const auto& items = game_.tables.items;
     const auto number = place && *place < character_.carried.size() ? character_.carried[*place].item : 0;
     const bool known = number > 0 && static_cast<std::size_t>(number) <= items.count();
-    lock_->helper = known ? number : 0;
-    lock_->attempt.choose(known ? &items.item(static_cast<std::size_t>(number)) : nullptr);
+    const auto* item = known ? &items.item(static_cast<std::size_t>(number)) : nullptr;
+    const bool helps = item != nullptr && rules::LockAttempt::is_lockpick(*item);
+    lock_->helper = helps ? number : 0;
+    lock_->attempt.choose(helps ? item : nullptr);
 }
 
 void Play::start_lock() {

@@ -2086,8 +2086,6 @@ void Simulation::conclude(const SceneEvents::Attempt& attempt, rules::LockAttemp
     using Result = rules::LockAttempt::Outcome;
     auto* character = character_of_the_player();
     // 1.5C `004ac7d0`, Steam `004c6910`: a lockpick that helped loses one of its stack.
-    // shortcut: another item that was chosen loses nothing, where the game takes one of its stack or a charge
-    // (1.5C `00422c30`, Steam `00424840`); take it once choosing such an item is worth anything.
     const bool known = items_ != nullptr && helper > 0 && static_cast<std::size_t>(helper) <= items_->count();
     if (character != nullptr && known && (outcome == Result::Solved || outcome == Result::Failed) &&
         rules::LockAttempt::is_lockpick(items_->item(static_cast<std::size_t>(helper)))) {

@@ -76,11 +76,12 @@ frame. A text is placed by its top left corner unless it is centred:
 
   The first three are drawn only until the player starts, and not for a lock that is jammed. The 3, the 2, the 1 and the
   GO! appear where those three buttons were, and the GO! stays while the pointer runs.
-- **INVENTORY opens the page of what is carried** (page 12 of 1.5C `004ecf40`, the loop of `004dd550`). A click on an
-  item there shuts the page with that item chosen. If the page is shut in another way, no item is chosen. The page about
-  the lock says [what the choice does to the chance](../scene-logic.md#the-screen-of-a-lock-or-a-trap).
-  - The screen shows the icon of the chosen item, whatever the kind of the item. It is the icon that the item's record
-    has for when it is worn if that is not 0, or else the item's icon, and icon 34 for a number outside 0 to 670.
+- **INVENTORY opens the page of what is carried** (page 12 of 1.5C `004ecf40`, the loop of `004dd550`). It lists
+  the lockpicks alone. A click on one shuts the page with that lockpick chosen. If the page is shut in another way, none
+  is chosen. The page about the lock says
+  [what the choice does to the chance](../scene-logic.md#the-screen-of-a-lock-or-a-trap).
+  - The screen shows the icon of the chosen lockpick. It is the icon that the item's record has for when it is worn if
+    that is not 0, or else the item's icon, and icon 34 for a number outside 0 to 670.
   - The icons are bitmaps of `interface/icons/`, green where they show nothing. Their 671 file names are a table of the
     program, and the import has them in [`icons.odl`](../../formats/tables/icon-table.md).
   - The three lockpicks have a second icon, 66 × 33, which ends 4 pixels above the first button.
@@ -160,7 +161,7 @@ order of the game:
 
 - the black rectangle behind the screen and the frame,
 - the words, the level and the odds,
-- the icon of the item that was chosen,
+- the icon of the lockpick that was chosen,
 - the buttons and the countdown,
 - the ring with its cover and its pointer,
 - the symbols to find and the hint.
@@ -184,10 +185,10 @@ while the pointer runs and the player plays, a symbol still to find, over the 37
 calls it at a press of the left mouse button, with the place of the mouse in pixels of the screen, and does to the
 attempt what the answer says.
 
-INVENTORY opens [the plain window](../../playing.md#the-windows) of what the player carries. Each item there has a
-button to choose it for the lock or the trap, and the chosen item has a button to put it back. In a game of Steam,
-INVENTORY opens [the bags](pages.md#what-this-engine-does), which choose nothing, unless the settings ask for the
-plain window. Esc leaves, as LEAVE does.
+INVENTORY opens [the pack](pages-collectors.md) with the lockpicks alone. A click on one chooses it and closes the pack.
+In a game of Steam, INVENTORY opens [the bags](pages.md#what-this-engine-does), which choose nothing. If the settings
+ask for [the plain window](../../playing.md#the-windows) of what the player carries, each lockpick there has a button to
+choose it, and the chosen one has a button to put it back. Esc leaves, as LEAVE does.
 
 In a game of Steam the label of the odds is the word of that install, Difficulty, which is wider than the 40 pixels that
 the frame has for it. A word that is too wide for that place is drawn as narrow as the place.

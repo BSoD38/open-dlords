@@ -78,7 +78,7 @@ The pages are built on these parts of `game/`:
 Not as in the game:
 
 - A page takes the wheel, while in the game the wheel moves the camera there.
-- The plain window of the pack lists every item for a lock and keeps the choice when it closes.
+- The plain window of the pack lists everything at a lock too, and keeps the chosen lockpick when it closes.
 - The bags do not choose a lockpick. So in a game of Steam, the button INVENTORY of both lock screens, Steam's plain one
   and that of the Collector's Edition, only helps together with the plain window of the pack.
 - The pointer lets go of what it holds when neither a bag nor the equipment window is open and when the

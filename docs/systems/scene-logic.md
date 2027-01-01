@@ -243,8 +243,8 @@ shows the symbols to find among them. How each version draws the screen is expla
     of Cups (39).
   - A [lockpick](../formats/tables/item-table.md#kinds) that is chosen on the screen adds 25 for each of its levels.
   - The chance is held between 0 and 100.
-  - An item of another kind can be chosen as well, and leaves the chance as it is. If it is chosen after a lockpick, the
-    chance keeps what the lockpick added.
+  - Nothing but a lockpick can be chosen. From a lock, 1.5C opens the pack with the items of category 20 alone
+    (`004ed063`, `004dbe80`), and these are the three lockpicks. Steam has a place on the screen for each of the three.
 - **The pointer.** Three seconds after the player starts, a pointer runs along the ring. Its speed is 120 units a second
   less 1.12 for each point of the chance, and at least 16. The ring is 195 units long, so the pointer takes 1.6 seconds
   at a chance of 0 and 12 at a chance of 100.
@@ -296,18 +296,14 @@ time it goes off after it has gone off twice its level and once more.
 
 A lock that is jammed has a count of −1. The screen then offers nothing but to leave, so the prop stays shut.
 
-**The item that was chosen is used.** For the outcomes 0 and 2 of the player's own attempt, the message carries the
-place of the item among what the player carries. A miss at a lock, outcome 1, sends no message, and the automatic
+**The lockpick that was chosen is used.** For the outcomes 0 and 2 of the player's own attempt, the message carries the
+place of the lockpick among what the player carries. A miss at a lock, outcome 1, sends no message, and the automatic
 attempt sends no place (`0043f000`; Steam `0044cde0`, for its Bash as well).
 
-Before the host answers, it takes one off that item (`004ac7d0`, Steam `004c6910`). It does this with the routine that
-takes what is used off a stack, which [a use](inventory.md) of an item goes by too (`00422c30`, Steam `00424840`). The
-record of a lockpick has a quantity of 3, so a pack of lockpicks is a stack of three, and the pack is gone with the
-third. An item of another kind is treated as that routine treats it:
-
-- one of a stack is gone,
-- an item that holds charges loses one,
-- an item with a count of 0 loses nothing.
+Before the host answers, it takes one off that lockpick (`004ac7d0`, Steam `004c6910`). It does this with the routine
+that takes what is used off a stack, which [a use](inventory.md) of an item goes by too (`00422c30`, Steam `00424840`).
+The record of a lockpick has a quantity of 3, so a pack of lockpicks is a stack of three, and the pack is gone with the
+third.
 
 ## Events
 
@@ -445,11 +441,11 @@ with at once. With the ambush chance it names its monster, which the `Simulation
 creatures of an encounter. A lock or a trap waits: each use gives it out (`take_attempt`) until an outcome deals with it
 (`conclude`). `conclude` does to the record what [the table above](#the-results-of-an-attempt) says for the version.
 `Simulation::conclude` adds the experience of the skills, with that of Bash for Steam's outcome 4, and takes one off the
-stack of a lockpick that helped the player's own attempt. Another item that was chosen loses nothing here. A trap that
-goes off sends its missile at the player from above its prop.
+stack of a lockpick that helped the player's own attempt. A trap that goes off sends its missile at the player from
+above its prop.
 
-The game program makes the attempt when the prop is used (`Play::use`), steps it every frame, gives it the item that the
-player chooses (`Play::choose_for_lock`) and gives each outcome to `conclude`. The attempt is over:
+The game program makes the attempt when the prop is used (`Play::use`), steps it every frame, gives it the lockpick that
+the player chooses (`Play::choose_for_lock`) and gives each outcome to `conclude`. The attempt is over:
 
 - with an outcome that ends it,
 - when the player leaves,

@@ -79,6 +79,10 @@ TEST_CASE("each tab of the pack lists items of its own categories, in the order 
     CHECK(pack.listed(PackTab::Invoke) == Places{17, 16});
     CHECK(pack.listed(PackTab::Equip) == Places{1, 4, 5});
     CHECK(pack.listed(PackTab::All).size() == 23);
+
+    // A repair kit is of the same category and is no lockpick.
+    pack.add(ItemRecord::Tool, 1);
+    CHECK(odl::rules::lockpicks_of(pack.character, pack.items) == Places{20});
 }
 
 TEST_CASE("the items of a category are in the order of their kinds, and equal ones as the player carries them") {

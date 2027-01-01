@@ -3483,14 +3483,12 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(play->lock()->helper == 0);
         CHECK(play->lock()->attempt.chance() == chance);
         CHECK(light_of_the_icon() == without_the_icon);
-        // An item that is no lockpick can be chosen as well. It has its icon there and leaves the chance as it is.
-        const auto first_carried = play->character().carried.front().item;
-        REQUIRE(first_carried != 198);
+        // An item that is no lockpick cannot be chosen.
+        REQUIRE(play->character().carried.front().item != 198);
         play->choose_for_lock(0);
-        CHECK(play->lock()->helper == first_carried);
+        CHECK(play->lock()->helper == 0);
         CHECK(play->lock()->attempt.chance() == chance);
-        CHECK(light_of_the_icon() != without_the_icon);
-        play->choose_for_lock({});
+        CHECK(light_of_the_icon() == without_the_icon);
         ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Lock, data::UiSkin::Collectors},
                                                   {data::UiRole::Inventory, data::UiSkin::Plain}}});
         shown_after(1);
