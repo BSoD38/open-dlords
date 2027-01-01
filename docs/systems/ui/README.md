@@ -116,6 +116,7 @@ The skins are `plain`, `collectors`, `steam` and `custom`:
 - [the page of the Collector's Edition](conversation.md#the-window-of-the-collectors-edition) and [the window of
   Steam](conversation.md#the-window-of-steam) for a conversation, with what was said, each in a game of either version;
 - [the window of Steam](loot-and-spells.md#the-loot-window-here) for what is on a body, in a game of Steam;
+- [the spellbook of Steam](loot-and-spells.md#the-spells-here), in a game of Steam;
 - [the page of the Collector's Edition](quests.md#what-this-engine-does) for the quests and the text of an item, in a game
   of either version;
 - [the quest log and the panel of Steam](quests.md#what-this-engine-does), in a game of either version;

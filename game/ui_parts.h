@@ -43,6 +43,7 @@ inline constexpr auto ui_parts = [] {
         {UiRole::Conversation, UiSkin::Collectors, true},
         {UiRole::Conversation, UiSkin::Steam, true},
         {UiRole::Loot, UiSkin::Steam, false},
+        {UiRole::Spells, UiSkin::Steam, false},
         {UiRole::Quests, UiSkin::Collectors, true},
         {UiRole::Quests, UiSkin::Steam, true},
         {UiRole::SavedGames, UiSkin::Collectors, false},

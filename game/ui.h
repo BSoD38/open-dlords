@@ -42,6 +42,7 @@
 #include "engine/ui/steam_message_box.h"
 #include "engine/ui/steam_notices.h"
 #include "engine/ui/steam_quest_log.h"
+#include "engine/ui/steam_spellbook.h"
 #include "engine/ui/steam_target_frame.h"
 #include "engine/ui/steam_text_panel.h"
 #include "engine/ui/text_page.h"
@@ -449,6 +450,26 @@ private:
     std::optional<odl::ui::SteamBags::Press> pressed_bag(const Play& play, float x, float y, float width,
                                                          float height) const;
 
+    // In ui_spellbook.cpp: Steam's spellbook.
+    struct ShownSpellbook {
+        odl::ui::SteamSpellbook::State state;
+        // The place in `Character::carried` of each of its spells that the player knows.
+        std::array<std::size_t, odl::ui::SteamSpellbook::spell_count> places{};
+    };
+    void load_steam_spellbook(const Game& game);
+    bool shows_steam_spellbook() const { return steam_spellbook_ && windows_.window() == Role::Spells; }
+    // As the book opens, it goes on from a school that the player has no level in.
+    void leave_an_empty_school(const Play& play);
+    ShownSpellbook shown_spellbook(const Play& play) const;
+    // What the pointer is over, and nothing where a bag lies over the book.
+    std::optional<odl::ui::SteamSpellbook::Spot> lit_in_the_spellbook(const Play& play,
+                                                                      const odl::ui::SteamSpellbook::State& state,
+                                                                      float width, float height) const;
+    void add_steam_spellbook(const Play& play, float width, float height);
+    void describe_steam_spellbook(const Play& play, float width, float height);
+    // `is_empty_handed` says that the pointer held nothing before the press.
+    void press_the_steam_spellbook(const Pointer& pointer, bool is_empty_handed, Play& play);
+
     // In ui_target.cpp: Steam's frame of whom the player speaks to, or else has as its target.
     void load_target_frame(const Game& game);
     // Null for nobody.
@@ -655,6 +676,13 @@ private:
     std::optional<odl::ui::SteamConversation> steam_conversation_;
     // There when Steam's part shows a body that the player searches.
     std::optional<odl::ui::SteamLootWindow> steam_loot_window_;
+    // There when Steam's part shows the spells.
+    std::optional<odl::ui::SteamSpellbook> steam_spellbook_;
+    // The item that teaches each spell, by the number of the spell.
+    std::map<std::uint16_t, std::int32_t> items_that_teach_;
+    // They stay from one opening to the next.
+    std::size_t spellbook_tab_ = 0;
+    std::size_t spellbook_page_ = 0;
     // There when the Collector's Edition's part shows what a character says in passing, and when Steam's does.
     std::optional<odl::ui::RemarkBox> remark_box_;
     std::optional<odl::ui::SteamRemarkBox> steam_remark_box_;

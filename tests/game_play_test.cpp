@@ -4368,8 +4368,9 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
         CHECK(screen.shown() == 0);
         CHECK(!play->bonus_points());
         screen.press(Button::Left, on_the_bar(62.0F));
-        screen.shown();
-        CHECK(screen.shown() > 0);
+        CHECK(screen.shown() == 0);
+        // The tabs of the spellbook.
+        CHECK(screen.light_in(630.0F, 250.0F, 676.0F, 688.0F) > 1000);
         screen.press(Button::Left, on_the_bar(179.0F));
         screen.press(Button::Left, on_the_bar(23.0F));
         screen.shown();
@@ -4523,6 +4524,79 @@ TEST_CASE("game data: in a game of Steam the window of a body gives what the pla
         screen.shown();
         CHECK(!ui.is_open());
         CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+TEST_CASE("game data: in a game of Steam the spellbook opens on a school that the player has a level in, describes "
+          "what is under the pointer, and casts a spell by a right press") {
+    using Button = Pointer::Button;
+    for (const auto& root : install_dirs<SteamEdition>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        SteamScreen screen(*graphics, root);
+        const auto& play = screen.play;
+        const auto& book = play->spell_book();
+        const auto& items = screen.game.tables.items.items;
+        constexpr auto school = data::SpellSchool::Celestial;
+        constexpr SteamScreen::At reagents_tab{645.0F, 656.0F};
+        constexpr SteamScreen::At second_reagent{148.0F, 324.0F};
+
+        auto save = play->save();
+        auto& character = *save.players.front().character;
+        character.mana = 100;
+        character.skills = {{static_cast<std::uint8_t>(book.skill_for({.school = school})), 8}};
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            if (rules::school_of(items[i]) == school) {
+                character.carried.push_back({.item = static_cast<std::int32_t>(i) + 1, .learned = true});
+            }
+        }
+        play->load(save);
+        const auto entries = play->spells();
+        const auto entry = std::ranges::find_if(entries, [&](const auto& each) {
+            return each.refusal == rules::Refusal::None && each.mana > 0 && each.spell->school == school &&
+                   (each.spell->level == 3 || each.spell->level == 4);
+        });
+        REQUIRE(entry != entries.end());
+        const auto& spell = *entry->spell;
+        const SteamScreen::At at{96.0F + 288.0F * static_cast<float>(spell.level - 3),
+                                 355.0F + 64.0F * static_cast<float>(spell.place)};
+        const auto light_of_the_description = [&](SteamScreen::At under) {
+            screen.move_to(under);
+            return screen.light_in(900.0F, 600.0F, 1260.0F, 899.0F);
+        };
+
+        CHECK(screen.press_key(SDL_SCANCODE_B));
+        CHECK(screen.shown() == 0);
+        CHECK(screen.light_in(16.0F, 152.0F, 628.0F, 709.0F) > 100000);
+        // The second page.
+        screen.press(Button::Left, {561.0F, 660.0F});
+        CHECK(light_of_the_description(screen.beside) == 0);
+        CHECK(light_of_the_description(at) > 1000);
+        screen.press(Button::Left, at);
+        CHECK(play->character().mana == 100);
+        screen.press(Button::Right, at);
+        CHECK(play->character().mana < 100);
+        CHECK(screen.ui.is_open());
+
+        screen.press(Button::Left, reagents_tab);
+        screen.move_to(screen.beside);
+        const int plain = screen.light_in(171.0F, 200.0F, 400.0F, 294.0F);
+        screen.move_to(second_reagent);
+        CHECK(screen.light_in(171.0F, 200.0F, 400.0F, 294.0F) != plain);
+
+        const auto light_of_the_third_number = [&] { return screen.light_in(208.0F, 326.0F, 222.0F, 342.0F); };
+        const int without_any = light_of_the_third_number();
+        character.carried.push_back({.item = 32, .amount = 8, .slot = data::PackSlot::Reagents});
+        play->load(save);
+        CHECK(light_of_the_third_number() > without_any);
+
+        screen.put(Button::Left, true, {580.0F, 182.0F});
+        CHECK(!screen.ui.is_open());
+        CHECK(screen.light_in(16.0F, 152.0F, 628.0F, 709.0F) == 0);
     }
 }
 

@@ -12,6 +12,7 @@ add_library(odl_game
     ui_pages.cpp
     ui_quick_keys.cpp
     ui_quests.cpp
+    ui_spellbook.cpp
     ui_talk.cpp
     ui_target.cpp
 )

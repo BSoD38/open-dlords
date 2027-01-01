@@ -373,13 +373,20 @@ rules::Refusal Play::cast_again() {
 }
 
 rules::Refusal Play::use_or_cast(std::size_t place) {
+    constexpr std::uint16_t charge = 142;
     const auto& carried = character_.carried[place];
+    const auto* spell = spell_book_.spell_of(carried);
+    // Steam `00453d80`.
+    if (steam_version_ && spell != nullptr && spell->number == charge &&
+        !simulation().state_of_the_caster().has_a_target) {
+        return rules::Refusal::NeedsTarget;
+    }
     // Steam `0044c050`: a player that rolls or climbs uses nothing.
     if (steam_version_ && player().movement.stands_firm()) {
         return rules::Refusal::Busy;
     }
     const auto use_effect = game_.tables.items.item(static_cast<std::size_t>(carried.item)).use_effect;
-    if (const auto* spell = spell_book_.spell_of(carried)) {
+    if (spell != nullptr) {
         if (!steam_version_ && use_effect == data::ItemRecord::AttackSpell) {
             return make_ready(place);
         }
@@ -462,7 +469,6 @@ void Play::press_quick_slot(std::size_t slot) {
 
 rules::Refusal Play::use_pressed_quick_slot() {
     using enum rules::Refusal;
-    constexpr std::uint16_t charge = 142;
     if (std::exchange(casts_ready_spell_, false)) {
         const auto ready = place_of_ready_spell();
         return ready ? cast(*ready) : NoCharge;
@@ -481,14 +487,9 @@ rules::Refusal Play::use_pressed_quick_slot() {
         }
         return refusal;
     }
-    // Steam `00453d80`.
-    const auto& carried = character_.carried[*place];
-    const auto* spell = spell_book_.spell_of(carried);
-    if (spell != nullptr && spell->number == charge && !simulation().state_of_the_caster().has_a_target) {
-        return NeedsTarget;
-    }
     // Steam `004f9ed0`: a spell of the book whose target is out of reach fails without a sound.
-    const bool in_the_book = rules::school_of(items.item(static_cast<std::size_t>(carried.item))).has_value();
+    const auto number = static_cast<std::size_t>(character_.carried[*place].item);
+    const bool in_the_book = rules::school_of(items.item(number)).has_value();
     const auto refusal = use_or_cast(*place);
     return refusal == OutOfReach && in_the_book ? None : refusal;
 }

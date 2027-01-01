@@ -143,6 +143,7 @@ void Ui::load_pages(const Game& game) {
     load_steam_classes(game);
     load_pack(game);
     load_steam_equipment(game);
+    load_steam_spellbook(game);
     load_item_icons(game);
     load_menu(game);
     load_remark_box(game);
@@ -183,6 +184,9 @@ void Ui::add_pages(const Play& play, float width, float height) {
     if (shows_steam_quest_log()) {
         add_steam_quest_log(width, height);
     }
+    if (shows_steam_spellbook()) {
+        add_steam_spellbook(play, width, height);
+    }
     if (!windows_.bags().empty()) {
         add_steam_bags(play, width, height);
     }
@@ -191,6 +195,9 @@ void Ui::add_pages(const Play& play, float width, float height) {
     }
     if (shows_steam_classes()) {
         describe_steam_classes(play, width, height);
+    }
+    if (shows_steam_spellbook()) {
+        describe_steam_spellbook(play, width, height);
     }
     if (shows_steam_equipment()) {
         add_steam_equipment(play, width, height);
@@ -234,10 +241,15 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
     if (shows_loot_window(play) && press_the_loot_window(pointer, play)) {
         return;
     }
+    const bool is_empty_handed = held_item_.is_empty();
     if (use_action_bar(pointer, play) || use_steam_slots(pointer, play)) {
         return;
     }
     if (shows_talk(play) && use_the_talk(pointer, play)) {
+        return;
+    }
+    if (shows_steam_spellbook()) {
+        press_the_steam_spellbook(pointer, is_empty_handed, play);
         return;
     }
     if (pointer.pressed != Pointer::Button::Left) {
@@ -750,7 +762,8 @@ void Ui::load_item_icons(const Game& game) {
             pages[page] = texture(images[page]).number;
         }
         // The grey pages have the numbers after those of the pages, which `grey_item_icon` relies on.
-        for (std::size_t page = 0; (steam_bags_ || steam_equipment_) && page < pages.size(); ++page) {
+        const bool has_grey_icons = steam_bags_ || steam_equipment_ || steam_spellbook_;
+        for (std::size_t page = 0; has_grey_icons && page < pages.size(); ++page) {
             texture(SteamItemIcons::greyed(std::move(images[page])));
         }
         for (std::size_t icon = 0; icon < SteamItemIcons::icon_count; ++icon) {

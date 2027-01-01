@@ -99,7 +99,9 @@ list says otherwise. Behind some of them [the creatures stand still](systems/ui/
 - **What you carry.** The game shows [the pack or the bags](systems/ui/pages.md) of its version. The plain window lists everything with
   buttons to [use it or put it on](systems/inventory.md). At a lock or a trap you can also choose a lockpick there.
 - **Spells** that you can [cast](systems/spells.md#what-a-cast-takes), from your book, scrolls, crystals, runes and gear, with
-  their cost or the reason why you cannot cast them now. In the Collector's Edition you also mix potions here.
+  their cost or the reason why you cannot cast them now. In the Collector's Edition you also mix potions here. A game of
+  Steam shows [its spellbook](systems/ui/loot-and-spells.md#the-spellbook) instead: point at a spell to read what it
+  does, and right-click it to cast it.
 - **A letter** or a book. Shows its text when you pick it up, and again when you press it in the pack or the bags.
 - **A body** that you search, with [what is on it](systems/treasure.md#what-the-dead-leave), under the rules of Steam for the
   loot. A game of Steam shows [its own window](systems/ui/loot-and-spells.md#the-loot-window). Click a thing to take it. Press

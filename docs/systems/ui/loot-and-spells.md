@@ -186,7 +186,10 @@ hold its item.
 
 It lists the abilities that the player has: the spells of the fifth school and of level 0 whose items are in the slots 300 to 339.
 They are in the order of the spell table, five in the left column and five in the right. There is no line with a level. An
-eleventh would not be shown.
+eleventh would not be shown, but the spell table has only four of them: Charge, Flash, Divine Aura and Sneak (142 to
+145).
+
+Rune Charge (109) is an ability too, taught by item 660. Its level is 1, so no tab shows it.
 
 ### The tab of the reagents
 
@@ -378,7 +381,28 @@ Not as in the game:
 
 ### The spells here
 
-A plain window lists the spells that the player has. It shows known spells only, without what they do.
+A game of Steam shows [the spellbook](#the-spellbook) for the role `spells` of [the
+UI](README.md#what-this-engine-does). B and its button on the action bar open and close it. Who prefers the plain window
+can have that. It lists only what the player can cast, with the scrolls and the gear, and does not say what a spell
+does.
+
+A game of the Collector's Edition has the plain window alone.
+
+- `ui::SteamSpellbook` (`engine/ui/steam_spellbook.h`) draws the book from a plain account of the open page
+  (`SteamSpellbook::State`), and `pressed` says what is at a place of the screen.
+- `game/ui_spellbook.cpp` fills the account, describes what is under the pointer and does what a press asks.
+- `Play::use_or_cast` casts the spell, as a slot of the action bar does, and the same sounds and texts say why it fails.
+
+Not as in the game:
+
+- A left press on a spell does nothing yet, so no spell goes from the book onto the action bar.
+- After NETHER KATALS, the school that the player chooses stays open also when the player has no level in it. The game
+  goes on to another one, once.
+- The text that says why Sneak fails comes over the player each time. The game shows it only for a Sneak that is on the
+  action bar.
+- Where a bag lies over the book, the bag answers.
+
+What the book cannot show, as in the game: Rune Charge, and spells of level 0. No player can learn a spell of level 0.
 
 `rules::SpellDescriptions` (`engine/rules/spell_description.h`) makes [the lines of a
 description](#the-description-of-a-spell), for [the action bar](quick-slots.md#the-action-bar-of-steam-here) too. The

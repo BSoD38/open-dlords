@@ -630,6 +630,9 @@ bool Ui::toggle(Role window, std::size_t page, Play& play) {
     if (window == Role::Character && windows_.window() == Role::Character) {
         sounds_.raised(play.open_character_page());
     }
+    if (window == Role::Spells && shows_steam_spellbook()) {
+        leave_an_empty_school(play);
+    }
     return true;
 }
 

@@ -606,8 +606,9 @@ belongs to is [saved](../formats/engine-saves.md#what-became-of-a-segment).
 
 `odl::simulation::Casting` is a cast under way. A hold and death end it, and in the Collector's Edition a stagger does
 too. In Steam damage delays it. `odl::simulation::SpellFlights` has the missiles, the beams, the streams and the clouds
-fly, by the rules of [their effects](effects/engine.md), and says whom each meets. The [window of the
-spells](../playing.md#the-windows) is a stand-in, as the others are.
+fly, by the rules of [their effects](effects/engine.md), and says whom each meets. A game of Steam has [the
+spellbook](ui/loot-and-spells.md#the-spells-here). The [plain window of the spells](../playing.md#the-windows) is a
+stand-in, as the others are.
 
 Not as in the game:
 
