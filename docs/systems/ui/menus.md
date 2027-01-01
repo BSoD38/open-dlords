@@ -300,8 +300,8 @@ is the main menu. In Steam, Load Game in play sets state 10, which is the load s
 ### The menu in play here
 
 Escape opens the menu when there is nothing else for it to close: no window, no conversation, no lock, no body that is
-searched, and in Steam no target. `Ui::open_menu` (`game/ui_menu.cpp`) is what opens it. It closes every window and ends
-a conversation first, as the menu button of Steam's action bar does.
+searched, and in Steam no target. `Ui::open_menu` (`game/ui_menu.cpp`) is what opens it, also for the menu button of
+[Steam's action bar](quick-slots.md#the-action-bar-of-steam-here). It closes every window and ends a conversation first.
 
 | In the Collector's Edition | Does |
 |---|---|

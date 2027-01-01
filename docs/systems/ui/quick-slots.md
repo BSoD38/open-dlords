@@ -379,7 +379,7 @@ What differs from the game:
 - No spell or ability can be put on a slot, as the plain window of the spells has nothing to drag. One that is on the
   bar, from the kit or a saved game, can be moved.
 - The pointer lets go of what it holds when it is no longer shown. An item that came off a slot is then on none.
-- The button of the spellbook opens the plain window of the spells. Those of the map and the menu do nothing yet.
+- The button of the spellbook opens the plain window of the spells. That of the map does nothing yet.
 - With the plain pack, each of the six buttons of the bags opens and closes that one window. With the plain window of
   the character, the button of the classes opens it too.
 - The two buttons of the modes do nothing. The game has neither a point-and-click mode nor a shield block mode yet, so

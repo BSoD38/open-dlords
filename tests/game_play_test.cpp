@@ -5969,6 +5969,7 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
         constexpr At load_button{600.0F, 765.0F};
         constexpr At quit_button{600.0F, 865.0F};
         constexpr At tag_button{835.0F, 155.0F};
+        constexpr At menu_button{218.0F, 992.0F};
         constexpr At upper_row{600.0F, 365.0F};
         constexpr At second_row{600.0F, 425.0F};
         constexpr At yes{490.0F, 810.0F};
@@ -6015,7 +6016,10 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
         CHECK(!ui.is_open());
         CHECK(data::Save::parse(formats::read_file(data::save_file(folder.path, slot(8)))).name == "gate");
         CHECK(data::screenshot_of(folder.path, slot(8)).has_value());
-        ui.open_menu(play);
+        CHECK(screen.press_key(SDL_SCANCODE_I));
+        CHECK(!ui.shows_a_page());
+        press(menu_button);
+        CHECK(ui.shows_a_page());
         press(save_button);
         CHECK(has(9));
 

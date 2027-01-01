@@ -21,10 +21,11 @@ struct WindowOfAButton {
     data::UiRole role;
     std::size_t page = 0;
 };
-// shortcut: the buttons after these, of the map and the menu, do nothing; add their windows once they are built.
+// shortcut: the button after these, of the map, does nothing; add its window once it is built.
 constexpr std::array windows_of_the_buttons{
     WindowOfAButton{data::UiRole::Character, OpenWindows::equipment}, WindowOfAButton{data::UiRole::Spells},
     WindowOfAButton{data::UiRole::Character, OpenWindows::classes_and_skills}, WindowOfAButton{data::UiRole::Quests}};
+constexpr std::size_t menu_button = 5;
 
 } // namespace
 
@@ -125,6 +126,8 @@ bool Ui::use_action_bar(const Pointer& pointer, Play& play) {
         if (number < windows_of_the_buttons.size()) {
             const auto& [role, page] = windows_of_the_buttons[number];
             windows_.toggle(role, plain(role) ? 0 : page);
+        } else if (number == menu_button) {
+            open_menu(play);
         }
         break;
     case On::Bag:
