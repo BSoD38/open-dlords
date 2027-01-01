@@ -527,8 +527,8 @@ row of the table has both, 25 is for an action that worked. A dash means that th
 | In a shop: sell, buy, repair or identify; refused | 529; 22 | – | `00453d80` |
 | The screen that sets up the party again | 23 | `004d7960` | `004f3710` |
 
-- 400, 401, 413 and 414 are the gate and the bars of [the main menu of the Collector's
-  Edition](ui/main-menu.md#the-bars-and-the-gate). The main menu of Steam is silent.
+- 400, 401, 413 and 414 are the portcullis and the bars of [the main menu of the Collector's
+  Edition](ui/main-menu.md#the-portcullis-and-the-bars). The main menu of Steam is silent.
 - Putting on and taking off is silent in all other cases. So are conversations, the quest log and the notices of quests,
   experience and loot.
 - A failed cast makes a sound when:

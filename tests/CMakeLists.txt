@@ -111,6 +111,7 @@ add_executable(odl_tests
     ui_item_frame_test.cpp
     ui_lock_screen_test.cpp
     ui_gear_page_test.cpp
+    ui_main_menu_test.cpp
     ui_marked_text_test.cpp
     ui_message_bar_test.cpp
     ui_message_box_test.cpp
@@ -134,6 +135,7 @@ add_executable(odl_tests
     ui_steam_game_menu_test.cpp
     ui_steam_lock_screen_test.cpp
     ui_steam_loot_window_test.cpp
+    ui_steam_main_menu_test.cpp
     ui_steam_message_box_test.cpp
     ui_steam_name_box_test.cpp
     ui_steam_new_character_test.cpp

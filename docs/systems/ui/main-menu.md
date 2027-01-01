@@ -8,11 +8,11 @@ interface is built is in [the UI](README.md).
 
 | | Collector's Edition | Steam version |
 |---|---|---|
-| Behind the menu | A bitmap of a castle gate, with two fires and a gate that are animated | A bitmap of a wizard, which stands still |
+| Behind the menu | A bitmap of a castle gate, with two fires and a portcullis that are animated | A bitmap of a wizard, which stands still |
 | Buttons | Four bars that slide out from behind the gate posts | Six buttons on a panel |
 | Main list | SINGLEPLAYER, MULTIPLAYER, OPTIONS, EXIT | NEW GAME, LOAD GAME, MULTIPLAYER, OPTIONS, TUTORIAL, EXIT |
 | A button under the pointer | Looks the same | Lights up, and its word gets a brighter font |
-| Sounds | The gate and the bars | None |
+| Sounds | The portcullis and the bars | None |
 | Keys | None | None |
 | EXIT | Ends the program after half a second, without a question | Ends the program at once, without a question |
 | Left alone | After 52 seconds the films play | After 60 seconds the films play |
@@ -72,8 +72,8 @@ Everything comes from `mainmenu/`, and nothing in it is transparent.
 
 | What | Files | Frames | Each frame | At | Size |
 |---|---|---|---|---|---|
-| The gate, with the title of the game above it | `DL_MAIN.bmp` | 1 | | 0, 0 | 800 × 600 |
-| The gate that opens | `GuiGATEAnim0000.bmp` to `0016` | 17 | 62 ms | 300, 190 | 200 × 300 |
+| The open gate, with the title of the game above it | `DL_MAIN.bmp` | 1 | | 0, 0 | 800 × 600 |
+| The portcullis in the gate, from up to down | `GuiGATEAnim0000.bmp` to `0016` | 17 | 62 ms | 300, 190 | 200 × 300 |
 | The left fire | `GuiFireAnimA0000.bmp` to `0031` | 32, again and again | 50 ms | 62, 433 | 128 × 128 |
 | The right fire | `GuiFireAnimB0000.bmp` to `0031` | 32, again and again | 50 ms | 628, 433 | 128 × 128 |
 | Bar 1 | `GuiHBarA0017.bmp` to `0031` | 15 | 41 ms | 300, 247 | 200 × 46 |
@@ -85,16 +85,16 @@ Everything comes from `mainmenu/`, and nothing in it is transparent.
 - **Bars 1 and 3 come out from the left**, and bars 2 and 4 from the right.
 - **The word of a bar** is in the font of slot 0. It slides along with its bar, and is cut off at the gate post that the
   bar comes from, at 324 or 321 on the left and at 484 or 488 on the right. Once the bar is out, the word is centred on
-  400. Its upper edge is at 261, 308, 356 or 406.
+  401. Its upper edge is at 261, 308, 356 or 406.
 - **A bar can be clicked** in an area of 104 × 26 at 351, 254, and at 301, 349 and 399 for the others.
 
-### The bars and the gate
+### The portcullis and the bars
 
 | When | What happens | Sounds |
 |---|---|---|
-| The menu opens | The gate opens, which takes a second. Then the bars come out, which takes 0.6 seconds | 400 with the gate, then 401 and 414 with the bars |
+| The menu opens | The portcullis falls, which takes a second. Then the bars come out in front of it, which takes 0.6 seconds | 400 with the portcullis, then 401 and 414 with the bars |
 | The player goes to another list | The bars go back in, and come out with other words | 413, then 414 |
-| The player starts something | The bars go back in and the gate shuts. Then the next screen opens | 413 with the bars, 400 with the gate, then 401 |
+| The player starts something | The bars go back in and the portcullis rises. Then the next screen opens | 413 with the bars, 400 with the portcullis, then 401 once it is up |
 | The player clicks EXIT | The program ends half a second later | 401 |
 
 Clicks count only while the bars are out. The fires burn all the time.
@@ -127,15 +127,15 @@ A list of three uses bars 1 to 3.
 |---|---|---|---|
 | A wizard, the title of the game and the logos of two companies | 25, `DL2015_MainMenu_1280x1024_05.bmp` | Record 144: all of it | 0, 0 |
 | The panel | 26, `DL2012_MainMenu_Button_RM_V06.bmp` | Record 145: 230 × 406 at 0, 0 | 526, 286 |
-| Button n, from 0 | 26 | Records 146 to 151: 169 × 52 at 256, 43 + 56 × n | 557, 330 + 56 × n |
-| The same under the pointer | 26 | Records 152 to 157: 169 × 52 at 436, 43 + 56 × n | The same |
+| Button n, from 0 | 26 | Records 146 to 151: 169 × 52 at 256, 44 + 56 × n, and at 256, 43 for the first | 557, 330 + 56 × n |
+| The same under the pointer | 26 | Records 152 to 157: the same at 436 | The same |
 | The word of button n | | White, in font 47, and in font 38 under the pointer. The first letter of each word is a capital | Centred on 640, line 358 + 56 × n |
 | The logos of three libraries: Granny, Bink and Miles | 26 | Record 213: 162 × 41 at 24, 434 | 559, 961 |
 | The line with the copyright, which is in the program | | Font 37 | Centred on 640, line 1016 |
 | The version, `Dungeon Lords STEAM 1.60M.R5.1` | | Font 37 | Ends at 1264, line 1016 |
 
-On a screen wider than 4:3 the backdrop has black strips at its sides, as [the screen that loads a
-game](menus.md#the-menu-and-the-saved-games-of-steam) has: *inferred from the same backdrop and routine*.
+On a screen wider than 4:3 the backdrop has black strips at its sides: the routine makes the whole screen black before
+it draws the backdrop (steam `00459f40`).
 
 ### Where each button leads
 
@@ -173,7 +173,7 @@ In Steam the button Load Game of the menu in play ends the game too, but it open
 
 | Part | In a game of the other version |
 |---|---|
-| The menu of the Collector's Edition | A Steam install has the gate, the fires and the bars, but its own `DL_MAIN.bmp`. The lists lead to the same places. It has no TUTORIAL |
+| The menu of the Collector's Edition | A Steam install has the portcullis, the fires and the bars, and its `DL_MAIN.bmp` differs only in the logos at the foot. The lists lead to the same places. It has no TUTORIAL |
 | The menu of Steam | Not in an install of the Collector's Edition alone: the art is not there |
 
 ## What this engine does
@@ -195,7 +195,7 @@ What a main menu needs besides its own part:
 ## Open points
 
 - The pages of a network game are not described: [multiplayer](../multiplayer.md) is not built here.
-- Steam's `DL_MAIN.bmp` is not the one of the Collector's Edition. What draws it in Steam was not looked for.
+- What draws `DL_MAIN.bmp` in Steam was not looked for.
 
 ## Addresses
 
@@ -205,7 +205,7 @@ What a main menu needs besides its own part:
 | The main menu | `00448400` | `0045a210` |
 | The words of each list | `00448140` | `00459ec0` |
 | Draws it | `00447e40` | `00459f40` |
-| The bars and the gate: loading, their table, the way out | `00447f10`, `00606a90`, `004482f0` | – |
+| The portcullis and the bars: loading, their table, the way out | `00447f10`, `00606a90`, `004482f0` | – |
 | Where the words of the bars are | `00607d24`, `00607d34`, `00607e28`, `00607e48` | – |
 | Plays a film; their names | `00447a50`, `00607d0c` | `00459d40`, `0075577c` |
 | The film on the screen, with its two keys | `00447830` | `00459a60` |
