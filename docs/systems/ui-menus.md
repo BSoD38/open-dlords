@@ -103,7 +103,6 @@ creatures](#what-stands-still-meanwhile).
 
 | What | Art or font | Where, at 800 × 600 |
 |---|---|---|
-| A rectangle of colour 0x74 of the palette, under the box | | 234, 223, 320 × 155 |
 | The box, in the middle of the screen: W/2 − 166, H/2 − 77 | `interface/msgreq00.bmp` | 234, 223 |
 | The title, 3009 | Font slot 13 | Centred on 400, at 242 |
 | What is typed, and a cursor that comes and goes every 200 ms | Font slot 13 | Centred on 400, at 324 |
@@ -194,7 +193,8 @@ table is at `006642e8`, and that of their texts at `00664298`.
 | The date, font slot 1 | 83, 24 |
 | An outline of 1 pixel in colour 15 of the palette around the chosen slot, 266 × 66 | 0, 0 |
 
-- An empty slot has the black rectangle alone.
+- An empty slot has the black rectangle and, where its picture would be, an opaque black square of 64 ×
+  64: its picture is all 0 (`0052c1b0`).
 - The date is `month day, year  hour:minute AM` in the 12 hours of the clock (`0052bf80`, 3004 to
   3007).
 - A slot does not show the place, the level or the party. They are in the file, and the program

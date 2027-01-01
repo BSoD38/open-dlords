@@ -116,9 +116,10 @@ The Collector's Edition draws this of a player at the top left of the screen (1.
   full until then.
 - **Both bars are animations.** Every 76 ms, and not before the frame of the screen is over,
   each goes on to its next bitmap, and to the first after the last.
-- **Before all that the game fills the rectangle of the background** with colour 0x74 of its
-  palette (1.5C `0048b850`), a violet of 171, 0, 255 in `deep6.pal`, unless a page is open
-  (the global at 1.5C `0077b488`), and records the rectangle (1.5C `0040fd60`).
+- **Before all that the game clears the rectangle of the background** (1.5C `0048b850`), unless a
+  page is open (the global at 1.5C `0077b488`), and records the rectangle (1.5C `0040fd60`). It
+  fills it with colour 0x74 of its palette, a violet of 171, 0, 255 in `deep6.pal`, which the copy to
+  the screen skips (1.5C `0040f840`).
 - A Steam install has all of this art.
 - **The Collector's Edition shows neither the breath nor the death of a player** on its
   interface. No routine that draws reads the breath of a creature.
@@ -768,6 +769,54 @@ The button under the pointer has another piece, and its word is in atlas font 32
 `Yes`. The text keeps its case and has one line: the errors of Steam, which have two, are in
 [the box of the Collector's Edition](#the-message-box).
 
+### The menu of the Collector's Edition
+
+`ui::GameMenu` (`engine/ui/game_menu.h`) draws [the menu that lies over the
+game](ui-menus.md#the-menu-in-play-of-the-collectors-edition) (1.5C `004e9390`, `0052c0e0`,
+`0052c1b0`, `00540a60`) from ten slots, each with a name, a date and a picture or empty, and
+the number of the chosen one. The game program does not show it yet. The layout is 600 high,
+and the places across are from its left edge where it is 800 wide. On a wider screen they
+keep their distance from the middle.
+
+| What | Where |
+|---|---|
+| SAVE GAME, RESUME PLAY, QUIT PLAYING: `savegfx/sr_save.bmp`, `sr_resume.bmp`, `sr_quit.bmp`, 93 × 23 | 357, at 302, 332 and 362 |
+| The word of a button, in the bitmap font of slot 5 | In its middle, 5 below its top |
+| The slots, 266 × 66 | Five at 19 and five at 517, the first at 140 and each next one 77 lower |
+| In a slot, black at half strength, 189 × 66 | 77, 0 |
+| The picture, over 64 × 64 whatever its size | 1, 1 |
+| The name and the date, in the bitmap font of slot 1 | 83, at 8 and 24 |
+| A white outline of 1 pixel around the chosen slot | 0, 0 |
+
+An empty slot is black where the picture would be: the game copies the picture of a slot
+without asking whether it has one, and that of an empty one is all 0. There are no more than
+ten slots, and nothing scrolls.
+
+`GameMenu::pressed` says which button or slot a press is on. It does not choose the slot:
+that is for who holds the state.
+
+### The naming box
+
+`ui::NameBox` (`engine/ui/name_box.h`) is [the box where the player types the name of a saved
+game](ui-menus.md#the-naming-box) (1.5C `004db680`, with the limits that `004e8fb0` gives
+it). The game program does not show it yet.
+
+| What | Where, in a layout of 800 × 600 |
+|---|---|
+| The box, the bitmap of [the message box](#the-message-box) | 234, 223 |
+| The title, in the bitmap font of slot 13 | Centred on 400, at 242 |
+| The name, in the same font | Centred on 400, at 324 |
+| The cursor, the glyph of that font for the character code 3 | 1 to the right of the name |
+
+- The cursor comes and goes every 200 ms, and does not show for the first 200.
+- `NameBox::type` adds the characters of a text one by one. One that the font has no glyph
+  for, neither its own nor one of [the fallback font](#the-fallback-font), is left out, and so
+  is one that would make the name longer than 28 characters or wider than 140 pixels of the
+  layout. The game takes the characters of an American keyboard alone.
+- `NameBox::State::press` takes the four other keys that the box answers to. Backspace takes
+  the last character away, and Clear, which is 5 on the number pad without Num Lock, all of
+  them. Enter ends with the name and Escape without.
+
 ### The portrait
 
 `scene::portrait_of` (`engine/scene/portrait.h`) works out [the
@@ -944,7 +993,4 @@ its sprites.
 - The colour of the three places where the Collector's Edition's loader is given a key that
   is not written beside the call.
 - Where each piece of the Collector's Edition goes. It is read with the part that shows it.
-- Whether the violet that the game fills the rectangle of the status bar with is the colour
-  through which its interface lets the scene show. The code here draws nothing under the
-  background.
 - Whether Steam's program still draws the status bar of the Collector's Edition.

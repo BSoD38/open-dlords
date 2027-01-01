@@ -40,7 +40,6 @@ X is W − 289 and Y is H − 100, which is 511, 500 at 800 × 600.
 
 | What | Art, of `interface/` | Where |
 |---|---|---|
-| A rectangle in colour 0x74 of the palette, while no page is open. [The status bar](ui.md#the-status-bar-of-the-collectors-edition) has one too | | 279 × 114 at X, Y − 15 |
 | The panel, green where it shows nothing. The digits 1 to 8 are painted on it | `MagicHotMenu06.bmp`, 279 × 99 | X, Y |
 | The item that is ready, or that was ready last and is still at its place in the pack | Its large icon (`006a3924`), icon 34 for a number outside 0 to 670, without the outer 6 pixels. A crystal shows how full it is, from two bitmaps (`004dc640`) | X + 25, Y + 13 |
 | The icon of key k, from 0 | [The small icon](#the-small-icons), 25 × 25, every pixel drawn. Icon 0 for a number outside 0 to 153 | X + 105 + 45 × (k mod 4), Y + 14 + 38 × (k / 4) |
