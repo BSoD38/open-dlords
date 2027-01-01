@@ -139,10 +139,6 @@ bool greets_unseen(std::int32_t script) {
     constexpr std::array scripts{8, 15, 22, 25, 57, 81, 83, 86, 90, 137};
     return std::ranges::find(scripts, script) != scripts.end();
 }
-// The maximum distance at which an NPC hears the player. The mimic script only hears from where a chest can be opened
-// (1.5C `00494bf0`).
-float hears_within(std::int32_t script) { return script == 139 ? 2048.0F : 4096.0F; }
-bool hears_unseen(std::int32_t script) { return script != 8 && greets_unseen(script); }
 bool never_lets_go(std::int32_t script) {
     return script == 7 || script == 9 || script == 52 || (script >= 101 && script <= 103);
 }
@@ -290,9 +286,15 @@ void NpcScript::link() {
     state_.linked = true;
 }
 
+bool NpcScript::listens() const { return !state_.orders.gone && (state_.bits & deaf) == 0; }
+
+// The mimic script only hears from where a chest can be opened (1.5C `00494bf0`).
+float NpcScript::hears_within() const { return number_ == 139 ? 2048.0F : 4096.0F; }
+
+bool NpcScript::hears_unseen() const { return number_ != 8 && greets_unseen(number_); }
+
 bool NpcScript::speak(const Player& player) {
-    state_.spoken_to = !state_.orders.gone && (state_.bits & deaf) == 0 && player.distance <= hears_within(number_) &&
-                       (player.in_sight || hears_unseen(number_));
+    state_.spoken_to = listens() && player.distance <= hears_within() && (player.in_sight || hears_unseen());
     return state_.spoken_to;
 }
 

@@ -436,22 +436,6 @@ void OverworldScene::show_dropped_items() {
     missiles_shown_ = !simulation_->missiles().empty();
 }
 
-std::vector<OverworldScene::PlacedProp> OverworldScene::usable_props() const {
-    std::vector<PlacedProp> usable;
-    if (!simulation_) {
-        return usable;
-    }
-    for (const auto& [number, block] : blocks_) {
-        for (const auto& prop : block.placed.props) {
-            if (simulation_->can_use(prop.object) ||
-                (simulation_->can_break(prop.object) && simulation_->is_usable(prop.object))) {
-                usable.push_back({prop.object, prop.centre + simulation_->prop_offset(prop.object), prop.radius});
-            }
-        }
-    }
-    return usable;
-}
-
 void OverworldScene::use(std::uint32_t object) {
     if (simulation_) {
         simulation_->use(object, seconds_);
@@ -490,7 +474,10 @@ simulation::ModelledProp OverworldScene::modelled(const terrain::SceneryProp& pr
         return simulation::PropModel{&scenery_.model(model), &prop_animations_.at(model), std::nullopt};
     };
     level::PlacedProp placed{prop.kind, prop.model, prop.position, {0.0F, prop.heading, 0.0F}, prop.transform};
+    // 1.5C `00530c70`, Steam `005628d0`.
+    constexpr std::uint16_t used_unseen = 504;
     placed.object = prop.object;
+    placed.used_unseen = prop.kind == used_unseen;
     simulation::ModelledProp made{placed, formats::PropRecord::parse(tables_.prop_kinds->record(prop.kind)),
                                   shown_by(prop.model)};
     if (prop.second_model && scenery_.has_model(*prop.second_model)) {

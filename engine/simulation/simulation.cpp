@@ -183,13 +183,25 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
 }
 
 Simulation::StandingProp Simulation::standing(const ModelledProp& made) {
+    const bool is_container = (made.kind.flags & formats::PropRecord::Container) != 0;
     StandingProp prop{.kind = made.prop.kind,
+                      .flags = made.kind.flags,
                       .position = made.prop.position,
                       .heading = made.prop.angles.y,
                       .radius = made.kind.radius,
                       .sound = made.kind.sound,
                       .middle = made.kind.middle(),
-                      .usable = !made.prop.unusable};
+                      .seen_middle = made.kind.middle(),
+                      .usable = !made.prop.unusable,
+                      .used_from_the_front = made.prop.used_from_the_front || is_container,
+                      .used_unseen = made.prop.used_unseen};
+    // 1.5C `00494140`, Steam `004a9700`.
+    if (made.kind.emitter > 0) {
+        if (const auto sphere = level::bounding_sphere_of(*made.model.drawable, made.model.drawable->initial_pose(),
+                                                          made.prop.transform)) {
+            prop.seen_middle = sphere->radius * level::world_units_per_level_unit;
+        }
+    }
     if (const auto bone = made.model.drawable->bone_of("GemBase")) {
         prop.gem_base = model::multiply(made.model.drawable->initial_pose().bones[*bone], made.prop.transform);
     }
@@ -1478,8 +1490,7 @@ bool Simulation::drop_carried(std::size_t place, std::int32_t amount) {
     return true;
 }
 
-// shortcut: an item that has flown is never picked up, as in the Steam release (`004365b0`). The routine of the
-// Collector's Edition does not ask (`0042a810`); follow it once the original is seen to hand a thrown weapon back.
+// An item that has flown is never picked up (1.5C `0048c4e0`, `00494bf0`; Steam `004365b0`).
 bool Simulation::can_be_picked_up(const GroundItems::Item& item) const {
     return items_ != nullptr && !item.flew && item.held_by == 0 && (!item.slot || is_usable_in_slot(*item.slot)) &&
            (item.ground_item.object == 0 || is_usable(item.ground_item.object)) &&

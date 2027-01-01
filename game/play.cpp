@@ -17,7 +17,6 @@
 #include <cmath>
 #include <exception>
 #include <iterator>
-#include <limits>
 #include <numbers>
 #include <stdexcept>
 #include <utility>
@@ -35,12 +34,10 @@ constexpr float level_far_plane = 960000.0F;
 // The maximum distance to search for a floor below a waypoint or an arrival.
 constexpr float max_floor_distance = 4096.0F;
 constexpr std::size_t blocks_taken_a_frame = 4;
-constexpr float reach = 2048.0F;
-// The cosine of the angle to either side of where the player faces.
-constexpr float in_front = 0.5F;
+// The player searches no corpse that is farther away than this, which is more than the use key reaches.
+// shortcut: the game has no such distance, drop it once the window of a corpse stays open in front of the player.
+constexpr float reach = 8192.0F;
 constexpr float turn = 2.0F * std::numbers::pi_v<float>;
-// An item on the ground that is nearer than this takes priority over everything else (1.5C `00494bf0`).
-constexpr float at_the_feet = 512.0F;
 
 float radians(float units) { return units * turn / data::SegmentArrival::heading_units_per_turn; }
 
@@ -578,15 +575,20 @@ void Play::follow(float seconds, bool holds_the_swing) {
     (level_ != nullptr ? level_->under_water : overworld_->under_water) = under_water;
 }
 
-void Play::face_the_view() {
-    auto& player = *simulation().player();
-    if (!camera_.handling().orbits || !player.can_turn()) {
-        return;
+std::optional<float> Play::heading_of_the_view() const {
+    if (!camera_.handling().orbits || !player().can_turn()) {
+        return std::nullopt;
     }
     constexpr float turn_of_a_heading = simulation::heading_units_per_turn;
     const float swing = std::remainder(camera_.swung(), turn_of_a_heading);
-    player.movement.face(std::fmod(player.movement.heading() + swing + turn_of_a_heading, turn_of_a_heading));
-    camera_.swing(-camera_.swung());
+    return std::fmod(player().movement.heading() + swing + turn_of_a_heading, turn_of_a_heading);
+}
+
+void Play::face_the_view() {
+    if (const auto heading = heading_of_the_view()) {
+        simulation().player()->movement.face(*heading);
+        camera_.swing(-camera_.swung());
+    }
 }
 
 void Play::advance(float seconds, const Controls::Input& input) {
@@ -738,76 +740,12 @@ std::vector<Play::OverheadText> Play::overhead_texts() const {
     return texts;
 }
 
-std::optional<float> Play::in_reach(const Vec3& centre, float radius) const {
-    const auto& movement = player().movement;
-    const auto offset = centre - simulation::target_at(movement.feet()).middle();
-    const float flat = std::hypot(offset.x, offset.z);
-    const float away = length(offset) - radius;
-    const float heading = radians(movement.heading());
-    const bool beside = away <= movement.body().radius;
-    const bool ahead = offset.x * std::sin(heading) + offset.z * std::cos(heading) >= flat * in_front;
-    if (away > reach || !(beside || ahead)) {
-        return std::nullopt;
-    }
-    // Whatever is only beside the player comes after all that is ahead of it.
-    return std::max(away, 0.0F) + (ahead ? 0.0F : reach);
+simulation::Simulation::Ahead Play::what_is_ahead() const {
+    return simulation().what_is_ahead(heading_of_the_view().value_or(player().movement.heading()));
 }
 
-Play::Ahead Play::what_is_ahead(bool items_too) {
-    if (player().dead()) {
-        return {};
-    }
-    float nearest_so_far = std::numeric_limits<float>::infinity();
-    const auto is_nearest = [&](const std::optional<float>& away) {
-        const bool nearer = away && *away < nearest_so_far;
-        nearest_so_far = nearer ? *away : nearest_so_far;
-        return nearer;
-    };
-    Ahead ahead;
-    if (items_too) {
-        const auto& movement = player().movement;
-        float nearest_at_the_feet = at_the_feet;
-        std::optional<std::uint32_t> item_at_the_feet;
-        for (const auto& item : simulation().items().all()) {
-            if (!simulation().can_be_picked_up(item)) {
-                continue;
-            }
-            const auto offset = item.ground_item.position - movement.feet();
-            const float flat = std::hypot(offset.x, offset.z);
-            if (flat < nearest_at_the_feet && std::abs(offset.y) <= movement.body().height) {
-                nearest_at_the_feet = flat;
-                item_at_the_feet = item.id;
-            } else if (is_nearest(in_reach(item.ground_item.position, 0.0F))) {
-                ahead = {.item = item.id};
-            }
-        }
-        if (item_at_the_feet) {
-            return {.item = item_at_the_feet};
-        }
-    }
-    if (level_ != nullptr) {
-        for (const auto& usable : level_->usable_props()) {
-            if (is_nearest(in_reach(usable.sphere->centre, usable.sphere->radius))) {
-                ahead = {.prop = usable.object};
-            }
-        }
-    } else {
-        for (const auto& usable : overworld_->usable_props()) {
-            if (is_nearest(in_reach(usable.centre, usable.radius))) {
-                ahead = {.prop = usable.object};
-            }
-        }
-    }
-    const auto actors = simulation().actors();
-    for (std::size_t i = 0; i < actors.size(); ++i) {
-        const auto& actor = actors[i];
-        const bool lives = actor.is_seen() && !actor.life.dead();
-        if ((lives && is_nearest(in_reach(actor.middle(), actor.life.body().height / 2.0F))) ||
-            (actor.can_be_searched() && is_nearest(in_reach(actor.creature.position, actor.life.record_radius())))) {
-            ahead = {.creature = i};
-        }
-    }
-    return ahead;
+simulation::Simulation::Ahead Play::what_is_ahead(bool items_too) const {
+    return simulation().what_is_ahead(player().movement.heading(), items_too);
 }
 
 void Play::use(std::uint32_t prop) {
@@ -880,7 +818,7 @@ void Play::use_what_is_ahead() {
     } else if (!creature) {
         return;
     } else if (auto& actor = simulation().actors()[*creature]; !actor.life.dead()) {
-        actor.life.speak();
+        actor.life.script()->speak({.distance = 0.0F, .in_sight = true});
     } else if (std::exchange(searched_, creature) == creature) {
         for (auto left = actor.holds.size(); left > 0; --left) {
             take_from_the_body(0);

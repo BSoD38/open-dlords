@@ -27,6 +27,7 @@ odl_module(simulation
         spoken_lines.cpp
         summons.cpp
         walking.cpp
+        what_is_ahead.cpp
 )
 
 find_package(Threads REQUIRED)

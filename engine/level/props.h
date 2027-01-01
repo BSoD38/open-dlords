@@ -23,6 +23,8 @@ inline constexpr float world_units_per_level_unit = 16.0F;
 // Bit of the fourth option byte of a prop in a level's object file: the game leaves the prop
 // where the file has it.
 inline constexpr std::uint8_t prop_keeps_its_place = 0x02;
+// Another bit of the same byte: see `PlacedProp::used_unseen`.
+inline constexpr std::uint8_t prop_is_used_unseen = 0x01;
 
 // A prop of a level's object file, as the game creates it.
 struct PlacedProp {
@@ -47,6 +49,10 @@ struct PlacedProp {
     std::uint32_t object = 0;
     // Nobody can use it until an event says otherwise.
     bool unusable = false;
+    // The player can use it from its front only.
+    bool used_from_the_front = false;
+    // The player can use it without a clear line to it.
+    bool used_unseen = false;
 
     bool operator==(const PlacedProp&) const = default;
 };

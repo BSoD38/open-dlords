@@ -251,6 +251,19 @@ public:
     // called.
     void update(float seconds, double now, const std::optional<Target>& player);
 
+    // What the use key takes. At most one field is set.
+    struct Ahead {
+        // The number of a prop in the level.
+        std::optional<std::uint32_t> prop{};
+        // The id of an item in `items()`.
+        std::optional<std::uint32_t> item{};
+        // The index in `actors()` of an NPC to speak to or a corpse to search.
+        std::optional<std::size_t> creature{};
+
+        bool operator==(const Ahead&) const = default;
+    };
+    // For a player who stands where it is and faces `heading`. Empty for a dead one.
+    Ahead what_is_ahead(float heading, bool items_too = true) const;
     // The player character uses the prop with this number in the level. The player swings at a breakable prop. False
     // when nothing can happen.
     bool use(std::uint32_t object, double now);
@@ -549,16 +562,22 @@ private:
     struct StandingProp {
         // Its record of D6PROP.DAT.
         std::size_t kind = 0;
+        // `formats::PropRecord::Flag`.
+        std::uint32_t flags = 0;
         formats::Vec3 position;
         float heading = 0;
         float radius = 0;
         // Its own sound effect, 0 for none.
         std::int32_t sound = 0;
-        // How far over its position its sounds come from.
+        // How far its middle is over its position, where its sounds come from.
         float middle = 0;
+        // How far its middle is over its position for who looks at it, half of its height there.
+        float seen_middle = 0;
         // The world transform of its bone for items, if it has that bone.
         std::optional<model::Matrix> gem_base{};
         bool usable = true;
+        bool used_from_the_front = false;
+        bool used_unseen = false;
         // The place of its bone for effects, if it has that bone.
         std::optional<formats::Vec3> emit_base{};
     };

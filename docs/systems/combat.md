@@ -763,7 +763,7 @@ is 16,384 units a second, whatever shot or threw it.
 **It flies** straight (`0048c7c0`, Steam `004a3ae0`). Nothing pulls it down.
 
 - **The world stops it.** It lies there. An arrow, as all ammunition, is gone at once, and a
-  thrown weapon after 5 seconds.
+  thrown weapon after 5 seconds. Nobody can [pick it up](scene-logic.md#using-a-prop) meanwhile.
 - **It meets an object**, any but the creature that shot it, when its step comes within 128
   units of the triangles of that object's model as it is posed (`0050d4f0`). The roll
   [above](#a-missile) follows. A missile that hits or is blocked stays in its target for 15
@@ -1243,11 +1243,6 @@ leave out what the target, the difficulty and the statuses add, but for the stat
   calls `004acd10` in place of a swing.
 - The attacks of the body types, the steps aside and back and the rule by which a hit makes
   a creature step back are read from the code and were not compared with the running game.
-- Whether the Collector's Edition hands back a weapon that was thrown. The Steam release
-  refuses to pick up an item that flew (`004365b0`). The routine of the Collector's Edition
-  does not ask (`0042a810`), and it gives a new item for an object that has no instance, so a
-  weapon that is never used up could be picked up over and over. What finds the object ahead
-  of the player was not read.
 - The offset of the heading of a player's missile that flies at nobody (`006a3530`), which was
   not followed.
 - Whether a creature that dies with a shot under way still lets it go. Nothing that was read takes
@@ -1371,8 +1366,6 @@ Not as in the game:
   other, and monster 744 is not pushed when it dies.
 - A player that shoots shows no arrow in its hand, and one that throws keeps its weapon in sight.
 - The magic weapon of a creature never runs out of charges.
-- A weapon that was thrown cannot be picked up in the Collector's Edition either, which the
-  game was [not read](#open-points) to settle.
 - What a creature had that falls beside its body is whole, where the game leaves it as worn as it was.
 - A worn weapon also does less with the damage that a spell on it gives, where the Steam release
   asks for its condition only when no spell does (`0042b0d0`).

@@ -317,9 +317,18 @@ arrow of the player and the dots of the others on the minimap (steam `00477930`,
 
 [The compass](ui.md#the-compass) can be drawn, and nothing shows it yet. The names of the
 passages are [imported](../formats/scene-tables.md#the-names-of-passages). Of the rest of this
-page only [the pointer](#the-pointer-here) is built. The use key takes what is nearest within
-2,048 and ahead of the player, and asks neither for the angle nor for a clear line, so a name
-that follows it can be another than in the game.
+page only [the pointer](#the-pointer-here) is built.
+
+`Play::what_is_ahead` says what the use key takes now, for the heading that the use gives the
+player. `Simulation::what_is_ahead` chooses it by [the rules of the
+game](scene-logic.md#using-a-prop). Four things are not as there:
+
+- Of two things with the same sum, and of several items at the feet, the order here decides:
+  items, props, creatures, and of several items at the feet the one with the smallest sum.
+- The line to an item with an emitter goes to its usual height, not by its bounding sphere.
+- An attack at a prop that breaks passes items by.
+- Whether a corpse is there to search goes by the [rules of the loot](treasure.md), which a
+  player can choose apart from the version.
 
 ### The pointer here
 

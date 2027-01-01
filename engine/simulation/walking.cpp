@@ -41,7 +41,6 @@ constexpr float reach_beyond_the_radius = 512.0F;
 constexpr float turns_on_the_spot = 128.0F;
 constexpr float between_footings = 128.0F;
 constexpr float between_looks_at_the_ground = 512.0F;
-constexpr float near_the_top = 0.85F;
 
 constexpr float time_between_looks = 0.25F;
 // It gives up after it has been blocked for this long (1.5C `00496700`).
@@ -544,15 +543,15 @@ bool Paths::clear(const Vec3& from, const Vec3& to) const {
     return level::has_line_of_sight(*bsp_, from * units, to * units, obstacles_->doors());
 }
 
-bool Paths::sees(const Vec3& feet, float height, const Vec3& others_feet, float others_height) const {
+bool Paths::sees(const Vec3& feet, float height, const Vec3& others_feet, float others_height, float top) const {
     const auto between = [&](float share) {
         return std::pair(Vec3{feet.x, feet.y + height * share, feet.z},
                          Vec3{others_feet.x, others_feet.y + others_height * share, others_feet.z});
     };
     const auto [from, to] = between(0.5F);
     if (bsp_ != nullptr) {
-        const auto [top, others_top] = between(near_the_top);
-        return clear(from, to) || clear(top, others_top);
+        const auto [over_it, over_the_other] = between(top);
+        return clear(from, to) || clear(over_it, over_the_other);
     }
     const auto steps = std::ceil(distance(from, to) / between_looks_at_the_ground);
     for (float step = 1.0F; step < steps; ++step) {

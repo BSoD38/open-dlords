@@ -106,8 +106,10 @@ public:
     // Whether a full page lies over the game. Creatures and random encounters stand still behind it. What stops in a
     // conversation or at a lock needs no call.
     void set_behind_a_page(bool behind) { behind_a_page_ = behind; }
-    // Makes the player pick up the item at its feet, or else use the nearest thing in front of it: a prop, an item, a
-    // character to speak to, or a corpse to search. Using the corpse again while searching it takes everything.
+    // What the use key takes now. Ask again after each `advance`.
+    odl::simulation::Simulation::Ahead what_is_ahead() const;
+    // Makes the player use that: it works a prop, picks up an item, speaks to an NPC or searches a corpse. Using the
+    // corpse again while searching it takes everything.
     void use_what_is_ahead();
     // Opens or closes every door of the level.
     void move_doors();
@@ -306,21 +308,14 @@ private:
     void follow(float seconds, bool holds_the_swing);
     // Turns the player to face away from a camera that orbits it. Does nothing with the game's own camera.
     void face_the_view();
+    // The heading that this gives the player.
+    std::optional<float> heading_of_the_view() const;
     // Takes what the characters have said since the last update.
     void listen(float seconds);
     // Null when the player is not in a conversation.
     odl::simulation::NpcScript* talking();
-    // The distance to a sphere that the player can reach, in world units. Nothing when it is out of reach.
-    std::optional<float> in_reach(const odl::formats::Vec3& centre, float radius) const;
-    // The nearest thing that the player can use. At most one field is set.
-    struct Ahead {
-        std::optional<std::uint32_t> prop{};
-        // The id of an item on the ground.
-        std::optional<std::uint32_t> item{};
-        // The actor index of a creature to speak to or a corpse to search.
-        std::optional<std::size_t> creature{};
-    };
-    Ahead what_is_ahead(bool items_too = true);
+    // For an attack, which goes where the player itself faces.
+    odl::simulation::Simulation::Ahead what_is_ahead(bool items_too) const;
     void use(std::uint32_t prop);
     // Does to the lock or the trap what an outcome of the attempt says, and closes an attempt that is over.
     // `by_the_player` is false for what a Bash or the attempt that the player makes by itself comes to.

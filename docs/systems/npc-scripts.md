@@ -93,10 +93,12 @@ A player who uses an NPC raises event 12 (`act-inittalk`): the player is linked,
 handler runs. The one who is spoken to (`00494bf0`) is the best placed ahead of the player of
 those that
 
-- have a script, and are neither unseen nor in a conversation, nor have `bflag` 3 set;
+- have a script, are neither unseen nor provoked (byte 0x179 of the record is -1), and do not
+  have `bflag` 3 set;
 - are within 4,096 world units, one with a large radius from as much farther. A mimic (script
   139) has to be within 2,048, from where a chest can be opened;
-- are in a clear line, but for ten scripts that the code names.
+- are in a clear line, but for ten scripts that the code names, one of them (24) only while flag 1
+  of segment 36 is 1.
 
 It does not matter whether the NPC is dormant.
 

@@ -89,8 +89,10 @@ public:
     std::optional<std::vector<std::size_t>> route(std::size_t from, std::size_t to, Medium medium) const;
 
     // Whether one creature sees another (1.5C `0044e3a0`). In a level, nothing solid may be between their middles, or
-    // between points near their tops. On the overworld, the ground must not be between their middles.
-    bool sees(const formats::Vec3& feet, float height, const formats::Vec3& others_feet, float others_height) const;
+    // between points at `top` of their heights. On the overworld, the ground must not be between their middles.
+    static constexpr float near_the_top = 0.85F;
+    bool sees(const formats::Vec3& feet, float height, const formats::Vec3& others_feet, float others_height,
+              float top = near_the_top) const;
     // The first point where the line from `from` to `to` meets a solid of the level, the ground of the overworld or a
     // prop. Nothing when the line is clear.
     std::optional<formats::Vec3> meets(const formats::Vec3& from, const formats::Vec3& to) const;

@@ -659,11 +659,22 @@ RELEASE_TEST_CASE("game data: the play scene has the player go about with the ca
             play->move_doors();
             play->advance(frame, {});
             CHECK(std::as_const(*play).simulation().doors().are_open() == level.has_value());
-            // The inn's exit is ahead, and using it runs an event that sends the player to the overworld.
+            // Using the inn's exit runs an event that sends the player to the overworld. The player backs towards it
+            // until the use key finds it.
             if (level) {
                 const float heading = play->player().movement.heading();
                 REQUIRE(play->level() != nullptr);
                 const auto inn = play->level()->place;
+                const auto walk_to_a_door = [&](const Controls::Input& walking) {
+                    CHECK(!play->what_is_ahead().prop);
+                    for (int i = 0; i < 300 && !play->what_is_ahead().prop; ++i) {
+                        play->advance(frame, walking);
+                    }
+                    REQUIRE(play->what_is_ahead().prop);
+                };
+                Controls::Input backwards;
+                backwards.steering.back = true;
+                walk_to_a_door(backwards);
                 play->use_what_is_ahead();
                 play->advance(frame, {});
                 CHECK(play->level() == nullptr);
@@ -672,9 +683,7 @@ RELEASE_TEST_CASE("game data: the play scene has the player go about with the ca
                 CHECK(!play->player().movement.in_the_air());
                 CHECK(drawn() != before);
                 // It faces the inn out there as it did the room, and the door takes it back in.
-                for (int i = 0; i < 80; ++i) {
-                    play->advance(frame, input);
-                }
+                walk_to_a_door(input);
                 play->use_what_is_ahead();
                 play->advance(frame, {});
                 REQUIRE(play->level() != nullptr);
@@ -4446,15 +4455,20 @@ RELEASE_TEST_CASE("game data: in the play scene a chest of a level that the play
         const double opened_at = opening_started();
         CHECK(opened_at >= 0.0);
 
-        // Nothing comes of the uses that follow: the chest neither shuts nor opens again, and what it dropped lies
-        // where it fell.
         const auto dropped = [&] {
             return std::ranges::count_if(simulation.items().all(),
                                          [](const auto& item) { return item.ground_item.object == 0; });
         };
+        CHECK(dropped() > 0);
+        // The key first picks up what fell nearer to the player than the chest.
+        for (int picks = 0; picks < 20 && play->what_is_ahead().item; ++picks) {
+            play->use_what_is_ahead();
+            wait(1);
+        }
+        // Nothing comes of the uses that follow: the chest neither shuts nor opens again, and drops nothing more.
         const auto lying = dropped();
-        CHECK(lying > 0);
         for (int use = 0; use < 3; ++use) {
+            REQUIRE(play->what_is_ahead().prop == chest);
             play->use_what_is_ahead();
             wait(30);
             CHECK(play->lock() == nullptr);

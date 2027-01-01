@@ -100,14 +100,6 @@ public:
     const simulation::Simulation* simulation() const { return simulation_ ? &*simulation_ : nullptr; }
     Effects& effects() { return effects_; }
     const Effects& effects() const { return effects_; }
-    // A prop placed by hand, with its bounding sphere in world units.
-    struct PlacedProp {
-        std::uint32_t object = 0;
-        formats::Vec3 centre;
-        float radius = 0;
-    };
-    // The props of the loaded blocks that a player character can use now.
-    std::vector<PlacedProp> usable_props() const;
     void use(std::uint32_t object);
     // Of the props of the loaded blocks, where the props are now.
     std::vector<level::PropSound> prop_sounds() const;

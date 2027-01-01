@@ -119,6 +119,11 @@ public:
     void update(float seconds, const Situation& situation);
     // The player speaks to the NPC. False when they are out of reach or it does not listen.
     bool speak(const Player& player);
+    // What that goes by: whether it listens at all, how near the player has to be, in world units, and whether it
+    // hears one that it does not see.
+    bool listens() const;
+    float hears_within() const;
+    bool hears_unseen() const;
     // Whether attacks can hit it. The script of one that cannot be hit is still told of each attack (1.5C `00418600`).
     bool can_be_struck() const;
     void be_attacked() { state_.attacked = true; }

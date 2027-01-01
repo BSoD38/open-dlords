@@ -104,20 +104,42 @@ a flag number. Those with no flag of their own hold 0, a flag nothing writes.
 ## Using a prop
 
 A player character can use any prop near them whose [record](../formats/data-tables.md) has
-flag `0x04` (`00417b50`), and it need not be drawn: 75 of the 368 switches of the levels
-never are, such as the lock of a door. The reach is 2,048 world units, and 4,096 to speak to
-an NPC. Of those in reach with a clear line to them, the game takes the one with the
-smallest sum of distance and angle from where the player looks, 1,024 to a full turn. Four
-things change that (`00494bf0`):
+flag `0x04` (`00417b50`, Steam `0041d900`), and it need not be drawn: 75 of the 368 switches
+of the levels never are, such as the lock of a door. The props compete with the items on the
+ground, with the [NPCs](npc-scripts.md#who-can-be-spoken-to) and, in Steam, with the
+[corpses that hold something](treasure.md). The game takes one thing of all these
+(`00494bf0`, Steam `004aa4a0`): the one with the smallest sum of distance and angle from where
+the player looks, 1,024 to a full turn. No angle is too large. What is behind the player counts
+512 more than what is ahead. Of two with the same sum it takes the one that its list has first.
+
+**The distance** (`004178b0`, Steam `0041d600`) is at most 2,048 world units to a prop or an
+item, and 4,096 to an NPC or a corpse. It goes from the feet of the player to the position of
+the thing, along the ground. The height counts only where the two do not overlap: the player
+reaches from its feet to 1,536 over them for a prop or an item and no higher than its feet for a
+creature, and a prop is twice as tall as the half height of its record, which is 512 without
+flag `0x02`. What the radius of a creature or of the prop's record has over 512 is taken off,
+but for a prop that nothing collides with (flag `0x80000`): the player has to come within 2,048
+of the middle of such a door, however wide it is.
+
+**The line** (`00494140`, Steam `004a9700`) is clear when nothing solid of the level, doors
+included, is between the middles of the two or between their tops. Props never block it. On the
+overworld only the ground between the middles does. The middle of a prop is its half height
+over its position. For a prop with [an emitter](carried-emitters.md) it is the radius of its
+model's [bounding sphere](model-drawing.md#the-lights-of-an-object) instead. That is how a
+player can use the gate of kind 284, whose record is taller than the room that it stands in.
+
+Four things change the choice:
 
 - An item on the ground less than 512 units away goes before everything else.
-- A prop with object flag `0x20000` can only be used from its front: from up to 90° to
-  either side of where it faces, or up to 34° in segment 46.
+- A container (record flag `0x10`) and a prop with object flag `0x20000` can only be used from
+  the front: from up to 90° to either side of where they face, or up to 34° in segment 46.
 - A prop with object flag `0x100000` needs no clear line.
-- A prop or an item with object flag `0x40000` cannot be used at all.
+- A prop or an item with object flag `0x40000` cannot be used at all. An item that was shot or
+  thrown has it from then on (`0048c4e0`).
 
 The flags come from [the options of a placed prop](../formats/level.md#props), and [an
-event](carried-emitters.md#an-event-changes-a-prop) sets and clears the last.
+event](carried-emitters.md#an-event-changes-a-prop) sets and clears the last. Props of kind
+504 that stand on the overworld have `0x100000` too (`00530c70`, Steam `005628d0`).
 
 The prop then does what its records say: its [trap](#traps) first, as long as that is
 armed, or else its [switch](#switches). [One that breaks](prop-animation.md#a-prop-that-breaks)

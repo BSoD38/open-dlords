@@ -101,7 +101,9 @@ of the ten slots. The Collector's Edition lets every item of the ten slots fall 
 with one of two flags of the slot, 0x01 and 0x40 (`0053dd80`).
 
 Two seconds after its death the body can be searched: using it opens a window with what it
-holds. Blue stars rise over it, and it stays for as long as it holds anything.
+holds. The use key [finds it](scene-logic.md#using-a-prop) within 4,096 and in a clear line, as
+it does an NPC (`0041d900`). Blue stars rise over it, and it stays for as long as it holds
+anything.
 
 A body lies there for 5 seconds in the Collector's Edition (`0041ba50`). In the Steam release it
 does for 15 (`00427eb0`), which begin once it holds nothing.

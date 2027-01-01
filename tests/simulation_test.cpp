@@ -3655,14 +3655,260 @@ TEST_CASE("the dead leave what they had as in the version that the rules of the 
         // anything and for 15 seconds more.
         world.live(6.0F, 0.5F);
         CHECK(victim.is_seen() == steam_loot);
+        CHECK(world.simulation->what_is_ahead(0.0F).creature.has_value() == steam_loot);
+        CHECK(world.simulation->what_is_ahead(0.0F).item.has_value() == !steam_loot);
         while (!victim.holds.empty()) {
             REQUIRE(world.simulation->take_from(victim, 0));
         }
+        CHECK(!world.simulation->what_is_ahead(0.0F).creature);
         world.live(6.0F, 0.5F);
         CHECK(victim.is_seen() == steam_loot);
         world.live(10.0F, 0.5F);
         CHECK(!victim.is_seen());
     }
+}
+
+namespace {
+
+// The player stands at `feet` and faces +z. Places are in world units from there.
+struct WorldToUse : WorldWithTreasure {
+    using Ahead = simulation::Simulation::Ahead;
+
+    Vec3 feet = creature_at(-1500, 0, 0).position;
+    data::SceneRules rules;
+
+    WorldToUse() { begin(false); }
+    void stand() {
+        simulation->set_player({30, feet, 0.0F, actions});
+        simulation->player()->character = &character;
+    }
+    simulation::ModelledProp prop_at(std::uint32_t object, const Vec3& place, std::uint32_t of_flags = 0) const {
+        auto made = prop(object, of_flags | PropRecord::Usable);
+        made.prop.position = feet + place;
+        return made;
+    }
+    // What the player uses of these props alone.
+    Ahead ahead_of(const std::vector<simulation::ModelledProp>& props) {
+        begin(false);
+        stand();
+        simulation->add_props(props);
+        return simulation->what_is_ahead(0.0F);
+    }
+    std::uint32_t lay(std::uint16_t item, const Vec3& place) {
+        simulation->add_items(std::vector{*level::ground_item(item, feet + place, {}, items, item_models).item});
+        return simulation->items().all().back().id;
+    }
+    std::size_t add_npc(const Vec3& place, std::int32_t number = 0, const ScriptBuilder& script = ScriptBuilder(),
+                        std::int16_t radius = 0) {
+        level::Creature creature;
+        creature.position = feet + place;
+        creature.number = 100 + static_cast<std::uint32_t>(simulation->actors().size());
+        auto kind = monster();
+        kind.radius = radius;
+        kind.speed = 0;
+        const auto added = simulation->add_creature(
+            creature, kind, simulation::NpcScript(ScriptBuilder(script).then(0xFF).code, 0, number), actions);
+        REQUIRE(added);
+        return *added;
+    }
+};
+
+using Ahead = WorldToUse::Ahead;
+
+} // namespace
+
+TEST_CASE("the use key takes the prop with the lowest sum of distance and angle, wherever that is") {
+    WorldToUse world;
+    const auto ahead = world.prop_at(1, {0, 0, 1000});
+    CHECK(world.ahead_of({ahead}) == Ahead{.prop = 1});
+    // An eighth of a turn to the side counts as 128 units.
+    CHECK(world.ahead_of({ahead, world.prop_at(2, {600, 0, 600})}) == Ahead{.prop = 2});
+    CHECK(world.ahead_of({ahead, world.prop_at(2, {630, 0, 630})}) == Ahead{.prop = 1});
+    // Half a turn counts as 512.
+    CHECK(world.ahead_of({ahead, world.prop_at(2, {0, 0, -480})}) == Ahead{.prop = 2});
+    CHECK(world.ahead_of({ahead, world.prop_at(2, {0, 0, -500})}) == Ahead{.prop = 1});
+    CHECK(world.ahead_of({world.prop_at(2, {0, 0, -2000})}) == Ahead{.prop = 2});
+
+    // At a tie the first one stays.
+    CHECK(world.ahead_of({world.prop_at(2, {-300, 0, 900}), world.prop_at(1, {300, 0, 900})}) == Ahead{.prop = 1});
+
+    CHECK(world.ahead_of({world.prop_at(1, {0, 0, 1500}), world.prop_at(2, {1500, 0, 0})}) == Ahead{.prop = 1});
+    CHECK(world.simulation->what_is_ahead(256.0F) == Ahead{.prop = 2});
+    world.character.hit_points = 0;
+    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{});
+}
+
+TEST_CASE("the use key reaches 2,048 units, and as much farther for a wide prop as its radius is over 512") {
+    WorldToUse world;
+    const auto reaches = [&](const Vec3& place, std::uint32_t of_flags = 0, float radius = 0.0F) {
+        auto prop = world.prop_at(1, place, of_flags);
+        prop.kind.radius = radius;
+        prop.kind.height = 512.0F;
+        return world.ahead_of({prop}) == Ahead{.prop = 1};
+    };
+    CHECK(reaches({0, 0, 2040}));
+    CHECK(!reaches({0, 0, 2060}));
+    CHECK(!reaches({0, 0, 2060}, PropRecord::Sized, 512.0F));
+    CHECK(reaches({0, 0, 3000}, PropRecord::Sized, 1512.0F));
+    CHECK(!reaches({0, 0, 3000}, PropRecord::Sized | PropRecord::Passable, 1512.0F));
+    CHECK(!reaches({0, 0, 3000}, 0, 1512.0F));
+    // The player reaches 1,536 units up, and the prop is 1,024 high.
+    CHECK(reaches({0, 1500, 2040}));
+    CHECK(!reaches({0, 2000, 2040}));
+    CHECK(reaches({0, -1000, 2040}));
+    CHECK(!reaches({0, -1500, 2040}));
+}
+
+TEST_CASE("the use key passes by a prop behind a wall, and one that is not to be used so") {
+    WorldToUse world;
+    world.feet = creature_at(-50, 0, 0).position;
+    const float through_the_wall = 100.0F * units;
+    auto behind = world.prop_at(1, {through_the_wall, 0, 0});
+    const auto farther = world.prop_at(2, {0, 0, -1900});
+    CHECK(world.ahead_of({behind, farther}) == Ahead{.prop = 2});
+    behind.prop.used_unseen = true;
+    CHECK(world.ahead_of({behind, farther}) == Ahead{.prop = 1});
+
+    auto unusable = world.prop_at(1, {0, 0, 500});
+    unusable.prop.unusable = true;
+    CHECK(world.ahead_of({unusable, farther}) == Ahead{.prop = 2});
+    auto no_use = world.prop_at(1, {0, 0, 500});
+    no_use.kind.flags = 0;
+    CHECK(world.ahead_of({no_use, farther}) == Ahead{.prop = 2});
+
+    auto barrel = world.prop_at(1, {0, 0, 500}, PropRecord::Breakable);
+    CHECK(world.ahead_of({barrel, farther}) == Ahead{.prop = 1});
+    world.simulation->props()[0].turn(true, world.now);
+    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.prop = 2});
+}
+
+TEST_CASE("the use key sees a prop with an emitter by the bounding sphere of its model, and any other by its height") {
+    WorldToUse world;
+    // All over a height of 3,000 units is solid.
+    world.bsp.planes.push_back({{0, 1, 0}, 3000.0F / units, 1});
+    world.bsp.nodes[0].plane = static_cast<std::int32_t>(world.bsp.planes.size() - 1);
+    world.bsp.nodes[0].children = {-1, -2};
+    auto gate = world.prop_at(1, {0, 0, 1000}, PropRecord::Sized);
+    gate.kind.height = 4096.0F;
+    model::Drawable drawable;
+    drawable.models.push_back({"gate", {}});
+    model::Mesh mesh;
+    mesh.vertices.resize(3);
+    mesh.vertices[1].position = {0, 0, 200};
+    mesh.vertices[2].position = {0, 200, 0};
+    drawable.meshes.push_back(mesh);
+    gate.model.drawable = &drawable;
+    CHECK(world.ahead_of({gate}) == Ahead{});
+    gate.kind.emitter = 1;
+    CHECK(world.ahead_of({gate}) == Ahead{.prop = 1});
+}
+
+TEST_CASE("a container and a prop that says so are used from the front, which is narrower in segment 46") {
+    WorldToUse world;
+    const auto is_used = [&](float heading, std::uint32_t of_flags, bool from_the_front, std::size_t in_segment = 5) {
+        auto prop = world.prop_at(1, {0, 0, 1000}, of_flags);
+        prop.prop.angles.y = heading;
+        prop.prop.used_from_the_front = from_the_front;
+        world.ahead_of({prop});
+        world.simulation->set_scene_rules(world.rules, in_segment);
+        return world.simulation->what_is_ahead(0.0F) == Ahead{.prop = 1};
+    };
+    // At 512 it faces the player.
+    for (const bool is_container : {false, true}) {
+        CAPTURE(is_container);
+        const std::uint32_t of_flags = is_container ? std::uint32_t{PropRecord::Container} : 0U;
+        CHECK(is_used(512.0F, of_flags, !is_container));
+        CHECK(is_used(512.0F - 250.0F, of_flags, !is_container));
+        CHECK(!is_used(512.0F - 260.0F, of_flags, !is_container));
+        CHECK(!is_used(0.0F, of_flags, !is_container));
+        CHECK(is_used(512.0F + 90.0F, of_flags, !is_container, 46));
+        CHECK(!is_used(512.0F + 100.0F, of_flags, !is_container, 46));
+    }
+    CHECK(is_used(0.0F, 0, false));
+}
+
+TEST_CASE("an item at the feet goes before everything else, and one farther away counts as a prop does") {
+    WorldToUse world;
+    const auto crate = world.prop_at(1, {0, 0, 700});
+    world.ahead_of({crate});
+    const auto farther = world.lay(world.sword, {0, 0, 750});
+    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.prop = 1});
+    const auto nearer = world.lay(world.sword, {0, 0, 650});
+    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.item = nearer});
+    CHECK(world.simulation->what_is_ahead(0.0F, false) == Ahead{.prop = 1});
+    world.lay(world.altar, {0, 0, -100});
+    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.item = nearer});
+    const auto at_the_feet = world.lay(world.potion, {0, 0, -500});
+    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.item = at_the_feet});
+    const auto before_the_feet = world.lay(world.key, {0, 0, 300});
+    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.item = before_the_feet});
+    for (const auto id : {before_the_feet, at_the_feet, nearer}) {
+        CHECK(world.simulation->pick_up(id));
+    }
+    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.prop = 1});
+    CHECK(world.simulation->items().find(farther) != nullptr);
+
+    // At a tie an item goes before a prop.
+    world.ahead_of({crate});
+    const auto beside_it = world.lay(world.sword, {0, 0, 700});
+    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.item = beside_it});
+
+    world.feet = creature_at(-20, 0, 0).position;
+    world.ahead_of({});
+    world.lay(world.sword, {480, 0, 0});
+    CHECK(world.simulation->what_is_ahead(256.0F) == Ahead{});
+}
+
+TEST_CASE("the use key finds an NPC within 4,096 units that listens and that nothing has provoked") {
+    constexpr std::uint8_t set_bit = 0x69, attack = 0x14;
+    const auto finds = [&](const Vec3& place, std::int32_t number = 0, const ScriptBuilder& script = ScriptBuilder(),
+                           std::int16_t radius = 0) {
+        WorldToUse world;
+        world.stand();
+        const auto npc = world.add_npc(place, number, script, radius);
+        world.live(frame);
+        const auto ahead = world.simulation->what_is_ahead(0.0F);
+        CHECK((ahead == Ahead{} || ahead == Ahead{.creature = npc}));
+        return ahead.creature.has_value();
+    };
+    CHECK(finds({0, 0, 4090}));
+    CHECK(!finds({0, 0, 4100}));
+    CHECK(finds({0, 0, 5000}, 0, ScriptBuilder(), 1512));
+    CHECK(finds({0, 0, 2040}, 139));
+    CHECK(!finds({0, 0, 2060}, 139));
+    CHECK(!finds({0, 0, 1000}, 0, ScriptBuilder().then(set_bit, {3, 1})));
+    CHECK(!finds({0, 0, 1000}, 0, ScriptBuilder().then(attack)));
+
+    WorldToUse world;
+    world.stand();
+    world.add(creature_at(-1500, 50, 1));
+    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{});
+    const auto crate = world.prop_at(1, {0, 0, 1000});
+    world.simulation->add_props(std::vector{crate});
+    const auto npc = world.add_npc({0, 0, 990});
+    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.creature = npc});
+    world.feet.z -= 2000.0F;
+    world.stand();
+    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.creature = npc});
+    world.feet.z += 5500.0F;
+    world.stand();
+    CHECK(world.simulation->what_is_ahead(512.0F) == Ahead{.creature = npc});
+}
+
+TEST_CASE("the use key finds the NPCs of a few scripts behind a wall") {
+    const auto finds = [&](std::int32_t number, bool flag = false) {
+        WorldToUse world;
+        world.feet = creature_at(-50, 0, 0).position;
+        world.stand();
+        world.flags.set(36, 1, flag ? 1 : 0);
+        world.add_npc({100.0F * units, 0, 0}, number);
+        return world.simulation->what_is_ahead(256.0F).creature.has_value();
+    };
+    CHECK(!finds(0));
+    CHECK(finds(90));
+    CHECK(!finds(8));
+    CHECK(!finds(24));
+    CHECK(finds(24, true));
 }
 
 TEST_CASE("a player moves as in the version that the rules of the movement are of, from the next update on") {
