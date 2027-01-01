@@ -69,7 +69,8 @@ At the end of this phase the whole game can be played in either version.
   scripts. The story can be played from the messenger at the start to the sewer under Fargrove.
 - **Saved games:** [several for each character](formats/engine-saves.md#the-files-of-the-saved-games), with a name, a time and
   a screenshot. They remember what happened in every segment. Saved games of the original can be loaded.
-- **Sound:** [doors, props, events, the interface, ambience, speech and music](systems/audio.md).
+- **Sound:** [footsteps, voices, attacks, spells, doors, props, events, the interface, ambience, speech and
+  music](systems/audio.md).
 - **The interface:** [see below](#the-interface).
 
 ### What is left
@@ -87,9 +88,9 @@ At the end of this phase the whole game can be played in either version.
       unnoticed ([details](systems/npc-scripts.md#instructions))
 - [ ] **Melee skills:** Sneak, Backstab, Critical Strike, Inflict Wounds and Crushing Blow
       ([details](systems/combat/engine.md))
-- [ ] **Bows and throwing:** the arrow in the player's hand, missiles that stick in their target, and the sounds
+- [ ] **Bows and throwing:** the arrow in the player's hand, and missiles that stick in their target
       ([details](systems/combat/engine.md))
-- [ ] **Creatures:** footsteps, the text and the fade when a creature steals, and fighting other creatures without a
+- [ ] **Creatures:** the text and the fade when a creature steals, and fighting other creatures without a
       script asking for it ([details](systems/creature-behaviour.md#what-this-engine-does))
 - [ ] **Items:** revival, ammunition, repairs, the texts of items, what gear adds to critical hits, power and influence,
       and items that fly to where they fall ([details](systems/treasure.md#what-this-engine-does))
@@ -102,7 +103,8 @@ At the end of this phase the whole game can be played in either version.
       an event sends to a level where the player is not
       ([details](systems/random-encounters.md#what-this-engine-does))
 - [ ] **Saved games:** NPCs and what they carry, saving under a name, and an autosave
-- [ ] **Sound:** animations, attacks, spells, effects and voices ([details](systems/audio.md#what-is-done-and-what-is-not))
+- [ ] **Sound:** what waits for other systems, such as shops, mounts, the time spell and the main menu
+      ([details](systems/audio.md#what-is-done-and-what-is-not))
 - [ ] **Video playback**
 - [ ] **More than one player character**
 - [ ] **[Multiplayer](systems/multiplayer.md)** between copies of this engine
@@ -125,7 +127,7 @@ The keys of the quick slots already work, but the player cannot see or fill the 
 
 ## Phase 4: beyond the original
 
-- [ ] **Mix the versions freely.** Movement, random encounters, locks and loot can already follow
+- [ ] **Mix the versions freely.** Movement, random encounters, locks, loot and music can already follow
       either version's rules ([details](systems/rulesets.md)). Combat, spells and levelling cannot yet
 - [ ] **Fix the original's faults**, each with a setting. [The list](original-faults.md) says what is wrong and what is
       fixed so far

@@ -128,7 +128,7 @@ Not as in the game:
   - A missile starts 0.75 of the creature's height up, not in its hand.
   - It meets a cylinder round a creature or player, not the triangles of a model.
   - Items 324 and 356 push the player only.
-  - A missile does not stay in the target that it hits, and makes no sound.
+  - A missile does not stay in the target that it hits.
   - A missile that is in the air is not saved with the game.
   - A missile is always aimed at 0.75 of its target's height.
   - A prop stops a missile as the world does.

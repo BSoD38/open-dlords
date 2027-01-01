@@ -1,7 +1,7 @@
 # Audio
 
-This page explains how the two versions play sounds, speech and music, and how this engine does it. Most
-[steps](#what-is-done-and-what-is-not) of the engine's audio are built.
+This page explains how the two versions play sounds, speech and music, and how this engine does it. [What is
+left](#what-is-done-and-what-is-not) waits for other systems, or is an idea of our own.
 
 Both versions use the same library, the Miles Sound System 6.6.
 
@@ -609,15 +609,16 @@ buses, and its licence is the LGPL.
 
 ### What is done and what is not
 
-Steps 1 to 3 and 6 to 8 are done. The window that Pause opens has the five volumes, and a button that plays a cue by its
-number.
+All steps but the last are done. The window that Pause opens has the five volumes, and a button that plays a cue by its
+number. What no system of this engine causes yet is silent: see [casts and effects](#casts-and-effects) and [the
+interface](#interface).
 
 | Step | What | After |
 |---|---|---|
 | 1 | Library, `MONSOUND.DAT`, sound library, mixer, the five volumes and their sliders under Pause | |
 | 2 | Sound requests; opcodes 68, 113, 38, 78, 97, 94, 76 and 64; doors; `playsfx`, `playefx` | 1 |
 | 3 | Loops: props, carried emitters, the player in a liquid, the time spell. Ambience | 1 |
-| 4 | Animation sounds: the import of the table, the footsteps, the shake of the camera | 2 |
+| 4 | Animation sounds: the import of the table, the footsteps, the dust at the feet | 2 |
 | 5 | Voices of the creatures and the player; attacks, casts and effects | 2 |
 | 6 | Speech, and the pace of a conversation | 1 |
 | 7 | Music of both versions | 1 |
@@ -626,5 +627,4 @@ number.
 
 ## Open points
 
-- Groups 8 and up of `D6MONSND.DAT`.
-- The cues of attacks and of the code of effects are not all listed.
+- Groups 10 and up of `D6MONSND.DAT`.
