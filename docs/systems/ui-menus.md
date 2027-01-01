@@ -80,7 +80,7 @@ any whose script has [`bflag`](npc-scripts.md) 1 set. Only the latter then go ab
   window counts, whatever its skin: the quests, the pack, the spells, the character. In a game of
   Steam none of these does. In both the saved games and the new character count, as they stand in for
   the menu.
-- The window of the settings that F1 opens holds nobody, as the keys stay with the player.
+- The window of the settings that Pause opens holds nobody, as the keys stay with the player.
 
 ## The boxes of the Collector's Edition
 

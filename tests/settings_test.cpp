@@ -47,6 +47,8 @@ TEST_CASE("Settings") {
             CHECK(settings.keys.contains(action));
         }
         CHECK(settings.keys.find("forward")->second == Keys{"W", "Up"});
+        CHECK(settings.keys.find("quick_save")->second == Keys{"Insert"});
+        CHECK(settings.keys.find("quick_load")->second == Keys{"Home"});
     }
     SUBCASE("come back from their JSON as they were") {
         Settings settings;

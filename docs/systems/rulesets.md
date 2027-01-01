@@ -3,7 +3,7 @@
 The Collector's Edition and the Steam release do not play by the same rules. A game goes by those
 of the version that is played, but for four groups of rules that the player can take from either
 version. They are the `rules` of [`settings.json`](../formats/configuration.md#what-the-code-here-does),
-and the window that F1 opens has a list for each.
+and the window that Pause opens has a list for each.
 
 | Group | What it covers | Asked of the other version |
 |---|---|---|

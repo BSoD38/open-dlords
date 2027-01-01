@@ -385,11 +385,11 @@ block button `block`, and the change of weapons `swap_weapon`. It has these besi
 | Left button | Swings at what is ahead, as the action button does |
 | Right button | Raises the guard, as the block button does |
 | F | Opens or shuts the doors of the level, all of them |
-| F5, F9 | [Saves, and loads](../formats/engine-saves.md#what-the-game-program-does) what the player has saved |
+| Insert, Home | [Saves, and loads](../formats/engine-saves.md#what-the-game-program-does) what the player has saved |
 | L, I, B | Open and shut the list of quests, of what the character carries, and of [its spells](#the-windows) |
 | R | Casts the spell that it cast last (`cast` in the settings) |
 | Tab | Makes the next foe ahead [the target](ui-hud.md#who-is-the-target) in Steam (`cycle_target` in the settings) |
-| F1 | Opens and shuts [the window of the settings](#the-windows) |
+| Pause | Opens and shuts [the window of the settings](#the-windows) |
 | Escape | Shuts a window or ends a conversation, clears [the target](ui-hud.md#who-is-the-target) in Steam, and leaves when there is none |
 
 ### The windows
@@ -403,7 +403,7 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   NPC. The world goes on behind it, [but for the
   creatures](ui-menus.md#what-stands-still-meanwhile).
 - **The saved games** of all NPCs, with the level of each and when it was saved, for a player that
-  F9 finds no saved game of.
+  Home finds no saved game of.
 - **A conversation** opens when an NPC has something to say to the player: what it has
   said, then *Continue* (Space or Enter) after a message outside a conversation, the replies to a
   question, or the topics that the player can ask about, those asked before in grey, and
@@ -434,7 +434,7 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   [bends over the prop](scene-logic.md#the-screen-of-a-lock-or-a-trap) meanwhile. This window is
   for who asks for the plain part in the settings: unasked, a game has [the lock
   screen](ui.md#the-lock-screen) of its version.
-- **The settings**, with F1: fullscreen and the resolution, the volumes, a button that plays a
+- **The settings**, with Pause: fullscreen and the resolution, the volumes, a button that plays a
   [sound](audio.md) by its number, a box for each of the fixes, the version
   that each [group of rules](rulesets.md) is of, the
   skin of each [part of the UI](ui.md#which-part-shows-a-role) that has more than one, and a box for
@@ -446,7 +446,7 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   unless the settings ask for the plain ones. The player picks up what lies at its feet, or ahead of
   it, with the key that uses things.
 - **The hit points** of the player, at the lower left, and its breath once it has spent some. Once
-  it is dead that says so: F9 goes back to the saved game, and F5 saves none. With [the status
+  it is dead that says so: Home goes back to the saved game, and Insert saves none. With [the status
   bar](ui.md#the-status-bar) or [the player frame](ui.md#the-player-frame), one of which a game
   has unless the settings ask for the plain vitals, the line has the breath alone, and that only
   in a game of Steam that has no player frame, which shows the breath itself.

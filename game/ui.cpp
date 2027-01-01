@@ -554,7 +554,7 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && !ImGui::GetIO().WantTextInput) {
         const auto key = event.key.scancode;
         const auto asked_for = window_of(key);
-        if (key == SDL_SCANCODE_F1 || (key == SDL_SCANCODE_ESCAPE && settings_open_)) {
+        if (key == SDL_SCANCODE_PAUSE || (key == SDL_SCANCODE_ESCAPE && settings_open_)) {
             settings_open_ = !settings_open_;
             return true;
         }
@@ -1250,7 +1250,7 @@ void Ui::show_vitals(const Play& play) const {
                 std::to_string(play.max_breath());
     }
     if (plain(Role::Vitals) && play.player().dead()) {
-        text += ". Dead: F9 goes back to the saved game.";
+        text += ". Dead: Home goes back to the saved game.";
     }
     if (text.empty()) {
         return;

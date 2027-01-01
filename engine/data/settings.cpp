@@ -54,8 +54,8 @@ const std::array<DefaultKeys, 21>& default_keys() {
         {"camera_nearer", {"Delete"}},
         {"camera_farther", {"End"}},
         {"menu", {"Escape"}},
-        {"quick_save", {"F5"}},
-        {"quick_load", {"F9"}},
+        {"quick_save", {"Insert"}},
+        {"quick_load", {"Home"}},
     }};
     return keys;
 }

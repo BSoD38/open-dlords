@@ -406,11 +406,12 @@ and its licence is the LGPL.
 
 ### The steps
 
-Steps 1 to 3 and 6 to 8 are done. F1 has the five volumes, and a button that plays a cue by its number.
+Steps 1 to 3 and 6 to 8 are done. The window that Pause opens has the five volumes, and a button
+that plays a cue by its number.
 
 | Step | What | After |
 |---|---|---|
-| 1 | Library, `MONSOUND.DAT`, sound library, mixer, the five volumes and their sliders under F1 | |
+| 1 | Library, `MONSOUND.DAT`, sound library, mixer, the five volumes and their sliders under Pause | |
 | 2 | Sound requests; opcodes 68, 113, 38, 78, 97, 94, 76 and 64; doors; `playsfx`, `playefx` | 1 |
 | 3 | Loops: props, carried emitters, the player in a liquid, the time spell. Ambience | 1 |
 | 4 | Animation sounds: the import of the table, the footsteps, the shake of the camera | 2 |

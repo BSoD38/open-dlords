@@ -387,8 +387,8 @@ TEST_CASE("a jump is asked for once, a player always runs, and a key does what t
     CHECK(controls.handle(key(SDL_SCANCODE_TAB, true)) == Controls::Command::CycleTarget);
     CHECK(controls.handle(key(SDL_SCANCODE_TAB, true, true)) == Controls::Command::None);
     CHECK(controls.handle(key(SDL_SCANCODE_ESCAPE, true)) == Controls::Command::Menu);
-    CHECK(controls.handle(key(SDL_SCANCODE_F5, true)) == Controls::Command::Save);
-    CHECK(controls.handle(key(SDL_SCANCODE_F9, true)) == Controls::Command::Load);
+    CHECK(controls.handle(key(SDL_SCANCODE_INSERT, true)) == Controls::Command::Save);
+    CHECK(controls.handle(key(SDL_SCANCODE_HOME, true)) == Controls::Command::Load);
     controls.handle(key(SDL_SCANCODE_DELETE, true));
     controls.handle(key(SDL_SCANCODE_END, true));
     controls.handle(key(SDL_SCANCODE_DELETE, false));
@@ -398,11 +398,11 @@ TEST_CASE("a jump is asked for once, a player always runs, and a key does what t
     data::Settings settings;
     settings.keys["use"] = {"E"};
     settings.keys["forward"] = {"Keypad 8"};
-    settings.keys["menu"] = {"F9"};
+    settings.keys["menu"] = {"Home"};
     settings.keys["back"] = {"Q"};
     settings.keys["swap_weapon"] = {"Tab"};
     Controls others(settings);
-    CHECK(others.handle(key(SDL_SCANCODE_F9, true)) == Controls::Command::Menu);
+    CHECK(others.handle(key(SDL_SCANCODE_HOME, true)) == Controls::Command::Menu);
     CHECK(others.handle(key(SDL_SCANCODE_E, true)) == Controls::Command::Use);
     CHECK(others.handle(key(SDL_SCANCODE_LSHIFT, true)) == Controls::Command::None);
     CHECK(others.handle(key(SDL_SCANCODE_TAB, true)) == Controls::Command::SwapWeapon);
@@ -3244,7 +3244,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             return ImGui::GetIO().MetricsRenderWindows;
         };
         CHECK(settings_shown() == 0);
-        CHECK(taken(SDL_SCANCODE_F1));
+        CHECK(taken(SDL_SCANCODE_PAUSE));
         CHECK(ui.is_open());
         settings_shown();
         CHECK(settings_shown() > 0);

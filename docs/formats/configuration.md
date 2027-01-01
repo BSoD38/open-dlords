@@ -370,14 +370,14 @@ and `saves`. `odl::data::Settings` reads and writes it:
 The actions are `forward`, `back`, `left`, `right`, `turn_left`, `turn_right`, `look_up`,
 `look_down`, `jump`, `attack`, `block`, `use`, `camera`, `camera_nearer`, `camera_farther`,
 `menu`, `swap_weapon`, `cycle_target`, `cast`, `quick_save` and `quick_load`. `attack` is the action
-button and `block` the block button. The game has no command for the last three, which are R, F5 and
-F9 unless the file says otherwise, and the Collector's Edition has none for `cycle_target`, which is
-Tab and does nothing in its games. A key of one of these four that has another action as well does
+button and `block` the block button. The game has no command for the last three, which are R, Insert
+and Home unless the file says otherwise, and the Collector's Edition has none for `cycle_target`, which
+is Tab and does nothing in its games. A key of one of these four that has another action as well does
 that one.
 
 The game program writes the file when there is none (`odl::importer::settings_in`): the
 options of `gameopt.dat` or `config.dat`, and for each action the keys that `default.kbd`
-binds to the command of that release. After that the file is the player's. F1 opens a plain
+binds to the command of that release. After that the file is the player's. Pause opens a plain
 [window of the settings](../systems/player-movement.md#the-windows) in the game, which changes
 `display`, `fixes`, `rules`, `ui` and, among the `options`, `compass` and the five volumes at once, and
 writes those to the file. The rest of what the engine reads from the file is kept as it is there.

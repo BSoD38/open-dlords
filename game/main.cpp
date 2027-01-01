@@ -80,10 +80,10 @@ int usage() {
                  "nearer or farther, Escape to leave. The mouse turns and looks up and down, and round\n"
                  "the player with Ctrl held; its wheel has the camera nearer or farther, its left button\n"
                  "strikes at what is ahead and its right one raises the guard. F opens and shuts the\n"
-                 "doors of a level. F5 saves the game and F9 goes back to where the character was saved, or\n"
-                 "shows the saved games of all characters if it has none. L shows the quests and I what the\n"
-                 "player carries. Escape shuts a window, ends a conversation or, in the Steam release,\n"
-                 "clears the target before it leaves. Tab makes the next foe the target there.\n\n"
+                 "doors of a level. Insert saves the game and Home goes back to where the character was\n"
+                 "saved, or shows the saved games of all characters if it has none. L shows the quests and\n"
+                 "I what the player carries. Escape shuts a window, ends a conversation or, in the Steam\n"
+                 "release, clears the target before it leaves. Tab makes the next foe the target there.\n\n"
                  "settings.json also has the fixes, each off until it is set to true: run_diagonally has\n"
                  "forward and a sideways key together run at 45 degrees, as in the Steam release, and\n"
                  "tilt_under_water has the body lean to where the player looks also while it hovers and\n"
@@ -95,7 +95,7 @@ int usage() {
                  "Its rules can each be those of either version, collectors or steam: movement,\n"
                  "encounters, locks and loot. The encounters of the Collector's Edition in a game of Steam\n"
                  "need the folders of both.\n\n"
-                 "F1 opens a window that changes the volumes, the fixes, the rules, the resolution,\n"
+                 "Pause opens a window that changes the volumes, the fixes, the rules, the resolution,\n"
                  "fullscreen and the skins of the UI while you play, and writes them to the file.\n";
     return 2;
 }

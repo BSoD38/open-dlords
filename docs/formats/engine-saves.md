@@ -267,12 +267,12 @@ Collector's Edition, or a number of the Steam release, which counts on.
 
 ## What the game program does
 
-F5 saves and F9 loads, or the keys of the actions `quick_save` and `quick_load` in
+Insert saves and Home loads, or the keys of the actions `quick_save` and `quick_load` in
 [`settings.json`](configuration.md#what-the-code-here-does). Nothing writes a numbered game yet, and
 nothing shows the name and the picture: the [menus](../systems/ui-menus.md) will. The clock of the
 engine stands still so far, so the day and the hour stay those of the file that was loaded.
 
-F9 loads the quick save of the character that is played. If it has none, a window lists those of
+Home loads the quick save of the character that is played. If it has none, a window lists those of
 all characters, the newest first, and so does the window in which a new game begins. `--load <file>`
 starts from any file of either format, wherever it is. A character without an `id`, as one of the
 original has, gets one when it is saved, so that loading its file again and saving makes another

@@ -115,7 +115,7 @@ public:
     void set_skins(const Game& game, odl::data::UiChoice skins);
     // Whether the compass is there, in the skin that has one: the option `compass` of the settings.
     void set_compass(bool shown) { compass_shown_ = shown; }
-    // Lays out the debug window that F1 opens, which offers the display, the volumes, the fixes, the rules and the
+    // Lays out the debug window that Pause opens, which offers the display, the volumes, the fixes, the rules and the
     // skins of `settings`, and the compass.
     // Returns the settings that the player has changed, if any. `window` is on the display whose modes it lists.
     // shortcut: a stand-in until the game has a screen for its settings.
