@@ -3,6 +3,7 @@
 #include "engine/data/save_files.h"
 #include "engine/formats/image.h"
 #include "engine/ui/game_menu.h"
+#include "engine/ui/load_screen.h"
 #include "engine/ui/name_box.h"
 #include "engine/ui/sprite.h"
 #include "engine/ui/steam_game_menu.h"
@@ -31,7 +32,7 @@ odl::ui::SteamGameMenu::Row row_of(const odl::data::SaveSummary& save,
 odl::ui::SteamGameMenu::Preview preview_of(const odl::data::SaveSummary& save, bool is_new,
                                            const std::map<std::uint32_t, std::string>& strings);
 
-// What `Ui` keeps of the menu in play, and of Steam's screen that loads a game.
+// What `Ui` keeps of the menu in play and of the screens that load a game.
 struct Menu {
     struct Collectors {
         odl::ui::GameMenu menu;
@@ -53,6 +54,15 @@ struct Menu {
         odl::ui::Texture picture{};
     };
 
+    struct LoadScreen {
+        odl::ui::LoadScreen screen;
+        odl::ui::LoadScreen::State state{};
+        // As above.
+        std::array<odl::ui::Texture, odl::ui::SaveSlots::count> pictures{};
+    };
+
+    // There when the Collector's Edition's part shows the list to load a game from.
+    std::optional<LoadScreen> load_screen;
     // There when the Collector's Edition's part shows the saved games.
     std::optional<Collectors> collectors;
     // There when Steam's part does.

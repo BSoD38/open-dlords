@@ -223,6 +223,18 @@ TEST_CASE("of the parts that are built, the saved games have that of the version
     CHECK(ui_skin_of(Role::SavedGames, asking(Skin::Plain), true) == Skin::Plain);
 }
 
+TEST_CASE("the load screen of the Collector's Edition is there in a game of Steam too, for who asks, and that of Steam "
+          "only in its own") {
+    const auto skin = [](const UiChoice& asked, bool is_steam_version) {
+        return ui_skin_of(Role::SavedGames, asked, is_steam_version, true, load_screen_parts);
+    };
+    CHECK(skin({}, false) == Skin::Collectors);
+    CHECK(skin({}, true) == Skin::Steam);
+    CHECK(skin(asking(Skin::Steam), false) == Skin::Collectors);
+    CHECK(skin(asking(Skin::Collectors), true) == Skin::Collectors);
+    CHECK(skin(asking(Skin::Plain), true) == Skin::Plain);
+}
+
 TEST_CASE("with the folders of both versions, a game of the Collector's Edition has the parts of Steam that can show it, "
           "for who asks") {
     const auto skin = [](Role role, const UiChoice& asked) { return ui_skin_of(role, asked, false, true); };

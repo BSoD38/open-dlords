@@ -67,6 +67,14 @@ inline constexpr auto ui_parts = [] {
     return parts;
 }();
 
+// The same of the screen that loads a game, which goes with the menu in play of the role `SavedGames`. That of the
+// Collector's Edition has pages, so that it can show the saved games of either version.
+inline constexpr auto load_screen_parts = std::to_array<UiPart>({
+    {odl::data::UiRole::SavedGames, odl::data::UiSkin::Plain, true},
+    {odl::data::UiRole::SavedGames, odl::data::UiSkin::Collectors, true},
+    {odl::data::UiRole::SavedGames, odl::data::UiSkin::Steam, false},
+});
+
 // The skin that shows `role`. It is the first of these that `built` has a part of for the game in play: the skin that
 // `asked` names for the role, the skin that it names for all roles, the skin of the version in play, the skin of the
 // other version, the plain window. Nothing when no part can show the role. A custom part is shown only when it is

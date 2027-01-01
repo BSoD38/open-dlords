@@ -110,6 +110,7 @@ add_executable(odl_tests
     ui_heraldry_test.cpp
     ui_item_frame_test.cpp
     ui_keys_page_test.cpp
+    ui_load_screen_test.cpp
     ui_lock_screen_test.cpp
     ui_gear_page_test.cpp
     ui_main_menu_test.cpp

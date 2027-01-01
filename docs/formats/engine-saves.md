@@ -299,9 +299,9 @@ number above all others, and can also load and delete the games of all character
 [the autosave](../systems/ui/menus.md#the-autosave-here) of the character by itself. So far the clock of the engine
 stands still, so the day and the hour stay those of the file that was loaded.
 
-Home loads the quick save of the character that is played. If the character has none, a window lists the saved games of
-all characters, newest first: in Steam that is the screen of its menu that loads a game. Load Game of the main menu
-opens the same list. `--load <file>` starts from any file of either format, wherever it is.
+Home loads the quick save of the character that is played. If the character has none, [the load
+screen](../systems/ui/menus.md#the-load-screen-here) lists the saved games of all characters, newest first. Load Game of
+the main menu opens the same list. `--load <file>` starts from any file of either format, wherever it is.
 
 A character without an `id`, such as a character of the original, gets one when it is saved. So if you load the same
 file again and save, you get another folder.

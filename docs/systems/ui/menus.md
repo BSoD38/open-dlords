@@ -117,10 +117,10 @@ The load screen is opened from the main menu (state 9 of `00448c40`, at `00448e9
 | 4046 "LOAD GAME" | Font slot 7 | Centred on 405, at 531 |
 | 4047, to choose a slot | Font slot 6 | Centred on 405, at 557 |
 | 4048, to click the button | Font slot 6 | Centred on 405, at 569 |
-| The slots | As in the menu | The same places |
+| The slots | As in the menu, without the black behind the texts | The same places |
 
 - A click on a slot chooses it. LOAD GAME loads the chosen slot, and does nothing for an empty slot. MAIN MENU goes
-  back.
+  back. Every slot and button makes sound 26 (`0052c820`).
 - **No key does anything**, not even Escape: the routine that would report a key, `0043a020`, always gives 0.
 - The routine of the screen has a second mode, for saving, with the texts 4049 to 4051 and the question 3008. Both of
   its callers ask for loading.
@@ -322,7 +322,8 @@ searched, and in Steam no target. `Ui::open_menu` (`game/ui_menu.cpp`) is what o
 - A dead player can open the menu. Saving is then refused, with a message. In the game it is not refused.
 - The menu and the naming box are silent, as in the game (`004e9590`).
 - The menu cannot load a game, as in the game itself. The player loads one from [the main
-  menu](main-menu.md#what-this-engine-does), which opens a plain list, or the quick save with Home.
+  menu](main-menu.md#what-this-engine-does), which opens [the load screen](#the-load-screen-here), or the quick save
+  with Home.
 
 | In Steam | Does |
 |---|---|
@@ -356,9 +357,38 @@ searched, and in Steam no target. `Ui::open_menu` (`game/ui_menu.cpp`) is what o
   the program.
 - Sound 22 plays when the tag is refused, and the tag stays as it was.
 
-Each version has its own menu alone. The ten slots of the Collector's Edition have no room for the numbers of Steam, and
-the art of Steam is only in a Steam install. The plain window has three buttons, to go on, to save the quick save and to
-go to the main menu, and the list of all saved games, where a click loads one.
+Each version has its own menu in play alone. The ten slots of the Collector's Edition have no room for the numbers of
+Steam, and the art of Steam is only in a Steam install. The plain window has three buttons, to go on, to save the quick
+save and to go to the main menu, and the list of all saved games, where a click loads one.
+
+### The load screen here
+
+LOAD GAME of the main menu opens [the load screen of the Collector's
+Edition](#the-load-screen-of-the-collectors-edition). The game has ten saved games in all. Here each character has its
+own, so the screen lists those of all characters, the newest first, ten to a page.
+
+| What the player does | What happens |
+|---|---|
+| Turns the mouse wheel | Goes to the next or the previous page and chooses its first slot |
+| Presses a slot | Chooses it |
+| Presses the chosen slot, or LOAD GAME | Loads that saved game. An empty slot does nothing |
+| Presses MAIN MENU or Escape | Goes back to the main menu |
+
+- A slot says the name of the saved game, when it was saved, and as a third line the character with its level, by string
+  5094. A quick save has the name of string 4059. In a game of Steam the name is that of [the rows of its
+  list](#the-texts-of-a-row-and-of-the-preview), so an autosave has one too.
+- With more than one page, a fourth line at the foot says which one is open, as in "2 / 3". It is at 581, in the font of
+  the two lines above it.
+- The screen opens with the first page and its first slot chosen. In the game the choice stays until the program ends.
+- A saved game cannot be deleted here, as in the game.
+- Home opens the screen too when the character has no quick save. Then the game stands still, and MAIN MENU and Escape
+  lead back to it.
+- A game of Steam has this screen in place of its own when the player asks for the skin of the Collector's Edition. Its
+  menu in play stays that of Steam.
+
+`ui::LoadScreen` (`engine/ui/load_screen.h`) draws the screen and says what a press is on. `ui::SaveSlots`
+(`engine/ui/save_slots.h`) is the ten slots, which the menu in play has too. `game/ui_menu.cpp` fills the page and loads
+the game. `load_screen_parts` in `game/ui_parts.h` says which version can have which screen.
 
 ### The autosave here
 

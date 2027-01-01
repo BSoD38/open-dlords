@@ -6995,6 +6995,61 @@ TEST_CASE("game data: the menu of the Collector's Edition saves the game in a sl
         CHECK(!ui.quits());
         CHECK(!data::has_save(folder.path, {play->character().id, data::SaveSlot::Kind::Autosave}));
 
+        // Eleven of another hero, each older than the one before.
+        auto older = data::Save::parse(formats::read_file(file_of(2)));
+        older.players.front().character->name = "Brom";
+        const auto brom = data::new_character_id();
+        const auto file_of_brom = [&](std::uint32_t slot) {
+            return data::save_file(folder.path, {brom, data::SaveSlot::Kind::Numbered, slot});
+        };
+        std::filesystem::create_directory(folder.path / brom);
+        for (std::uint32_t slot = 0; slot < 11; ++slot) {
+            older.name = "Mill " + std::to_string(slot);
+            older.saved_at -= std::chrono::hours(1);
+            const auto json = older.serialize();
+            formats::write_file(file_of_brom(slot), std::as_bytes(std::span(json)));
+        }
+        constexpr At load_button = save_button;
+        constexpr At main_menu_button = resume_button;
+        constexpr At second_slot{30.0F, 227.0F};
+        ui.choose_a_save(OpenWindows::list_before_a_game);
+        const auto first_page = shown();
+        CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
+        CHECK(!ui.cursor_place(*play, {800, 600}));
+        ui.sounds().take();
+        press(second_slot);
+        CHECK(!ui.take_chosen_save());
+        press(second_slot);
+        CHECK(ui.take_chosen_save() == file_of_brom(0));
+        CHECK(ui.sounds().take() == std::vector<std::int32_t>{26, 26});
+        SDL_Event wheel{};
+        wheel.type = SDL_EVENT_MOUSE_WHEEL;
+        wheel.wheel.integer_y = -1;
+        ui.handle(wheel, *play);
+        CHECK(light_of(shown(), 96, 294, 189, 66) != light_of(first_page, 96, 294, 189, 66));
+        press(load_button);
+        const auto chosen = ui.take_chosen_save();
+        CHECK(chosen == file_of_brom(9));
+        press(third_slot);
+        press(load_button);
+        CHECK(!ui.take_chosen_save());
+        press(main_menu_button);
+        CHECK(ui.in_the_menu());
+        press(second_slot);
+        press(second_slot);
+        CHECK(!ui.take_chosen_save());
+
+        REQUIRE(chosen);
+        play->load(data::Save::parse(formats::read_file(*chosen)));
+        ui.close_window();
+        CHECK(play->character().name == "Brom");
+        // Over the game, as the key for the quick save opens it.
+        ui.choose_a_save();
+        CHECK(ui.stops_play());
+        CHECK(!ui.in_the_menu());
+        press(main_menu_button);
+        CHECK(!ui.is_open());
+
         ui.set_skins(game, {.skin = data::UiSkin::Plain, .parts = {}});
         ui.open_menu(*play);
         shown();
@@ -7167,6 +7222,14 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
         ui.choose_a_save();
         press(upper_row);
         CHECK(ui.take_chosen_save() == data::save_file(folder.path, autosave));
+        // The screen of the Collector's Edition has pages, so it can show these too. Its first slot is the chosen one.
+        ui.set_skins(screen.game, {.skin = data::UiSkin::Collectors, .parts = {}});
+        ui.choose_a_save();
+        press({48.0F, 282.0F});
+        CHECK(ui.take_chosen_save() == data::save_file(folder.path, autosave));
+        CHECK(ui.stops_play());
+        ui.set_skins(screen.game, {});
+        ui.choose_a_save();
         press(upper_row, Button::Right);
         press(yes);
         CHECK(!data::has_save(folder.path, autosave));

@@ -3,11 +3,13 @@ odl_module(ui
     SOURCES
         amount_slider.cpp art.cpp atlas.cpp character_page.cpp compass.cpp conversation.cpp
         conversation_page.cpp custom/breath_meter.cpp fallback_font.cpp game_menu.cpp gear_page.cpp
-        help_page.cpp heraldry_page.cpp item_frame.cpp item_icons.cpp keys_page.cpp lock_screen.cpp main_menu.cpp
-        marked_text.cpp message_bar.cpp message_box.cpp mixture_panel.cpp mouse_page.cpp name_box.cpp
+        help_page.cpp heraldry_page.cpp item_frame.cpp item_icons.cpp keys_page.cpp load_screen.cpp
+        lock_screen.cpp main_menu.cpp marked_text.cpp message_bar.cpp message_box.cpp mixture_panel.cpp
+        mouse_page.cpp name_box.cpp
         new_character_pages.cpp options_page.cpp options_screen.cpp pack_icon.cpp pack_page.cpp player_frame.cpp
         pointer_file.cpp quantity_box.cpp quick_keys.cpp
-        remark_box.cpp status_bar.cpp steam_action_bar.cpp steam_bag.cpp steam_cast_bar.cpp steam_classes.cpp
+        remark_box.cpp save_slots.cpp status_bar.cpp steam_action_bar.cpp steam_bag.cpp steam_cast_bar.cpp
+        steam_classes.cpp
         steam_combat_text.cpp steam_conversation.cpp steam_equipment.cpp steam_game_menu.cpp
         steam_heraldry_window.cpp steam_keys_page.cpp steam_lock_screen.cpp steam_loot_window.cpp
         steam_message_box.cpp steam_main_menu.cpp steam_name_box.cpp steam_new_character.cpp steam_notices.cpp

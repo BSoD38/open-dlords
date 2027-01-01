@@ -857,8 +857,7 @@ void Ui::show(Play& play) {
 
 void Ui::show_plain_window(Play& play) {
     const auto window = windows_.window();
-    // The list to load a game from is plain in the Collector's Edition too.
-    if (!window || (window == Role::SavedGames ? shows_menu() : !plain(*window))) {
+    if (!window || !plain(*window)) {
         return;
     }
     switch (*window) {

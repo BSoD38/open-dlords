@@ -125,7 +125,8 @@ The skins are `plain`, `collectors`, `steam` and `custom`:
   of either version;
 - [the quest log and the panel of Steam](quests.md#what-this-engine-does), in a game of either version;
 - [the menu in play](menus.md#the-menu-in-play-here) of the Collector's Edition for the saved games, in a game of the
-  Collector's Edition alone. The list that loads a game is plain there;
+  Collector's Edition alone;
+- [the load screen](menus.md#the-load-screen-here) of the Collector's Edition, in a game of either version;
 - [the menu in play](menus.md#the-menu-in-play-here) of Steam and its screen that loads a game, in a game of Steam;
 - [the main menu](main-menu.md#what-this-engine-does) of the Collector's Edition and that of Steam, each in a game of
   either version;

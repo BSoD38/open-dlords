@@ -19,7 +19,7 @@ std::optional<SDL_FPoint> Ui::cursor_place(const Play& play, VkExtent2D screen) 
     const float middle = right / 2.0F;
     constexpr float halfway = ui::CollectorsLayout::height / 2.0F;
 
-    if (settings_open_) {
+    if (settings_open_ || shows_load_screen()) {
         return std::nullopt;
     }
     if (windows_.window() == Role::NewCharacter || shows_character_page()) {

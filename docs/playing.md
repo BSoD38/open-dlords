@@ -113,7 +113,9 @@ list says otherwise. Behind some of them [the creatures stand still](systems/ui/
   or W goes back a page, a right click or S goes on, and ?, Space or Escape closes it. It always names the keys that the
   game comes with, also after you have changed some.
 - **Saved games** of all characters, with their level and when they were saved. Load Game of the main menu opens the
-  list, and so does Home when your character has no quick save. It is in the plain menu in play too.
+  list, and so does Home when your character has no quick save. Click a game to choose it, and click it again to load
+  it. In the Collector's Edition the mouse wheel turns the page when there are more than ten. The plain list loads a
+  game with one click, and is in the plain menu in play too.
 - **Conversation.** Shows what was said, and your replies or the topics you can ask about. Topics you have asked
   about are darker, and the mouse wheel scrolls a long list. By the [rules](systems/rulesets.md) of the Collector's
   Edition you stand still, W and S scroll too, Space or Shift ends the conversation, and L alone opens a window. By those

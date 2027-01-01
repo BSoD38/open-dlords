@@ -137,7 +137,7 @@ public:
     // What the entries of the main menu do. New Game: opens the window where the player creates a character.
     void create_character();
     // Load Game, with the page `OpenWindows::list_before_a_game`. Opens the list of the saved games of all characters,
-    // to load one: in Steam a screen of its own.
+    // to load one.
     void choose_a_save(std::size_t page = OpenWindows::list_to_load);
     // Options: opens the page of the settings that the version in play has, or the plain window.
     void open_options();
@@ -215,10 +215,10 @@ public:
         return windows_.has_a_page(steam_version_) || (!steam_version_ && shows_heraldry_page());
     }
     // Whether the message box stops the whole play, with its clock: 1.5C `0049eed0`, `0049f2d0`, steam `004b76e0`.
-    // Behind a question of Steam it goes on as behind a page. The main menu and Steam's screen that loads a game stop
-    // it too.
+    // Behind a question of Steam it goes on as behind a page. The main menu and the screens that load a game stop it
+    // too.
     bool stops_play() const {
-        return (windows_.box() != nullptr && !is_steam_question()) || in_the_menu() ||
+        return (windows_.box() != nullptr && !is_steam_question()) || in_the_menu() || shows_load_screen() ||
                (menu_.steam && shows_menu() && !menu_.steam->state.in_play);
     }
 
@@ -431,11 +431,16 @@ private:
     // Closes every window and clears what the parts keep of a game: to be called as one ends, begins or is loaded.
     void forget_the_game();
 
-    // In ui_menu.cpp: the menu in play, and Steam's screen that loads a game.
+    // In ui_menu.cpp: the menu in play, and the screens that load a game.
     void load_menu(const Game& game);
+    void read_load_screen(const Game& game);
     bool shows_menu() const {
-        return windows_.window() == Role::SavedGames &&
-               (menu_.steam || (menu_.collectors && windows_.page() == OpenWindows::menu_in_play));
+        return windows_.window() == Role::SavedGames && (menu_.steam || menu_.collectors);
+    }
+    // The screen of the Collector's Edition, in place of its menu or of Steam's.
+    bool shows_load_screen() const {
+        return menu_.load_screen && windows_.window() == Role::SavedGames &&
+               windows_.page() != OpenWindows::menu_in_play;
     }
     // Returns false and reports the failure when `work` throws.
     bool attempt(const std::function<void()>& work) const;
@@ -446,6 +451,11 @@ private:
     bool save(Play& play, odl::data::SaveSlot slot, std::string name,
               const std::optional<odl::formats::Image>& screenshot);
     void list_slots(std::string_view character_id);
+    // `save` in a slot, with its picture under the number of `picture`.
+    odl::ui::SaveSlots::SavedGame in_a_slot(const odl::data::SaveSummary& save, odl::ui::Texture& picture);
+    // Lists the saved games of the page that the load screen is on, and chooses the first.
+    void list_the_page();
+    void use_the_load_screen(const Pointer& pointer);
     odl::data::SaveSlot chosen_slot(const Play& play) const;
     void add_menu(float width, float height);
     // Does `does` when the player says YES.

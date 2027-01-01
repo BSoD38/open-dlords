@@ -40,6 +40,7 @@ constexpr std::uint32_t steam_leave_string = 5281;
 constexpr std::uint32_t saved_string = 3042;
 constexpr std::uint32_t not_saved_string = 3043;
 constexpr std::uint32_t autosave_string = 3050;
+constexpr std::uint32_t quick_save_string = 4059;
 constexpr std::uint32_t first_place_string = 1700;
 
 std::optional<SDL_DateTime> local_time(std::chrono::sys_seconds at) {
@@ -91,7 +92,6 @@ std::optional<ui::TypedName::Key> name_key_of(const SDL_KeyboardEvent& key) {
 // The game takes the texts of a row out of the name of its file, as in "Save %d - %s - %s - Lvl %d": the name, the
 // time, and after the second dash the hero.
 ui::SteamGameMenu::Row row_of(const data::SaveSummary& save, const std::map<std::uint32_t, std::string>& strings) {
-    constexpr std::uint32_t quick_save = 4059;
     const auto untagged = name_of(strings, 3045);
     const auto named = save.name.empty() ? untagged : name_of(strings, 3049);
     const auto name = trimmed(std::string_view(named).substr(0, named.find('-')));
@@ -102,7 +102,7 @@ ui::SteamGameMenu::Row row_of(const data::SaveSummary& save, const std::map<std:
                                .hero = formats::filled(hero, {player.name, std::to_string(player.level)})};
     using Kind = data::SaveSlot::Kind;
     switch (save.slot.kind) {
-    case Kind::Quick: row.name = ui::PlayerFrame::shown_name(name_of(strings, quick_save)); break;
+    case Kind::Quick: row.name = ui::PlayerFrame::shown_name(name_of(strings, quick_save_string)); break;
     case Kind::Autosave: row.name = name_of(strings, autosave_string); break;
     case Kind::Numbered: row.name = formats::filled(name, {std::to_string(save.slot.number), save.name}); break;
     }
@@ -155,7 +155,7 @@ void Ui::load_menu(const Game& game) {
         }
         menu.white = texture({1, 1, false, std::vector(4, std::byte{255})});
         menu.word_font = bitmap_font(game, GameMenu::word_font_slot);
-        menu.text_font = bitmap_font(game, GameMenu::text_font_slot);
+        menu.text_font = bitmap_font(game, ui::SaveSlots::font_slot);
         menu_.collectors = Menu::Collectors{.menu = std::move(menu),
                                             .box = {.box = art(game, NameBox::box_file, Transparency::GreenKey),
                                                     .font = bitmap_font(game, NameBox::font_slot),
@@ -186,6 +186,29 @@ void Ui::load_menu(const Game& game) {
                                           .name_font = atlas_font(game, SteamNameBox::name_font_number, true),
                                           .title = word_of(NameBox::title_string)}};
     }
+    if (ui_skin_of(Role::SavedGames, skins_, steam_version_, has_both_versions_, load_screen_parts) ==
+        data::UiSkin::Collectors) {
+        read_load_screen(game);
+    }
+}
+
+void Ui::read_load_screen(const Game& game) {
+    using ui::LoadScreen;
+    using ui::Transparency;
+    LoadScreen screen;
+    screen.backdrop = art(game, LoadScreen::backdrop_file, Transparency::Opaque);
+    screen.white = texture({1, 1, false, std::vector(4, std::byte{255})});
+    screen.title_font = bitmap_font(game, LoadScreen::title_font_slot);
+    screen.label_font = bitmap_font(game, LoadScreen::label_font_slot);
+    screen.word_font = bitmap_font(game, LoadScreen::word_font_slot);
+    screen.text_font = bitmap_font(game, ui::SaveSlots::font_slot);
+    for (std::size_t i = 0; i < LoadScreen::button_count; ++i) {
+        screen.buttons[i] = art(game, LoadScreen::button_files[i], Transparency::GreenKey);
+        screen.words[i] = name_of(strings_, LoadScreen::word_strings[i]);
+    }
+    std::ranges::transform(LoadScreen::line_strings, screen.lines.begin(),
+                           [this](std::uint32_t string) { return name_of(strings_, string); });
+    menu_.load_screen = Menu::LoadScreen{.screen = std::move(screen)};
 }
 
 bool Ui::attempt(const std::function<void()>& work) const {
@@ -219,6 +242,10 @@ void Ui::create_character() {
 void Ui::choose_a_save(std::size_t page) {
     read_saves();
     windows_.open(Role::SavedGames, page);
+    if (menu_.load_screen) {
+        menu_.load_screen->state = {.page_count = ui::LoadScreen::pages_of(saves_.size())};
+        list_the_page();
+    }
     if (menu_.steam) {
         menu_.steam->state = {.in_play = false};
         list_rows();
@@ -265,6 +292,9 @@ void Ui::list_rows() {
 }
 
 void Ui::show_preview() {
+    if (shows_load_screen()) {
+        return;
+    }
     auto& [menu, box, state, next, previewed, picture] = *menu_.steam;
     const auto row = ui::SteamGameMenu::previewed(state, lit_in_the_menu());
     if (!row && !state.in_play) {
@@ -335,14 +365,62 @@ void Ui::list_slots(std::string_view character_id) {
             slot.number >= ui::GameMenu::slot_count) {
             continue;
         }
-        const auto time = local_time(save.saved_at);
-        auto& shown = state.slots[slot.number].emplace();
-        shown.name = save.name;
-        shown.date = time ? date_of(*time, strings_with_places_) : "?";
-        if (const auto screenshot = data::screenshot_of(saves_folder_, slot)) {
-            show_image(pictures[slot.number], *screenshot);
-            shown.picture = pictures[slot.number];
+        state.slots[slot.number] = in_a_slot(save, pictures[slot.number]);
+    }
+}
+
+ui::SaveSlots::SavedGame Ui::in_a_slot(const data::SaveSummary& save, ui::Texture& picture) {
+    const auto time = local_time(save.saved_at);
+    ui::SaveSlots::SavedGame shown{.name = save.name, .date = time ? date_of(*time, strings_with_places_) : "?"};
+    if (const auto screenshot = data::screenshot_of(saves_folder_, save.slot)) {
+        show_image(picture, *screenshot);
+        shown.picture = picture;
+    }
+    return shown;
+}
+
+void Ui::list_the_page() {
+    constexpr std::uint32_t name_and_level = 5094;
+    auto& [screen, state, pictures] = *menu_.load_screen;
+    state.games = {};
+    const auto first = state.page * ui::SaveSlots::count;
+    for (std::size_t slot = 0; slot < ui::SaveSlots::count && first + slot < saves_.size(); ++slot) {
+        const auto& save = saves_[first + slot];
+        auto& shown = state.games.slots[slot].emplace(in_a_slot(save, pictures[slot]));
+        if (steam_version_) {
+            shown.name = row_of(save, strings_with_places_).name;
+        } else if (save.slot.kind == data::SaveSlot::Kind::Quick) {
+            shown.name = name_of(strings_, quick_save_string);
         }
+        const auto& hero = save.players.front();
+        shown.hero = formats::filled(name_of(strings_with_places_, name_and_level),
+                                     {hero.name, std::to_string(hero.level)});
+    }
+}
+
+// 1.5C `0052c860`.
+void Ui::use_the_load_screen(const Pointer& pointer) {
+    auto& state = menu_.load_screen->state;
+    if (state.turn(-pointer.wheel)) {
+        list_the_page();
+    }
+    const auto press = pointer.pressed == Pointer::Button::Left
+                           ? ui::LoadScreen::pressed(pointer.x, pointer.y, static_cast<float>(drawn_on_.width),
+                                                     static_cast<float>(drawn_on_.height))
+                           : std::nullopt;
+    if (!press) {
+        return;
+    }
+    sounds_.play(ui::LoadScreen::click_sound);
+    using On = ui::LoadScreen::Press::On;
+    auto& [slots, chosen] = state.games;
+    if (press->on == On::MainMenu) {
+        // Back to the game when the key for the quick save has opened the screen over it.
+        windows_.go_back();
+    } else if (press->on == On::Slot && press->slot != chosen) {
+        chosen = press->slot;
+    } else if (slots[chosen]) {
+        chosen_save_ = data::save_file(saves_folder_, saves_[state.page * ui::SaveSlots::count + chosen].slot);
     }
 }
 
@@ -354,6 +432,10 @@ std::optional<ui::SteamGameMenu::Press> Ui::lit_in_the_menu() const {
 }
 
 void Ui::add_menu(float width, float height) {
+    if (shows_load_screen()) {
+        menu_.load_screen->screen.add(sprites_, menu_.load_screen->state, width, height);
+        return;
+    }
     if (menu_.steam) {
         const auto& steam = *menu_.steam;
         if (menu_.typed) {
@@ -478,6 +560,10 @@ void Ui::use_the_steam_menu(const Pointer& pointer, Play& play) {
 }
 
 void Ui::use_the_menu(const Pointer& pointer, Play& play) {
+    if (shows_load_screen()) {
+        use_the_load_screen(pointer);
+        return;
+    }
     if (menu_.steam && !menu_.typed) {
         use_the_steam_menu(pointer, play);
         return;
@@ -486,8 +572,8 @@ void Ui::use_the_menu(const Pointer& pointer, Play& play) {
         return;
     }
     auto& state = menu_.collectors->state;
-    const auto press = menu_.collectors->menu.pressed(pointer.x, pointer.y, static_cast<float>(drawn_on_.width),
-                                                      static_cast<float>(drawn_on_.height));
+    const auto press = ui::GameMenu::pressed(pointer.x, pointer.y, static_cast<float>(drawn_on_.width),
+                                             static_cast<float>(drawn_on_.height));
     if (!press) {
         return;
     }

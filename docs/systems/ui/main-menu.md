@@ -186,7 +186,7 @@ four entries that work:
 | Entry | Leads to | Function of `Ui` |
 |---|---|---|
 | New Game | [The screen or the window for a new character](new-character.md#what-this-engine-does) | `create_character` |
-| Load Game | The saved games of all characters: Steam's screen, or a plain list in the Collector's Edition | `choose_a_save` with the page `OpenWindows::list_before_a_game` |
+| Load Game | [The load screen](menus.md#the-load-screen-here) of the version, with the saved games of all characters | `choose_a_save` with the page `OpenWindows::list_before_a_game` |
 | Options | [The page of the settings](options.md#what-this-engine-does), or the plain window that Pause opens too | `open_options` |
 | Exit | The end of the program, without a question | `quit` |
 
