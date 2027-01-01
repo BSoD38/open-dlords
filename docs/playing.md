@@ -110,6 +110,9 @@ Some things are on the screen without a window:
 - What you [received or learned](systems/inventory.md#what-this-engine-does) appears on [the bar](systems/ui/notices.md#the-message-bar) at
   the bottom in the Collector's Edition, with the damage that you do and the name of what you could use. Steam has [its own
   notices](systems/ui/notices.md#the-notices-of-steam-here), and numbers that rise over whom an attack hits.
+- In the Collector's Edition, [the quick keys](systems/ui/quick-slots.md#the-quick-keys-of-the-collectors-edition-here)
+  are on a panel under the pack. To put a spell, a potion or a scroll on one, point at it in the pack and press a key
+  from 1 to 8. Click it on the panel to use it.
 - In Steam, [the action bar](systems/ui/quick-slots.md#the-action-bar-of-steam-here) is at the bottom. While a window or
   a bag is open, click a slot to use it, drag an item onto one, take it off with a right click, and open the windows,
   the bags and the menu with its buttons.

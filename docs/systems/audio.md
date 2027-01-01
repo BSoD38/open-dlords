@@ -541,8 +541,8 @@ row of the table has both, 25 is for an action that worked. A dash means that th
 
 `UiSounds` (`game/ui_sounds.h`) has the cues of what the engine does so far. The interface tells it what the rules made
 of an action, and the main loop passes the cues to `GameAudio::play_sound`. The plain windows have these sounds too, but
-offer little that can fail. The options, the quick keys, the shops and the mounts are not heard yet, because the engine
-does not have them.
+offer little that can fail. The options, the shops and the mounts are not heard yet, because the engine does not have
+them.
 
 ### Ambience
 

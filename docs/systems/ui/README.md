@@ -131,6 +131,11 @@ A game of the Collector's Edition shows the parts of Steam only when the program
 versions](../rulesets.md#giving-the-game-both-folders). The art, the fonts, the words and the names of the quests in
 these parts come from the folder of Steam, because the Collector's Edition has none of them.
 
+Three parts are built that have no role, because nothing else can take their place: [the action
+bar](quick-slots.md#the-action-bar-of-steam-here) and [the cast bar](quick-slots.md#the-cast-bar-of-steam-here) in a
+game of Steam, and [the panel of the quick keys](quick-slots.md#the-quick-keys-of-the-collectors-edition-here) in a game
+of the Collector's Edition.
+
 ### How a part is chosen
 
 `ui_skin_of` goes through these skins in order. It takes the first one that has a part for the role which can show the
@@ -251,9 +256,7 @@ part shows in the game. The code here already differs between the versions for t
   for each of its two styles, whatever the weight of the font of the game.
 - The plain windows are drawn by Dear ImGui in a font of its own, without the fallback font. So the box where a name is
   typed does not show the letters that this font lacks. The name itself keeps them.
-- Roles that are still to come: the hot menu of the Collector's Edition, the minimap, the map, the shop, the main menu,
-  the options and the keys. [The action bar of Steam](quick-slots.md#the-action-bar-of-steam-here) has no role: only a
-  game of Steam can show it, and nothing else can take its place there.
+- Roles that are still to come: the minimap, the map, the shop, the main menu, the options and the keys.
 - `Inventory` is one role for what is carried and what is worn, and `Character` one role for
   the attributes and the skills. Both versions have a page for each.
 

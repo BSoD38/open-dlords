@@ -4060,7 +4060,32 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, takes off, 
         pressed_at(250.0F, 275.0F);
         CHECK(carried_of(potion).amount == 2);
 
-        press_on(PackTab::Potion, potion);
+        // The key 3 puts what is under the pointer on the panel, whose third icon is at 706, 514.
+        const auto heard_from_the_key = [&] {
+            ui.sounds().take();
+            ui.press_quick_slot(2, *play);
+            return ui.sounds().take();
+        };
+        const auto light_of_the_third_icon = [&] { return light_of(show(), 706, 514, 25, 25); };
+        const auto without_an_item = light_of_the_third_icon();
+        CHECK(heard_from_the_key() == std::vector<std::int32_t>{22});
+        SDL_Event onto_the_item{};
+        onto_the_item.type = SDL_EVENT_MOUSE_MOTION;
+        onto_the_item.motion.x = 560.0F;
+        onto_the_item.motion.y = 100.0F;
+        ui.handle(onto_the_item, *play);
+        CHECK(heard_from_the_key() == std::vector<std::int32_t>{25});
+        CHECK(character.quick_slots[2] == potion);
+        CHECK(light_of_the_third_icon() != without_an_item);
+        open_tab(PackTab::All);
+        ui.handle(onto_the_item, *play);
+        CHECK(heard_from_the_key() == std::vector<std::int32_t>{22});
+        open_tab(PackTab::Equip);
+        CHECK(heard_from_the_key().empty());
+        pressed_at(715.0F, 520.0F);
+        CHECK(ui.is_open());
+        open_tab(PackTab::Junk);
+        pressed_at(715.0F, 520.0F);
         CHECK(character.hit_points > 1);
         CHECK(!ui.is_open());
 

@@ -115,6 +115,7 @@ add_executable(odl_tests
     ui_player_frame_test.cpp
     ui_pointer_file_test.cpp
     ui_quantity_box_test.cpp
+    ui_quick_keys_test.cpp
     ui_remark_box_test.cpp
     ui_sounds_test.cpp
     ui_status_bar_test.cpp

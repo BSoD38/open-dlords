@@ -141,9 +141,7 @@ void Ui::load_pages(const Game& game) {
     load_steam_classes(game);
     load_pack(game);
     load_steam_equipment(game);
-    if (steam_version_ || lock_screen_ || steam_lock_screen_ || pack_pages_) {
-        load_item_icons(game);
-    }
+    load_item_icons(game);
     load_menu(game);
     load_remark_box(game);
     load_item_frames(game);
@@ -763,14 +761,20 @@ void Ui::load_item_icons(const Game& game) {
         icons.push_back(ui::read_art(game.install.read(std::string(IconTable::item_icon_folder) + '/' + file),
                                      ui::Transparency::GreenKey));
     }
-    if (icons.empty()) {
-        return;
+    item_icons_ = in_one_texture(icons);
+}
+
+std::vector<ui::Region> Ui::in_one_texture(std::span<const formats::Image> images) {
+    std::vector<ui::Region> places;
+    if (images.empty()) {
+        return places;
     }
-    const auto atlas = ui::pack(icons);
+    const auto atlas = ui::pack(images);
     const auto number = texture(atlas.image).number;
     for (const auto& place : atlas.places) {
-        item_icons_.push_back({number, place});
+        places.push_back({number, place});
     }
+    return places;
 }
 
 // Steam shows icon 0 for a number that it does not have.

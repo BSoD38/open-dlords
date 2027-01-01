@@ -398,6 +398,8 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
         steam_cast_bar_ = SteamCastBar{.texture = art(game, SteamCastBar::texture_file, ui::Transparency::Alpha),
                                        .name_font = atlas_font(game, SteamCastBar::name_font_number, true)};
         load_action_bar(game);
+    } else {
+        load_quick_keys(game);
     }
 }
 
@@ -677,9 +679,11 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
     }
 }
 
-// 1.5C `00443e00`, Steam `00453d80`.
-void Ui::press_quick_slot(std::size_t slot, Play& play) const {
-    if (!shows_a_page() && !at_a_lock_ && !stands_in_a_talk_ && !ImGui::GetIO().WantTextInput) {
+// 1.5C `00443e00`, `004dd550`, Steam `00453d80`.
+void Ui::press_quick_slot(std::size_t slot, Play& play) {
+    if (shows_pack() && windows_.box() == nullptr) {
+        put_on_a_quick_key(slot, play);
+    } else if (!shows_a_page() && !at_a_lock_ && !stands_in_a_talk_ && !ImGui::GetIO().WantTextInput) {
         play.press_quick_slot(slot);
     }
 }

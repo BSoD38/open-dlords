@@ -41,7 +41,7 @@ X is W − 289 and Y is H − 100, which is 511, 500 at 800 × 600.
 | What | Art, of `interface/` | Where |
 |---|---|---|
 | The panel, green where it shows nothing. The digits 1 to 8 are painted on it | `MagicHotMenu06.bmp`, 279 × 99 | X, Y |
-| The item that is ready, or that was ready last and is still at its place in the pack | Its large icon (`006a3924`), icon 34 for a number outside 0 to 670, without the outer 6 pixels. A crystal shows how full it is, from two bitmaps (`004dc640`) | X + 25, Y + 13 |
+| The item that is ready, or that was ready last and is still at its place in the pack | Its large icon (`006a3924`), icon 34 for a number outside 0 to 670, without the outer 6 pixels. A crystal shows how full it is, from two bitmaps (`004dc640`) | The whole icon would begin at X + 25, Y + 13, so what shows begins at X + 31, Y + 19 |
 | The icon of key k, from 0 | [The small icon](#the-small-icons), 25 × 25, every pixel drawn. Icon 0 for a number outside 0 to 153 | X + 105 + 45 × (k mod 4), Y + 14 + 38 × (k / 4) |
 | How many, when above 0 | The [font of slot 13](../../formats/fonts.md#how-the-game-loads-and-draws-the-bitmap-fonts) | Ends 26 right of the left edge of the icon, 16 below its top |
 
@@ -82,7 +82,8 @@ On the pages that show the panel:
 | Left press on an icon, small or large | What a left press on that item in the pack does: closes the page and uses it |
 | Right press | Nothing |
 
-The area of a small icon that reacts to the pointer is 35 × 35, starting 5 to the left of the icon and 5 above it.
+The area of a small icon that reacts to the pointer is 35 × 35, starting 5 to the left of the icon and 5 above it. That
+of the large icon is the whole icon, with the outer pixels that do not show.
 
 ### What a key does in play
 
@@ -342,13 +343,10 @@ which item of the pack a use takes, how many are left, and emptying the slots wh
 [`settings.json`](../../formats/configuration.md#what-this-engine-does), so the player can change them, which neither
 game allows. `Controls::quick_slot_of` turns a key into a slot. `Ui::press_quick_slot` passes the slot on, unless what
 is open holds it back. Once a frame, `Play::use_pressed_quick_slot` uses the item or casts its spell, as a press in the
-pack does (`Play::use_or_cast`). `Play::advance` empties the slots of the Collector's Edition whose item is gone. The
-code here differs from the games:
+pack does (`Play::use_or_cast`). `Play::advance` empties the slots of the Collector's Edition whose item is gone.
 
-- Nothing shows the slots of the Collector's Edition or puts an item on them. Only a saved game fills them, also one of
-  the original game.
-- A key with a spell that attacks casts the spell at once in the Collector's Edition too: no spell is [made
-  ready](#a-spell-that-is-ready).
+One thing differs from the Collector's Edition: a key with a spell that attacks casts the spell at once. No spell is
+[made ready](#a-spell-that-is-ready).
 
 A slot here has the number of the item, not its place in the pack, which differs from both games:
 
@@ -358,6 +356,23 @@ A slot here has the number of the item, not its place in the pack, which differs
 - When several slots of Steam wait for the same item, the next item of that number that the player gets serves them all.
 
 A number that no item has counts as an empty slot. The Steam version does not check for one.
+
+### The quick keys of the Collector's Edition here
+
+The player opens the pack on one of the tabs ARCANE to INVOKE, points at an item and presses a key from 1 to 8. The item
+is then on [the panel](#the-panel) under the pack, and the key uses it in play. A left press on an icon of the panel
+closes the pack and uses the item too, or takes it to the lock that the pack is open for.
+
+`ui::QuickKeys` (`engine/ui/quick_keys.h`) draws the panel, and its `under` says which key's item, or the item in the
+large field, a point is on (1.5C `004de9d0`). It is given the icon and the count of each key. `game/ui_quick_keys.cpp`
+connects it to the game: what the panel shows, the description of what the pointer is over, and the press of a key over
+the pack (`Ui::put_on_a_quick_key`), which [is heard](../audio.md#interface).
+
+The panel belongs to no role, as the action bar of Steam does not. It shows with the pack of the Collector's Edition, and
+a game of Steam never shows that pack. What differs from the game:
+
+- The plain window of what is carried cannot put an item on a key.
+- There is no page of the camp yet, which shows the panel too.
 
 ### The action bar of Steam here
 

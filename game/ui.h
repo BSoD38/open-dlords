@@ -26,6 +26,7 @@
 #include "engine/ui/pack_page.h"
 #include "engine/ui/player_frame.h"
 #include "engine/ui/quantity_box.h"
+#include "engine/ui/quick_keys.h"
 #include "engine/ui/remark_box.h"
 #include "engine/ui/status_bar.h"
 #include "engine/ui/steam_action_bar.h"
@@ -144,9 +145,10 @@ public:
     UiSounds& sounds() { return sounds_; }
     // Returns true when a window consumes the event, so that the game must ignore it.
     bool handle(const SDL_Event& event, Play& play);
-    // The key of a quick slot was pressed. With the Collector's Edition it does nothing behind a window, by its rules
-    // nothing in a conversation, and with both nothing at a lock, in the menu or while the player types.
-    void press_quick_slot(std::size_t slot, Play& play) const;
+    // The key of a quick slot was pressed. In the pack of the Collector's Edition it puts the item under the pointer on
+    // the slot. Behind any other page of that edition it does nothing, by its rules nothing in a conversation, and in
+    // both versions nothing at a lock, in the menu or while the player types.
+    void press_quick_slot(std::size_t slot, Play& play);
     // Moves the parts that are animated on by `seconds`. To be called once a frame.
     void advance(float seconds, const Play& play);
     // Lays out the UI for this frame and performs what the player asks for.
@@ -270,6 +272,7 @@ private:
     void press_the_steam_classes(float x, float y, Play& play);
     odl::ui::SteamClasses::State shown_classes(const Play& play) const;
     void load_item_icons(const Game& game);
+    std::vector<odl::ui::Region> in_one_texture(std::span<const odl::formats::Image> images);
     // An icon by its number in the item table, or the one of an unknown item. Nothing without icons.
     std::optional<odl::ui::Region> icon(std::size_t number) const;
     // The icon of item `item`, the number of an item of the table, or the one that it has when it is worn. Nothing for
@@ -339,8 +342,19 @@ private:
     void add_pack(const Play& play, float width, float height);
     void use_the_pack(const Pointer& pointer, Play& play);
     void press_an_item(std::size_t place, Pointer::Button button, Play& play);
+    void close_and_use(std::size_t place, Play& play);
     void press_the_box(std::size_t place, Play& play);
     void press_the_mixture(Play& play);
+
+    // In ui_quick_keys.cpp: the quick keys of the Collector's Edition.
+    void load_quick_keys(const Game& game);
+    bool shows_quick_keys() const;
+    odl::ui::QuickKeys::State shown_quick_keys(const Play& play) const;
+    // The place in `Character::carried` of the item that the pointer is over on the panel.
+    std::optional<std::size_t> under_the_quick_keys(const Play& play, float width, float height) const;
+    void add_quick_keys(const Play& play, float width, float height);
+    void describe_quick_key(const Play& play, float width, float height);
+    void put_on_a_quick_key(std::size_t key, Play& play);
 
     // In ui_menu.cpp: the menu in play, and Steam's screen that loads a game.
     void load_menu(const Game& game);
@@ -631,6 +645,10 @@ private:
     // The size of the screen that `draw` last drew on, in pixels, and the pointer on it, at rest.
     VkExtent2D drawn_on_{};
     Pointer pointer_;
+    // There in a game of the Collector's Edition, and of no role: a game of Steam has the action bar.
+    std::optional<odl::ui::QuickKeys> quick_keys_;
+    // By the small icon number of an item record, and after all of them the grey ones.
+    std::vector<odl::ui::Region> small_icons_;
     // There when the custom part shows the breath.
     std::optional<odl::ui::custom::BreathMeter> breath_meter_;
     // There in a game of Steam. It is of no role, as the Collector's Edition shows nothing of a cast.

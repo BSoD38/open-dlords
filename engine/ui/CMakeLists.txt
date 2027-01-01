@@ -5,7 +5,7 @@ odl_module(ui
         conversation_page.cpp custom/breath_meter.cpp fallback_font.cpp
         game_menu.cpp gear_page.cpp item_frame.cpp item_icons.cpp lock_screen.cpp marked_text.cpp message_bar.cpp
         message_box.cpp mixture_panel.cpp name_box.cpp pack_icon.cpp pack_page.cpp player_frame.cpp pointer_file.cpp
-        quantity_box.cpp remark_box.cpp status_bar.cpp steam_action_bar.cpp steam_bag.cpp steam_cast_bar.cpp
+        quantity_box.cpp quick_keys.cpp remark_box.cpp status_bar.cpp steam_action_bar.cpp steam_bag.cpp steam_cast_bar.cpp
         steam_classes.cpp steam_combat_text.cpp steam_conversation.cpp steam_equipment.cpp
         steam_game_menu.cpp steam_lock_screen.cpp steam_loot_window.cpp
         steam_message_box.cpp steam_name_box.cpp steam_notices.cpp steam_quest_log.cpp

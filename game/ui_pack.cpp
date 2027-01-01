@@ -250,12 +250,15 @@ void Ui::add_pack(const Play& play, float width, float height) {
         const auto state = shown_box(play, *place);
         box.add(sprites_, state, pointer_.x, pointer_.y, width, height);
         pack_pages_->pack.add(sprites_, shown.state, pointer_.x, pointer_.y, width, height);
+        add_quick_keys(play, width, height);
         if (box.under(state, pointer_.x, pointer_.y, width, height) == ui::QuantityBox::Spot::Icon) {
             describe(character.carried[*place], box.box.width + beside_the_box, ui::QuantityBox::icon_y);
         }
+        describe_quick_key(play, width, height);
         return;
     }
     pack_pages_->pack.add(sprites_, shown.state, pointer_.x, pointer_.y, width, height);
+    add_quick_keys(play, width, height);
     if (shows_gear(play)) {
         const auto& page = pack_pages_->gear;
         const auto gear = shown_gear(play);
@@ -283,6 +286,7 @@ void Ui::add_pack(const Play& play, float width, float height) {
                  left_of_the_pack - ui::CollectorsLayout(width, height).width,
                  ui::PackPage::place_of(shown.state, spot->index, width, height).y);
     }
+    describe_quick_key(play, width, height);
 }
 
 void Ui::use_the_pack(const Pointer& pointer, Play& play) {
@@ -316,6 +320,8 @@ void Ui::use_the_pack(const Pointer& pointer, Play& play) {
             case Kind::Tab: windows_.open(Role::Inventory, spot->index); break;
             case Kind::Icon: break;
             }
+        } else if (const auto item = under_the_quick_keys(play, width, height); left && item) {
+            close_and_use(*item, play);
         } else if (left && shows_mixture()) {
             press_the_mixture(play);
         } else if (left && shows_gear(play)) {
@@ -359,8 +365,7 @@ void Ui::press_an_item(std::size_t place, Pointer::Button button, Play& play) {
         return;
     }
     if (play.lock() != nullptr) {
-        play.choose_for_lock(place);
-        windows_.close();
+        close_and_use(place, play);
         return;
     }
     const auto tab = static_cast<PackTab>(pack_.tab);
@@ -375,12 +380,18 @@ void Ui::press_an_item(std::size_t place, Pointer::Button button, Play& play) {
             pack_.slider = {};
         }
     } else {
-        windows_.close();
-        if (const auto text = record_of(*item_table_, carried.item).pickup_text; text != 0) {
-            open_text({OpenWindows::Text::Of::Item, text});
-        } else {
-            sounds_.cast(play.use_or_cast(place));
-        }
+        close_and_use(place, play);
+    }
+}
+
+void Ui::close_and_use(std::size_t place, Play& play) {
+    windows_.close();
+    if (play.lock() != nullptr) {
+        play.choose_for_lock(place);
+    } else if (const auto text = record_of(*item_table_, play.character().carried[place].item).pickup_text; text != 0) {
+        open_text({OpenWindows::Text::Of::Item, text});
+    } else {
+        sounds_.cast(play.use_or_cast(place));
     }
 }
 

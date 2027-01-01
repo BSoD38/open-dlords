@@ -10,6 +10,7 @@ add_library(odl_game
     ui_menu.cpp
     ui_pack.cpp
     ui_pages.cpp
+    ui_quick_keys.cpp
     ui_quests.cpp
     ui_talk.cpp
 )

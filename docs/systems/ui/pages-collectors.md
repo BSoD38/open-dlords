@@ -319,7 +319,6 @@ Not as in the game:
   of the skull is more than one item.
 - The largest quantity of a mixture is what the reagents allow. In the game, the recipes that it compares with the
   reagents before it finds the matching one can lower that quantity.
-- The keys of the quick slots do nothing on a page, and nothing makes a sound.
 
 `ui::CharacterPage` (`engine/ui/character_page.h`) draws the character page as sprites, from a plain account of the
 player (`CharacterPage::State`). The page is scaled by the height of the screen over 600: the left half stays at the

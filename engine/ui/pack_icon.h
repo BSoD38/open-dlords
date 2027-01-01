@@ -25,8 +25,9 @@ struct PackIcon {
 
     float width() const { return icon.source.width; }
     float height() const { return icon.source.height; }
-    // `white` is a texture of one opaque white texel. 1.5C `004e1fa0`.
-    void add(const CollectorsCanvas& canvas, const Texture& white, float x, float y) const;
+    // `white` is a texture of one opaque white texel. `trimmed` is how many of the outer pixels of the icon do not
+    // show. 1.5C `004e1fa0`.
+    void add(const CollectorsCanvas& canvas, const Texture& white, float x, float y, float trimmed = 0.0F) const;
 
 private:
     // The first row of the icon with the charge, 0 for a full one and all rows for an empty one.
