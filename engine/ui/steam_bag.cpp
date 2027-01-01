@@ -1,10 +1,7 @@
 #include "engine/ui/steam_bag.h"
 
 #include "engine/ui/player_frame.h"
-#include "engine/ui/steam_layout.h"
-
-#include <cmath>
-#include <string_view>
+#include "engine/ui/steam_canvas.h"
 
 namespace odl::ui {
 
@@ -43,46 +40,37 @@ Rect SteamBags::slot_place(std::size_t opened_before, std::size_t slot) {
 
 void SteamBags::add(std::vector<Sprite>& sprites, std::span<const Bag> bags, int gold,
                     const std::optional<Press>& lit, float screen_width, float screen_height) const {
-    const SteamLayout layout(screen_width, screen_height);
-    const auto put = [&](std::uint32_t from, const Rect& source, float x, float y) {
-        sprites.push_back({from, source, layout.on_screen({x, y, source.width, source.height}), Filter::Linear});
-    };
-    // A line of white text that stands on `y`.
-    const auto write = [&](const Font& font, std::string_view text, float x, float y) {
-        add_text(sprites, font, text, x * layout.across + layout.margin, y * layout.down, {1.0F, 1.0F, 1.0F, 1.0F},
-                 {layout.across, layout.down});
-    };
+    const SteamCanvas canvas(sprites, {screen_width, screen_height});
     // Steam `004a2210`: a capital at the start of each word.
     const auto& worded = PlayerFrame::shown_name;
 
     for (std::size_t opened_before = 0; opened_before < bags.size(); ++opened_before) {
         const auto& bag = bags[opened_before];
         const auto place = bag_place(opened_before);
-        put(texture.number, panel, place.x, place.y);
+        canvas.put(texture.number, panel, place.x, place.y);
         const auto title = worded(titles.at(bag.number));
-        write(title_font, title, place.x + 152.0F - std::trunc(width_of(title_font, title) / 2.0F), place.y + 19.0F);
+        canvas.write_centred(title_font, title, place.x + 152.0F, place.y + 19.0F);
         if (opened_before == 0) {
-            const auto amount = std::to_string(gold);
-            put(texture.number, gold_panel, place.x, place.y + panel.height);
-            write(title_font, worded(gold_word), place.x + 28.0F, place.y + gold_line);
-            write(gold_font, amount, place.x + 284.0F - width_of(gold_font, amount), place.y + gold_line);
+            canvas.put(texture.number, gold_panel, place.x, place.y + panel.height);
+            canvas.write(title_font, worded(gold_word), place.x + 28.0F, place.y + gold_line);
+            canvas.write_ending(gold_font, std::to_string(gold), place.x + 284.0F, place.y + gold_line);
         }
         for (std::size_t i = 0; i < bag.slots.size(); ++i) {
             const auto& slot = bag.slots[i];
             const auto at = slot_place(opened_before, i);
             if (slot.icon) {
-                put(slot.icon->texture, slot.icon->source, at.x, at.y);
+                canvas.put(slot.icon->texture, slot.icon->source, at.x, at.y);
             }
             if (slot.count) {
                 const auto text = *slot.count < 1000 ? std::to_string(*slot.count) : "***";
-                write(count_font, text, at.x + 42.0F - width_of(count_font, text), at.y + 14.0F);
+                canvas.write_ending(count_font, text, at.x + 42.0F, at.y + 14.0F);
             }
             if (lit == Press{Press::On::Slot, bag.number, i}) {
-                put(highlight.number, lit_square, at.x + 1.0F, at.y + 1.0F);
+                canvas.put(highlight.number, lit_square, at.x + 1.0F, at.y + 1.0F);
             }
         }
         if (lit == Press{Press::On::Cross, bag.number}) {
-            put(texture.number, lit_cross, place.x + cross.x, place.y + cross.y);
+            canvas.put(texture.number, lit_cross, place.x + cross.x, place.y + cross.y);
         }
     }
 }
