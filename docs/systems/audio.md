@@ -22,7 +22,7 @@ single address means that the routine was only looked up in the Collector's Edit
 | Loop of a prop | `00454300` | `00468ed0` |
 | Plays a voice of a creature | `00417810`, `00417890` | `0041d570`, `0041d5e0` |
 | Fills the table of animation sounds | `00474410` | `0048b3f0` |
-| Queues and plays the sounds of an animation | `0046fd40`, `0046fdd0` | |
+| Queues and plays the sounds of an animation | `0046fd40`, `0046fdd0` | `00485570`, `00485830` |
 | Queues a line of speech, and plays the queue | `0051d520`, `0051d600` | `005413d0`, `005414a0` |
 | Chooses the music of a segment | | `0052e0b0` |
 
@@ -122,10 +122,45 @@ It is not known when groups 8 and up play.
 
 ### Animations
 
-The sounds of footsteps and swings are in a table that the executable fills in code. The table has 172 body types and 12
-animations for each. For each animation it gives the length in frames, a shake of the camera (0 to 2) and up to 8 pairs
-of a cue and a frame. The footsteps are cues 370 to 391 and 608 to 613, and each is replaced at random by the cue 2
-higher. A creature does not play the same cue twice at once.
+Footsteps are heard when a foot touches the ground, and so are landings, steps through water and the
+roars of ogres. A [table](../formats/tables/animation-sounds.md) in the executables has them, with
+the frames they belong to. Some of them also raise a puff of dust at the feet.
+
+- A sound plays once its frame is reached, and in a looping animation on every turn. It follows the
+  playback speed, and the creature that makes it (category 1).
+- A creature leaves out a cue that it played in the last 0.2 seconds, and the dust that comes with it.
+- The steps of the characters, cues 370 to 391 and 608 to 613, have two takes: at even odds the cue
+  2 higher plays instead.
+- All that the creature plays at the time is heard, also an animation that is being eased out. What
+  ends before its frame stays silent.
+- The dust is particle emitter 65 with texture 129, or for large feet with texture 109 at twice the
+  size (`00527fc0`). The [emitters](effects/particles.md) page has how it is drawn.
+
+The action decides which of the 12 tracks of its body type a creature plays (`00449fb0`, `00449550`,
+Steam `0045bb60`, `0045c460`). It is the same in both versions, and every other action is silent. So is
+what follows an action by itself, until the creature is told to do something again.
+
+| Track | Action |
+|---|---|
+| 0 | 1, walk |
+| 1 | 2, run |
+| 2 | 5, step back |
+| 3, 4 | 3 and 4, step left and right |
+| 5 | 8, 153 and 154, land |
+| 6 | 0 and 9, stand: body types 25 and 152, the ogres, only |
+| 7 | 62 and 63, walk in a fight or behind the guard |
+| 8, 9, 10 | 42, 43 and 44, step left, right and back behind the guard: a player only |
+| 8 | 41, one of their attacks: the ogres only |
+| 9 | 77, stand in chains: the ogres only |
+| 10 | 78, get up: the ogres and body type 72 only |
+| 11 | 100, wade: a player only |
+
+- The swings of weapons are not in the table.
+- A prop has no such sounds. The routine that plays them has a way for props, but nothing queues any
+  for one.
+
+`odl::simulation::AnimationSounds` picks what is due. The simulation starts the sounds and keeps the
+dust of the last update, which `scene::launch_effects` hands to the emitters.
 
 ### Loops
 

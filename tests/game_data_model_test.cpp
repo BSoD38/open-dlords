@@ -2,6 +2,7 @@
 #include "installs.h"
 
 #include "engine/data/action_table.h"
+#include "engine/data/animation_sound_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/model_table.h"
 #include "engine/data/sprite_kind_table.h"
@@ -343,6 +344,34 @@ RELEASE_TEST_CASE("game data: the imported actions play animations that body typ
         CHECK(table.plays(odl::level::creature_action::stand, 0).at(0).mode == PlaybackMode::Loop);
         CHECK_FALSE(table.plays(odl::level::creature_action::stand, 0).at(0).animation);
         CHECK(table.plays(odl::level::creature_action::walk, 0).at(0).animation == 1);
+    }
+}
+
+RELEASE_TEST_CASE("game data: the characters have other footsteps on terrain, and every one raises dust") {
+    using odl::data::AnimationSoundTable;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto table = AnimationSoundTable::parse(read_file(imported / AnimationSoundTable::file_name));
+        const auto bodies = odl::data::BodyTable::parse(read_file(imported / odl::data::BodyTable::file_name));
+        CHECK(table.body_types.size() == bodies.body_types.size());
+        CHECK(std::ranges::count_if(table.body_types, [](const AnimationSoundTable::BodyType& body_type) {
+                  return body_type != AnimationSoundTable::BodyType{};
+              }) == 46);
+
+        constexpr std::size_t character = 30;
+        constexpr std::size_t run = 1;
+        const auto& in_a_dungeon = table.track(character, run, false);
+        const auto& on_terrain = table.track(character, run, true);
+        REQUIRE(in_a_dungeon.size() == AnimationSoundTable::max_cues);
+        REQUIRE(on_terrain.size() == AnimationSoundTable::max_cues);
+        for (std::size_t i = 0; i < in_a_dungeon.size(); ++i) {
+            CHECK(in_a_dungeon[i].sound == (i % 2 == 0 ? 608 : 609));
+            CHECK(on_terrain[i].sound == (i % 2 == 0 ? 370 : 371));
+            CHECK(int{on_terrain[i].dust} == 1);
+        }
+        constexpr std::size_t ogre = 25;
+        CHECK(table.track(ogre, 6, false) == AnimationSoundTable::Track{{116, 142, 0}});
     }
 }
 

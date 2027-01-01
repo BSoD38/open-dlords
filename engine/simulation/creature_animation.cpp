@@ -3,6 +3,7 @@
 #include "engine/level/creatures.h"
 
 #include <algorithm>
+#include <array>
 #include <initializer_list>
 
 namespace odl::simulation {
@@ -65,6 +66,41 @@ std::set<std::uint8_t> animations_of(const std::set<std::size_t>& actions, std::
     return numbers;
 }
 
+// 1.5C `00449fb0` and `00449550`, Steam `0045bb60` and `0045c460`.
+std::optional<std::uint8_t> sound_track_of(std::size_t action, const Performer& creature) {
+    namespace does = level::creature_action;
+    constexpr std::array<std::size_t, 2> ogres{25, 152};
+    constexpr std::size_t cacodemon = 72;
+    constexpr std::size_t stand_in_a_fight = 9;
+    constexpr std::size_t crushing_attack = 41;
+    constexpr std::size_t stand_in_chains = 77;
+    constexpr std::size_t agile_landing = 154;
+    const bool is_ogre = std::ranges::find(ogres, creature.body_type) != ogres.end();
+    const auto only_if = [](bool sounds, std::uint8_t track) { return sounds ? std::optional(track) : std::nullopt; };
+    switch (action) {
+    case does::walk: return 0;
+    case does::run: return 1;
+    case does::step_back: return 2;
+    case does::step_left: return 3;
+    case does::step_right: return 4;
+    case does::land:
+    case does::land_hard:
+    case agile_landing: return 5;
+    case does::stand:
+    case stand_in_a_fight: return only_if(is_ogre, 6);
+    case does::guard_forward:
+    case does::combat_walk: return 7;
+    case does::guard_to_the_left: return only_if(creature.is_player, 8);
+    case does::guard_to_the_right: return only_if(creature.is_player, 9);
+    case does::guard_back: return only_if(creature.is_player, 10);
+    case crushing_attack: return only_if(is_ogre, 8);
+    case stand_in_chains: return only_if(is_ogre, 9);
+    case does::get_up: return only_if(is_ogre || creature.body_type == cacodemon, 10);
+    case does::wade: return only_if(creature.is_player, 11);
+    default: return std::nullopt;
+    }
+}
+
 bool act(Playback& playback, const model::AnimationSet& set, const data::ActionTable& table, std::size_t action,
          const Performer& creature, double now, float chance, float speed) {
     const auto& plays = table.plays(action, creature.body_type);
@@ -74,19 +110,25 @@ bool act(Playback& playback, const model::AnimationSet& set, const data::ActionT
     const auto picked = static_cast<std::size_t>(std::clamp(chance, 0.0F, 1.0F) * static_cast<float>(plays.size()));
     const auto& play = plays[std::min(picked, plays.size() - 1)];
     const auto animation = (creature.mirrored ? play.mirrored : play.animation).value_or(creature.stance);
+    const auto with_sounds = [&](bool played) {
+        if (played) {
+            playback.layers.back().sound_track = sound_track_of(action, creature);
+        }
+        return played;
+    };
     switch (play.mode) {
-    case PlaybackMode::Loop: return playback.play(set, animation, now, 0, play.ease, speed);
+    case PlaybackMode::Loop: return with_sounds(playback.play(set, animation, now, 0, play.ease, speed));
     case PlaybackMode::Once: {
-        const bool played = playback.play(set, animation, now, 1, play.ease, speed);
+        const bool played = with_sounds(playback.play(set, animation, now, 1, play.ease, speed));
         playback.queue(set, play.next.value_or(creature.stance), now, play.next_ease);
         return played;
     }
     case PlaybackMode::Overlay:
         leave_fighting_stance(playback, set, table, creature, now);
-        return playback.play_over(set, animation, now, play.ease, speed);
+        return with_sounds(playback.play_over(set, animation, now, play.ease, speed));
     case PlaybackMode::OverlayLoop:
         leave_fighting_stance(playback, set, table, creature, now);
-        return playback.hold_over(set, animation, now, play.ease, speed);
+        return with_sounds(playback.hold_over(set, animation, now, play.ease, speed));
     }
     return false;
 }

@@ -50,6 +50,11 @@ ActionTable table_of_actions() {
     return table;
 }
 
+Layer sounding(Layer layer, std::uint8_t track) {
+    layer.sound_track = track;
+    return layer;
+}
+
 } // namespace
 
 TEST_CASE("act has a creature play the animations of an action") {
@@ -62,9 +67,9 @@ TEST_CASE("act has a creature play the animations of an action") {
 
     SUBCASE("with the whole body, looping or once before what follows") {
         REQUIRE(simulation::act(playback, set, table, level::creature_action::walk, creature, 1.0));
-        CHECK(playback == Playback{{Layer{Role::Base, 1, 1.0}}});
+        CHECK(playback == Playback{{sounding({Role::Base, 1, 1.0}, 0)}});
         REQUIRE(simulation::act(playback, set, table, die, creature, 2.0));
-        CHECK(playback == Playback{{Layer{Role::Base, 50, 2.0, 4.0, 1}, Layer{Role::Next, 55, 4.0}}});
+        CHECK(playback == Playback{{sounding({Role::Base, 50, 2.0, 4.0, 1}, 3), Layer{Role::Next, 55, 4.0}}});
     }
     SUBCASE("in one of its ways, by chance") {
         for (const auto& [chance, number] : {std::pair{0.0F, 50}, {0.49F, 50}, {0.5F, 51}, {1.0F, 51}}) {
@@ -87,7 +92,7 @@ TEST_CASE("act has a creature play the animations of an action") {
         CHECK(playback.find(Role::Overlay)->number == 10);
         playback.stop();
         REQUIRE(simulation::act(playback, set, table, strike, {7, false, 9}, 1.0));
-        CHECK(playback == Playback{{Layer{Role::Base, 10, 1.0, 3.0, 1}, Layer{Role::Next, 9, 3.0}}});
+        CHECK(playback == Playback{{sounding({Role::Base, 10, 1.0, 3.0, 1}, 1), Layer{Role::Next, 9, 3.0}}});
     }
     SUBCASE("nothing for a number that is no action, or without the animation") {
         const auto before = playback;

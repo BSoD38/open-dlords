@@ -26,6 +26,7 @@ read. All of them are in `odl::data`, unless the table says otherwise.
 | [Attachments](attachment-table.md) | The bones that items, shields, shoulders and hair are attached to, and which body types are never mirrored | `AttachmentTable` |
 | [Actions](action-table.md) | The animation for each action of a creature, and how it is played and eased in | `ActionTable` |
 | [Races, skills, classes and spells](character-tables.md) | The numbers that a player character is made with and grows by, and the spells | `CharacterRules`, `SpellTable` |
+| [Sounds of animations](animation-sounds.md) | The footsteps, and the dust that they raise, by body type and animation | `AnimationSoundTable` |
 | [Random encounters](encounter-table.md) | Which monsters appear where on the overworld and in the levels, and where none do | `EncounterTable` |
 
 **The world**

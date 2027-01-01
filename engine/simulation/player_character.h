@@ -68,6 +68,7 @@ public:
     // Those that it would play in another weapon stance.
     std::set<std::uint8_t> animations(std::uint8_t style) const;
     const model::Playback& playing() const { return playback_; }
+    const model::AnimationSet& animation_set() const { return *animations_; }
     // The player as a `level::Creature`, for drawing. While it climbs a ledge it is at the height of the ledge, and has
     // to be lowered until the bone `holds_on_with` is there.
     level::Creature drawn() const;

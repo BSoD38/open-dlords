@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/animation_sound_table.h"
 #include "engine/data/character_rules.h"
 #include "engine/data/encounter_table.h"
 #include "engine/data/scene_rules.h"
@@ -18,6 +19,7 @@
 #include "engine/rules/treasure.h"
 #include "engine/simulation/active_prop.h"
 #include "engine/simulation/actor.h"
+#include "engine/simulation/animation_sounds.h"
 #include "engine/simulation/carried_effects.h"
 #include "engine/simulation/ground_items.h"
 #include "engine/simulation/hit_report.h"
@@ -181,6 +183,11 @@ public:
     void set_scene_rules(const data::SceneRules& rules, std::size_t segment = 0) {
         scene_rules_ = &rules;
         segment_ = segment;
+    }
+    // Sets the sounds and the dust of the animations, by whether the segment has terrain. The table has to outlive this
+    // object. Without this call the animations are silent.
+    void set_animation_sounds(const data::AnimationSoundTable& table, bool on_terrain) {
+        animation_sounds_.emplace(table, on_terrain);
     }
     // What spawns creatures around the player in mid-play: at random, as the segment's settings say (1.5C `004653f0`),
     // or for an event. The tables have to outlive this object.
@@ -351,6 +358,13 @@ public:
     bool circles(std::uint32_t object) const;
     // The effects of the hits and other damage of the last update, and those of the spells launched in it.
     std::span<const EffectLaunch> effect_launches() const { return effect_launches_; }
+    // A puff of dust at the feet of a creature or the player.
+    struct Dust {
+        formats::Vec3 feet;
+        bool large = false;
+    };
+    // That of the last update.
+    std::span<const Dust> dust() const { return dust_; }
     // The sound effects that have started since the last call.
     std::vector<SoundStart> take_sounds() { return std::exchange(sounds_, {}); }
     // What happened in the last update.
@@ -628,6 +642,10 @@ private:
     // Nothing for a number of 0 and below. `creature` is the number of the creature, or the player, that the sound
     // stays with.
     void start_sound(std::int32_t number, const formats::Vec3& from, std::optional<std::uint32_t> creature = {});
+    // What the animations of a creature or the player play in a step of `seconds` up to `now`.
+    void sound_the_animations(const Actor& actor, float seconds, double now);
+    void sound_the_animations(const PlayerCharacter& player, float seconds, double now);
+    void play_cues(const AnimationSounds::Creature& creature, const formats::Vec3& feet, float seconds, double now);
     void start_event_sound(const SceneEvents::Sound& sound);
     void start_door_sound(const level::MovingDoors::Leg& leg);
     // What the events did to the player in this update.
@@ -756,6 +774,8 @@ private:
     // For the next update.
     std::vector<EffectLaunch> effects_to_come_;
     std::vector<SoundStart> sounds_;
+    std::optional<AnimationSounds> animation_sounds_;
+    std::vector<Dust> dust_;
     // The row of `data::SceneRules::door_sounds` for each door that an event has sent, by the door's id.
     std::map<std::uint32_t, std::size_t> sounds_of_doors_;
     Fighting fighting_;

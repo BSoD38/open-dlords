@@ -2,6 +2,7 @@
 
 #include "engine/assets/install.h"
 #include "engine/data/action_table.h"
+#include "engine/data/animation_sound_table.h"
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/body_texture_table.h"
@@ -32,6 +33,7 @@ namespace odl::assets {
 struct Tables {
     // The tables that the importer extracts from the executable.
     data::ActionTable actions;
+    data::AnimationSoundTable animation_sounds;
     data::AttachmentTable attachments;
     data::BodyTable bodies;
     data::BodyTextureTable body_textures;

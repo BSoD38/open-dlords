@@ -42,6 +42,7 @@ add_executable(odl_tests
     level_props_test.cpp
     simulation_test.cpp
     simulation_acting_creature_test.cpp
+    simulation_animation_sounds_test.cpp
     simulation_blocked_doors_test.cpp
     simulation_casting_test.cpp
     simulation_npc_script_test.cpp

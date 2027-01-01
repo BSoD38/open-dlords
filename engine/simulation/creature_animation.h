@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <set>
 
 namespace odl::simulation {
@@ -26,7 +27,11 @@ struct Performer {
     std::size_t body_type = 0;
     bool mirrored = false;
     std::uint8_t stance = creature_stance::at_ease;
+    bool is_player = false;
 };
+
+// The track of `data::AnimationSoundTable` that an action plays. Empty for a silent action.
+std::optional<std::uint8_t> sound_track_of(std::size_t action, const Performer& creature);
 
 // The ids of the animations that a creature of this body type plays for the actions.
 std::set<std::uint8_t> animations_of(const std::set<std::size_t>& actions, std::size_t body_type,

@@ -121,6 +121,7 @@ public:
     const std::set<std::uint8_t>& animations() const { return numbers_; }
     // Null while it is in the default pose of its model, as creatures that only stand are.
     const model::Playback* playing() const { return playback_ == as_made_ ? nullptr : &playback_; }
+    const model::AnimationSet& animation_set() const { return *animations_; }
     bool is_seen() const { return !life.hidden() && !life.gone(); }
     formats::Vec3 middle() const;
     // Adds it to the obstacles at its position, or removes it from them.

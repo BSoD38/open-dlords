@@ -2,6 +2,7 @@ odl_module(data
     USES formats
     SOURCES
         action_table.cpp
+        animation_sound_table.cpp
         attachment_table.cpp
         body_table.cpp
         body_texture_table.cpp

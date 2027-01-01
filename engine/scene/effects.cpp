@@ -332,6 +332,14 @@ void launch_effects(Effects& effects, const simulation::Simulation& simulation, 
                         .source_socket = effect.source_socket,
                         .flight = effect.flight});
     }
+    // 1.5C `00527fc0`.
+    constexpr std::size_t dust_emitter = 65;
+    constexpr std::uint16_t road_dust = 129;
+    constexpr std::uint16_t smoke = 109;
+    for (const auto& dust : simulation.dust()) {
+        effects.add_emitter(dust_emitter, dust.feet,
+                            {std::nullopt, {dust.large ? smoke : road_dust}, dust.large ? 2.0F : 1.0F});
+    }
 }
 
 void show_beams(Effects& effects, const simulation::Simulation& simulation, std::span<const data::BeamKind> kinds) {

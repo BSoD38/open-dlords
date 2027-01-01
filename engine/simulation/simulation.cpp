@@ -308,6 +308,7 @@ void Simulation::update(float seconds, double now, const std::optional<Target>& 
     doors_moved_ = false;
     walked_props_.clear();
     effect_launches_ = std::exchange(effects_to_come_, {});
+    dust_.clear();
     fighting_ = {};
     spell_flights_.drop_what_is_over();
     for (float left = seconds; left > 0.0F;) {
@@ -514,6 +515,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
             charge(steered);
         }
         player_->update(seconds, now, steered, paths_);
+        sound_the_animations(*player_, seconds, now);
         steering_.turn = 0.0F;
         steering_.pitch = 0.0F;
         steering_.jumps = false;
@@ -564,6 +566,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
         }
         actor.update(seconds, now, paths_, level_, *flags_, target, fellows_, minds_the_player ? std::nullopt : player,
                      held);
+        sound_the_animations(actor, seconds, now);
         while (const auto landing = actor.life.take_hit()) {
             strike(actor, *landing);
         }

@@ -39,6 +39,7 @@ Tables Tables::read(const Install& install, const std::filesystem::path& import_
         table = Table::parse(formats::read_file(import_dir / Table::file_name));
     };
     take(tables.actions);
+    take(tables.animation_sounds);
     take(tables.attachments);
     take(tables.bodies);
     take(tables.body_textures);

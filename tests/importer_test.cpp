@@ -1,4 +1,5 @@
 #include "action_code.h"
+#include "animation_sound_code.h"
 #include "attachment_code.h"
 #include "body_code.h"
 #include "byte_builder.h"
@@ -20,6 +21,7 @@
 #include "texture_name_code.h"
 
 #include "engine/data/action_table.h"
+#include "engine/data/animation_sound_table.h"
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/body_texture_table.h"
@@ -52,6 +54,7 @@
 #include "engine/importer/scene_rules_extraction.h"
 #include "engine/importer/spell_extraction.h"
 #include "engine/importer/action_extraction.h"
+#include "engine/importer/animation_sound_extraction.h"
 #include "engine/importer/sky_model_extraction.h"
 #include "engine/importer/sprite_extraction.h"
 #include "engine/importer/texture_extraction.h"
@@ -72,6 +75,7 @@
 
 using namespace odl::importer;
 using odl::data::ActionTable;
+using odl::data::AnimationSoundTable;
 using odl::data::AttachmentTable;
 using odl::data::BodyType;
 using odl::data::BodyTable;
@@ -802,6 +806,7 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
     constexpr std::uint32_t fonts_at = spells_at + 0x2000;
     constexpr std::uint32_t icons_at = fonts_at + 0x1000;
     const auto icons = build_icon_code(image_base + icons_at, image_base + icons_at + 0x1000, test_icons());
+    constexpr std::uint32_t animation_sounds_at = icons_at + 0x2000;
     return build_pe(image_base, {{".text", 0x1000, 0x2000, builder_code(third_items_model), true},
                                  {".data", 0x3000, 0x10000, {}, false},
                                  {".text2", 0x14000, 0x1000, loader.code, true},
@@ -841,7 +846,12 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
                                                   test_atlas_fonts(), test_bitmap_fonts()),
                                   true},
                                  {".text19", icons_at, 0x1000, icons.code, true},
-                                 {".rdata6", icons_at + 0x1000, 0x1000, icons.data, false}});
+                                 {".rdata6", icons_at + 0x1000, 0x1000, icons.data, false},
+                                 {".text20", animation_sounds_at, 0x1000,
+                                  build_animation_sound_code(image_base + animation_sounds_at,
+                                                             image_base + animation_sounds_at + 0x1000),
+                                  true},
+                                 {".bss9", animation_sounds_at + 0x1000, 0x1000, {}, false}});
 }
 
 constexpr std::uint32_t sprite_code_address = 0x401000;
@@ -1197,6 +1207,43 @@ TEST_CASE("extract_actions") {
         past_the_last.resting = 256;
         CHECK_THROWS_WITH_AS(extract_actions(image_with_actions(past_the_last), 6),
                              "actions: an action with an animation that no body type can have", FormatError);
+    }
+}
+
+PeImage image_with_animation_sounds(const TestAnimationSoundCode& shape = {}) {
+    return PeImage::parse(build_pe(
+        image_base,
+        {{".text", 0x1000, 0x1000, build_animation_sound_code(code_address, data_address, shape), true},
+         {".bss", 0x2000, 0x1000, {}, false}}));
+}
+
+TEST_CASE("extract_animation_sounds") {
+    using Track = AnimationSoundTable::Track;
+    SUBCASE("gives the cues of each body type, without terrain and on it") {
+        const auto table = extract_animation_sounds(image_with_animation_sounds(), 156);
+        REQUIRE(table.body_types.size() == 156);
+        CHECK(table.track(1, 0, false) == Track{{608, 5, 1}, {612, 17, 1}});
+        CHECK(table.track(1, 0, true) == Track{{370, 5, 1}, {374, 17, 1}});
+        for (const bool on_terrain : {false, true}) {
+            CHECK(table.track(2, 5, on_terrain) == Track{{182, 3, 0}, {183, 9, 0}});
+            // Without the cue that is no sound.
+            CHECK(table.track(2, 6, on_terrain) == Track{{116, 142, 0}});
+        }
+        CHECK(table.body_types[0] == AnimationSoundTable::BodyType{});
+        CHECK(table.body_types[154] == table.body_types[2]);
+        // The game has no slot for the sounds of this one.
+        CHECK(table.body_types[155] == AnimationSoundTable::BodyType{});
+    }
+    SUBCASE("reports code that it does not know") {
+        TestAnimationSoundCode silent;
+        silent.message = "MODEL:%d ANIM:%d TOO LOUD";
+        CHECK_THROWS_WITH_AS(extract_animation_sounds(image_with_animation_sounds(silent), 3),
+                             "animation sounds: no routine in the executable fills in the sounds of animations",
+                             FormatError);
+        TestAnimationSoundCode out_of_order;
+        out_of_order.index = 2;
+        CHECK_THROWS_WITH_AS(extract_animation_sounds(image_with_animation_sounds(out_of_order), 3),
+                             "animation sounds: a cue out of order", FormatError);
     }
 }
 
@@ -2585,6 +2632,12 @@ TEST_CASE("import") {
         const auto actions = ActionTable::parse(odl::formats::read_file(imported.path / ActionTable::file_name));
         CHECK(actions.source == odl::data::SourceId::of(executable));
         CHECK(actions.plays(4, 0).size() == 2);
+
+        const auto animation_sounds =
+            AnimationSoundTable::parse(odl::formats::read_file(imported.path / AnimationSoundTable::file_name));
+        CHECK(animation_sounds.source == odl::data::SourceId::of(executable));
+        REQUIRE(animation_sounds.body_types.size() == 7);
+        CHECK(animation_sounds.track(1, 0, true).size() == 2);
 
         const auto fonts = FontTable::parse(odl::formats::read_file(imported.path / FontTable::file_name));
         CHECK(fonts.source == odl::data::SourceId::of(executable));

@@ -5,6 +5,7 @@
 #include "spell_data.h"
 
 #include "engine/data/action_table.h"
+#include "engine/data/animation_sound_table.h"
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/body_texture_table.h"
@@ -154,6 +155,43 @@ TEST_CASE("ItemTable file") {
         truncated.pop_back();
         CHECK_THROWS_AS(ItemTable::parse(truncated), FormatError);
         CHECK_THROWS_AS(ItemTable::parse(std::span(file).first(10)), FormatError);
+    }
+}
+
+TEST_CASE("AnimationSoundTable file") {
+    AnimationSoundTable table;
+    table.source = {4321, 0x8877665544332211ULL};
+    table.body_types.resize(3);
+    table.body_types[1].without_terrain[0] = {{608, 5, 1}, {612, 17, 2}};
+    table.body_types[1].on_terrain[11] = {{394, 300, 0}};
+    const auto file = table.serialize();
+
+    SUBCASE("survives a round trip") {
+        const auto loaded = AnimationSoundTable::parse(file);
+        CHECK(loaded.source == table.source);
+        CHECK(loaded.body_types == table.body_types);
+    }
+    SUBCASE("gives the cues of a track, and none for what it lacks") {
+        CHECK(table.track(1, 0, false).size() == 2);
+        CHECK(table.track(1, 0, true).empty());
+        CHECK(table.track(1, 11, true).size() == 1);
+        CHECK(table.track(3, 0, false).empty());
+        CHECK(table.track(1, 12, false).empty());
+    }
+    SUBCASE("rejects wrong sizes and tracks that make no sense") {
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(AnimationSoundTable::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(AnimationSoundTable::parse(longer), "animation sounds: more data than the tracks take",
+                             FormatError);
+        const std::vector<AnimationSoundTable::Track> wrong_tracks{
+            AnimationSoundTable::Track(9, {608, 5, 1}), {{0, 5, 1}}, {{608, 5, 3}}};
+        for (const auto& wrong : wrong_tracks) {
+            table.body_types[2].on_terrain[3] = wrong;
+            CHECK_THROWS_WITH_AS(table.serialize(), "animation sounds: a track that makes no sense", FormatError);
+        }
     }
 }
 

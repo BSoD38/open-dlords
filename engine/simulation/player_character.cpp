@@ -117,7 +117,7 @@ void PlayerCharacter::start(const model::AnimationSet& animations, double now) {
     if (!playback_.layers.empty()) {
         return;
     }
-    const Performer at_ease{body_type_, false, creature_stance::at_ease};
+    const Performer at_ease{body_type_, false, creature_stance::at_ease, true};
     if (!std::exchange(stands_anew_, false) || !act(playback_, animations, *actions_, action::stand, at_ease, now)) {
         playback_.play(animations, creature_stance::at_ease, now);
     }
@@ -572,7 +572,8 @@ void PlayerCharacter::update(float seconds, double now, const Steering& steering
                               movement.swims() ? creature_stance::swimming
                               : foe_           ? holds_bow_ ? creature_stance::fighting_with_bow
                                                             : creature_stance::fighting
-                                               : creature_stance::at_ease};
+                                               : creature_stance::at_ease,
+                              true};
     const auto does = [&](std::size_t number, float rate = 1.0F) {
         const auto* of_the_guard = guards_ ? step_of(guard_, number) : nullptr;
         return act(playback_, *animations_, *actions_, number, performer, now, 0.0F,

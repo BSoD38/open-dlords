@@ -1,4 +1,5 @@
 #include "engine/data/action_table.h"
+#include "engine/data/animation_sound_table.h"
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/body_texture_table.h"
@@ -904,6 +905,38 @@ int cmd_actions(std::span<const std::string> args) {
     return 0;
 }
 
+int cmd_animationsounds(std::span<const std::string> args) {
+    if (args.size() != 1) {
+        throw std::runtime_error("expected <animation_sounds.odl>");
+    }
+    using odl::data::AnimationSoundTable;
+    const auto table = AnimationSoundTable::parse(read_file(args[0]));
+    const auto print = [](const AnimationSoundTable::Track& track) {
+        for (const auto& cue : track) {
+            std::cout << "  " << cue.sound << " at " << cue.frame;
+            if (cue.dust != 0) {
+                std::cout << " dust " << int{cue.dust};
+            }
+        }
+        std::cout << '\n';
+    };
+    for (std::size_t body_type = 0; body_type < table.body_types.size(); ++body_type) {
+        for (std::size_t number = 0; number < AnimationSoundTable::track_count; ++number) {
+            const auto& track = table.track(body_type, number, false);
+            const auto& on_terrain = table.track(body_type, number, true);
+            if (!track.empty()) {
+                std::cout << body_type << " track " << number;
+                print(track);
+            }
+            if (on_terrain != track) {
+                std::cout << body_type << " track " << number << " on terrain";
+                print(on_terrain);
+            }
+        }
+    }
+    return 0;
+}
+
 int cmd_skymodels(std::span<const std::string> args) {
     if (args.size() != 1) {
         throw std::runtime_error("expected <sky_models.odl>");
@@ -1367,6 +1400,9 @@ constexpr Command commands[] = {
     {"spells", "<spells.odl> [D6STRING.DAT]", "List the spells, and what each is made of", cmd_spells},
     {"sprites", "<sprites.odl>", "List the sprite kinds of an imported sprite table", cmd_sprites},
     {"actions", "<actions.odl>", "List what creatures play for each action of an imported table", cmd_actions},
+    {"animationsounds", "<animation_sounds.odl>",
+     "List the sounds and the dust of the animations of an imported table: each sound with its frame, by body type",
+     cmd_animationsounds},
     {"skymodels", "<sky_models.odl>", "List the models of the sky of an imported table, a line for each sky",
      cmd_skymodels},
     {"fonts", "<fonts.odl>", "List what the game's program gives each font, of an imported table", cmd_fonts},

@@ -548,6 +548,9 @@ void LevelScene::start(float doors, SegmentLogic* logic, const data::LevelState*
         simulation_->set_combat_rules(rules::CombatRules(steam_version_, difficulty_), tables_->items);
         simulation_->set_spell_rules(tables_->spells, tables_->character_rules);
         simulation_->set_scene_rules(tables_->scene_rules, place ? place->segment : 0);
+        const auto* settings = place ? &tables_->segments.segment(place->segment).settings : nullptr;
+        simulation_->set_animation_sounds(tables_->animation_sounds,
+                                          settings != nullptr && *settings && (*settings)->terrain);
         simulation_->set_growth_rules(rules::Growth(install_.is_steam_version(), tables_->character_rules));
         if (tables_->treasures && tables_->treasure_lists) {
             simulation_->set_loot_rules({*tables_->treasures, *tables_->treasure_lists, tables_->items},

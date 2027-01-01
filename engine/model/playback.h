@@ -79,6 +79,8 @@ struct Playback {
         std::optional<Ease> out = std::nullopt;
         // Playback rate: seconds of animation per second of the clock.
         float speed = 1;
+        // The track of `data::AnimationSoundTable` that it plays. Empty for a silent animation.
+        std::optional<std::uint8_t> sound_track = std::nullopt;
 
         // The easing factor from 0 to 1: rises while easing in, falls while easing out.
         float eased(double now) const;

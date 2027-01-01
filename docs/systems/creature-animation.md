@@ -203,8 +203,8 @@ It does not do:
 - The gear of a creature. `act` handles one model, and a head piece that is worn in place of hair has to be given the
   same `Playback`, as the viewer does.
 
-[The audio page](audio.md#animations) covers the sounds and camera shakes that happen at moments of an animation
-(`004491b0`).
+The sounds and the dust at moments of an animation (`004491b0`) are with
+[the audio](audio.md#animations).
 
 ## Open points
 
