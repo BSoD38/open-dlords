@@ -83,8 +83,7 @@ Not as in the game:
   and that of the Collector's Edition, only helps together with the plain window of the pack.
 - The pointer lets go of what it holds when neither a bag nor the equipment window is open and when the
   window of the program loses the focus. The item stays in its slot.
-- The text of an item is in a plain window, which closes with the bags. The line of a learned spell
-  is among those of what the player picked up.
+- The line of a learned spell is among those of what the player picked up.
 - A press that the game answers with a sound alone gives none.
 
 ## Open points

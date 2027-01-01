@@ -113,6 +113,9 @@ The skins are `plain`, `collectors`, `steam` and `custom`:
   text](notices.md#the-combat-text-of-steam-here), in a game of Steam;
 - [the box of a remark](conversation.md#the-box-of-a-remark) of the Collector's Edition, in a game of either
   version, and that of Steam, in a game of Steam;
+- [the page of the Collector's Edition](quests.md#what-this-engine-does) for the quests and the text of an item, in a game
+  of either version;
+- [the quest log and the panel of Steam](quests.md#what-this-engine-does), in a game of Steam;
 - [the message box](message-box.md#the-box-of-the-collectors-edition-here) of the Collector's Edition, in a game of either version;
 - [the message box of Steam](message-box.md#the-box-of-steam-here), in a game of Steam. It shows the questions. A
   message has the box of the Collector's Edition there too, as in the game;
@@ -241,7 +244,7 @@ part shows in the game. The code here already differs between the versions for t
 - The plain windows are drawn by Dear ImGui in a font of its own, without the fallback font. So the box where a name is
   typed does not show the letters that this font lacks. The name itself keeps them.
 - Roles that are still to come: the quick actions (the hot menu, the action bar), the
-  minimap, the map, the shop, the text of an item, the main menu, the options and the keys.
+  minimap, the map, the shop, the main menu, the options and the keys.
 - `Inventory` is one role for what is carried and what is worn, and `Character` one role for
   the attributes and the skills. Both versions have a page for each.
 - Taking the art of the Steam skin from a second install, for a game of the Collector's Edition.
