@@ -1955,10 +1955,13 @@ TEST_CASE("a new character of the Collector's Edition has its race's attributes 
     rules.races[4].attributes = {20, 8, 9, 9, 20, 10};
     std::minstd_rand random;
     const odl::data::ItemTable no_items;
-    const auto urgoth = odl::rules::new_character(rules, no_items, false, {"Grak", 4, false, 3, 3}, random);
+    const auto urgoth =
+        odl::rules::new_character(rules, no_items, false, {"Grak", 4, false, 3, 3, {2, 0, 1}, true}, random);
     CHECK(urgoth.name == "Grak");
     CHECK(urgoth.race == 4);
     CHECK(!urgoth.is_female);
+    CHECK(urgoth.look == odl::data::Look{2, 0, 1});
+    CHECK(urgoth.is_right_handed);
     CHECK(urgoth.classes == std::array<std::int8_t, 5>{3, 0, 0, 0, 0});
     CHECK(urgoth.heraldries == 8);
     CHECK(urgoth.attributes == std::array<std::int16_t, 6>{20, 8, 9, 9, 20, 10});
@@ -1982,6 +1985,26 @@ TEST_CASE("a new character of the Collector's Edition has its race's attributes 
     CHECK(female.heraldries == 1);
 
     CHECK_THROWS_AS(odl::rules::new_character(rules, no_items, false, {"", 8}, random), std::out_of_range);
+}
+
+TEST_CASE("the hair that a new character can choose, and the look it starts with, go by its race and sex") {
+    using odl::data::Look;
+    using odl::rules::first_look;
+    using odl::rules::hair_styles_of;
+    for (const auto race : std::array<std::uint8_t, 2>{0, 1}) {
+        CHECK(hair_styles_of(race, false) == 7);
+        CHECK(hair_styles_of(race, true) == 3);
+    }
+    CHECK(hair_styles_of(2, false) == 3);
+    for (const auto race : std::array<std::uint8_t, 4>{3, 4, 5, 6}) {
+        CHECK(hair_styles_of(race, false) == 0);
+        CHECK(first_look(race, false) == Look{});
+    }
+    CHECK(first_look(0, false) == Look{0, 0, 0});
+    CHECK(first_look(0, true) == Look{0, 0, 1});
+    CHECK(first_look(1, false) == Look{0, 0, 1});
+    CHECK(first_look(1, true) == Look{0, 0, 2});
+    CHECK(first_look(2, false) == Look{0, 0, 2});
 }
 
 TEST_CASE("a new character is given the kit of everyone and that of its class, and wears what can be worn") {

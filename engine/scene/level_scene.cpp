@@ -363,7 +363,7 @@ private:
     Loaded* dressed_body_of(const level::Creature& creature) {
         return loaded(
             dressed_bodies_, {creature.body_type, creature.swaps}, "body type", creature.body_type,
-            [&] { return models_.load_dressed_body(creature.body_type, creature.swaps); },
+            [&] { return cast_.load_dressed_body(creature.body_type, creature.swaps); },
             [&](const model::Model& model) { return animations_of_body(creature.body_type, model); });
     }
 
@@ -674,7 +674,7 @@ void LevelScene::dress_player(std::uint8_t style, const level::PlayerOutfit& dre
             return;
         }
     }
-    player.dress_again(style);
+    player.dress_again(style, dress.is_right_handed);
     player_outfit_ = dress;
     show_after_the_monsters();
 }

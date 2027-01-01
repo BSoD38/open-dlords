@@ -907,6 +907,12 @@ RELEASE_TEST_CASE("game data: the player is dressed again in a level and on the 
             CHECK(with_a_jacket != with_a_shield);
             const auto with_a_sword = drawn_the_first_time(1, wearing({sword}));
             CHECK(with_a_sword != bare);
+            auto other = wearing({shield});
+            other.is_right_handed = true;
+            CHECK(drawn(0, other) != with_a_shield);
+            other = {};
+            other.look = {1, 3, 2};
+            CHECK(drawn_the_first_time(0, other) != bare);
             CHECK(drawn(0, wearing({shield})) == with_a_shield);
             CHECK(drawn(0, wearing({jacket})) == with_a_jacket);
             CHECK(drawn(1, wearing({sword})) == with_a_sword);

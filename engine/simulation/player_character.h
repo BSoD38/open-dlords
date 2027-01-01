@@ -60,8 +60,8 @@ public:
     // Its model is built anew from what it wears: everything that the model plays stops, and the next `start` eases
     // it into standing at ease as the action of standing has it (1.5C `004825a0`, Steam `00498fb0`). An attack that is
     // on its way still lands. `style` is its weapon stance, and another one breaks off the swing as well. `start`
-    // has to follow, with the animations of the stance.
-    void dress_again(std::uint8_t style);
+    // has to follow, with the animations of the stance. A mirrored player plays the animations of the other side.
+    void dress_again(std::uint8_t style, bool mirrored);
     // Advances it by `seconds`, up to `now`.
     void update(float seconds, double now, const Steering& steering, const Paths& paths);
 
@@ -200,6 +200,7 @@ private:
 
     std::size_t body_type_;
     std::uint8_t style_;
+    bool mirrored_ = false;
     const data::ActionTable* actions_;
     const model::AnimationSet* animations_;
     model::Playback playback_;

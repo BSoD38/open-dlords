@@ -5,8 +5,8 @@
 
 namespace odl::data {
 
-// The appearance that the player picks when creating a character (1.5C `004da510`). The game offers every body type
-// three skins and four hair colours. Men of two races have seven hair styles, all others three.
+// The appearance that the player picks when creating a character (1.5C `004da510`). Which hair a race and sex is
+// offered: `rules::hair_styles_of`.
 struct Look {
     static constexpr std::size_t skins = 3;
     static constexpr std::size_t hair_styles = 7;

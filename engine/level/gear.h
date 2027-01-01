@@ -121,6 +121,8 @@ struct PlayerOutfit {
     std::vector<std::uint16_t> worn{};
     // Whether it holds its ranged weapon, and not the first melee weapon.
     bool ranged_in_hand = false;
+    // Whether it is drawn mirrored (1.5C `0047dff0`, Steam `00495510`).
+    bool is_right_handed = false;
 
     bool operator==(const PlayerOutfit&) const = default;
 };

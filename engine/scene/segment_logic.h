@@ -23,6 +23,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <vector>
 
 namespace odl::scene {
@@ -99,6 +100,9 @@ public:
     std::set<std::uint8_t> played(std::size_t body_type) const;
     // Those of them that `set` lacks. Each is returned once for a set, which has to stay where it is.
     std::set<std::uint8_t> missing_from(const model::AnimationSet& set, std::size_t body_type);
+    // The model of a body with its texture swaps, by the rule for a player or for any other creature.
+    std::optional<model::Drawable> load_dressed_body(std::size_t body_type,
+                                                     std::span<const data::TextureSwap> swaps) const;
     // Loads what is wanted. Safe to call on another thread, for a copy of the cast.
     SpawnedCreatureModels bring(SpawnedCreatureModels wanted) const;
 

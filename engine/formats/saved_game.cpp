@@ -368,6 +368,10 @@ SavedGame::Member read_sheet(std::span<const std::byte> bytes, const Layout& lay
     member.race = read_at<std::int16_t>(sheet, 0x2A);
     sheet.seek(0x2E);
     member.classes = read_array<std::int8_t, 5>(sheet);
+    member.hand = read_at<std::uint8_t>(sheet, 0x3D);
+    member.skin = sheet.read<std::uint8_t>();
+    member.hair_style = sheet.read<std::uint8_t>();
+    member.hair_colour = sheet.read<std::uint8_t>();
     member.condition = read_at<std::int16_t>(sheet, 0x41);
     for (auto& attribute : member.attributes) {
         attribute.in_use = sheet.read<std::int16_t>();

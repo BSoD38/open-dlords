@@ -67,6 +67,18 @@ std::set<std::uint8_t> Cast::missing_from(const model::AnimationSet& set, std::s
     return missing;
 }
 
+std::optional<model::Drawable> Cast::load_dressed_body(std::size_t body_type,
+                                                       std::span<const data::TextureSwap> swaps) const {
+    if (!styles_.contains(body_type)) {
+        return models_->load_dressed_body(body_type, swaps);
+    }
+    auto body = models_->load_body(body_type);
+    if (body) {
+        models_->dress_player(*body, swaps);
+    }
+    return body;
+}
+
 SpawnedCreatureModels Cast::bring(SpawnedCreatureModels wanted) const {
     const auto body_type = wanted.body_type;
     const auto or_say_why_not = [&](const auto& load) {
@@ -96,7 +108,7 @@ SpawnedCreatureModels Cast::bring(SpawnedCreatureModels wanted) const {
         or_say_why_not([&, number = item_model, &loaded = drawable] { loaded = models_->load_item_model(number); });
     }
     if (wanted.swaps) {
-        or_say_why_not([&] { wanted.dressed = models_->load_dressed_body(body_type, *wanted.swaps); });
+        or_say_why_not([&] { wanted.dressed = load_dressed_body(body_type, *wanted.swaps); });
     }
     return wanted;
 }

@@ -16,6 +16,8 @@ namespace {
 
 using data::SkillGroup;
 
+enum Race : std::uint8_t { Human, Elf, Dwarf };
+
 constexpr std::array<std::int16_t, data::attribute_count> female_adjustments{-2, 2, 0, 1, -1, 0};
 constexpr std::int32_t points_of_the_collectors_edition = 10000;
 constexpr std::uint8_t rogue = 4;
@@ -83,12 +85,33 @@ void give(data::Character& character, const std::vector<data::KitItem>& kit, con
 
 } // namespace
 
+std::uint8_t hair_styles_of(std::uint8_t race, bool is_female) {
+    if (race > Dwarf) {
+        return 0;
+    }
+    return race != Dwarf && !is_female ? 7 : 3;
+}
+
+data::Look first_look(std::uint8_t race, bool is_female) {
+    data::Look look;
+    if (race == Human) {
+        look.hair_colour = is_female ? 1 : 0;
+    } else if (race == Elf) {
+        look.hair_colour = is_female ? 2 : 1;
+    } else if (race == Dwarf) {
+        look.hair_colour = 2;
+    }
+    return look;
+}
+
 data::Character new_character(const data::CharacterRules& rules, const data::ItemTable& items, bool steam_version,
                               const Choice& choice, std::minstd_rand& random) {
     data::Character character;
     character.name = choice.name;
     character.race = choice.race;
     character.is_female = choice.is_female;
+    character.look = choice.look;
+    character.is_right_handed = choice.is_right_handed;
     character.classes[0] = static_cast<std::int8_t>(choice.first_class);
     character.heraldries = std::uint64_t{1} << (choice.heraldry % data::Character::heraldry_count);
     const auto& race = rules.races.at(choice.race);

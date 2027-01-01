@@ -24,6 +24,8 @@ original cannot read the engine's saved games, and making it do so is not a goal
         "name": "Adventurer",
         "race": 0,
         "is_female": false,
+        "look": { "skin": 0, "hair_style": 0, "hair_colour": 0 },
+        "is_right_handed": false,
         "classes": [1, 0, 0, 0, 0],
         "heraldries": [0],
         "attributes": [15, 12, 13, 12, 14, 10],
@@ -95,6 +97,7 @@ the numbers come from.
 | `id` | A random UUID in lower case. The character gets it the first time that it is saved, and keeps it. [The character's saved games](#the-files-of-the-saved-games) are kept by it. A file without the key is of a character that has none yet |
 | `name` | In UTF-8, as is all text in the file |
 | `race`, `is_female` | The race, 0 to 7, and the sex |
+| `look`, `is_right_handed` | [The skin, the hair style and the hair colour](../systems/monsters-and-items.md#the-looks-of-a-player-character), each from 0, and the hand. In a file without the keys all three are 0 and the character is left-handed |
 | `classes` | The five places for a class, in the order the classes were taken: 0 for none, and below 0 while the quest for the class is open |
 | `heraldries` | The numbers of the heraldries that the character has |
 | `attributes` | Strength, intellect, dexterity, agility, vitality and honor, without what gear adds |
@@ -116,8 +119,9 @@ the numbers come from.
 | `quests` | The values that are not 0, of 256 |
 | `dialogue_states` | For the NPCs of each [script](../systems/npc-scripts.md) that has had to do with the player: the 32 bits that the script keeps about the player (`pflag`), and the topics that the player can ask the NPCs about, in the order learned, with whether the player has asked |
 
-The engine refuses a race, a heraldry, a skill, a quest, a status or a quick slot that the game has no number for. It
-also refuses an `id` that is not a UUID, because the `id` becomes the name of a folder.
+The engine refuses a race, a skin, a hair style, a hair colour, a heraldry, a skill, a quest, a status or a quick slot
+that the game has no number for. It also refuses an `id` that is not a UUID, because the `id` becomes the name of a
+folder.
 
 ### Status effects
 
@@ -232,6 +236,7 @@ The level is the first level of the segment [whose footprint](tables/segment-tab
 From the player's character sheet it takes:
 
 - the name, the race and the sex, and the classes;
+- the hand, the skin, the hair style and the hair colour;
 - the attributes without gear, and the skills with their experience;
 - the level, the experience, the points, and the Steam bank;
 - the hit points, the mana and the gold;

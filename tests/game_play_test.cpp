@@ -901,7 +901,9 @@ RELEASE_TEST_CASE("game data: the play scene starts with a player character, and
         elf.quests[83] = 1;
         elf.dialogue_states[37].flags = 2;
         const auto feet = play->player().movement.feet();
-        play->play_as(rules::Choice{"Brom", 2, false, 4, 3});
+        play->play_as(rules::Choice{"Brom", 2, false, 4, 3, {1, 2, 3}, true});
+        CHECK(play->character().look == data::Look{1, 2, 3});
+        CHECK(play->character().is_right_handed);
         CHECK(play->character().name == "Brom");
         CHECK(play->character().id.empty());
         CHECK(play->character().classes.front() == 4);

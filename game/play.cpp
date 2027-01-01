@@ -82,10 +82,9 @@ Arrival arrival_on_the_overworld(const data::SegmentTable& segments) {
             static_cast<float>(arrival->heading)};
 }
 
-// shortcut: every character gets the default looks; read them from the character once it stores any.
 level::PlayerOutfit dress_of(const data::Character& character, const data::ItemTable& items) {
-    level::PlayerOutfit dress{
-        character.race, character.is_female, {}, {}, rules::holds_ranged_weapon(character, items)};
+    level::PlayerOutfit dress{character.race, character.is_female, character.look, {},
+                              rules::holds_ranged_weapon(character, items), character.is_right_handed};
     for (const auto& carried : character.carried) {
         if (carried.worn && carried.item > 0) {
             dress.worn.push_back(static_cast<std::uint16_t>(carried.item));

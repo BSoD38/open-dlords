@@ -149,6 +149,7 @@ std::vector<std::byte> sheet(const Sizes& sizes, bool with_mana) {
     std::vector<std::byte> bytes(sizes.sheet);
     put(bytes, 0x08, ByteBuilder().fixed_text("Second", 0x20).i16(1).i16(6).bytes);
     put(bytes, 0x2E, ByteBuilder().u8(2).u8(0xFC).bytes);
+    put(bytes, 0x3D, ByteBuilder().u8(1).u8(2).u8(6).u8(3).bytes);
     ByteBuilder numbers;
     numbers.i16(3);
     for (std::int16_t attribute = 0; attribute < 6; ++attribute) {
@@ -308,6 +309,10 @@ TEST_CASE("a saved game of either release is read to its last byte") {
         CHECK(member.gender == 1);
         CHECK(member.race == 6);
         CHECK(member.classes == std::array<std::int8_t, 5>{2, -4, 0, 0, 0});
+        CHECK(member.hand == 1);
+        CHECK(member.skin == 2);
+        CHECK(member.hair_style == 6);
+        CHECK(member.hair_colour == 3);
         CHECK(member.condition == 3);
         CHECK(member.attributes[4].in_use == 24);
         CHECK(member.attributes[4].without_gear == 14);

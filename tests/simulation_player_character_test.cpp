@@ -1844,6 +1844,7 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
 
     SUBCASE("dressed again, it stops what its model plays and eases into standing, and its attack still lands") {
         table.actions[action::stand].plays.front().ease = 0.3F;
+        table.actions[action::stand].plays.front().mirrored = 43;
         Fighting fighting(table, world);
         auto& player = fighting.player;
         const auto swings = [&] {
@@ -1859,7 +1860,7 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
         player.start(fighting.set, fighting.now);
         CHECK(fighting.plays(Role::Overlay) == 175);
 
-        player.dress_again(player.style());
+        player.dress_again(player.style(), false);
         CHECK(player.playing().layers.empty());
         player.start(fighting.set, fighting.now);
         REQUIRE(player.playing().layers.size() == 1);
@@ -1870,9 +1871,17 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
         CHECK(standing.in->to == doctest::Approx(fighting.now + 0.3));
         CHECK(fighting.live(1.0F, collectors.guard()));
 
+        SUBCASE("a right-handed one is mirrored, and so are its animations") {
+            CHECK(!player.drawn().mirrored);
+            player.dress_again(player.style(), true);
+            player.start(fighting.set, fighting.now);
+            CHECK(fighting.plays() == 43);
+            CHECK(player.drawn().mirrored);
+        }
+
         SUBCASE("another weapon stance breaks its swing off as well") {
             swings();
-            player.dress_again(5);
+            player.dress_again(5, false);
             CHECK(player.style() == 5);
             player.start(fighting.set, fighting.now);
             CHECK(fighting.plays(Role::Overlay) == -1);

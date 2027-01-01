@@ -185,8 +185,10 @@ private:
         glm::vec4 centre{0.0F, 0.0F, 0.0F, 1.0F};
         const model::AnimationSet* animations = nullptr;
         model::Pose pose{};
-        // The items that it holds or wears, each attached to a bone.
+        // The items that it holds or wears, with its hair.
         std::vector<terrain::WornPiece> pieces{};
+        // Those of them that have their own skeleton.
+        std::vector<Inhabitant::Piece> posed{};
         // The texture swaps of its body, if there are any.
         std::vector<terrain::DressedMonster> dressed{};
     };
@@ -280,6 +282,8 @@ private:
     std::optional<DrawnPlayer> drawn_player_;
     // By weapon stance.
     std::map<std::uint8_t, model::AnimationSet> player_animations_;
+    // Of what it wears with a skeleton of its own, by weapon stance and item model.
+    std::map<std::pair<std::uint8_t, std::size_t>, model::AnimationSet> player_worn_animations_;
     Fitting fitting_;
     // The monsters of the loaded blocks that inhabitants are placed on.
     std::map<std::uint32_t, terrain::Monsters> inhabited_;

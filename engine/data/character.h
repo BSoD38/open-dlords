@@ -3,6 +3,7 @@
 #include "engine/data/status_effects.h"
 #include "engine/data/character_rules.h"
 #include "engine/data/item_make.h"
+#include "engine/data/look.h"
 #include "engine/formats/text.h"
 
 #include <algorithm>
@@ -127,6 +128,9 @@ struct Character {
     std::string name;
     std::uint8_t race = 0;
     bool is_female = false;
+    Look look;
+    // A right-handed player is drawn mirrored.
+    bool is_right_handed = false;
     // In the order taken, 0 for none, and below 0 while the quest for one is open.
     std::array<std::int8_t, class_slots> classes{};
     // One bit for each.

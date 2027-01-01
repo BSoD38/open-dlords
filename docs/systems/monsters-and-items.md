@@ -184,7 +184,7 @@ the player's record. A record is 0x8094 bytes, and the record of the first chara
 | The class | 4 | A byte at `+0x2e` |
 | The hand | 2 | A byte at `+0x3d`: 0 for the left and 1 for the right |
 | The skin | 3 | A byte at `+0x3e` |
-| The way the hair is worn | 7 for a man of the humans or the elves, 3 for the others | A byte at `+0x3f` |
+| The way the hair is worn | 7 for a man of the humans or the elves, 3 for a woman of them and for a dwarf. The other peoples have no hair to pick | A byte at `+0x3f` |
 | The colour of the hair | 4 | A byte at `+0x40` |
 
 The peoples are numbered as follows: 0 the humans, 1 the elves, 2 the dwarves, 3 the wylvan, 4 the urgoth, 5 the zaur
@@ -209,6 +209,12 @@ mirrored when that byte is set, just as it marks a [monster](#mirrored-monsters)
 routine that writes a player's picks on the screen shows the game's text 5171, `LEFT-HANDED`, for a byte of 0, and the
 text after it, `RIGHT-HANDED`, for 1 (`004d9070`). So the body that is not mirrored is the left-handed one, and the
 screen starts with it: a character is left-handed until the player picks the other hand.
+
+**Only the drawing depends on the hand.** The mark goes into the matrix, the winding and the choice between left and right
+animations (`00449fb0`, Steam `0045bb60`), and into the places that are taken from a bone: what the player holds
+(`0048dad0`, Steam `004a52c0`), and where a missile or a spell leaves from (`00472fa0`, `004731a0`, Steam `00486b90`,
+`00486d60`). The [sweep of an attack](combat/swings.md) is the same for both hands, and no rule reads the byte of the
+record.
 
 ### The textures of a player
 
@@ -406,6 +412,8 @@ emitters](effects/carried-emitters.md#an-item-that-lies-in-the-world).
   (`odl::data::Look`) and the kind of armour on each part. `hair_of` gives the hair of a look. The swaps come in the
   order that `Drawable::swap_textures` takes, where the first swap for a texture counts, and the eyes of the two body
   types are under the names of their textures.
+- A right-handed player is drawn mirrored, as a mirrored monster is: `PlayerCharacter::drawn` marks the creature, and
+  `transform_of` negates the first axis.
 - `resting_position` is where an object comes to rest in a level, by the three steps above. The props of a level are set
   down by it as well.
 - `ground_item` makes an item from its number, with the emitter that the game gives it. `set_down_in_a_level` is the
@@ -438,6 +446,10 @@ Two things that the game does are left out on purpose:
 
 Both are limits of the game's memory and nothing that a player is meant to see.
 
+The player's look (`odl::data::Look`) and hand are part of `odl::data::Character`, and [a saved game keeps
+them](../formats/engine-saves.md#the-character-of-a-player). When they change, a level, the overworld, the portrait and the
+figure on the pages dress the player again.
+
 Nothing here makes more than one player character yet. The [viewer](../viewer/README.md#body-types) shows a body type
 with the looks given on its command line. `ModelLibrary::dress_player` puts the substitutes of a player in a body's
 textures, each with only its colours, so a texture keeps its alpha as in both versions.
@@ -461,10 +473,7 @@ a file that the game ships, and it has the dimensions of the one texture of the 
 
 ## Open points
 
-- What looks and which hand the player has. The player of the game program is dressed in what it wears, in a level and
-  on the overworld, but no code here keeps its looks or its hand. It has the first looks and is left-handed, as a new
-  character of the game is. On the overworld a piece that is worn in place of its hair is left out. A player whose body
-  type is 1 is dressed like any other player.
+- A player whose body type is 1 is dressed like any other player.
 - Whether a script, an event or the console can give [the one item that would end the
   game](../formats/tables/body-texture-table.md#armour-textures) because of the file that it asks for. The shops, the
   treasures and what the monsters carry do not give it.

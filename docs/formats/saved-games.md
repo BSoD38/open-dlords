@@ -252,6 +252,8 @@ The sheet holds everything that belongs to the character itself. These offsets a
 | 0x28 | 0x28 | i16 | Gender: 0 male, 1 female |
 | 0x2A | 0x2A | i16 | [Race](tables/character-tables.md) |
 | 0x2E | 0x2E | 5 × i8 | Classes in the order taken. A class is negative until its quest is done |
+| 0x3D | 0x3D | u8 | Hand: 0 left, 1 right |
+| 0x3E | 0x3E | 3 × u8 | [Skin, hair style and hair colour](../systems/monsters-and-items.md#the-looks-of-a-player-character), each from 0 |
 | 0x41 | 0x41 | i16 | Condition: 0 well, 3 and up dead |
 | 0x43 | 0x43 | 6 × 2 × i16 | Each attribute: with gear, and without |
 | 0x5B | 0x5B | i16, i16 | Hit points, and the most |

@@ -96,6 +96,13 @@ void choose(const char* label, std::uint8_t& chosen, std::uint8_t first, std::ui
     ImGui::EndCombo();
 }
 
+void choose_look(const char* label, std::uint8_t& chosen, std::size_t count) {
+    int shown = chosen + 1;
+    if (ImGui::SliderInt(label, &shown, 1, static_cast<int>(count), "%d", ImGuiSliderFlags_AlwaysClamp)) {
+        chosen = static_cast<std::uint8_t>(shown - 1);
+    }
+}
+
 constexpr std::array all_skins{data::UiSkin::Plain, data::UiSkin::Collectors, data::UiSkin::Steam,
                                data::UiSkin::Custom};
 
@@ -883,6 +890,15 @@ void Ui::show_character_creation(Play& play) {
         choice_.is_female = true;
     }
     ImGui::EndDisabled();
+    if (choice_.race != chosen_before.race || choice_.is_female != chosen_before.is_female) {
+        choice_.look = rules::first_look(choice_.race, choice_.is_female);
+    }
+    ImGui::Checkbox("Right-handed", &choice_.is_right_handed);
+    choose_look("Skin", choice_.look.skin, data::Look::skins);
+    if (const auto styles = rules::hair_styles_of(choice_.race, choice_.is_female); styles > 0) {
+        choose_look("Hair style", choice_.look.hair_style, styles);
+        choose_look("Hair colour", choice_.look.hair_colour, data::Look::hair_colours);
+    }
     choose("Class", choice_.first_class, 1, classes_offered, strings_, first_class);
     choose("Heraldry", choice_.heraldry, 0, heraldries_offered, strings_, first_heraldry);
     sounds_.chose(choice_ != chosen_before);

@@ -117,15 +117,16 @@ void PlayerCharacter::start(const model::AnimationSet& animations, double now) {
     if (!playback_.layers.empty()) {
         return;
     }
-    const Performer at_ease{body_type_, false, creature_stance::at_ease, true};
+    const Performer at_ease{body_type_, mirrored_, creature_stance::at_ease, true};
     if (!std::exchange(stands_anew_, false) || !act(playback_, animations, *actions_, action::stand, at_ease, now)) {
         playback_.play(animations, creature_stance::at_ease, now);
     }
     action_ = action::stand;
 }
 
-void PlayerCharacter::dress_again(std::uint8_t style) {
+void PlayerCharacter::dress_again(std::uint8_t style, bool mirrored) {
     playback_ = {};
+    mirrored_ = mirrored;
     stands_anew_ = true;
     if (std::exchange(style_, style) == style) {
         return;
@@ -583,7 +584,7 @@ void PlayerCharacter::update(float seconds, double now, const Steering& steering
     }
     const auto was = movement.motion();
     movement.update(held_ && is_on_a_ladder ? 0.0F : seconds, steered, paths);
-    const Performer performer{body_type_, false,
+    const Performer performer{body_type_, mirrored_,
                               movement.swims() ? creature_stance::swimming
                               : foe_           ? holds_bow_ ? creature_stance::fighting_with_bow
                                                             : creature_stance::fighting
@@ -652,6 +653,7 @@ std::optional<std::string_view> PlayerCharacter::holds_on_with() const {
 level::Creature PlayerCharacter::drawn() const {
     level::Creature creature;
     creature.body_type = body_type_;
+    creature.mirrored = mirrored_;
     // The tilt turns the body about its feet. Moving it back and up keeps its head in place (1.5C `00490760`).
     const float moved = movement.body().height * movement.tilt() / 256.0F;
     creature.position = movement.drawn_feet() - direction_of(movement.heading()) * moved;

@@ -65,6 +65,8 @@ Character some_character() {
     character.name = "Ælfwynn";
     character.race = 6;
     character.is_female = true;
+    character.look = {2, 6, 3};
+    character.is_right_handed = true;
     character.classes = {2, -17, 0, 0, 0};
     character.heraldries = std::uint64_t{1} << 39 | 2;
     character.attributes = {10, 16, 16, 17, 9, -3};
@@ -250,6 +252,10 @@ SavedGame original(std::int32_t segment, Vec3 position) {
     game.members[1].name = "Gr\xFCn";
     game.members[1].gender = 1;
     game.members[1].race = 1;
+    game.members[1].hand = 1;
+    game.members[1].skin = 1;
+    game.members[1].hair_style = 2;
+    game.members[1].hair_colour = 3;
     game.members[1].classes = {3, -9, 0, 0, 0};
     game.members[1].attributes = {{{14, 12}, {17, 17}, {15, 15}, {15, 15}, {9, 9}, {10, 10}}};
     game.members[1].hit_points = 30;
@@ -334,6 +340,19 @@ TEST_CASE("a player of a saved game from before it could swap weapons has its me
     REQUIRE(at != std::string::npos);
     save.players.front().character->ranged_in_hand = false;
     CHECK(parsed(json.replace(at, kept.size(), R"("other": 1)")) == save);
+}
+
+TEST_CASE("a player of a saved game from before there were looks has the first of each, and is left-handed") {
+    auto save = some_save();
+    auto json = save.serialize();
+    for (const std::string_view key : {R"("look")", R"("is_right_handed")"}) {
+        const auto at = json.find(key);
+        REQUIRE(at != std::string::npos);
+        json.replace(at, key.size(), R"("other")");
+    }
+    save.players.front().character->look = {};
+    save.players.front().character->is_right_handed = false;
+    CHECK(parsed(json) == save);
 }
 
 TEST_CASE("a player of a saved game from before there were quick slots has nothing on them") {
@@ -516,7 +535,9 @@ TEST_CASE("a character of a saved game has to be one that the game could have") 
           with(R"("name": "Æ)", R"("title": "Æ)"), with(R"("status": 31)", R"("status": 32)"), with("-17,", ""),
           with(R"("flags": 30)", R"("flags": "all")"), with(R"("is_female": true)", R"("is_female": 1)"),
           with("0b9e6c1a", "../../.."), with(R"("slot": 23)", R"("slot": 24)"), with(R"("slot": 23)", R"("slot": -1)"),
-          with(R"("item": 237)", R"("item": "all")")}) {
+          with(R"("item": 237)", R"("item": "all")"), with(R"("skin": 2)", R"("skin": 3)"),
+          with(R"("hair_style": 6)", R"("hair_style": 7)"), with(R"("hair_colour": 3)", R"("hair_colour": -1)"),
+          with(R"("look")", R"("look": 1, "other")"), with(R"("is_right_handed": true)", R"("is_right_handed": 1)")}) {
         CAPTURE(wrong);
         CHECK_THROWS_AS(parsed(wrong), FormatError);
     }
@@ -630,6 +651,8 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     character.name = "Gr\xC3\xBCn";
     character.race = 1;
     character.is_female = true;
+    character.look = {1, 2, 3};
+    character.is_right_handed = true;
     character.classes = {3, -9, 0, 0, 0};
     character.attributes = {12, 17, 15, 15, 9, 10};
     character.level = 3;
@@ -644,6 +667,10 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     character.gold = 250;
     character.carried = {{120, 1, false, 0}, {165, 1, true}, {60, 3, false}};
     CHECK(save.players[0].character == character);
+
+    auto of_no_look = original(0, {500000, 0, 600000});
+    of_no_look.members[1].hair_style = 7;
+    CHECK(Save::from_original(of_no_look, table, {}).players[0].character->look == odl::data::Look{});
 
     // The Steam release also stores how an item is made, unless that has not been rolled yet (quality 6).
     auto steams = original(0, {500000, 0, 600000});

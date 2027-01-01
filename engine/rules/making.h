@@ -3,6 +3,7 @@
 #include "engine/data/character.h"
 #include "engine/data/character_rules.h"
 #include "engine/data/item_table.h"
+#include "engine/data/look.h"
 
 #include <cstdint>
 #include <random>
@@ -19,9 +20,18 @@ struct Choice {
     std::uint8_t first_class = 1;
     // Index of one of the first five heraldries.
     std::uint8_t heraldry = 0;
+    data::Look look{};
+    bool is_right_handed = false;
 
     bool operator==(const Choice&) const = default;
 };
+
+// How many hair styles this race and sex is offered (1.5C `004da510`, Steam `004f6620`). A race with 0 has no hair
+// colours to choose from either.
+std::uint8_t hair_styles_of(std::uint8_t race, bool is_female);
+// What a new character of this race and sex looks like until the player picks something else (1.5C `004d7f10`, Steam
+// `004f3db0`).
+data::Look first_look(std::uint8_t race, bool is_female);
 
 // Creates a player as either release does, with no points spent. The player gets the common kit and the class kit, and
 // equips what can be worn (1.5C `004d7f10` and `0050a0c0`, Steam `004f3db0` and `0052d040`). The Steam version also
