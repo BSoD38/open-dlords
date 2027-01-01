@@ -1,0 +1,234 @@
+# The notices and the combat text
+
+The short texts that come up in play by themselves: what the player received, lost or cannot
+do, and what each hit did. How a part becomes a part of the UI is in [ui.md](ui.md). Everything
+here was read from the executables, and nothing was compared with the running games.
+
+| | Collector's Edition | Steam version |
+|---|---|---|
+| Notices | [A bar](#the-bar-of-the-collectors-edition) at the bottom of the screen, one at a time | [A line of text](#the-notices-of-steam) low on the screen, one at a time, ten in the queue |
+| A new level, a new spell | No notice | A line of its own near the top of the screen |
+| Damage | The same bar, with the name and the health of the target | [A number](#the-combat-text-of-steam) that rises over whom the attack hit |
+| Whose attacks | Those of the player only | Those of the player and those on the player |
+| Misses, dodges, parries, blocks | Nothing | A word over the target, for the player's attacks only |
+| Healing | Nothing | A number over the player |
+| Colours | Those of the font, the same for every notice | By the font: each kind has its own |
+
+In both versions nothing answers to a click or a key here, and a saved game keeps none of it.
+
+Numbers in brackets after a text are those of `D6STRING.DAT`. Positions of the Collector's
+Edition are in pixels of a screen of 600 lines, and W is the width of that screen. Those of
+Steam are in [the layout](ui.md#how-large-it-is-on-the-screen) of 1,280 × 1,024, where a text
+stands on the line that is given.
+
+## The bar of the Collector's Edition
+
+One bar shows the notices, the damage and [the name of the target](#who-draws-on-the-bar). It
+is 21 pixels high, its top is at 571, and its middle is at W / 2. It does not move or fade.
+
+### What is shown, and for how long
+
+There is one text at a time and one that waits.
+
+| What comes | Shown for | When the bar shows something already |
+|---|---|---|
+| A notice (`005380d0`) | 1,500 ms | It takes the place of that at once, and the text that waits is dropped |
+| A notice that waits: experience, theft, a lost attribute | 1,500 ms | It waits until that is over. A text that waited before is dropped |
+| Damage (`00538160`) | 1,000 ms | It takes the place of that at once. The text that waits stays |
+
+The bar is drawn last in the scene (`00538290`, from `00442b90`), so before the status bar, the
+compass and any page. The loop of the pages (`004dbb40`) draws the scene first too, so a page
+covers the bar and the time of a text runs on.
+
+### Who draws on the bar
+
+In each frame the bar first shows a notice or the damage. Only when it shows neither does it
+take [the name of what the use key would take](ui-hud.md) (`00439b60`, by a mark at `0077b4b8`),
+drawn as a notice is.
+
+### A notice
+
+(`004e6aa0`.) The text is in capitals (only the letters of ASCII change), in the font of slot
+13. With w for its width in pixels, the bar is b = w + 32 wide, 140 at least.
+
+| Piece | Source | Place |
+|---|---|---|
+| Left half | `interface/HitDamageBarV2.bmp`, 220 × 21, the first b / 2 columns | From W / 2 − b / 2 |
+| Right half | The same file, the last b / 2 columns | From W / 2 |
+| Text | Slot 13 | Centred on W / 2, top at 576 |
+
+Pure green shows nothing in the art. A bar of 220 is the file as it is. **The art ends at 440
+pixels**: a longer text goes past both ends of it.
+
+### Damage
+
+(`004e6c40`.) The bar shows whom the player hit, how much, and what is left of the target's hit
+points. Places are from the left end of the bar and from its top at 571; the whole is
+n + h + 25 wide and centred on W / 2.
+
+| Piece | Source | Place |
+|---|---|---|
+| Left end | `interface/HitDamageBarV2.bmp`, the first n + 21 columns | 0, 0 |
+| Right end | The same file, the last h + 4 columns | n + 21, 0 |
+| Divider | `interface/HitDamage_DIVIDER.bmp`, 9 × 17, every pixel | n + 12, 2 |
+| Health | `interface/HitDamageGREEN.bmp`, `HitDamageGOLD.bmp` or `HitDamageRED.bmp`, 88 × 11, the first f columns; pure green shows nothing | n + 20, 5 |
+| Name | Slot 13, in capitals, cut to 150 pixels | 10, 5 |
+| Number or word | Slot 11 | Centred on n + 20 + h / 2, top at 5; a word is 3 further left. Never left of n + 20 |
+
+- **n** is the width of the name.
+- **h** is the room for the health. With m for the maximum hit points it is m / 4 + 25 up to 100
+  hit points and m / 10 + 50 above, 88 at the most. It grows to the width of the number + 4 when
+  that is more.
+- **f** is that h before it grew × hit points left / m, and at least 1 while the target lives.
+  Nothing is drawn for 0.
+- **The colour** is red below m / 5 hit points, gold below m / 2, else green.
+- **The text** is CRITICAL (5179) for [a killing blow](combat.md#the-killing-blow), else DIES
+  (5180) when no hit points are left, else the damage.
+
+Only what the player itself does comes here (`004ac0c0`, `004ac060`):
+
+| Hit | Where |
+|---|---|
+| Melee | `00426d60`, at `0042873b` |
+| Missile | `00428ba0`, at `00429828` |
+| Spell on one target | `0041cf30`, at `0041d24e` |
+| Spell on an area, for each target: the last one is seen | `0041d300`, at `0041d6c3` |
+| [Spitting Shield](statuses.md) of the player, on whom it blocks | `00426d60`, at `004283f6` |
+
+A miss, a parry, a block, damage to the player and healing show nothing.
+
+### What gives a notice
+
+| What happened | Text | Waits | Where |
+|---|---|---|---|
+| An item received: picked up, bought, from an event, from an NPC, or a key that a switch gives back | `%s ACQUIRED` (5008), [the name](ui-pages.md#the-name) as the pack shows it, without the amount | No | `004a9140`, from `0042a810`, `004c7ee0`, `004575d0`, `004caed0`, `00454d50` |
+| Gold received as an item | `+%d Gold (%d)` (5007), the amount and what the player has now | No | The same |
+| The pack is full, at 256 entries, and the item lies beside the player | INVENTORY FULL (5009) | No | The same |
+| A piece of gear that the player carries already is thrown away, because 18 such duplicates are set aside and each is worth more. When it takes the place of one of them, only ACQUIRED shows | `%s DISCARDED` (5006) | No | The same, by `0044be20` and `0044c3c0` |
+| Experience, all of one frame together | `%d EXP EARNED` (5005) | Yes | `004a7b60`, from `0049b4b0` |
+| A creature stole gold | `%s STEALS GOLD` (5192), the name of the creature, whole in capitals | Yes | `0042ad90` |
+| The player came back from death without the item for it, and lost an attribute | `%s LOST : %d` (5178) | Yes | `00419890` |
+| A switch asks for an item that the player does not carry | ITEM REQUIRED (5000) | No | `00454ba0`, `00443640` for the prop of the moon bridge |
+| A switch took the item that it asks for | `USING %s` (5001) | No | `00454ba0` |
+| The moon bridge: its destination, and why it cannot be used | 5010, 5068 to 5070, 5153 | No | `004ea740`, `004ad010` |
+| A key that locks the height of the camera | 3021, with ON (3022) or OFF (3023) | No | `00415910` |
+| Multiplayer only: what the players say, three lines at the bottom left, 3,000 ms each | | | `0044cd10`, `0044cca0` |
+
+A new level gives no notice.
+
+## The notices of Steam
+
+`0056ab10` draws all of the notices and the combat text. It is the last thing of the scene
+(`00451a40`), so every window covers them. There are three lists, which know nothing of each
+other:
+
+| | Everyday notices | Great notices | [Combat text](#the-combat-text-of-steam) |
+|---|---|---|---|
+| Added by | `0056a750`, and `0056aaf0` for a failure | `0056a7b0` | `0056a810` |
+| Held at the most | 10 | 10 | 32 |
+| When the list is full | The new one is dropped | The same | The same |
+| Shown at a time | The oldest | The oldest | All |
+| Each for | 2,000 ms, half of that while more than two are held | 3,500 ms | About 1,414 ms |
+| Then nothing for | 200 ms | 500 ms | |
+| Font | 28, gold; 29, red, for a failure | 27, white, a little larger | [By its kind](#what-gives-a-combat-text) |
+| Place | Centred on 640, on the line at 888 | Centred on 640, on the line at 262 | Over a head |
+| Anchor of the layout | Its middle | Its middle | None: it follows the scene |
+
+The colours are those of the atlases, and every text is drawn at a scale of 1.
+
+**Nothing fades.** The program works out an alpha that rises for 500 ms and falls for the last
+500, but the routine that draws a glyph (`004612a0`) makes every glyph opaque, so a line is
+there at once and gone at once.
+
+### What gives a notice in Steam
+
+| What happened | Text | Font | Where |
+|---|---|---|---|
+| An item received: picked up, taken from a body, bought, from an event, from an NPC, a key that a switch gives back, or a spell of a new level | `%s ACQUIRED` (5008) | 28 | `004c32a0`, from `004365b0`, `004c9300`, `004e7f00`, `0046f3f0`, `004e8950`, `00474740`, `004fd460` |
+| Gold received as an item | `+%d Gold` (5007), the amount only | 28 | The same |
+| The bags are full, and the item lies beside the player | INVENTORY FULL (5009) | 28 | The same |
+| Experience, all of one frame together, with what the attribute Honor adds | 5005 | 28 | `004c1cd0`, from `004ad750` |
+| Gold stolen | 5192 | 28 | `00436b90` |
+| An attribute lost on coming back from death | 5178 | 28 | `00426de0` |
+| An item that a switch asks for: missing, used | 5000, 5001 | 28 | `00469730`, and `00453920` for the prop of the moon bridge |
+| The moon bridge | 5010, 5068 to 5070, 5153 | 28 | `004c7060`, `0050c740` |
+| The game was saved, by the player or by itself when the segment changes | 3042 | 28 | `0050b8a0`, `0050b690` |
+| The game could not be saved | 3043 | 29 | The same |
+| A skill cannot go above the level of the player | 5278 | 29 | `00453d80`, at `00455570` |
+| Blocking with the shield turned on or off | A text of the program, in no file | 28 | `0041af10` |
+
+The great notices:
+
+| What happened | Text | Where |
+|---|---|---|
+| A new level: three lines for each level gained, one after the other | You Made Level (5222), bonus points (5223), skill points (5224) | `0050aa10` |
+| A new spell in the spellbook: at a level, or from an item | `New Spell %s` (5245) | `004fd460`, `00453d80` at `00455a27` |
+
+## The combat text of Steam
+
+A text starts over the head of a creature or of the player, rises faster and faster, and is
+gone after about a second and a half.
+
+| | |
+|---|---|
+| Anchor | The feet + three quarters of the height of the collision cylinder. It follows the creature |
+| Across | Centred on the anchor. It does not move sideways |
+| Height | It stands on a line 100 × t² above the anchor, in pixels of the layout, t being its age in seconds |
+| End | 200 pixels above the anchor, so after √2 seconds, or when the creature is no longer there |
+| Size | Always 1, however far the creature is |
+| Behind a wall | It is drawn all the same |
+| Behind the camera | It is not drawn, and its age goes on |
+| Several over one creature | Each on its own. Two of the same moment lie on each other |
+
+The program adds age / 5 pixels a second to the height in each frame, with the age in
+milliseconds, which gives 100 × t² whatever the frame rate, but for a small rest.
+
+### What gives a combat text
+
+"Over a player" and "over a creature" are the target. A text is shown to the player who
+attacks, and to the player who is hit by a creature (`004c6270`, `004c61f0`). A hit that nobody
+dealt, as a trap, a fall or poison, shows nothing.
+
+| What happened | Text | Font | Whose attack | Where |
+|---|---|---|---|---|
+| Damage above 0 | The number | 28, gold, over a creature; 29, red, over a player | The player's, and those on the player | Melee `0042b0d0`, missile `0042d9b0`, spell on one `0042ee40`, spell on an area `0042f340` |
+| Damage of a critical hit, or of a killing blow; in melee also of an attack out of [sneaking](combat.md#who-hits) | The number and `(2x)` | 27, white | The same, but no spell | `0042d306`, `0042ebfa` |
+| Damage that [Spitting Shield](statuses.md) does to whom it blocks | The number | As damage | The attacker is the target here | `0042cfc9` |
+| The attack was blocked, or the shield left less than 1 | Block (5255) | 28 | The player's | `0042d06c`, `0042d183`, `0042eb03` |
+| Missed, dodged, parried | 5217, 5218, 5219 | 28 | The player's | `0042d7f9`, `0042eda1` |
+| The player was healed by a spell, an item or a hit that steals life | `+` and the number, before it is cut to the maximum | 30, pale blue | | `0041f950` |
+| An ability cannot be used now, or needs a target | 6800, 6801 | 29 | Over the player | `00453d80`, at `004560a3` |
+
+What comes back by itself with time shows nothing.
+
+## Where the versions differ
+
+| | Collector's Edition | Steam version |
+|---|---|---|
+| Strings that only Steam has | | 5217 to 5219, 5222 to 5224, 5245, 5255, 5278, 6800, 6801 |
+| The text for gold | Has a place for the total | Has none |
+| An attack that does nothing | Says nothing | Says why: missed, dodged, parried, blocked |
+| Fonts | Bitmap fonts, which a Steam install has as well | Atlas fonts, which only a Steam install has |
+| Art | `HitDamage*.bmp`, which a Steam install has as well | None |
+
+So the bar can show a game of either version: it needs the name, the damage and the hit points
+of the target. The lines and the numbers of Steam cannot show a game of the Collector's
+Edition.
+
+**A line of a conversation is no notice.** `givegold`, `takeitem` and the like write what the
+player gets into the conversation (1.5C `004c7a60`, steam `004e3670`; 5086 to 5100 and 5191).
+An item from an NPC shows there and as a notice, and experience as well.
+
+## What the code here does
+
+The plain part lists [what the player is told of](inventory.md#what-the-code-here-does), for 5
+seconds each, at the top left of the screen. The looks of the two versions are not drawn, and there
+is no combat text.
+
+## Open points
+
+- 1.5C: which key `00415910` answers to. It is called through a table.
+- 1.5C: that `004259e3`, which makes the damage say CRITICAL, is the killing blow that worked, is
+  inferred from what the routine does.
+- Steam: whether blocking with the shield can be turned on and off in a game for one player.
+- Both: whether the times stop while the game is paused.

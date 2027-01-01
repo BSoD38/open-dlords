@@ -170,7 +170,7 @@ the left of a wider screen:
   size rounded as every piece, and that size is then multiplied and cut to a whole number.
   So the icon is 34 pixels square on a screen of 1,280 × 1,024.
 - **The frame has a hole where the portrait is**, and the portrait is drawn before it.
-- The same routine draws a second frame for another creature, with the records 75 to 77,
+- The same routine draws a second frame for another creature, with the records 74 to 77,
   moved by 303 across in place of 12, and a small entry for each other player down the
   left edge, 72 pixels apart, at three quarters of the size.
 
