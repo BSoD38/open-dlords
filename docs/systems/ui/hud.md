@@ -345,7 +345,8 @@ far the player makes out a hidden prop.
 - A game of Steam shows the name only on that bar, so only when the settings ask for the skin `collectors` for the role
   `notices`.
 - No name shows while a window, a conversation, a lock or the message box has the keys, because the use key does nothing
-  then. In the game only the screen in play shows the name (`00443e00`).
+  then. Under the rules of Steam a conversation leaves the player the keys, so the name shows. In the game only the
+  screen in play shows the name (`00443e00`).
 - A corpse has no name, even where the player can [search it](../treasure.md).
 
 ### The target here

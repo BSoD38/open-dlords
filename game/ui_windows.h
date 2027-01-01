@@ -140,8 +140,8 @@ public:
 
     // What the key of a window does. Returns false when it does nothing.
     bool toggle(Role window, std::size_t page = 0) {
-        // 1.5C `004e7750`, `004e8100`: behind a page of a text no key opens a window, and that of the quest log closes a
-        // new quest.
+        // 1.5C `004e7750`, `004e8100`: behind a page of a text no key opens a window, and that of the quest log closes
+        // a new quest.
         if (text_ && !steam_texts_) {
             const bool closes = window == Role::Quests && text_->of == Text::Of::Quest;
             if (closes) {

@@ -4136,7 +4136,8 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
         }
         CHECK(screen.shown() == 0);
         ui.advance(4.0F, *play);
-        const auto light_beside_the_bags = [&] { return screen.light_in(700.0F, 75.0F, 940.0F, 1024.0F); };
+        // Below the box for what an NPC says in passing.
+        const auto light_beside_the_bags = [&] { return screen.light_in(700.0F, 260.0F, 940.0F, 1024.0F); };
         screen.move_to(screen.beside);
         CHECK(light_beside_the_bags() == 0);
         screen.press(Button::Left, screen.middle_of(PackSlot::Armour));
@@ -5232,7 +5233,8 @@ RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at onc
         play->advance(frame, {});
         show();
         REQUIRE(play->talk() != nullptr);
-        CHECK(light() == 0);
+        // By the rules of Steam the use key still works in a conversation.
+        CHECK((light() > 0) == screen.game.install.is_steam_version());
         play->end_talk();
         play->load(at_the_start);
 
@@ -5328,12 +5330,22 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
             return sum;
         };
         const auto takes_the_key = [&](SDL_Scancode scancode) { return ui.handle(key(scancode, true), *play); };
+        // The first lines alone: the status bar moves with the time.
+        const auto lines_of_the_page = [&] {
+            const auto shown = show();
+            std::vector<std::byte> texels;
+            for (std::size_t y = 85; y < 130; ++y) {
+                const auto row = shown.rgba.begin() + static_cast<std::ptrdiff_t>(y * shown.width * 4);
+                texels.insert(texels.end(), row + 300 * 4, row + 620 * 4);
+            }
+            return texels;
+        };
         const auto turn_the_wheel = [&](int steps) {
             SDL_Event event{};
             event.type = SDL_EVENT_MOUSE_WHEEL;
             event.wheel.integer_y = steps;
             ui.handle(event, *play);
-            return show().rgba;
+            return lines_of_the_page();
         };
         const auto press_at = [&](float x, float y) {
             SDL_Event event{};
@@ -5360,7 +5372,7 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
         CHECK(takes_the_key(SDL_SCANCODE_L));
         CHECK(light() > 0);
         CHECK(ui.shows_a_page() != game.install.is_steam_version());
-        const auto short_log = show().rgba;
+        const auto short_log = lines_of_the_page();
         CHECK(turn_the_wheel(-1) == short_log);
         press_down_the_page(600.0F);
         CHECK(ui.is_open());
@@ -5373,7 +5385,7 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
         }
         play->load(save);
         CHECK(takes_the_key(SDL_SCANCODE_L));
-        const auto upper_end = show().rgba;
+        const auto upper_end = lines_of_the_page();
         CHECK(turn_the_wheel(-1) != upper_end);
         CHECK(turn_the_wheel(1) == upper_end);
         CHECK(turn_the_wheel(-1000) != upper_end);
