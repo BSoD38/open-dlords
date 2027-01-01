@@ -120,8 +120,8 @@ name is the exception.
 |---|---|---|
 | 0 | 0 | The spell's number, which items, scripts and monsters use |
 | 2 | 2 | School: 0 Arcane, 1 Celestial (Crystal in Steam), 2 Nether, 3 Rune, 4 creatures' own |
-| 4 | 4 | Name, 32 bytes, empty: the game fills it in when it starts |
-| | 0x24 | 0 |
+| | 4 | The number of the icon |
+| 4 | 6 | Name, 32 bytes, empty: the game fills it in when it starts |
 | 0x24 | 0x26 | Level. 0 in Steam for a spell that is out of use |
 | 0x26 | 0x28 | Place among the spells of the level; a screen of Steam reads it |
 | 0x28 | 0x2A | Time of a cast in ms, for creatures. A player uses the time of the item |

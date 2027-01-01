@@ -252,7 +252,8 @@ skills, Parry, Inspect and Disarm Trap are for every player: a point opens them 
 The figures, the races and their attributes are those of the Collector's Edition.
 
 - **Points for attributes** are random: 3 + random below 4, rolled twice, and one time in twenty a third such roll. So
-  the player gets 6 to 12 points, seldom up to 18. A button on the screen rolls them again.
+  the player gets 6 to 12 points, seldom up to 18. Only the button NEW HERO rolls
+  them again, and it drops all choices.
 - The skills that the player may have start at 1 (`004fe0b0`). The general skills do not, and the skills of the thief
   start at 1 only for a Rogue. There are no points for skills.
 - The player chooses one of the first five heraldries and gets a kit as above (`0052d040`), with more items in the kit
