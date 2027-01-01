@@ -92,7 +92,8 @@ void Ui::tell_hits(Play& play) {
         const bool is_of_the_player = report.by == level::player_number && report.on != level::player_number;
         if (message_bar_ && is_of_the_player && report.kind == simulation::HitReport::Kind::Damage) {
             const auto* target = actor_of(play, report.on);
-            message_bar_->push(ui::MessageBar::Damage{.name = name_of_creature(target != nullptr ? target->creature.kind : 0),
+            const std::uint16_t kind = target != nullptr ? target->creature.kind : 0;
+            message_bar_->push(ui::MessageBar::Damage{.name = name_of_creature(kind),
                                                       .amount = report.amount,
                                                       .hit_points = report.left,
                                                       .max_hit_points = report.max_hit_points,
