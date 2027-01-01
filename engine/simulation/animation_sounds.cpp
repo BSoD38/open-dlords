@@ -72,8 +72,12 @@ void Simulation::sound_the_animations(const Actor& actor, float seconds, double 
     if (playing == nullptr || !actor.is_seen() || (!life.dead() && stands_rigid(life.status_effects))) {
         return;
     }
-    play_cues({actor.creature.number, actor.creature.body_type, *playing, actor.animation_set()}, life.position(),
-              seconds, now);
+    constexpr std::size_t goblin_mage = 155;
+    constexpr std::size_t goblin_with_its_sounds = 20;
+    const std::size_t body_type = goblin_mage_footsteps_ && actor.creature.body_type == goblin_mage
+                                      ? goblin_with_its_sounds
+                                      : actor.creature.body_type;
+    play_cues({actor.creature.number, body_type, *playing, actor.animation_set()}, life.position(), seconds, now);
 }
 
 void Simulation::sound_the_animations(const PlayerCharacter& player, float seconds, double now) {

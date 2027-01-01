@@ -35,7 +35,8 @@ The two versions have the same table. 46 body types have sounds, and the others 
 - No sound is the swing of a weapon.
 - Body type 155 is silent by mistake. The code has the sounds of body types 20 and 31 for it, but there
   is room for 172 models, the first 17 places are not for creatures, and so the last body type
-  with a place is 154.
+  with a place is 154. The fix `goblin_mage_footsteps` of
+  [`settings.json`](../configuration.md#what-this-engine-does) gives it the sounds of body type 20.
 
 ## Getting the table
 

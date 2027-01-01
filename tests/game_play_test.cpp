@@ -448,8 +448,13 @@ TEST_CASE("a jump is asked for once, a player always runs, and a key does what t
     CHECK(!others.take(frame).handling.orbits);
     CHECK(!others.take(frame).handling.stiff);
     CHECK(!others.take(frame).damage_stops_healing);
-    others.set_fixes({.orbit_camera = true, .stiff_camera = true, .damage_stops_healing = true});
+    CHECK(!others.take(frame).goblin_mage_footsteps);
+    others.set_fixes({.orbit_camera = true,
+                      .stiff_camera = true,
+                      .damage_stops_healing = true,
+                      .goblin_mage_footsteps = true});
     CHECK(others.take(frame).damage_stops_healing);
+    CHECK(others.take(frame).goblin_mage_footsteps);
     CHECK(others.take(frame).handling.orbits);
     CHECK(others.take(frame).handling.stiff);
 

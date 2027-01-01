@@ -30,6 +30,8 @@ struct Fixes {
     // Steam version only: any damage but poison stops the natural healing of the player for 5 seconds, as an attack
     // does. The original heals on through drowning, burning and bleeding.
     bool damage_stops_healing = false;
+    // The goblin mage makes footsteps. The original has sounds for it and no room for them in its table.
+    bool goblin_mage_footsteps = false;
 
     bool operator==(const Fixes&) const = default;
 };

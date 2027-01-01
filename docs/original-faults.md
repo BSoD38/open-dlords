@@ -17,6 +17,7 @@ When you come across a new one, add a line here and explain it on the page of it
 | `orbit_camera` | The camera cannot circle a player who stands still ([details](systems/camera.md#the-two-settings)) | Both |
 | `stiff_camera` | The camera lags behind the mouse ([details](systems/camera.md#the-two-settings)) | Both |
 | `damage_stops_healing` | Players keep healing while they drown, burn or bleed, so they hardly ever drown ([details](systems/statuses.md#healing-by-itself)) | Steam |
+| `goblin_mage_footsteps` | The goblin mage, body type 155, walks without a sound, although the game has footsteps for it ([details](formats/tables/animation-sounds.md#what-is-in-it)) | Both |
 
 A door that crushes somebody comes back again and again, and can kill a creature that is stuck in the
 doorway. The game program has the option `--doors-give-up` for it, which still has to become a setting
@@ -91,8 +92,6 @@ Steam also moves differently, and it is not settled which of these are fixes:
   ([details](systems/event-instructions.md#items)).
 - Closing a conversation at a question picks an answer for the player: the last one in the Collector's Edition,
   the first one in Steam ([details](systems/ui/conversation.md#when-it-opens-and-closes)).
-- Body type 155, a goblin mage, walks without a sound, although the game has footsteps for it
-  ([details](formats/tables/animation-sounds.md#what-is-in-it)).
 - Quests 4, 71 and 73 end only when the player opens the quest log after reaching the goal, and two NPCs talk
   differently until then ([details](systems/ui/quests.md#opening-the-log-changes-three-quests)).
 - A conversation cannot be scrolled back ([details](systems/ui/conversation.md#what-was-said)).

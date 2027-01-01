@@ -216,5 +216,6 @@ Controls::Input Controls::take(float seconds) {
     next_.holds_the_swing = held(Action::Camera);
     next_.handling = {.orbits = fixes_.orbit_camera, .stiff = fixes_.stiff_camera};
     next_.damage_stops_healing = fixes_.damage_stops_healing;
+    next_.goblin_mage_footsteps = fixes_.goblin_mage_footsteps;
     return std::exchange(next_, {});
 }

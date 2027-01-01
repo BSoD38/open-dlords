@@ -204,3 +204,35 @@ TEST_CASE("the steps of the player and of a creature sound at their feet and rai
     field.character.status_effects.conditions[static_cast<std::size_t>(data::Condition::Frozen)] = 100.0F;
     CHECK(steps_in(1.0F).of_the_player == 0);
 }
+
+TEST_CASE("the goblin mage walks in silence, and with the steps of a goblin once the fix is on") {
+    constexpr std::size_t goblin_mage = 155;
+    constexpr std::size_t goblin = 20;
+    constexpr std::uint16_t step = 84;
+    Field field;
+    for (const std::size_t action : {level::creature_action::walk, level::creature_action::run}) {
+        field.actions.actions[action].plays = {{data::ActionTable::PlaybackMode::Loop, 1, 1, std::nullopt, 0, 0}};
+    }
+    AnimationSoundTable table;
+    table.body_types.resize(goblin_mage + 1);
+    for (const std::size_t track : {0U, 1U}) {
+        table.body_types[goblin].without_terrain[track] = {{step, 9, 0}};
+    }
+    field.simulation->set_animation_sounds(table, false);
+    model::AnimationSet animations;
+    for (const auto number : std::to_array<std::uint8_t>({0, 1})) {
+        animations.animations[number].duration = 0.5F;
+    }
+    field.add(start + formats::Vec3{0.0F, 0.0F, 12000.0F}, first, monster, {.body_type = goblin_mage});
+    field.actor(first).start(animations, 0.0F, field.now);
+
+    field.live(2.0F);
+    CHECK(field.simulation->take_sounds().empty());
+
+    field.simulation->set_goblin_mage_footsteps(true);
+    field.live(1.0F);
+    const auto heard = field.simulation->take_sounds();
+    REQUIRE(!heard.empty());
+    CHECK(heard.front().number == step);
+    CHECK(heard.front().creature == first);
+}

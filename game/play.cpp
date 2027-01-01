@@ -686,6 +686,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
     rules::empty_gone_quick_slots(character_, game_.tables.items, steam_version_);
     simulation().set_steering(steering);
     simulation().set_damage_stops_healing(input.damage_stops_healing);
+    simulation().set_goblin_mage_footsteps(input.goblin_mage_footsteps);
     // The conversations of the Collector's Edition and the locks of both versions run as pages do (1.5C `0043e300`,
     // `0043f9c0`, Steam `004530d0`), but leave the random encounters alone.
     simulation().hold_creatures(behind_a_page_ || lock_ || (talk_ && !goes_by_steam(data::RuleGroup::Conversation)));

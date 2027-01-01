@@ -343,6 +343,8 @@ public:
     void hold_creatures(bool held) { creatures_held_ = held; }
     // See `data::Fixes::damage_stops_healing`.
     void set_damage_stops_healing(bool wanted) { damage_stops_healing_ = wanted; }
+    // See `data::Fixes::goblin_mage_footsteps`.
+    void set_goblin_mage_footsteps(bool wanted) { goblin_mage_footsteps_ = wanted; }
 
     // The props that events have shown or hidden since the last call, by their numbers in the level, in the order of
     // the changes.
@@ -804,6 +806,7 @@ private:
     bool creatures_held_ = false;
     bool in_a_conversation_ = false;
     bool damage_stops_healing_ = false;
+    bool goblin_mage_footsteps_ = false;
     EncounterClock own_encounter_clock_;
     EncounterClock* encounter_clock_ = &own_encounter_clock_;
     std::vector<level::Spawn> spawns_;

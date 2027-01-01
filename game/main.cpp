@@ -93,7 +93,7 @@ int usage() {
                  "stands still, and a player who moves or acts turn to face away from the camera.\n"
                  "stiff_camera has the camera follow the mouse without easing. damage_stops_healing has\n"
                  "drowning, burning and bleeding stop the natural healing of the Steam release, as an\n"
-                 "attack does.\n\n"
+                 "attack does. goblin_mage_footsteps gives the goblin mage the footsteps that it lacks.\n\n"
                  "Its rules can each be those of either version, collectors or steam: movement,\n"
                  "encounters, locks and loot. The encounters of the Collector's Edition in a game of Steam\n"
                  "need the folders of both.\n\n"
