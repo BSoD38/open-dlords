@@ -21,6 +21,8 @@ does not matter here.
 | [Menus and saved games](menus.md) | The menu in play, saving and loading |
 | [Quest log and letters](quests.md) | The quest log and the text of an item |
 | [Conversation](conversation.md) | Talking to an NPC, and what an NPC says in passing |
+| [Loot window and spellbook](loot-and-spells.md) | Two windows that only Steam has |
+| [New character and heraldries](new-character.md) | Making a hero, and the choice of a heraldry |
 
 ## What the two versions have
 
