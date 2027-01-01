@@ -36,6 +36,9 @@ constexpr float group_step = 58.0F;
 constexpr Rect cross{373.0F, 25.0F, 23.0F, 22.0F};
 
 constexpr float glow_seconds = 0.066F;
+// By how many bitmaps the glow is ahead of that of the attribute, or of the skill in the order, before it.
+constexpr std::size_t attribute_glow_ahead = 3;
+constexpr std::size_t skill_glow_ahead = 6;
 
 constexpr float burst_seconds = 0.2F;
 constexpr float spark_seconds = 0.02F;
@@ -193,7 +196,7 @@ void CharacterPage::add_halves(std::vector<Sprite>& sprites, const State& state,
         centred(value_font, std::to_string(attribute.own), 148.0F, top);
         if (attribute.can_raise) {
             put(plus, 166.0F, top - 2.0F);
-            put(attribute_glow[frame % attribute_glow.size()], 20.0F, top - 6.0F);
+            put(attribute_glow[(frame + attribute_glow_ahead * i) % attribute_glow.size()], 20.0F, top - 6.0F);
         }
     }
     centred(value_font, words[Heraldry], 57.0F, 263.0F);
@@ -236,7 +239,8 @@ void CharacterPage::add_halves(std::vector<Sprite>& sprites, const State& state,
                   place.y + place.height - 18.0F);
         }
         if (skill.can_raise) {
-            put(skill_glow[frame % skill_glow.size()], place.x - 2.0F, place.y - 2.0F);
+            put(skill_glow[(frame + skill_glow_ahead * skill.place) % skill_glow.size()], place.x - 2.0F,
+                place.y - 2.0F);
         } else if (skill.favoured) {
             put_region(gold_frame, place.x, place.y);
         }

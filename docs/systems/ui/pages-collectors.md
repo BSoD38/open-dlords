@@ -242,8 +242,7 @@ quantity box, at the top of the icon.
 | The numbers, their names (8100 + i) | 5 | 31, 385 + 23 × i |
 | Two values of each | 13 | Centred on 119 and on 160, 385 + 23 × i |
 
-- The glow is `intf_efx/att_efxa%02d`, 8 bitmaps of 66 ms each. Each row is three bitmaps ahead of the row above. Here
-  all rows show the same one.
+- The glow is `intf_efx/att_efxa%02d`, 8 bitmaps of 66 ms each. Each row is three bitmaps ahead of the row above.
 - The six numbers are LIFE, STRIKE, DAMAGE, SPEED, PARRY and INFLUENCE. The two values of LIFE are the hit points and
   the maximum. The two values of each other number are the number without the gear and with it. What the gear adds to
   the attributes counts in both. DAMAGE and SPEED have their sign.
@@ -271,9 +270,11 @@ quantity box, at the top of the icon.
   for flags, whether the skill needs a class, and the group, −1 for none. A skill that needs a class is only shown when
   a class of the character gives it or the character has a level in it.
 - The groups are WEAPONRY, DEFENSE, GENERAL, MAGIC, THIEF and DIABOLIC.
-- The glow is `intf_efx/skill_efxa%02d`, 11 bitmaps of 66 ms each. A skill that a class of the character
-  [learns for less](../character-growth.md), but that cannot be raised now, has a golden frame over its icon instead,
-  the last bitmap of the table of the skills (`00657f28`). A class whose quest is not done does not count.
+- The glow is `intf_efx/skill_efxa%02d`, 11 bitmaps of 66 ms each. Each skill is six bitmaps ahead of the one before it
+  in the table, where the skills that are not shown count too.
+- A skill that a class of the character [learns for less](../character-growth.md), but that cannot be raised now, has a
+  golden frame over its icon instead, the last bitmap of the table of the skills (`00657f28`). A class whose quest is not
+  done does not count.
 - The cross is 23 × 22 at R + 373, 25, and lit at R + 374, 26.
 
 **The clicks**: a click on an attribute or a skill with the glow raises it at once, for

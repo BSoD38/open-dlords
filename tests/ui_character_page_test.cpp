@@ -3,6 +3,7 @@
 #include "engine/ui/character_page.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -306,6 +307,23 @@ TEST_CASE("the glow of the character page is a loop of its bitmaps, 66 ms each")
     made.advance(0.066F * 8);
     CHECK(with_texture(sprites_of(made, shown), first_attribute_glow + 1).size() == 1);
     CHECK(with_texture(sprites_of(made, shown), first_skill_glow + 9).size() == 1);
+}
+
+TEST_CASE("the glow of an attribute is ahead of that of the one before it, and so is that of a skill in the order") {
+    auto shown = state();
+    for (auto& attribute : shown.attributes) {
+        attribute.can_raise = true;
+    }
+    shown.skills = {{.number = 1, .can_raise = true}, {.number = 2, .place = 2, .can_raise = true}};
+    const auto sprites = sprites_of(page(), shown);
+    constexpr std::array<std::uint32_t, 6> ahead{0, 3, 6, 1, 4, 7};
+    for (std::uint32_t i = 0; i < ahead.size(); ++i) {
+        CAPTURE(i);
+        CHECK(with_texture(sprites, first_attribute_glow + ahead[i]) ==
+              std::vector{whole(first_attribute_glow + ahead[i], 20, 109 + 23 * static_cast<float>(i), 166, 23)});
+    }
+    CHECK(with_texture(sprites, first_skill_glow).size() == 1);
+    CHECK(with_texture(sprites, first_skill_glow + 1).size() == 1);
 }
 
 TEST_CASE("sparks fly for a moment from what was raised") {

@@ -592,7 +592,8 @@ ui::CharacterPage::State Ui::shown_character(const data::Character& character) c
                       {bare.influence, geared.influence}}};
     shown.resistances = resistances_of(character);
 
-    for (const auto number : character_rules_->skill_order) {
+    for (std::size_t place = 0; place < character_rules_->skill_order.size(); ++place) {
+        const auto number = character_rules_->skill_order[place];
         const auto& skill = character_rules_->skills[number];
         const int level = rules::skill_of(character, number);
         const auto group = std::ranges::find(groups, skill.group);
@@ -607,6 +608,7 @@ ui::CharacterPage::State Ui::shown_character(const data::Character& character) c
                                                       number, &data::CharacterClass::FavouredSkill::skill) != 0;
         });
         shown.skills.push_back({.number = number,
+                                .place = place,
                                 .group = static_cast<std::size_t>(group - groups.begin()),
                                 .level = level,
                                 .price = can_raise || level > 0 ? growth.points_for_next_level(character, number) : 0,

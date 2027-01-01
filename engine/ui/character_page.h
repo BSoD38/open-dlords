@@ -86,6 +86,8 @@ struct CharacterPage {
         // One that the page shows. `group` counts from the top.
         struct Skill {
             std::size_t number = 0;
+            // In `data::CharacterRules::skill_order`.
+            std::size_t place = 0;
             std::size_t group = 0;
             int level = 0;
             // What the next level costs, 0 when the page does not say.
