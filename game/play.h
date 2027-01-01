@@ -37,6 +37,16 @@
 #include <utility>
 #include <vector>
 
+// What is read of the version that is not played, for the rules that need it.
+struct OtherVersion {
+    OtherVersion(const std::filesystem::path& directory, const std::filesystem::path& import_dir,
+                 odl::assets::Install::Report report)
+        : install(directory, std::move(report)), tables(odl::assets::Tables::read(install, import_dir)) {}
+
+    odl::assets::Install install;
+    odl::assets::Tables tables;
+};
+
 // Data read from the installed game.
 struct Game {
     Game(const std::filesystem::path& directory, const std::filesystem::path& import_dir,
@@ -48,8 +58,8 @@ struct Game {
     odl::assets::Tables tables;
     odl::assets::ModelLibrary models;
     odl::assets::LevelLibrary levels;
-    // The tables of the other version, for the rules that need them. Empty when the player has not given its folder.
-    std::optional<odl::assets::Tables> other_version;
+    // Empty when the player has not given its folder.
+    std::optional<OtherVersion> other_version;
 
     odl::data::GameVersion version() const {
         return install.is_steam_version() ? odl::data::GameVersion::Steam : odl::data::GameVersion::Collectors;

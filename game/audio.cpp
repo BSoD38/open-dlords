@@ -109,6 +109,12 @@ void GameAudio::speak(const simulation::SpokenLines& lines) {
 
 void GameAudio::play_music(float seconds, const Play& play, bool in_the_menu) {
     using What = rules::Music::Order::What;
+    if (const bool steam = play.goes_by_steam(data::RuleGroup::Music); steam != music_.music.is_steam_version()) {
+        mixer_->stop(music_.heard);
+        mixer_->stop(music_.interrupted);
+        music_.heard = music_.interrupted = {};
+        music_.music = rules::Music(steam);
+    }
     const auto& simulation = play.simulation();
     const auto& player = play.player();
     const auto is_foe_in_sight = [&](const simulation::Actor& actor) {
@@ -168,7 +174,11 @@ audio::Mixer::VoiceId GameAudio::start_track(std::string_view file) {
         return {};
     }
     try {
-        const auto path = game_.install.find("music/" + std::string(file));
+        const auto name = "music/" + std::string(file);
+        auto path = game_.install.find(name);
+        if (!path && game_.other_version) {
+            path = game_.other_version->install.find(name);
+        }
         if (!path) {
             throw std::runtime_error("not found");
         }

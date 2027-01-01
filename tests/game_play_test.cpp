@@ -1866,7 +1866,7 @@ RELEASE_TEST_CASE("game data: a play goes by the rules of the version that the p
         CHECK(play->lock()->attempt.is_steam_version() == steam);
 
         for (const auto& folder : steam ? install_dirs<CollectorsEdition>() : install_dirs<SteamEdition>()) {
-            game.other_version = assets::Tables::read(assets::Install(folder, {}), imported_from(folder));
+            game.other_version.emplace(folder, imported_from(folder), assets::Install::Report{});
             play->set_rules(start.rules);
             CHECK(play->goes_by_steam(RuleGroup::Encounters) != steam);
             play->advance(frame, {});

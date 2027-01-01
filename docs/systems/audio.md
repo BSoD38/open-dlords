@@ -388,6 +388,8 @@ this table (`0052e0b0`). A new segment or another game does not reset the last t
 - A game loaded during play stops the music and starts a track of its segment. The original can
   only load from the main menu, with the theme in between.
 - A track that a fight interrupts fades out over 10 milliseconds, against clicks.
+- The player can choose [the music of the other version](rulesets.md). A change stops the music, and the other version's
+  starts as it does in a new segment. Only the folder of Steam has its tracks.
 
 ## The plan
 

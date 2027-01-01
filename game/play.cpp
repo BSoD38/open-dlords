@@ -258,7 +258,7 @@ void Play::set_up(simulation::Simulation& simulation) {
                              .steam_locks = goes_by_steam(data::RuleGroup::Locks),
                              .steam_loot = goes_by_steam(data::RuleGroup::Loot)});
     const bool steam_encounters = goes_by_steam(data::RuleGroup::Encounters);
-    const auto& tables = steam_version_ && !steam_encounters ? *game_.other_version : game_.tables;
+    const auto& tables = steam_version_ && !steam_encounters ? game_.other_version->tables : game_.tables;
     simulation.set_encounter_rules(rules::Encounters(steam_encounters, random_encounters_, monster_difficulty_),
                                    &tables.encounters);
     simulation.set_encounter_clock(encounter_clock_);

@@ -361,7 +361,7 @@ and `saves`. `odl::data::Settings` reads and writes it:
     Steam](../systems/statuses.md#healing-by-itself) for 5 seconds, as an attack does.
   - `goblin_mage_footsteps`: the goblin mage, [body type 155](tables/animation-sounds.md#what-is-in-it), makes footsteps.
 - `rules` says whose rules the player wants, `collectors` or `steam`, for each of the groups `movement`, `encounters`,
-  `locks`, `loot` and `conversation`. See [the rules of either version](../systems/rulesets.md). A group that is left out follows the
+  `locks`, `loot`, `conversation` and `music`. See [the rules of either version](../systems/rulesets.md). A group that is left out follows the
   version in play. A group or a version that the engine does not have is an error.
 - `ui` says which skins the player wants for the [parts of the UI](../systems/ui/README.md): `skin` for all of them,
   and under `parts` a skin for a single role.

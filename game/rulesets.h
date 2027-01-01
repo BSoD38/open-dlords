@@ -6,10 +6,18 @@
 // player has given the folder of the other version too.
 // The encounter tables of the Collector's Edition are part of its rules, and are imported from it. Those of Steam stay
 // out of a game of the Collector's Edition, where their numbers are those of other monsters.
+// Only Steam has the tracks of its music, and both have the theme of the Collector's Edition.
 constexpr bool can_go_by(odl::data::RuleGroup group, odl::data::GameVersion wanted, odl::data::GameVersion in_play,
                          bool has_both) {
     using odl::data::GameVersion;
-    return wanted == in_play || has_both || group != odl::data::RuleGroup::Encounters || wanted == GameVersion::Steam;
+    if (wanted == in_play || has_both) {
+        return true;
+    }
+    switch (group) {
+    case odl::data::RuleGroup::Encounters: return wanted == GameVersion::Steam;
+    case odl::data::RuleGroup::Music: return wanted == GameVersion::Collectors;
+    default: return true;
+    }
 }
 
 // The version whose rules `group` goes by: the one that the player asks for if it can, or else the one in play.

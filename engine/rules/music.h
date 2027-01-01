@@ -54,6 +54,7 @@ public:
 
     std::vector<Order> advance(float seconds, const Moment& now, std::minstd_rand& random);
     bool in_a_fight() const { return fight_left_ > 0; }
+    bool is_steam_version() const { return steam_version_; }
 
 private:
     void order(Order::What what, std::string_view file = {});

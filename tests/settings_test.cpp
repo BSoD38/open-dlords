@@ -61,7 +61,8 @@ TEST_CASE("Settings") {
         settings.fixes.tilt_under_water = true;
         settings.fixes.damage_stops_healing = true;
         settings.fixes.goblin_mage_footsteps = true;
-        settings.rules = {{RuleGroup::Movement, GameVersion::Steam}, {RuleGroup::Loot, GameVersion::Collectors}};
+        settings.rules = {{RuleGroup::Movement, GameVersion::Steam}, {RuleGroup::Loot, GameVersion::Collectors},
+                          {RuleGroup::Music, GameVersion::Steam}};
         settings.ui.skin = UiSkin::Steam;
         settings.ui.parts = {{UiRole::Vitals, UiSkin::Collectors},
                              {UiRole::SavedGames, UiSkin::Plain},

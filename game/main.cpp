@@ -95,8 +95,8 @@ int usage() {
                  "drowning, burning and bleeding stop the natural healing of the Steam release, as an\n"
                  "attack does. goblin_mage_footsteps gives the goblin mage the footsteps that it lacks.\n\n"
                  "Its rules can each be those of either version, collectors or steam: movement,\n"
-                 "encounters, locks and loot. The encounters of the Collector's Edition in a game of Steam\n"
-                 "need the folders of both.\n\n"
+                 "encounters, locks, loot and music. The encounters of the Collector's Edition in a game of\n"
+                 "Steam need the folders of both, and so does Steam's music in the Collector's Edition.\n\n"
                  "Pause opens a window that changes the volumes, the fixes, the rules, the resolution,\n"
                  "fullscreen and the skins of the UI while you play, and writes them to the file.\n";
     return 2;
@@ -235,7 +235,8 @@ int play(const Options& options) {
         if (other.is_steam_version() == game.install.is_steam_version()) {
             throw std::runtime_error("both folders have the same version of the game");
         }
-        game.other_version = assets::Tables::read(other, platform::default_import_dir(other.is_steam_version()));
+        game.other_version.emplace(options.other_game_dir, platform::default_import_dir(other.is_steam_version()),
+                                   report);
     }
     GameAudio game_audio(game);
     game.models.load_resident();

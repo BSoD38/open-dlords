@@ -64,7 +64,7 @@ Pause opens a window with the settings, while the game goes on. Every change app
 
 - fullscreen, the resolution and the volumes;
 - the fixes for [faults of the original](original-faults.md#fixed-with-a-setting), which are all off at first;
-- which version's [rules](systems/rulesets.md) to use for movement, encounters, locks, loot and conversations;
+- which version's [rules](systems/rulesets.md) to use for movement, encounters, locks, loot, conversations and music;
 - which look each [part of the interface](systems/ui/README.md#how-a-part-is-chosen) has, and whether the
   [compass](systems/ui/hud.md#the-compass-here) is shown.
 
