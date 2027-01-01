@@ -225,6 +225,9 @@ public:
     // then uses or casts what it holds. In the Collector's Edition the press waits until the player is free to act.
     void press_quick_slot(std::size_t slot) { pressed_quick_slot_ = slot; }
     odl::rules::Refusal use_pressed_quick_slot();
+    // Puts the item at `place` of `Character::carried` on a slot, and returns false when it does not fit.
+    bool put_on_quick_slot(std::size_t slot, std::size_t place);
+    void empty_quick_slot(std::size_t slot) { character_.quick_slots.at(slot) = 0; }
     void mix(const odl::data::SpellRecipe& recipe, int amount);
     void learn(std::size_t place);
     // Swaps the melee weapon in hand for the ranged weapon, or back, once the player is done with what it is doing.

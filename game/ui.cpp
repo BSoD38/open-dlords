@@ -687,7 +687,7 @@ void Ui::show(Play& play) {
         shows_steam_equipment() ? play.open_equipment_window() : play.close_equipment_window();
     }
     held_item_.check(play.character());
-    if (windows_.bags().empty() && !shows_steam_equipment()) {
+    if (windows_.bags().empty() && !shows_steam_equipment() && !action_bar_answers()) {
         held_item_.let_go();
     }
     if (windows_.text() && plain(Role::Quests)) {

@@ -69,9 +69,10 @@ The pages are built on these parts of `game/`:
 - **The bags** are what a game of Steam has for the role `Inventory`, unless the settings ask for the plain window.
   `ui::SteamBags` (`engine/ui/steam_bag.h`) draws them and says what a press is on. `ui::make_grey` makes the grey icons
   when the art is read, as it does for the icons of the classes.
-- **What the pointer holds** is a `HeldItem` (`ui_held_item.h`), which is an item or a kit, known by its slot. It says
-  which move, drop, mending or use an event of the mouse asks for, and `Ui::perform` has the player do it. The pointer
-  lets go of an item that is no longer in its slot. `Ui::add_held_item` draws the held item after all pages.
+- **What the pointer holds** is a `HeldItem` (`ui_held_item.h`). It is an item or a kit, known by its slot, or what came
+  off [the action bar](quick-slots.md#the-action-bar-of-steam-here), known by the number of the item. It says which
+  move, drop, mending or use an event of the mouse asks for, and `Ui::perform` has the player do it. The pointer lets go
+  of an item that is no longer in its slot. `Ui::add_held_item` draws the held item after all pages.
 - **What is worn** shows in no bag, only in the equipment window. So somebody who asks for the plain window of the
   character also needs the plain window of the pack, to put gear on.
 
@@ -81,10 +82,11 @@ Not as in the game:
 - The plain window of the pack lists everything at a lock too, and keeps the chosen lockpick when it closes.
 - The bags do not choose a lockpick. So in a game of Steam, the button INVENTORY of both lock screens, Steam's plain one
   and that of the Collector's Edition, only helps together with the plain window of the pack.
-- The pointer lets go of what it holds when neither a bag nor the equipment window is open and when the
-  window of the program loses the focus. The item stays in its slot.
+- The pointer lets go of what it holds when it is no longer shown and when the window of the program loses the focus.
+  The item stays in its slot.
 - The line of a learned spell is among those of what the player picked up.
-- A press that the game answers with a sound alone gives none.
+- Of the presses that the game answers with a sound alone, only those with what came off the action bar make one, and
+  those on the bar with a kit on the pointer.
 
 ## Open points
 

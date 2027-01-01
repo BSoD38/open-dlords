@@ -430,6 +430,10 @@ rules::Refusal Play::use_pressed_quick_slot() {
     return refusal == OutOfReach && in_the_book ? None : refusal;
 }
 
+bool Play::put_on_quick_slot(std::size_t slot, std::size_t place) {
+    return rules::put_on_quick_slot(character_, slot, place, game_.tables.items, steam_version_);
+}
+
 void Play::mix(const data::SpellRecipe& recipe, int amount) {
     if (!player().dead()) {
         spell_book_.mix(character_, recipe, amount);

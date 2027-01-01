@@ -379,6 +379,9 @@ private:
     void describe_action_bar(const Play& play, float width, float height);
     // Returns true for an event that the bar takes from what is under it.
     bool use_action_bar(const Pointer& pointer, Play& play);
+    bool use_slot_of_the_bar(const Pointer& pointer, std::size_t slot, Play& play);
+    // The place in `Character::carried` of what the pointer holds, when it fits a quick slot.
+    std::optional<std::size_t> held_for_a_quick_slot(const Play& play) const;
 
     // In ui_talk.cpp: the box for what a character says in passing.
     void load_remark_box(const Game& game);

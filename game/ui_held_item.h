@@ -8,8 +8,9 @@
 #include <optional>
 #include <utility>
 
-// What the pointer holds over the bags and the worn gear of the Steam version (steam `00453d80`): an item to move or to
-// drop, or a repair kit to mend with. It is known by its `data::PackSlot`, as `Character::carried` changes its order.
+// What the pointer holds over the bags, the worn gear and the quick slots of the Steam version (steam `00453d80`): an
+// item to move or to drop, a repair kit to mend with, or what it took off a quick slot, which is still in the pack. The
+// first two are known by their `data::PackSlot`, as `Character::carried` changes its order.
 class HeldItem {
 public:
     using Slot = std::uint16_t;
@@ -27,16 +28,28 @@ public:
     // The slot of the item on the pointer, and that of the kit while the pointer mends.
     std::optional<Slot> item() const { return !mends_ ? slot_ : std::nullopt; }
     std::optional<Slot> kit() const { return mends_ ? slot_ : std::nullopt; }
+    // The number of the item that it took off a quick slot, 0 for none.
+    std::int32_t quick_item() const { return !slot_ ? item_ : 0; }
+    bool is_empty() const { return item_ == 0; }
 
+    void take_quick_item(std::int32_t item) {
+        let_go();
+        item_ = item;
+    }
+    // Whether the event puts down what it holds where the pointer is: a left press, or the release that ends a drag.
+    bool puts_down(const Pointer& pointer) {
+        return pointer.pressed == Pointer::Button::Left ||
+               (pointer.released == Pointer::Button::Left && std::exchange(is_dragged_, false));
+    }
     void mend_with(Slot kit, const odl::data::Character& character) {
         pick_up(kit, character);
         mends_ = slot_.has_value();
     }
     // The item stays in its slot.
     void let_go() { *this = {}; }
-    // Lets go of an item that is no longer in its slot.
+    // Lets go of an item that is no longer in its slot, or that the player no longer has.
     void check(const odl::data::Character& character) {
-        if (slot_ && item_in(*slot_, character) != item_) {
+        if (slot_ ? item_in(*slot_, character) != item_ : !is_empty() && !character.carries(item_)) {
             let_go();
         }
     }
@@ -48,12 +61,15 @@ public:
         const bool on_an_item = over && item_in(*over, character) != 0;
         if (pointer.pressed == Pointer::Button::Right) {
             const auto held = item();
-            const bool was_empty = !slot_;
+            const bool was_empty = is_empty();
             let_go();
             if (held) {
                 return Asked{Action::Drop, *held, *held};
             }
             return was_empty && on_an_item ? std::optional(Asked{Action::Use, *over, *over}) : std::nullopt;
+        }
+        if (quick_item() != 0) {
+            return std::nullopt;
         }
         if (pointer.pressed == Pointer::Button::Left && over) {
             if (mends_) {
@@ -89,7 +105,7 @@ private:
     }
 
     std::optional<Slot> slot_;
-    // The number of the item that was in the slot.
+    // The number of the item that was in the slot, or on the quick slot. 0 when the pointer holds nothing.
     std::int32_t item_ = 0;
     bool mends_ = false;
     // The left button has been down since it picked the item up.

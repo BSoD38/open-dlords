@@ -147,3 +147,28 @@ TEST_CASE("an item on the pointer is known by its slot, and is let go once it is
         CHECK(!held.item());
     }
 }
+
+TEST_CASE("what comes off a quick slot stays on the pointer over the slots of the pack, and a right press only lets it "
+          "go") {
+    auto character = player();
+    HeldItem held;
+    held.take_quick_item(12);
+    CHECK(!held.item());
+    CHECK(!held.use(pressed(Button::Left), 3, character));
+    CHECK(!held.puts_down(released()));
+    CHECK(held.quick_item() == 12);
+    CHECK(!held.use(pressed(Button::Right), 3, character));
+    CHECK(held.is_empty());
+
+    held.take_quick_item(12);
+    character.carried.erase(character.carried.begin() + 1);
+    held.check(character);
+    CHECK(held.is_empty());
+
+    // An item of the pack is put down by the release that ends its drag, and then by a press.
+    held.use(pressed(Button::Left), 3, character);
+    CHECK(held.quick_item() == 0);
+    CHECK(held.puts_down(released()));
+    CHECK(!held.puts_down(released()));
+    CHECK(held.puts_down(pressed(Button::Left)));
+}

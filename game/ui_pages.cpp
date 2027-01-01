@@ -980,7 +980,7 @@ void Ui::press_the_steam_equipment(const ui::SteamEquipment::Spot& spot, Play& p
 void Ui::add_held_item(const Play& play, float width, float height) {
     const auto held = held_item_.item();
     const auto place = held ? play.character().place_in(*held) : std::nullopt;
-    auto shown = place ? item_icon(play.character().carried[*place].item) : std::nullopt;
+    auto shown = item_icon(place ? play.character().carried[*place].item : held_item_.quick_item());
     if (held_item_.kit() && steam_bags_) {
         shown = {steam_bags_->mending.number, ui::SteamBags::mending_source};
     }
@@ -1010,6 +1010,9 @@ bool Ui::use_steam_slots(const Pointer& pointer, Play& play) {
         over = worn_slot(on_the_window->number);
     } else if (on_the_window && pointer.pressed == Pointer::Button::Left) {
         press_the_steam_equipment(*on_the_window, play);
+    }
+    if (over && pointer.pressed == Pointer::Button::Left && held_item_.quick_item() != 0) {
+        sounds_.tried(false);
     }
     const auto asked = held_item_.use(pointer, over, play.character());
     if (asked) {

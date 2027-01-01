@@ -4257,6 +4257,32 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
         screen.put(Button::Left, true, on_the_bar(23.0F));
         CHECK(!ui.is_open());
         CHECK(screen.press_key(SDL_SCANCODE_I));
+
+        // What is dragged onto a slot stays in the pack. What the slot had goes onto the pointer, which only another
+        // slot of the bar takes it from.
+        const auto& on_the_slots = play->character().quick_slots;
+        screen.drag(first_potion, on_the_bar(613.0F));
+        CHECK(on_the_slots[5] == potion);
+        CHECK(screen.in_slot(first_potion).item == potion);
+        CHECK(screen.light_on_the_pointer() == 0);
+        screen.press(Button::Left, screen.middle_of(first_potion + 3));
+        screen.press(Button::Left, on_the_bar(613.0F));
+        CHECK(on_the_slots[5] == scroll);
+        CHECK(screen.light_on_the_pointer() > 0);
+        screen.press(Button::Left, screen.middle_of(first_potion + 3));
+        CHECK(screen.light_on_the_pointer() > 0);
+        CHECK(screen.in_slot(first_potion + 3).item == scroll);
+        const SteamScreen::At second_row{389.0F, 928.0F};
+        screen.press(Button::Left, second_row);
+        CHECK(on_the_slots[13] == potion);
+        CHECK(screen.light_on_the_pointer() == 0);
+        screen.press(Button::Right, second_row);
+        CHECK(on_the_slots[13] == 0);
+        CHECK(screen.light_on_the_pointer() > 0);
+        screen.press(Button::Right, second_row);
+        CHECK(screen.light_on_the_pointer() == 0);
+        CHECK(screen.in_slot(first_potion).amount == 2);
+
         for (float button = 1062.0F; button < 1260.0F; button += 39.0F) {
             CHECK(ui.is_open());
             screen.put(Button::Left, true, on_the_bar(button));

@@ -345,9 +345,8 @@ is open holds it back. Once a frame, `Play::use_pressed_quick_slot` uses the ite
 pack does (`Play::use_or_cast`). `Play::advance` empties the slots of the Collector's Edition whose item is gone. The
 code here differs from the games:
 
-- Nothing puts an item on a slot yet. The slots are filled by a saved game, also by a saved game of the original games,
-  and by [the kit](#when-a-slots-item-moves-or-is-used-up) of a new character in Steam. Nothing shows the slots of the
-  Collector's Edition.
+- Nothing shows the slots of the Collector's Edition or puts an item on them. Only a saved game fills them, also one of
+  the original game.
 - A key with a spell that attacks casts the spell at once in the Collector's Edition too: no spell is [made
   ready](#a-spell-that-is-ready).
 
@@ -371,8 +370,15 @@ shaded](#the-shade-of-a-slot), and `simulation::Casting::steady_for` how much is
 that second neither a spell nor an item can be used. The bar answers the pointer while a window, a bag or a conversation
 shows it. At a lock and in the menu it does not.
 
+**An item goes onto a slot** from a bag or the equipment window, by a drag or by two left presses, and comes off it by
+a right press (`Ui::use_slot_of_the_bar`). [What the pointer holds](pages.md#what-this-engine-does) then is the number
+of the item, which stays in the pack. The pointer lets go of it once the player has no such item left.
+
 What differs from the game:
 
+- No spell or ability can be put on a slot, as the plain window of the spells has nothing to drag. One that is on the
+  bar, from the kit or a saved game, can be moved.
+- The pointer lets go of what it holds when it is no longer shown. An item that came off a slot is then on none.
 - The button of the spellbook opens the plain window of the spells. Those of the map and the menu do nothing yet.
 - With the plain pack, each of the six buttons of the bags opens and closes that one window. With the plain window of
   the character, the button of the classes opens it too.
