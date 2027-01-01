@@ -75,25 +75,8 @@ void add_outlines(std::vector<Obstacle>& obstacles, std::span<const Vec3> triang
     }
 }
 
-// The `meets` functions return the fraction of the line from `from` to `from + direction` at which it first hits.
-std::optional<float> meets(const Vec3& from, const Vec3& direction, const Vec3& a, const Vec3& b, const Vec3& c) {
-    const auto side = b - a;
-    const auto other_side = c - a;
-    const auto across = cross(direction, other_side);
-    const float facing = dot(side, across);
-    if (facing == 0.0F) {
-        return std::nullopt;
-    }
-    const auto off = from - a;
-    const float u = dot(off, across) / facing;
-    const auto over = cross(off, side);
-    const float v = dot(direction, over) / facing;
-    const float share = dot(other_side, over) / facing;
-    const bool within = u >= 0.0F && v >= 0.0F && u + v <= 1.0F && share >= 0.0F && share <= 1.0F;
-    return within ? std::optional(share) : std::nullopt;
-}
-
-// The same for an upright cylinder at `centre`. A cylinder that the line starts in counts only `from_inside`.
+// The fraction of the line from `from` to `from + direction` at which it first meets an upright cylinder at `centre`.
+// A cylinder that the line starts in counts only `from_inside`.
 std::optional<float> meets(const Vec3& from, const Vec3& direction, const Body& body, const Vec3& centre,
                            bool from_inside = false) {
     float enters = 0.0F;
@@ -126,6 +109,24 @@ std::optional<float> meets(const Vec3& from, const Vec3& direction, const Body& 
 }
 
 } // namespace
+
+std::optional<float> meets_a_triangle(const Vec3& from, const Vec3& direction, const Vec3& a, const Vec3& b,
+                                      const Vec3& c) {
+    const auto side = b - a;
+    const auto other_side = c - a;
+    const auto across = cross(direction, other_side);
+    const float facing = dot(side, across);
+    if (facing == 0.0F) {
+        return std::nullopt;
+    }
+    const auto off = from - a;
+    const float u = dot(off, across) / facing;
+    const auto over = cross(off, side);
+    const float v = dot(direction, over) / facing;
+    const float share = dot(other_side, over) / facing;
+    const bool within = u >= 0.0F && v >= 0.0F && u + v <= 1.0F && share >= 0.0F && share <= 1.0F;
+    return within ? std::optional(share) : std::nullopt;
+}
 
 Body body_of(const MonsterRecord& kind) {
     if ((kind.flags & MonsterRecord::Passable) != 0 || kind.radius < 0) {
@@ -258,7 +259,7 @@ std::optional<Vec3> Obstacles::meets_a_prop(const Vec3& from, const Vec3& to) co
                 keep(meets(from, direction, *prop.body, prop.centre));
             }
             for (std::size_t i = 0; i + 2 < prop.triangles.size(); i += 3) {
-                keep(meets(from, direction, prop.triangles[i], prop.triangles[i + 1], prop.triangles[i + 2]));
+                keep(meets_a_triangle(from, direction, prop.triangles[i], prop.triangles[i + 1], prop.triangles[i + 2]));
             }
         }
     }

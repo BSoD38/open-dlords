@@ -563,7 +563,7 @@ bool Paths::sees(const Vec3& feet, float height, const Vec3& others_feet, float 
     return true;
 }
 
-std::optional<Vec3> Paths::meets(const Vec3& from, const Vec3& to) const {
+std::optional<Vec3> Paths::meets_the_level(const Vec3& from, const Vec3& to) const {
     std::optional<Vec3> met;
     if (bsp_ != nullptr) {
         constexpr float units = level::world_units_per_level_unit;
@@ -579,6 +579,11 @@ std::optional<Vec3> Paths::meets(const Vec3& from, const Vec3& to) const {
             }
         }
     }
+    return met;
+}
+
+std::optional<Vec3> Paths::meets(const Vec3& from, const Vec3& to) const {
+    const auto met = meets_the_level(from, to);
     const auto prop = obstacles_->meets_a_prop(from, met.value_or(to));
     return prop ? prop : met;
 }

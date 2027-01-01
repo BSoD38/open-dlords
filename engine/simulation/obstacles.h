@@ -57,6 +57,10 @@ std::optional<SolidProp> solid_prop(const formats::PropRecord& kind, const forma
                                     const model::Drawable& drawable, const model::Pose& pose,
                                     const model::Matrix& transform, float widening = 1.0F);
 
+// The fraction of the line from `from` to `from + direction` at which it meets a triangle.
+std::optional<float> meets_a_triangle(const formats::Vec3& from, const formats::Vec3& direction,
+                                      const formats::Vec3& a, const formats::Vec3& b, const formats::Vec3& c);
+
 // A part of the top-down outline of something in a creature's way: everything within `radius` of the line from `from`
 // to `to`.
 struct Obstacle {

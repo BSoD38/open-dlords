@@ -1041,6 +1041,15 @@ std::optional<glm::vec2> Play::on_screen(const Vec3& place, float aspect) const 
     return glm::vec2(clip.x, clip.y) / clip.w * 0.5F + 0.5F;
 }
 
+simulation::Simulation::Ahead Play::what_is_at(glm::vec2 place, float aspect) const {
+    // Steam `0075665c`.
+    constexpr float depth = 65536.0F;
+    const auto there = glm::inverse(view(aspect).view_projection) * glm::vec4(place * 2.0F - 1.0F, 0.5F, 1.0F);
+    const auto along = glm::normalize(glm::vec3(there) / there.w) * depth;
+    const auto& from = camera_.position();
+    return simulation().what_is_on_the_line(from, from + Vec3{along.x, along.y, along.z});
+}
+
 bool Play::is_kept_secret(const simulation::NpcScript& script) const {
     constexpr std::int32_t secret_script = 88;
     constexpr std::int32_t its_flag = 6;

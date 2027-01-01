@@ -276,6 +276,10 @@ public:
     };
     // For a player who stands where it is and faces `heading`. Empty for a dead one.
     Ahead what_is_ahead(float heading) const;
+    // What the line from `from` to `to` meets before a wall or the ground, for the tooltip of Steam. Of several things
+    // it is the one whose position is the nearest to `from`. Props and items count that the player can use and that are
+    // near it, and every creature that is there, dead or alive.
+    Ahead what_is_on_the_line(const formats::Vec3& from, const formats::Vec3& to) const;
     struct PropInScene {
         formats::SceneObjectId id;
         // Its record of D6PROP.DAT.
@@ -624,6 +628,8 @@ private:
         bool used_unseen = false;
         // The place of its bone for effects, if it has that bone.
         std::optional<formats::Vec3> emit_base{};
+        const model::Drawable* drawable = nullptr;
+        model::Matrix transform = model::identity;
     };
     static StandingProp standing(const ModelledProp& made);
     // Null for a prop that is not there.
@@ -818,6 +824,8 @@ private:
     std::vector<Notice> notices_;
     std::vector<HitReport> hit_reports_;
     float until_props_move_ = 0;
+    // The time of the last `update`.
+    double now_ = 0;
     std::vector<Actor> actors_;
     // The creatures as they were when the update began.
     std::vector<Fellow> fellows_;

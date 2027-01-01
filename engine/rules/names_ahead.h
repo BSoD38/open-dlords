@@ -23,5 +23,7 @@ std::optional<std::uint16_t> string_of_a_prop(const data::SceneRules& rules, std
 // skill Scout.
 bool makes_out_a_prop(const data::Character& character, bool steam_version, std::size_t kind, float distance,
                       std::size_t segment);
+// The same for the tooltip of Steam (steam `00446520`), which names one near the player without the skill too.
+bool makes_out_a_prop_in_the_tooltip(const data::Character& character, std::size_t kind, float distance);
 
 } // namespace odl::rules

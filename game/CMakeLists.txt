@@ -16,6 +16,7 @@ add_library(odl_game
     ui_spellbook.cpp
     ui_talk.cpp
     ui_target.cpp
+    ui_tooltip.cpp
 )
 target_link_libraries(odl_game
     PUBLIC odl::scene odl::platform odl::assets odl::audio odl::camera odl::simulation odl::rules

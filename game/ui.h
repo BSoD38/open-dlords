@@ -275,6 +275,9 @@ private:
     void press_the_character_page(float x, float y, Play& play);
     // What the character page shows of the player.
     odl::ui::CharacterPage::State shown_character(const Play& play) const;
+    // By `data::DamageType`, each without and with the gear.
+    std::array<odl::ui::CharacterPage::Pair, odl::ui::CharacterPage::resistance_count>
+    resistances_of(const odl::data::Character& character) const;
     // The same for Steam's window of the classes and the skills. `describe_steam_classes` adds what it says of what is
     // under the pointer, which goes over the bags.
     void load_steam_classes(const Game& game);
@@ -494,14 +497,25 @@ private:
     void tell_why_not(odl::rules::Refusal refusal);
     void add_hits(const Play& play, float width, float height);
     std::string name_of_creature(std::uint16_t kind) const;
+    // An NPC that looks like a chest has the name of one.
+    static bool is_a_chest(const odl::simulation::Actor& actor);
+    std::string name_of_actor(const odl::simulation::Actor& actor) const;
+    // An item on the ground as its description has it.
+    odl::data::Character::Carried as_carried(const odl::simulation::GroundItems::Item& lying) const;
     struct NameAhead {
         // Empty for nothing.
         std::string name{};
         bool is_passage = false;
     };
     NameAhead name_of_what_is_ahead(const Play& play) const;
-    NameAhead name_of_prop(const Play& play, std::uint32_t object) const;
+    NameAhead name_of_prop(const Play& play, std::uint32_t object, bool in_the_tooltip = false) const;
     std::string name_of_prop_kind(std::size_t kind) const;
+
+    // In ui_tooltip.cpp: Steam's tooltip of what the free pointer is over, in the scene or on the frame of the player.
+    void load_tooltip(const Game& game);
+    void add_tooltip(const Play& play, float width, float height);
+    void describe_what_is_under_the_pointer(const Play& play, float width, float height);
+    void describe_the_player(const Play& play, float width, float height);
 
     // Has the part for the notices show `text`, which is of `kind` in Steam. One that `waits` lets the bar of the
     // Collector's Edition finish what it shows.
@@ -724,6 +738,8 @@ private:
     std::optional<PortraitOf> target_portrait_;
     // There in a game of Steam, and of no role: the install of the Collector's Edition does not have its art.
     std::optional<odl::ui::SteamActionBar> steam_action_bar_;
+    // Of the name of a passage under the pointer, in a game of Steam.
+    odl::ui::Font passage_font_;
     struct UsedSlot {
         std::size_t slot = 0;
         float seconds_left = 0;

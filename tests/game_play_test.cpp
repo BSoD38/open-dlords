@@ -4475,6 +4475,17 @@ TEST_CASE("game data: in a game of Steam the window of a body gives what the pla
         CHECK(cursor->x == 790.0F);
         CHECK(cursor->y == 512.0F);
 
+        // The tooltip of the body and of the player.
+        const auto light_of_the_tooltip = [&] { return screen.light_in(1080.0F, 620.0F, 1250.0F, 890.0F); };
+        const auto on_the_body = play->on_screen(play->searched()->creature.position, 1.25F);
+        REQUIRE(on_the_body);
+        screen.move_to({40.0F, 400.0F});
+        const int without = light_of_the_tooltip();
+        screen.move_to({on_the_body->x * 1280.0F, on_the_body->y * 1024.0F});
+        CHECK(light_of_the_tooltip() > without + 1000);
+        screen.move_to({200.0F, 60.0F});
+        CHECK(light_of_the_tooltip() > without + 1000);
+
         // The description of an item is above it.
         const auto on_row = [](std::size_t row) {
             const auto place = SteamLootWindow::item_place(row);

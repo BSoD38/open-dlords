@@ -51,6 +51,8 @@ public:
     void put(const formats::Vec3& position, const std::optional<formats::Vec3>& angles);
     void update(double now);
 
+    // That of the model that it shows.
+    model::Pose pose(double now) const;
     // What creatures collide with at `now`: nothing once it shows its second model, a crate in
     // pieces (1.5C `0053b310`).
     std::optional<SolidProp> solid(double now) const;

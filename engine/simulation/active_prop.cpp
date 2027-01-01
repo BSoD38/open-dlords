@@ -72,15 +72,18 @@ void ActiveProp::update(double now) {
     }
 }
 
+model::Pose ActiveProp::pose(double now) const {
+    const auto& [drawable, animations, sphere] = shown();
+    return turned_           ? model::pose_at(*drawable, *animations, playback_, now)
+           : shown().loops() ? drawable->pose(&*drawable->animation, static_cast<float>(now))
+                             : drawable->initial_pose();
+}
+
 std::optional<SolidProp> ActiveProp::solid(double now) const {
     if (shows_second_model()) {
         return std::nullopt;
     }
-    const auto& [drawable, animations, sphere] = made_.model;
-    const auto pose = turned_ ? model::pose_at(*drawable, *animations, playback_, now)
-                      : made_.model.loops() ? drawable->pose(&*drawable->animation, static_cast<float>(now))
-                                            : drawable->initial_pose();
-    return solid_prop(made_.kind, made_.prop.position, *drawable, pose, made_.prop.transform);
+    return solid_prop(made_.kind, made_.prop.position, *made_.model.drawable, pose(now), made_.prop.transform);
 }
 
 bool ActiveProp::take_changed() { return std::exchange(changed_, moves_) || moves_; }

@@ -142,6 +142,23 @@ std::string Ui::name_of_creature(std::uint16_t kind) const {
     return found != monsters_.end() ? found->second : name_of(strings_, without_a_name);
 }
 
+bool Ui::is_a_chest(const simulation::Actor& actor) {
+    constexpr std::int32_t script_of_one = 139;
+    const auto* script = actor.life.script();
+    return script != nullptr && script->number() == script_of_one;
+}
+
+std::string Ui::name_of_actor(const simulation::Actor& actor) const {
+    constexpr std::size_t chest = 32;
+    return is_a_chest(actor) ? name_of_prop_kind(chest) : name_of_creature(actor.creature.kind);
+}
+
+data::Character::Carried Ui::as_carried(const simulation::GroundItems::Item& lying) const {
+    auto carried = lying.carried.value_or(data::Character::Carried{.identified = steam_version_});
+    carried.item = lying.ground_item.item;
+    return carried;
+}
+
 // 1.5C `00439b60`.
 Ui::NameAhead Ui::name_of_what_is_ahead(const Play& play) const {
     const auto [prop, item, creature] = play.what_is_ahead();
@@ -149,17 +166,13 @@ Ui::NameAhead Ui::name_of_what_is_ahead(const Play& play) const {
         return name_of_prop(play, *prop);
     }
     if (item) {
-        const auto* found = play.simulation().items().find(*item);
-        auto shown = found->carried.value_or(data::Character::Carried{.identified = steam_version_});
-        shown.item = found->ground_item.item;
+        auto shown = as_carried(*play.simulation().items().find(*item));
         // 1.5C `004e07b0`: without the words for its quality.
         shown.make.reset();
-        shown.identified = shown.identified || item_table_->item(found->ground_item.item).identify_level == 0;
+        shown.identified = shown.identified || item_table_->item(shown.item).identify_level == 0;
         return {.name = descriptions_.name(shown)};
     }
     if (creature) {
-        constexpr std::int32_t looks_like_a_chest = 139;
-        constexpr std::size_t chest = 32;
         const auto& actor = play.simulation().actors()[*creature];
         const auto* script = actor.life.script();
         const bool has_a_creature_for_its_target =
@@ -167,13 +180,12 @@ Ui::NameAhead Ui::name_of_what_is_ahead(const Play& play) const {
         if (script == nullptr || actor.life.dead() || has_a_creature_for_its_target || play.is_kept_secret(*script)) {
             return {};
         }
-        return {.name = script->number() == looks_like_a_chest ? name_of_prop_kind(chest)
-                                                               : name_of_creature(actor.creature.kind)};
+        return {.name = name_of_actor(actor)};
     }
     return {};
 }
 
-Ui::NameAhead Ui::name_of_prop(const Play& play, std::uint32_t object) const {
+Ui::NameAhead Ui::name_of_prop(const Play& play, std::uint32_t object, bool in_the_tooltip) const {
     const auto prop = play.simulation().prop_in_scene(object);
     if (!prop) {
         return {};
@@ -182,8 +194,11 @@ Ui::NameAhead Ui::name_of_prop(const Play& play, std::uint32_t object) const {
     const auto segment = level == nullptr ? std::size_t{0}
                          : level->place   ? level->place->segment
                                           : simulation::WorldFlags::segments;
-    const auto away = prop->position - play.player().movement.feet();
-    if (!rules::makes_out_a_prop(play.character(), steam_version_, prop->kind, std::hypot(away.x, away.z), segment)) {
+    const auto& character = play.character();
+    const auto offset = prop->position - play.player().movement.feet();
+    const float away = std::hypot(offset.x, offset.z);
+    if (in_the_tooltip ? !rules::makes_out_a_prop_in_the_tooltip(character, prop->kind, away)
+                       : !rules::makes_out_a_prop(character, steam_version_, prop->kind, away, segment)) {
         return {};
     }
     const auto string = rules::string_of_a_prop(

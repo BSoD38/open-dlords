@@ -57,3 +57,19 @@ TEST_CASE("a loose book is made out with the skill Scout alone, from nearer outs
         CHECK(!made_out(loose_book, 1025.0F, 1));
     }
 }
+
+TEST_CASE("the tooltip of Steam names a loose book that is near without the skill Scout, and with it one farther away") {
+    data::Character character;
+    const auto made_out = [&](float distance) {
+        return rules::makes_out_a_prop_in_the_tooltip(character, 302, distance);
+    };
+    CHECK(rules::makes_out_a_prop_in_the_tooltip(character, 32, 9000.0F));
+    CHECK(made_out(1152.0F));
+    CHECK(!made_out(1153.0F));
+    character.skills[33] = 2;
+    CHECK(made_out(1408.0F));
+    CHECK(!made_out(1409.0F));
+    character.skills[33] = 20;
+    CHECK(made_out(2560.0F));
+    CHECK(!made_out(2561.0F));
+}

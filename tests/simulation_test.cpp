@@ -3771,6 +3771,60 @@ TEST_CASE("the use key takes the prop with the lowest sum of distance and angle,
     CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{});
 }
 
+TEST_CASE("the pointer is over the thing on its line that is nearest to the camera, before the walls and the ground") {
+    WorldToUse world;
+    // 1,000 wide to the right of its place, and as high.
+    const auto wall_at = [&](std::uint32_t object, const Vec3& place, std::uint32_t of_flags = 0) {
+        auto made = world.prop_at(object, place, of_flags);
+        made.prop.transform = model::world_transform(made.prop.position, {}, 1.0F);
+        return made;
+    };
+    world.ahead_of({wall_at(1, {0, 0, 1000}), wall_at(2, {1100, 0, 2100}),
+                    wall_at(3, {-1900, 0, 500}, PropRecord::Breakable)});
+    // Level with the ground, from behind the player.
+    const auto at = [&](float x, float height) {
+        const auto from = world.feet + Vec3{x, height, -3000};
+        return world.simulation->what_is_on_the_line(from, from + Vec3{0, 0, 60000});
+    };
+    CHECK(at(500, 500) == Ahead{.prop = 1});
+    CHECK(at(1060, 500) == Ahead{.prop = 1});
+    CHECK(at(1070, 500) == Ahead{});
+    CHECK(at(1500, 500) == Ahead{});
+    CHECK(at(-1500, 500) == Ahead{.prop = 3});
+    world.simulation->props()[2].turn(true, world.now);
+    CHECK(at(-1500, 500) == Ahead{});
+
+    const auto far = world.add_npc({1500, 0, 20000});
+    CHECK(at(1500, 500) == Ahead{.creature = far});
+    CHECK(at(2100, 500) == Ahead{});
+    const auto behind = world.add_npc({500, 0, 1400});
+    CHECK(at(500, 500) == Ahead{.prop = 1});
+    const auto before = world.add_npc({500, 0, 500});
+    CHECK(at(500, 500) == Ahead{.creature = before});
+    CHECK(before != behind);
+
+    const auto item = world.lay(world.sword, {-500, 0, 0});
+    world.lay(world.altar, {-500, 0, -500});
+    world.lay(world.sword, {-1100, 0, 2100});
+    CHECK(at(-500, 100) == Ahead{.item = item});
+    CHECK(at(-1100, 100) == Ahead{});
+    // From above, where the line ends on the ground.
+    const auto place = world.feet + Vec3{-500, 0, 100};
+    const Vec3 down{0, -2000, 2000};
+    CHECK(world.simulation->what_is_on_the_line(place - down, place + down) == Ahead{.item = item});
+
+    // Across the wall of the level, and past its end.
+    const auto across = [&](float z) {
+        const Vec3 from{2000, 500, z};
+        return world.simulation->what_is_on_the_line(from, from + Vec3{-60000, 0, 0});
+    };
+    const auto at_the_wall = world.add_npc(Vec3{-1000, 0, 1000} - world.feet);
+    const auto past_the_wall = world.add_npc(Vec3{-1000, 0, 2400} - world.feet);
+    CHECK(across(1000) == Ahead{});
+    CHECK(across(2400) == Ahead{.creature = past_the_wall});
+    CHECK(at_the_wall != past_the_wall);
+}
+
 TEST_CASE("the use key reaches 2,048 units, and as much farther for a wide prop as its radius is over 512") {
     WorldToUse world;
     const auto reaches = [&](const Vec3& place, std::uint32_t of_flags = 0, float radius = 0.0F) {

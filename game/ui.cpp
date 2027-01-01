@@ -405,6 +405,7 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
         steam_cast_bar_ = SteamCastBar{.texture = art(game, SteamCastBar::texture_file, ui::Transparency::Alpha),
                                        .name_font = atlas_font(game, SteamCastBar::name_font_number, true)};
         load_target_frame(game);
+        load_tooltip(game);
         load_action_bar(game);
     } else {
         load_quick_keys(game);

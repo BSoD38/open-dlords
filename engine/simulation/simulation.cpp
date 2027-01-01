@@ -200,7 +200,9 @@ Simulation::StandingProp Simulation::standing(const ModelledProp& made) {
                       .seen_middle = made.kind.middle(),
                       .usable = !made.prop.unusable,
                       .used_from_the_front = made.prop.used_from_the_front || is_container,
-                      .used_unseen = made.prop.used_unseen};
+                      .used_unseen = made.prop.used_unseen,
+                      .drawable = made.model.drawable,
+                      .transform = made.prop.transform};
     // 1.5C `00494140`, Steam `004a9700`.
     if (made.kind.emitter > 0) {
         if (const auto sphere = level::bounding_sphere_of(*made.model.drawable, made.model.drawable->initial_pose(),
@@ -311,6 +313,7 @@ void Simulation::set_rulesets(const Rulesets& rulesets) {
 }
 
 void Simulation::update(float seconds, double now, const std::optional<Target>& player) {
+    now_ = now;
     doors_moved_ = false;
     walked_props_.clear();
     effect_launches_ = std::exchange(effects_to_come_, {});

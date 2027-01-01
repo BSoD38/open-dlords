@@ -24,6 +24,14 @@ struct Change {
 constexpr std::size_t name_of_its_kind = 0;
 constexpr std::size_t no_name = 99;
 
+constexpr std::size_t scout_of_steam = 33;
+
+// Loose books and bricks.
+bool is_hidden(std::size_t kind) {
+    constexpr std::array<std::size_t, 4> hidden{149, 292, 302, 418};
+    return std::ranges::find(hidden, kind) != hidden.end();
+}
+
 constexpr std::array changes{
     Change{0, 421, 421, 33, While::NotSet, no_name},
     Change{0, 121, 121, 1, While::NotSet, name_of_its_kind},
@@ -63,14 +71,18 @@ std::optional<std::uint16_t> string_of_a_prop(const data::SceneRules& rules, std
 
 bool makes_out_a_prop(const data::Character& character, bool steam_version, std::size_t kind, float distance,
                       std::size_t segment) {
-    constexpr std::array<std::size_t, 4> hidden{149, 292, 302, 418};
     constexpr float farthest = 1024.0F;
-    if (std::ranges::find(hidden, kind) == hidden.end()) {
+    if (!is_hidden(kind)) {
         return true;
     }
-    const int scout = skill_of(character, steam_version ? 33 : 19);
+    const int scout = skill_of(character, steam_version ? scout_of_steam : 19);
     const float reach = 4096.0F * static_cast<float>(scout + 1) / (segment == 0 ? 6.0F : 12.0F);
     return scout > 0 && distance <= std::min(reach, farthest);
+}
+
+bool makes_out_a_prop_in_the_tooltip(const data::Character& character, std::size_t kind, float distance) {
+    const auto reach = static_cast<float>(1152 + 128 * skill_of(character, scout_of_steam));
+    return !is_hidden(kind) || distance <= std::clamp(reach, 1024.0F, 2560.0F);
 }
 
 } // namespace odl::rules

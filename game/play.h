@@ -133,6 +133,8 @@ public:
     void set_behind_a_page(bool behind) { behind_a_page_ = behind; }
     // What the use key takes now. Ask again after each `advance`.
     odl::simulation::Simulation::Ahead what_is_ahead() const;
+    // What is drawn at `place` of the screen, which is as for `on_screen`: see `Simulation::what_is_on_the_line`.
+    odl::simulation::Simulation::Ahead what_is_at(glm::vec2 place, float aspect) const;
     // Makes the player use that: it works a prop, picks up an item, speaks to an NPC or searches a corpse. Using the
     // corpse again while searching it takes everything.
     void use_what_is_ahead();

@@ -32,6 +32,7 @@ odl_module(simulation
         voices.cpp
         walking.cpp
         what_is_ahead.cpp
+        what_is_on_the_line.cpp
 )
 
 find_package(Threads REQUIRED)

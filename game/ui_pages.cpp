@@ -210,6 +210,7 @@ void Ui::add_pages(const Play& play, float width, float height) {
     if (shows_steam_text_panel()) {
         add_steam_text_panel(width, height);
     }
+    add_tooltip(play, width, height);
     add_held_item(play, width, height);
 }
 
@@ -534,6 +535,21 @@ void Ui::load_character_page(const Game& game) {
     character_page_ = std::move(page);
 }
 
+std::array<ui::CharacterPage::Pair, ui::CharacterPage::resistance_count>
+Ui::resistances_of(const data::Character& character) const {
+    const rules::CombatRules combat(steam_version_);
+    const auto& race = character_rules_->races.at(character.race);
+    auto undressed = character;
+    std::ranges::for_each(undressed.carried, [](auto& carried) { carried.worn = false; });
+    const auto bare = combat.resistances(undressed, *item_table_, race);
+    const auto geared = combat.resistances(character, *item_table_, race);
+    std::array<ui::CharacterPage::Pair, ui::CharacterPage::resistance_count> pairs;
+    for (std::size_t i = 0; i < pairs.size(); ++i) {
+        pairs[i] = {bare[i], geared[i]};
+    }
+    return pairs;
+}
+
 ui::CharacterPage::State Ui::shown_character(const Play& play) const {
     using data::SkillGroup;
     using ui::CharacterPage;
@@ -570,14 +586,7 @@ ui::CharacterPage::State Ui::shown_character(const Play& play) const {
                       {bare.speed_percent, geared.speed_percent},
                       {bare.parry, geared.parry},
                       {bare.influence, geared.influence}}};
-    const auto& race = character_rules_->races.at(character.race);
-    auto undressed = character;
-    std::ranges::for_each(undressed.carried, [](auto& carried) { carried.worn = false; });
-    const auto bare_resistances = combat.resistances(undressed, *item_table_, race);
-    const auto resistances = combat.resistances(character, *item_table_, race);
-    for (std::size_t i = 0; i < shown.resistances.size(); ++i) {
-        shown.resistances[i] = {bare_resistances[i], resistances[i]};
-    }
+    shown.resistances = resistances_of(character);
 
     for (const auto number : character_rules_->skill_order) {
         const auto& skill = character_rules_->skills[number];

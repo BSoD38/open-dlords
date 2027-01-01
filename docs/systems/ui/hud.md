@@ -206,21 +206,42 @@ The tooltip shows only while the pointer is free: with the option point-and-clic
 while a window, a conversation, a shop or a body to loot is open (`00446520`). **In play with the mouse turning the
 view, Steam names nothing that is ahead.**
 
-What is under the pointer is worked out in each frame, for props and items within 2,048 of the player (`005306e0`, kept
-at `007dadf4`).
+In each frame the game finds what is under the pointer (`0044b450`, from `0044b650` on, kept at `007dadf4`):
+
+- **A line** goes from the camera through the pointer, 65,536 long (`0075665c`), and ends where it first meets a wall of
+  the level or the ground (`004e2150`). Nothing else hides anything.
+- **A thing is hit** when the line meets a triangle of its model, in the pose that the model has, or passes an edge of a
+  triangle closely enough: within 64 for a prop or an item, and within 256 for a creature (`005306e0`).
+- **Of several things** that are hit, the game takes the one whose own position is the nearest to the camera, and not
+  the one that the line meets first.
+- **How far from the player**: props and items count within 2,048, item 212 within 6,144, and creatures at any distance.
+- **Left out** are props that cannot be used or are broken, items that cannot be picked up, and the NPC with script 88
+  while flag 6 of segment 0 is not set. A creature that is hidden or has faded out is found but not named. Dead
+  creatures and enemies are named.
 
 | Under the pointer | Text |
 |---|---|
-| A creature (`004f8bf0`) | Its name; then `Level` (5207) with the number and its kind (1600 + kind) |
+| A creature (`004f8bf0`) | Its name; then `Level` (5207) with the number, at least 1, and its kind (1600 + kind). An NPC with script 139 has the name of prop kind 32 alone (`004f8cc0`) |
 | An item | [Its description](item-description.md), with its price in a shop (5048) |
-| A prop (`004f8cc0`) | The name of its kind. Loose props are named by Scout: within 1,152 + 128 × Scout, 1,024 to 2,560 |
-| A passage | Its string, without a frame: font 35, white, centred on 640, line 20 |
+| A prop (`004f8cc0`) | The name of its kind. Loose props are named by Scout: within 1,152 + 128 × Scout along the ground, 1,024 to 2,560, in every segment and without the skill too |
+| A passage | Its string, each word with a capital, without a frame: font 35, white, centred on 640, line 20 |
 
 All but the last are shown in [the frame of an item](item-description.md) (`004f8970`), with its right edge at 1,260 and
 its lower edge at 899.
 
-A pointer over the frame of the player also shows a tooltip, about the player (`00508d80`): name, level, race and class,
-hit points, mana, armour, experience and resistances.
+At a lock, in the menu and behind a question there is no tooltip of the scene (`00453d80`).
+
+A pointer over the frame of the player, in the 275 × 121 at 12, 16, shows a tooltip about the player in the same frame
+and at the same place (`00508d80`):
+
+| Lines | Font |
+|---|---|
+| The name | 38 |
+| `Lvl n - race class` (5194, 1300 + race, 1400 + class) | 33 |
+| An empty line, then HEALTH (5127) and Mana (5239) as `now/most`, and ARMOR (5114) | 34 |
+| An empty line, then EXP (5107), and NEXT LVL (5109) with all experience that the next level takes | 33 |
+| An empty line, then the six resistances as `name: a% (b%)`, a with the gear and b without, each at most 100 (9900 on) | 36 |
+| An empty line, then KILLS (5156), DEATHS (5155) and PVP KILLS (5158) | 49 |
 
 ## The compass
 
@@ -353,8 +374,8 @@ player on the minimap and the dots of the others (steam `00477930`, from `00477e
 [The compass](#the-compass-here) shows in a game of the Collector's Edition, and in a game of Steam if the player asks
 for it. So does [the name of what is ahead](#the-name-of-what-is-ahead-here). A game of Steam has [the target
 frame](#the-target-frame-here). Of the rest of this page, [the pointer](#the-pointer-here) and the rules of [the
-target](#the-target-here) are built, and so are [the marks over the target](#the-marks-over-the-target-here). The
-tooltip is not.
+target](#the-target-here) are built, and so are [the marks over the target](#the-marks-over-the-target-here). A game of
+Steam also has [the tooltip](#the-tooltip-here).
 
 `Play::what_is_ahead` says what the use key takes now, for the heading that the use gives the player.
 `Simulation::what_is_ahead` chooses it by [the rules of the game](../scene-logic.md#using-a-prop). Three things differ
@@ -445,6 +466,25 @@ In a game of the Collector's Edition the compass shows while the option
 no compass unless the settings ask for the skin `collectors`, either for the role `compass` or for all roles. The option
 then applies there too. The role has no plain part, so a player who asks for the plain part gets the compass of the
 version in play.
+
+### The tooltip here
+
+`Ui::add_tooltip` shows the tooltip of the scene and that of the player in a game of Steam, while a window, a
+conversation or a body to search frees the mouse. `Play::what_is_at` sends the line through the camera of the picture,
+and `Simulation::what_is_on_the_line` chooses by [the rules above](#the-tooltip-under-the-pointer).
+
+- **A prop** is tested with the triangles of its model, in the pose that it has, without the meshes that nothing
+  collides with.
+- **A creature** is an upright capsule as high as its body and as wide as the radius in its record. A dead one is a disc
+  on the ground.
+- **An item** is a disc of 256 on the ground with an upright capsule of 128 on it. A long weapon reaches past it, so the
+  pointer misses its ends.
+
+Not as in the game:
+
+- No tooltip of the scene shows while the pointer is over a part of the interface. In the game it does.
+- The three lines for the kills and the deaths are left out, as this engine counts neither.
+- Point-and-click is not there, so without a window the pointer is never free.
 
 ### The pointer here
 

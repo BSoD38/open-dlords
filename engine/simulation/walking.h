@@ -96,6 +96,8 @@ public:
     // The first point where the line from `from` to `to` meets a solid of the level, the ground of the overworld or a
     // prop. Nothing when the line is clear.
     std::optional<formats::Vec3> meets(const formats::Vec3& from, const formats::Vec3& to) const;
+    // The same without the props.
+    std::optional<formats::Vec3> meets_the_level(const formats::Vec3& from, const formats::Vec3& to) const;
     // Whether the straight line from `feet` to `place` has a floor and no wall. A creature that `floats`, in the air or
     // in water, needs no floor.
     bool walkable(const formats::Vec3& feet, const formats::Vec3& place, bool floats = false) const;
