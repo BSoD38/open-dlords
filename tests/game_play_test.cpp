@@ -4098,12 +4098,15 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
         CHECK(screen.shown() == 0);
         CHECK(light_of_the_line() > 0);
 
-        // A letter opens its text, which Escape closes before the bags.
+        // A letter opens its text and closes it again. Escape closes the text before the bags.
         const auto light_of_the_text = [&] { return screen.light_in(440.0F, 320.0F, 600.0F, 400.0F); };
         CHECK(light_of_the_text() == 0);
         screen.press(Button::Right, screen.middle_of(PackSlot::Keys));
         CHECK(screen.shown() == 0);
         CHECK(light_of_the_text() > 0);
+        screen.press(Button::Right, screen.middle_of(PackSlot::Keys));
+        CHECK(light_of_the_text() == 0);
+        screen.press(Button::Right, screen.middle_of(PackSlot::Keys));
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
         CHECK(light_of_the_text() == 0);
         CHECK(ui.is_open());
@@ -5292,7 +5295,7 @@ RELEASE_TEST_CASE("game data: in the play scene the compass of the Collector's E
 }
 
 RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the letter that the player picks up have the page "
-                  "of the Collector's Edition over the play scene") {
+                  "of the Collector's Edition or the panel of Steam over the play scene") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {
@@ -5315,12 +5318,15 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
             ImGui::NewFrame();
             ui.show(*play);
             ImGui::Render();
-            CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
             return target.render([&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
                                  {0.0F, 0.0F, 0.0F, 1.0F});
         };
         // Of the first lines below the title, where no other part draws.
-        const auto light = [&] { return light_of(show(), 300, 85, 320, 45); };
+        const auto light = [&] {
+            const int sum = light_of(show(), 300, 85, 320, 45);
+            CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
+            return sum;
+        };
         const auto takes_the_key = [&](SDL_Scancode scancode) { return ui.handle(key(scancode, true), *play); };
         const auto turn_the_wheel = [&](int steps) {
             SDL_Event event{};
@@ -5329,16 +5335,19 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
             ui.handle(event, *play);
             return show().rgba;
         };
+        const auto press_at = [&](float x, float y) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+            event.button.button = SDL_BUTTON_LEFT;
+            event.button.down = true;
+            event.button.x = x;
+            event.button.y = y;
+            return ui.handle(event, *play);
+        };
         // The cross is as far down as the page has lines.
         const auto press_down_the_page = [&](float x) {
             for (float y = 90.0F; y < 600.0F && ui.is_open(); y += 20.0F) {
-                SDL_Event event{};
-                event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
-                event.button.button = SDL_BUTTON_LEFT;
-                event.button.down = true;
-                event.button.x = x;
-                event.button.y = y;
-                CHECK(ui.handle(event, *play));
+                CHECK(press_at(x, y));
             }
         };
 
@@ -5394,6 +5403,56 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
         CHECK(ui.is_open());
         press_down_the_page(592.0F);
         CHECK(!ui.is_open());
+        CHECK(graphics->validation_messages() == 0);
+        if (!game.install.is_steam_version()) {
+            continue;
+        }
+
+        // Unasked, a game of Steam has its own panel, which leaves the keys and the mouse to the game. Left of the bags.
+        ui.set_skins(game, {});
+        const auto light_of_the_panel = [&] { return light_of(show(), 290, 180, 90, 50); };
+        const auto press_the_cross = [&] { return press_at(831.0F * 0.625F, 257.0F * 600.0F / 1024.0F); };
+        level.dropped.clear();
+        npc->script->shown_quest = 5;
+        play->load(save);
+        CHECK(light_of_the_panel() > 0);
+        CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
+        CHECK(!ui.is_open());
+        CHECK(!takes_the_key(SDL_SCANCODE_W));
+        CHECK(!press_the_cross());
+        CHECK(light_of_the_panel() > 0);
+        CHECK(takes_the_key(SDL_SCANCODE_I));
+        CHECK(press_the_cross());
+        CHECK(light_of_the_panel() == 0);
+        CHECK(ui.is_open());
+        CHECK(takes_the_key(SDL_SCANCODE_I));
+
+        play->load(save);
+        CHECK(light_of_the_panel() > 0);
+        CHECK(takes_the_key(SDL_SCANCODE_ESCAPE));
+        CHECK(light_of_the_panel() == 0);
+        CHECK(!takes_the_key(SDL_SCANCODE_ESCAPE));
+
+        const auto show_a_few = [&] {
+            for (int i = 0; i < 3; ++i) {
+                show();
+            }
+        };
+        // The messenger shows a quest as the player asks about the letter, and the end of the conversation closes it.
+        npc->script->shown_quest.reset();
+        play->load(save);
+        stand_before(*play, 37);
+        show_a_few();
+        play->use_what_is_ahead();
+        show_a_few();
+        REQUIRE(play->talk() != nullptr);
+        CHECK(light_of_the_panel() == 0);
+        play->ask("Letter");
+        show_a_few();
+        CHECK(light_of_the_panel() > 0);
+        play->end_talk();
+        show_a_few();
+        CHECK(light_of_the_panel() == 0);
         CHECK(graphics->validation_messages() == 0);
     }
 }

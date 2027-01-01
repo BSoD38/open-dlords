@@ -168,6 +168,32 @@ TEST_CASE("a text is a page in place of the window, which Escape closes before t
     CHECK(bags_of(with_a_bag) == Bags{5});
 }
 
+TEST_CASE("with Steam's part a text lies over the windows and takes no key but Escape and that of the quest log") {
+    constexpr OpenWindows::Text letter{OpenWindows::Text::Of::Item, 1020};
+    OpenWindows windows;
+    windows.set_steam_parts(true, true);
+    windows.set_steam_texts(true);
+    windows.open_text(letter);
+    CHECK(!windows.any());
+    CHECK(windows.toggle(Role::Character));
+    CHECK(windows.toggle(Role::Inventory));
+    CHECK(windows.text() == letter);
+    windows.close();
+    CHECK(windows.text() == letter);
+    CHECK(windows.escape());
+    CHECK(!windows.text());
+    CHECK(windows.any());
+
+    windows.open_text(letter);
+    CHECK(windows.toggle(Role::Quests));
+    CHECK(!windows.text());
+    CHECK(windows.window() == Role::Quests);
+
+    windows.open_text(letter);
+    windows.set_steam_texts(false);
+    CHECK(!windows.text());
+}
+
 TEST_CASE("whoever opens the message box gets the first answer, once the box has closed") {
     OpenWindows windows;
     std::optional<Answer> answer;

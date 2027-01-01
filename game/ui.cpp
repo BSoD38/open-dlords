@@ -716,7 +716,8 @@ void Ui::show(Play& play) {
         quest_log_ = play.open_quest_log();
         text_scroll_ = 0;
     }
-    if (!window || !plain(*window)) {
+    const bool log_has_no_part = window == Role::Quests && steam_text_panel_;
+    if (!window || (!plain(*window) && !log_has_no_part)) {
         return;
     }
     switch (*window) {

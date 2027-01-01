@@ -166,14 +166,16 @@ TEST_CASE("of the parts that are built, the message box has that of the version 
     CHECK(ui_skin_of(Role::MessageBox, asking(Skin::Plain), true) == Skin::Plain);
 }
 
-TEST_CASE("of the parts that are built, the quests have the Collector's Edition's in a game of either version, and the plain "
-          "window for who asks") {
+TEST_CASE("of the parts that are built, the quests have that of the version in play, the Collector's Edition's in a game of "
+          "Steam for who asks, and the plain window for who asks") {
     for (const bool is_steam_version : {false, true}) {
         CAPTURE(is_steam_version);
         CHECK(ui_skin_of(Role::Quests, asking(Skin::Collectors), is_steam_version) == Skin::Collectors);
         CHECK(ui_skin_of(Role::Quests, asking(Skin::Plain), is_steam_version) == Skin::Plain);
     }
     CHECK(ui_skin_of(Role::Quests, {}, false) == Skin::Collectors);
+    CHECK(ui_skin_of(Role::Quests, {}, true) == Skin::Steam);
+    CHECK(ui_skin_of(Role::Quests, asking(Skin::Steam), false) == Skin::Collectors);
 }
 
 TEST_CASE("every role of the UI has a part that shows it in both versions, whatever the player asks for") {

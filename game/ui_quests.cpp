@@ -30,7 +30,18 @@ Ui::QuestTexts Ui::texts_of_quest(std::uint32_t quest) const {
     return {name_of(quests_, number), task != quests_.end() ? task->second : std::string()};
 }
 
+// Steam `00452ff0`, `0044e0b0`; 1.5C `004dbbe0` for another segment.
+void Ui::close_a_past_text(const Play& play) {
+    const auto* level = play.level();
+    const auto segment = level != nullptr && level->place ? level->place->segment : scene::OverworldScene::segment;
+    const bool has_talked = talks_ && play.talk() == nullptr;
+    if (std::exchange(segment_, segment) != segment || has_talked) {
+        windows_.close_text();
+    }
+}
+
 void Ui::take_texts(Play& play) {
+    close_a_past_text(play);
     if (const auto text = play.take_shown_text()) {
         open_text({Text::Of::Item, *text});
     }
@@ -99,4 +110,45 @@ void Ui::use_the_text_page(const Pointer& pointer) {
                                            static_cast<float>(drawn_on_.height))) {
         windows_.close();
     }
+}
+
+void Ui::load_steam_text_panel(const Game& game) {
+    using ui::SteamTextPanel;
+    steam_text_panel_.reset();
+    const bool is_shown = ui_skin_of(Role::Quests, skins_, steam_version_) == data::UiSkin::Steam;
+    windows_.set_steam_texts(is_shown);
+    if (!is_shown) {
+        return;
+    }
+    steam_text_panel_ =
+        SteamTextPanel{.texture = art(game, SteamTextPanel::texture_file, ui::Transparency::Alpha),
+                       .title_font = atlas_font(game, SteamTextPanel::title_font_number, false),
+                       .name_font = atlas_font(game, SteamTextPanel::name_font_number, false),
+                       .task_font = atlas_font(game, SteamTextPanel::task_font_number, false),
+                       .text_font = atlas_font(game, SteamTextPanel::text_font_number, false),
+                       .new_quest_title = name_of(strings_, SteamTextPanel::new_quest_string)};
+}
+
+void Ui::add_steam_text_panel(float width, float height) {
+    const auto lit = is_open() ? ui::SteamTextPanel::under(pointer_.x, pointer_.y, width, height) : std::nullopt;
+    const auto number = windows_.text()->number;
+    if (shows_item_text()) {
+        steam_text_panel_->add_item(sprites_, name_of(quests_, number), lit, width, height);
+    } else {
+        const auto [name, task] = texts_of_quest(number);
+        steam_text_panel_->add_quest(sprites_, name, task, lit, width, height);
+    }
+}
+
+bool Ui::press_the_steam_text_panel(const Pointer& pointer) {
+    // While nothing frees the pointer, a press is an attack.
+    if (!shows_steam_text_panel() || !is_open() || !pointer.pressed) {
+        return false;
+    }
+    const auto spot = ui::SteamTextPanel::under(pointer.x, pointer.y, static_cast<float>(drawn_on_.width),
+                                                static_cast<float>(drawn_on_.height));
+    if (spot == ui::SteamTextPanel::Spot::Cross && pointer.pressed == Pointer::Button::Left) {
+        windows_.close_text();
+    }
+    return spot.has_value();
 }

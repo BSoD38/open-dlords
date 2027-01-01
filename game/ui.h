@@ -32,6 +32,7 @@
 #include "engine/ui/steam_lock_screen.h"
 #include "engine/ui/steam_message_box.h"
 #include "engine/ui/steam_notices.h"
+#include "engine/ui/steam_text_panel.h"
 #include "engine/ui/text_page.h"
 
 #include <SDL3/SDL.h>
@@ -111,7 +112,10 @@ public:
     // The file of the saved game that the player has chosen since the last call.
     std::optional<std::filesystem::path> take_chosen_save() { return std::exchange(chosen_save_, std::nullopt); }
     // To be called once a saved game is loaded: the window that it was chosen in stays open until then.
-    void close_window() { windows_.close(); }
+    void close_window() {
+        windows_.close();
+        windows_.close_text();
+    }
     // Opens the message box. Once it has closed, `answered` gets the answer.
     void ask(OpenWindows::Message message, std::function<void(OpenWindows::Answer)> answered = {});
     void tell_not_loaded(const std::filesystem::path& file, const std::exception& error) {
@@ -354,6 +358,8 @@ private:
     // Opens what an NPC or an item that is picked up shows the player.
     void take_texts(Play& play);
     void open_text(OpenWindows::Text text);
+    // Closes a text when the game would: as a conversation ends and as the player comes to another segment.
+    void close_a_past_text(const Play& play);
     void load_text_page(const Game& game);
     bool shows_text_page() const {
         return text_page_ && (windows_.text() || windows_.window() == Role::Quests);
@@ -364,6 +370,11 @@ private:
     std::vector<std::string> texts_of_the_page() const;
     void add_text_page(float width, float height);
     void use_the_text_page(const Pointer& pointer);
+    void load_steam_text_panel(const Game& game);
+    bool shows_steam_text_panel() const { return steam_text_panel_ && windows_.text(); }
+    void add_steam_text_panel(float width, float height);
+    // Returns true for a press that the panel takes from what is under it.
+    bool press_the_steam_text_panel(const Pointer& pointer);
 
     void show_notices() const;
     void show_overhead_texts(const Play& play) const;
@@ -462,6 +473,10 @@ private:
     // There when the Collector's Edition's part shows the quests.
     std::optional<odl::ui::TextPage> text_page_;
     std::size_t text_scroll_ = 0;
+    // There when Steam's part shows the quests.
+    std::optional<odl::ui::SteamTextPanel> steam_text_panel_;
+    // The segment that the player is in, 0 for the overworld.
+    std::size_t segment_ = 0;
     HeldItem held_item_;
     // What the plain part tells the player, oldest first.
     struct Notice {

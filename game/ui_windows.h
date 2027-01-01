@@ -42,9 +42,10 @@ public:
     std::optional<std::size_t> quantity_of() const { return quantity_of_; }
     // In the order in which they were opened.
     std::span<const std::size_t> bags() const { return bags_; }
-    // A page in place of the window.
+    // A page in place of the window. With Steam's part it lies over the windows instead, and leaves the keys and the
+    // pointer to the game.
     const std::optional<Text>& text() const { return text_; }
-    bool any() const { return window_ || text_ || !bags_.empty(); }
+    bool any() const { return window_ || (text_ && !steam_texts_) || !bags_.empty(); }
     // Whether the window is a full page of the game or stands in for one, or a message box is open. Of a game of Steam
     // only the menu is a page, which the saved games and the new character stand in for.
     bool has_a_page(bool steam_version) const {
@@ -93,6 +94,14 @@ public:
         steam_character_ = character;
     }
 
+    // Whether Steam's part shows a text.
+    void set_steam_texts(bool steam) {
+        if (steam != steam_texts_) {
+            text_.reset();
+        }
+        steam_texts_ = steam;
+    }
+
     void open(Role window, std::size_t page = 0) {
         if (window == Role::Inventory && steam_pack_) {
             // Steam `00453d80`.
@@ -106,15 +115,20 @@ public:
         page_ = page;
     }
     void open_text(Text text) {
-        close();
+        if (!steam_texts_) {
+            close();
+        }
         text_ = text;
     }
+    void close_text() { text_.reset(); }
     void open_quantity_box(std::size_t carried) { quantity_of_ = carried; }
     void close_quantity_box() { quantity_of_.reset(); }
-    // Closes the window or the text, and leaves the bags.
+    // Closes the window or the page of a text, and leaves the bags.
     void close() {
         window_.reset();
-        text_.reset();
+        if (!steam_texts_) {
+            text_.reset();
+        }
         quantity_of_.reset();
     }
     // Steam `0044c3e0`.
@@ -126,13 +140,18 @@ public:
 
     // What the key of a window does. Returns false when it does nothing.
     bool toggle(Role window, std::size_t page = 0) {
-        // 1.5C `004e7750`, `004e8100`: behind a text no key opens a window, and that of the quest log closes a new quest.
-        if (text_) {
+        // 1.5C `004e7750`, `004e8100`: behind a page of a text no key opens a window, and that of the quest log closes a
+        // new quest.
+        if (text_ && !steam_texts_) {
             const bool closes = window == Role::Quests && text_->of == Text::Of::Quest;
             if (closes) {
                 close();
             }
             return closes;
+        }
+        // Steam `0041b120`.
+        if (window == Role::Quests) {
+            close_text();
         }
         const bool has_pages = window == Role::Character && steam_character_;
         if (window_ == Role::NewCharacter || (page != 0 && !has_pages)) {
@@ -150,7 +169,7 @@ public:
     // What Esc does. Returns false when nothing is open.
     bool escape() {
         if (text_) {
-            close();
+            text_.reset();
             return true;
         }
         const bool was_open = any();
@@ -183,4 +202,5 @@ private:
     std::vector<Box> boxes_;
     bool steam_pack_ = false;
     bool steam_character_ = false;
+    bool steam_texts_ = false;
 };

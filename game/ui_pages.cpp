@@ -147,6 +147,7 @@ void Ui::load_pages(const Game& game) {
     load_remark_box(game);
     load_item_frames(game);
     load_text_page(game);
+    load_steam_text_panel(game);
 }
 
 void Ui::add_pages(const Play& play, float width, float height) {
@@ -178,6 +179,9 @@ void Ui::add_pages(const Play& play, float width, float height) {
     if (shows_text_page()) {
         add_text_page(width, height);
     }
+    if (shows_steam_text_panel()) {
+        add_steam_text_panel(width, height);
+    }
     add_held_item(play, width, height);
 }
 
@@ -193,6 +197,9 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
     }
     if (shows_text_page()) {
         use_the_text_page(pointer);
+        return;
+    }
+    if (press_the_steam_text_panel(pointer)) {
         return;
     }
     if (shows_pack()) {
@@ -1043,7 +1050,7 @@ void Ui::use_from_the_pack(std::size_t place, Play& play) {
     } else if (item.pickup_text != 0) {
         const OpenWindows::Text text{OpenWindows::Text::Of::Item, item.pickup_text};
         if (windows_.text() == text) {
-            windows_.close();
+            windows_.close_text();
         } else {
             open_text(text);
         }

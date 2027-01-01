@@ -367,30 +367,44 @@ The panel, its place and its cross are the same as [those of the popup](#the-pop
   three quests](#opening-the-log-changes-three-quests).
 - `Play::open_quest_log` does both as the log opens, in the order of the version in play. `Ui` keeps
   the list until the log closes, whatever skin shows it. A quest whose goal is reached while the
-  window of Steam is open ends the next time that it opens: Steam ends it at once, and its list shows
-  it all the same.
+  window of Steam is open ends the next time that it opens: Steam ends it at once, and its list
+  shows it all the same.
 - `ui::lines_of` (`engine/ui/marked_text.h`) [breaks a text into
-  lines](#how-a-text-is-broken-into-lines) for both versions. What limits them, and the empty lines of
-  Steam, are left to the part that draws them.
-- `OpenWindows::Text` (`game/ui_windows.h`) is what is open of a new quest and the text of an item. It is a page in
-  place of the window. Escape closes it, and with the page of the Collector's Edition its cross does too. The key of
-  the quest log closes a new quest and not the text of an item, and the keys of the other windows do nothing behind it.
-- `Play::take_shown_text` gives the text of an item that was picked up, and `Play::take_shown_quest` the quest that
-  an NPC shows. `game/ui_quests.cpp` opens them, and a press on the item in the pack does it too.
+  lines](#how-a-text-is-broken-into-lines) for both versions. What limits them, and the empty lines
+  of Steam, are left to the part that draws them.
+- `OpenWindows::Text` (`game/ui_windows.h`) is what is open of a new quest and the text of an item.
+  With Steam's part it lies over the windows and leaves them as they are. With the other parts it is
+  a page in place of the window: the key of the quest log closes a new quest and not the text of an
+  item, and the keys of the other windows do nothing behind it.
+- `Play::take_shown_text` gives the text of an item that was picked up, and `Play::take_shown_quest`
+  the quest that an NPC shows. `game/ui_quests.cpp` opens them, and a press on the item in the pack
+  does it too.
+- `Ui::close_a_past_text` closes a text as a conversation ends and as the player comes to another
+  segment, in both versions.
 
 `ui::TextPage` (`engine/ui/text_page.h`) is the page of the Collector's Edition for [the
 log](#the-quest-log-of-the-collectors-edition), a new quest and [the text of an
-item](#the-text-of-an-item-in-the-collectors-edition). A game of Steam can have it too. Not as in the game:
+item](#the-text-of-an-item-in-the-collectors-edition). A game of Steam can have it too. Not as in
+the game:
 
 - The mouse wheel scrolls a page that has more than 28 lines.
-- A page that would run off the lower edge of a screen of 600 is shorter, and scrolls as well. So the last line and the
-  cross are always on the screen.
+- A page that would run off the lower edge of a screen of 600 is shorter, and scrolls as well. So
+  the last line and the cross are always on the screen.
 - The pointer stays where it is as a page opens.
-- A new quest is shown whatever its number. The game gives text 10005 for a quest that no log lists, and no script
-  shows one.
+- A new quest is shown whatever its number. The game gives text 10005 for a quest that no log lists,
+  and no script shows one.
 
-The plain windows of the quests and of a text (`Ui::show_quests` and `Ui::show_text` in `game/ui.cpp`) are for who
-asks for them. Event 28 is not done, as no event of the game has it.
+`ui::SteamTextPanel` (`engine/ui/steam_text_panel.h`) is Steam's panel for [a new
+quest](#the-popup-of-steam) and for [the text of an item](#the-text-of-an-item-in-steam), and a game
+of Steam has it unless another part is asked for. It does not free the pointer and takes no key, so
+a press counts on it only while a window or a bag is open. Not as in the game:
+
+- Escape closes it before any window.
+- A press on it does not reach the window under it.
+- Of the windows that are opened in a conversation, only the quest log closes it.
+
+The plain windows of the quests and of a text (`Ui::show_quests` and `Ui::show_text` in
+`game/ui.cpp`) are for who asks for them. Event 28 is not done, as no event of the game has it.
 
 ## Open points
 
