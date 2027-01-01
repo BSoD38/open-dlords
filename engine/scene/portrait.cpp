@@ -1,6 +1,5 @@
 #include "engine/scene/portrait.h"
 
-#include "engine/camera/perspective.h"
 #include "engine/level/lighting.h"
 #include "engine/level/props.h"
 #include "engine/simulation/creature_animation.h"
@@ -190,25 +189,21 @@ Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodi
     return portrait;
 }
 
-Portrait figure_of(const PortraitSubject& subject, const data::BodyTable& bodies, const FigureArea& area,
-                   float units) {
-    constexpr float in_front_of_it = 3712.0F;
-    constexpr float to_its_left = 1728.0F;
-    constexpr float eye_height = 928.0F;
-    constexpr float height_of_the_light = 2976.0F;
-    constexpr float turned_past_the_camera = 24.0F;
+Portrait figure_of(const PortraitSubject& subject, const data::BodyTable& bodies, const FigureShot& figure,
+                   const FigureArea& area, float units) {
     constexpr float turn = simulation::heading_units_per_turn;
-    constexpr glm::vec2 screen{800.0F, 600.0F};
+    const auto& screen = figure.screen;
     const auto& feet = subject.creature.position;
     const auto ahead = simulation::direction_of(subject.creature.heading);
     const auto right = simulation::direction_of(subject.creature.heading + turn / 4.0F);
-    const auto front = feet + ahead * in_front_of_it;
-    PortraitShot shot{front - right * to_its_left + Vec3{0.0F, eye_height, 0.0F},
-                      front + Vec3{0.0F, height_of_the_light, 0.0F}};
-    shot.heading = std::fmod(simulation::heading_towards(feet, shot.camera) + turned_past_the_camera + turn, turn);
+    const auto front = feet + ahead * figure.ahead;
+    PortraitShot shot{front - right * figure.to_the_left + Vec3{0.0F, figure.eye_height, 0.0F},
+                      front + Vec3{0.0F, figure.light_height, 0.0F}};
+    shot.heading =
+        std::fmod(simulation::heading_towards(feet, shot.camera) + figure.turned_past_the_camera + turn, turn);
 
     auto portrait = lit_portrait(subject, bodies, shot, units);
-    const float focal_length = screen.x / camera::collectors_zoom;
+    const float focal_length = screen.x / figure.zoom;
     const glm::vec2 size{area.width, area.height};
     const auto middle = (glm::vec2(area.x, area.y) + size / 2.0F) / screen * 2.0F - 1.0F;
     const auto larger = screen / size;
@@ -230,9 +225,9 @@ TakePortrait portrait_on(float screen_width, float screen_height) {
     };
 }
 
-TakePortrait figure_in(const FigureArea& area) {
-    return [area](const PortraitSubject& subject, const data::BodyTable& bodies, float units) {
-        return figure_of(subject, bodies, area, units);
+TakePortrait figure_in(const FigureShot& figure, const FigureArea& area) {
+    return [figure, area](const PortraitSubject& subject, const data::BodyTable& bodies, float units) {
+        return figure_of(subject, bodies, figure, area, units);
     };
 }
 

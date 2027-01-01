@@ -8,6 +8,7 @@
 #include "engine/rules/item_quality.h"
 #include "engine/scene/portrait.h"
 #include "engine/ui/fallback_font.h"
+#include "engine/ui/steam_layout.h"
 
 #include <imgui.h>
 
@@ -374,7 +375,7 @@ void Ui::prepare(Play& play, VkExtent2D screen) {
         take_portrait(play, screen);
         portrait_ = {*dress, screen};
     }
-    if (shows_gear(play) && !figure_.is_of(*dress, screen)) {
+    if ((shows_gear(play) || shows_steam_equipment()) && !figure_.is_of(*dress, screen)) {
         take_figure(play, screen);
         figure_ = {*dress, screen};
     }
@@ -386,6 +387,27 @@ void Ui::take_portrait(Play& play, VkExtent2D screen) {
         [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw_portrait(commands, extent, take); },
         {0.0F, 0.0F, 0.0F, 1.0F});
     show_image(player_frame_->portrait, ui::PlayerFrame::shown_portrait(image, frame_art_));
+}
+
+void Ui::take_figure(Play& play, VkExtent2D screen) {
+    const bool of_steam = steam_equipment_.has_value();
+    const auto& area = of_steam ? ui::SteamEquipment::figure_area : ui::GearPage::figure_area;
+    const float scale =
+        static_cast<float>(screen.height) / (of_steam ? ui::SteamLayout::height : ui::CollectorsLayout::height);
+    const auto pixels = [scale](float length) { return static_cast<std::uint32_t>(std::ceil(length * scale)); };
+    const VkExtent2D size{pixels(area.width), pixels(area.height)};
+    if (!figure_target_ || figure_target_->extent().width != size.width ||
+        figure_target_->extent().height != size.height) {
+        figure_target_ = std::make_unique<render::OffscreenTarget>(*device_, size, colour_format_);
+    }
+    const auto take = scene::figure_in(of_steam ? scene::steam_figure : scene::collectors_figure,
+                                       {area.x, area.y, area.width, area.height});
+    const auto over = [&](float grey) {
+        return figure_target_->render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw_portrait(commands, extent, take); },
+            {grey, grey, grey, 1.0F});
+    };
+    show_image(of_steam ? steam_equipment_->figure : pack_pages_->gear.figure, ui::cut_out(over(0.0F), over(1.0F)));
 }
 
 void Ui::show_image(ui::Texture& shown, const formats::Image& image) {

@@ -3,6 +3,8 @@
 #include "engine/ui/player_frame.h"
 #include "engine/ui/steam_canvas.h"
 
+#include <cmath>
+
 namespace odl::ui {
 
 namespace {
@@ -110,6 +112,17 @@ void SteamEquipment::add(std::vector<Sprite>& sprites, const State& state, const
     }
     if (lit == Spot{Kind::Cross}) {
         canvas.put(texture.number, lit_cross, cross.x, cross.y);
+    }
+    if (figure.width > 0.0F) {
+        // As wide as it is high on any screen, unlike the window.
+        const SteamLayout layout(screen_width, screen_height);
+        const float width = std::ceil(figure_area.width * layout.down);
+        const float middle = (figure_area.x + figure_area.width / 2.0F) * layout.across + layout.margin;
+        sprites.push_back({figure.number,
+                           {0.0F, 0.0F, figure.width, figure.height},
+                           {std::round(middle - width / 2.0F), std::round(figure_area.y * layout.down), width,
+                            std::ceil(figure_area.height * layout.down)},
+                           Filter::Linear});
     }
 }
 

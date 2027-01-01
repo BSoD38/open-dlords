@@ -3819,7 +3819,8 @@ TEST_CASE("game data: in a game of Steam the player puts on and takes off what i
         const auto& play = screen.play;
         constexpr std::uint16_t a_helmet = 5;
         const auto helmet = screen.first_item([](const ItemRecord& item) {
-            return item.category == ItemRecord::Armour && item.kind == a_helmet && !item.has(ItemRecord::FemaleOnly);
+            return item.category == ItemRecord::Armour && item.kind == a_helmet &&
+                   !item.has(ItemRecord::FemaleOnly) && item.has(ItemRecord::ShownOnCharacter);
         });
         const auto melee_weapon = [&](bool two_handed) {
             return screen.first_item([&](const ItemRecord& item) {
@@ -3854,6 +3855,16 @@ TEST_CASE("game data: in a game of Steam the player puts on and takes off what i
         CHECK(screen.shown() == 0);
         CHECK(light_of_the_window() > 100000);
 
+        // The player stands between the slots, dressed as the scene shows it. Its image lies over every slot, and each
+        // of them answers below.
+        const auto light_of_the_player = [&] { return screen.light_in(170.0F, 360.0F, 370.0F, 660.0F); };
+        const auto retake = [&] { screen.ui.prepare(*play, screen.target.extent()); };
+        screen.move_to(screen.beside);
+        const int without_the_player = light_of_the_player();
+        retake();
+        const int bareheaded = light_of_the_player();
+        CHECK(bareheaded != without_the_player);
+
         // By a drag and by two presses, from a bag and to another slot of it.
         const auto wears = [&](std::uint16_t slot, std::int32_t item) {
             return screen.in_slot(slot).item == item && screen.in_slot(slot).worn;
@@ -3863,18 +3874,27 @@ TEST_CASE("game data: in a game of Steam the player puts on and takes off what i
         };
         screen.move_to(screen.beside);
         const int without_a_helmet = light_of_the_window();
+        const auto without = *play->shown_dress();
         screen.drag(PackSlot::Armour + 1, screen.middle_of(PackSlot::Helmet));
         CHECK(wears(PackSlot::Helmet, helmet));
+        change_from(without, *play);
+        retake();
+        CHECK(light_of_the_player() != bareheaded);
         CHECK(screen.in_slot(PackSlot::Armour + 1).item == 0);
         screen.move_to(screen.beside);
         const int with_a_helmet = light_of_the_window();
         CHECK(with_a_helmet != without_a_helmet);
+        const auto with = *play->shown_dress();
         screen.press(Button::Left, screen.middle_of(PackSlot::Helmet));
         CHECK(screen.light_on_the_pointer() > 0);
         // It is grey in its slot.
         CHECK(light_of_the_window() != with_a_helmet);
         screen.press(Button::Left, screen.middle_of(PackSlot::Armour + 7));
         CHECK(has(PackSlot::Armour + 7, helmet));
+        screen.move_to(screen.beside);
+        change_from(with, *play);
+        retake();
+        CHECK(light_of_the_player() == bareheaded);
         screen.drag(PackSlot::Armour + 7, screen.middle_of(PackSlot::Helmet));
 
         // What cannot be worn there stays where it was, and what is worn is not dropped.

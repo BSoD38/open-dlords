@@ -153,6 +153,7 @@ private:
     std::optional<odl::ui::Region> grey_item_icon(std::int32_t item) const;
     void load_steam_bags(const Game& game);
     void add_steam_bags(const Play& play, float width, float height);
+    void describe_steam_bag(const Play& play, float width, float height);
     // Adds what the pointer holds, over all pages.
     void add_held_item(const Play& play, float width, float height);
     // Returns true for an event that the bags or the equipment window take from what is under them.
@@ -315,7 +316,8 @@ private:
     void show_image(odl::ui::Texture& shown, const odl::formats::Image& image);
     void take_portrait(Play& play, VkExtent2D screen);
     void take_figure(Play& play, VkExtent2D screen);
-    // For the page of the gear: what the play draws the player into, made for the size of the screen.
+    // For the page of the gear or Steam's equipment window, whichever is loaded: what the play draws the player into,
+    // made for the size of the screen.
     const odl::render::Device* device_;
     VkFormat colour_format_;
     std::unique_ptr<odl::render::OffscreenTarget> figure_target_;

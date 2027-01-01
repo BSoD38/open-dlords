@@ -702,9 +702,9 @@ have that bone. A body without it, or with no vertex on it, gets the game's shot
 `draw_portrait` of `scene::LevelScene` and of `scene::OverworldScene` draws the player alone
 by a shot that it is given, with what it wears and holds: `scene::portrait_on` for the player
 frame on a screen of a size, with the field of view that the game has on it, and
-`scene::figure_in` for [the page of the gear](ui-pages.md#the-worn-gear). It is drawn into a
-target of its own, a `render::OffscreenTarget` with the colour format of the frames, which
-gives it back as an image.
+`scene::figure_in` for [the page of the gear](ui-pages.md#the-worn-gear) and [Steam's equipment
+window](ui-pages.md#the-equipment-window). It is drawn into a target of its own, a
+`render::OffscreenTarget` with the colour format of the frames, which gives it back as an image.
 
 `Ui::prepare` of the game program takes each of the two images that a part shows, before the
 render pass of a frame: when there is none, when what the scene draws the player dressed by

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/camera/perspective.h"
 #include "engine/data/body_table.h"
 #include "engine/data/model_table.h"
 #include "engine/formats/vec3.h"
@@ -69,20 +70,42 @@ struct Portrait {
 // player frame shows, on any screen. Another body gets the game's shot.
 Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodies, float field_of_view, float units);
 
-// A rectangle of the screen of 800 by 600 that the pages of the Collector's Edition are laid out for, in pixels.
+// How a version shows the player among its gear: from in front and to the side, under the light of the portrait. The
+// distances are in world units, from the feet of the player.
+struct FigureShot {
+    // Of the camera, and the first also of the light.
+    float ahead;
+    float to_the_left;
+    float eye_height;
+    float light_height;
+    // Of 1,024 to a full turn. The player faces the camera at 0.
+    float turned_past_the_camera;
+    float zoom;
+    // The screen that the pages are laid out for, in pixels.
+    glm::vec2 screen;
+};
+// 1.5C `004e2fc0`, `004e32a0`.
+inline constexpr FigureShot collectors_figure{
+    3712.0F, 1728.0F, 928.0F, 2976.0F, 24.0F, camera::collectors_zoom, {800.0F, 600.0F}};
+// Steam `00504720`, `00504870`, on a screen of 5:4. On a wider one it has other distances, by which the player stays in
+// the middle of the window and keeps its size there.
+inline constexpr FigureShot steam_figure{
+    6144.0F, 2336.0F, 864.0F, 2912.0F, 0.0F, camera::steam_zoom, {1280.0F, 1024.0F}};
+
+// A rectangle of the screen of a shot.
 struct FigureArea {
     float x = 0;
     float y = 0;
     float width = 0;
     float height = 0;
 };
-// How the page of the gear shows the player (1.5C `004e2fc0`, `004e32a0`): from in front and to the side, under the
-// light of the portrait. The game draws it over the whole screen, of which this is the part that `area` covers.
-Portrait figure_of(const PortraitSubject& subject, const data::BodyTable& bodies, const FigureArea& area, float units);
+// The game draws the player over the whole screen, of which this is the part that `area` covers.
+Portrait figure_of(const PortraitSubject& subject, const data::BodyTable& bodies, const FigureShot& figure,
+                   const FigureArea& area, float units);
 
 // Either of the two, for a scene that knows the creature and its units.
 using TakePortrait = std::function<Portrait(const PortraitSubject&, const data::BodyTable&, float units)>;
 TakePortrait portrait_on(float screen_width, float screen_height);
-TakePortrait figure_in(const FigureArea& area);
+TakePortrait figure_in(const FigureShot& figure, const FigureArea& area);
 
 } // namespace odl::scene

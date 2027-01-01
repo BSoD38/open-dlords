@@ -9,7 +9,7 @@ and nothing was compared with the running games.
 | | Collector's Edition | Steam version |
 |---|---|---|
 | What is carried | [One page with twelve tabs](#the-pack), 15 icons at a time, scrolled | [Six bags](#the-bags) of 20 slots, each a window of its own |
-| What is worn | [A page beside the pack](#the-worn-gear), with the player drawn in the middle | [A window](#the-equipment-window) with 14 slots and the attributes |
+| What is worn | [A page beside the pack](#the-worn-gear), with the player drawn in the middle | [A window](#the-equipment-window) with 14 slots, the player in the middle and the attributes |
 | The character | [One page in two halves](#the-character-page): the attributes at the left, classes and skills at the right | Attributes in the equipment window, [classes and skills](#the-class-and-skill-window) in another |
 | Spells | Four tabs of the pack | A window of its own |
 | Putting an item on | A click | Dragging it to its slot |
@@ -669,7 +669,21 @@ on](inventory.md#the-places-on-the-body), and nothing shows it.
 under the pointer has the same record 27 over it, 1 across and 1 down, and the description of its item
 has its left edge 62 right of that of the slot and its lower edge at the top of the slot.
 
-Between the slots the game draws the player itself, in what it wears (`00504870`, `00504a20`).
+**The player** stands in the middle of the window (steam `00504be0`, `00504a20`), which the art has
+as a sheet of parchment from 88, 205 to 412, 520 with a shadow on the ground at 250, 497. The model
+is drawn in what it wears and in the pose of the moment, after the window and its slots (steam
+`0050b5e0`), and lies over them. The descriptions are drawn after it.
+
+- **The camera** (steam `00504870`, `00504720`) stands 6,144 + 2,152 × t in front of the feet and
+  2,336 + 640 × t to the left of the player, 160 more at the most, with t = (0.8 − height / width) /
+  0.2, and 864 up. It looks level and straight back against the way the player faces, with the view
+  of the whole screen and [the zoom](camera.md#the-two-releases) of 1.3.
+- By that the feet are at 266, 650 of the layout on a screen of 5:4, on the shadow, and 1,800 units
+  are 288 pixels high. On wider screens up to 16:9 the feet are at most 7 pixels of the layout from
+  the middle of the window, and the player is about as high in it. It is not stretched as the art is.
+- **The player** is turned to face the camera.
+- **The light** is that of [the portrait](ui.md#the-portrait-on-the-player-frame) (steam
+  `004a4800`), as far in front of the feet as the camera and 2,912 up (steam `00504720`).
 
 The texts, from 16, 152:
 
@@ -805,10 +819,11 @@ press asks. For a lock the page lists the lockpicks alone; closed without a pres
 choice as it was. `rules::worn_on_the_page` says what is at which place of the page of the gear, and
 its six numbers and the penalty are those of `rules::CombatRules`.
 
-The player on the page of the gear is [an image that is taken as the portrait
-is](ui.md#the-portrait), in as many pixels as the hole of the page has on the screen.
-`scene::figure_of` has its shot. It is drawn over black and over white, by which `ui::cut_out` finds
-where the world shows beside it.
+The player on the page of the gear, and in the equipment window of Steam, is [an image that is taken
+as the portrait is](ui.md#the-portrait), in as many pixels as the hole of the page has on the
+screen, or as the whole window and the 50 rows below it. `scene::figure_of` has the shot,
+`scene::collectors_figure` or `scene::steam_figure`. It is drawn over black and over white, by which
+`ui::cut_out` finds what shows beside it.
 
 Not as in the game:
 
@@ -836,7 +851,8 @@ the settings ask for the plain window. `add` draws it from a plain account of th
 (`SteamEquipment::State`), `describe` adds the text of an attribute or a number, and `pressed` says what is
 at a place of the screen. `Ui::shown_equipment` fills the account, with the six numbers of
 `rules::CombatRules::fight_numbers`. Its slots are slots of the pack, so what holds for the bags holds for
-them (`Ui::use_steam_slots`).
+them (`Ui::use_steam_slots`). The image of the player goes over the slots, and the descriptions of the
+window and of the bags over that.
 
 **The points that are put in** are a `rules::BonusPoints`, which `Play` has while the window is open. The
 character keeps its points until the window closes: then the attributes rise and the points go, in one
@@ -844,8 +860,9 @@ step. `Ui::show` compares once a frame whether the window is still open, so it d
 it. A game that is saved meanwhile has all points unspent, and a game that is loaded starts without any
 put in.
 
-Not as in the game: the window does not show the player between its slots, the arrows make no sound,
-and a saved game does not lose the points that are put in.
+Not as in the game: the player in the window is a still, standing at ease, seen on any screen as the
+game has it on one of 5:4, the arrows make no sound, and a saved game does not lose the points that are
+put in.
 
 What the pages are built on is in `game/`:
 

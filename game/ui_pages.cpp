@@ -171,6 +171,7 @@ void Ui::add_pages(const Play& play, float width, float height) {
     if (shows_steam_equipment()) {
         add_steam_equipment(play, width, height);
     }
+    describe_steam_bag(play, width, height);
     add_held_item(play, width, height);
 }
 
@@ -767,6 +768,13 @@ void Ui::add_steam_bags(const Play& play, float width, float height) {
     }
     const auto lit = SteamBags::pressed(opened, pointer_.x, pointer_.y, width, height);
     steam_bags_->add(sprites_, bags, character.gold, lit, width, height);
+}
+
+void Ui::describe_steam_bag(const Play& play, float width, float height) {
+    using ui::SteamBags;
+    const auto& character = play.character();
+    const auto opened = windows_.bags();
+    const auto lit = SteamBags::pressed(opened, pointer_.x, pointer_.y, width, height);
     if (!lit || lit->on != SteamBags::Press::On::Slot) {
         return;
     }

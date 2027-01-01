@@ -3,15 +3,11 @@
 #include "engine/rules/combat.h"
 #include "engine/rules/inventory.h"
 #include "engine/rules/pack_list.h"
-#include "engine/scene/portrait.h"
-#include "engine/ui/art.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
-#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -205,26 +201,6 @@ Ui::ShownGear Ui::shown_gear(const Play& play) const {
                            sheet.strike, sheet.damage_percent, sheet.speed_percent};
     shown.state.penalty = combat.shortfall_of_gear(character, *item_table_);
     return shown;
-}
-
-void Ui::take_figure(Play& play, VkExtent2D screen) {
-    using ui::GearPage;
-    const float scale =
-        ui::CollectorsLayout(static_cast<float>(screen.width), static_cast<float>(screen.height)).scale;
-    const auto pixels = [scale](float length) { return static_cast<std::uint32_t>(std::ceil(length * scale)); };
-    constexpr auto area = GearPage::figure_area;
-    const VkExtent2D size{pixels(area.width), pixels(area.height)};
-    if (!figure_target_ || figure_target_->extent().width != size.width ||
-        figure_target_->extent().height != size.height) {
-        figure_target_ = std::make_unique<render::OffscreenTarget>(*device_, size, colour_format_);
-    }
-    const auto take = scene::figure_in({area.x, area.y, area.width, area.height});
-    const auto over = [&](float grey) {
-        return figure_target_->render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw_portrait(commands, extent, take); },
-            {grey, grey, grey, 1.0F});
-    };
-    show_image(pack_pages_->gear.figure, ui::cut_out(over(0.0F), over(1.0F)));
 }
 
 Ui::ShownMixture Ui::shown_mixture(const Play& play) const {

@@ -29,6 +29,10 @@ struct SteamEquipment {
     static constexpr std::size_t value_font_number = 34;
     static constexpr std::size_t attribute_font_number = 36;
 
+    // What the image of the player covers, in pixels of Steam's layout: the window and 50 below it, as the longest
+    // weapon of a zaur ends below the window. The feet are in the middle of the window.
+    static constexpr Rect figure_area{16.0F, 152.0F, 500.0F, 648.0F};
+
     enum Word : std::size_t { Health, Mana, Armour, Experience, Points };
     static constexpr std::size_t word_count = 5;
     // The numbers of the words in D6STRING.DAT, and that of the first of each list.
@@ -88,6 +92,8 @@ struct SteamEquipment {
     // The first line of each is its title.
     std::array<std::vector<std::string>, attribute_count> about_attributes;
     std::array<std::vector<std::string>, number_count> about_numbers;
+    // The player. Without a size until its image is taken.
+    Texture figure;
 
     // The place of a slot in pixels of Steam's layout.
     static Rect slot_place(std::size_t slot);

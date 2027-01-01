@@ -246,7 +246,8 @@ TEST_CASE("a portrait looks at the bone of the helm of the turned creature") {
 TEST_CASE("the page of the gear sees the player from in front and to its left, over the whole screen of 800 by 600") {
     Standing standing("HelmBase");
     const scene::FigureArea screen{0.0F, 0.0F, 800.0F, 600.0F};
-    const auto figure = scene::figure_of(standing.subject, standing.bodies, screen, 1.0F);
+    const auto figure =
+        scene::figure_of(standing.subject, standing.bodies, scene::collectors_figure, screen, 1.0F);
     CHECK(figure.camera.position.x == doctest::Approx(1000.0 - 1728.0));
     CHECK(figure.camera.position.y == doctest::Approx(50.0 + 928.0));
     CHECK(figure.camera.position.z == doctest::Approx(2000.0 + 3712.0));
@@ -264,19 +265,41 @@ TEST_CASE("the page of the gear sees the player from in front and to its left, o
 
     SUBCASE("and an area has its part of that") {
         const scene::FigureArea area{100.0F, 150.0F, 120.0F, 280.0F};
-        const auto part = scene::figure_in(area)(standing.subject, standing.bodies, 1.0F / 16.0F);
+        const auto take = scene::figure_in(scene::collectors_figure, area);
+        const auto part = take(standing.subject, standing.bodies, 1.0F / 16.0F);
         const auto there = on_the_portrait(part, {1000.0F, 50.0F, 2000.0F}, 1.0F / 16.0F);
         CHECK(100.0F + (there.x + 1.0F) * 60.0F == doctest::Approx((feet.x + 1.0F) * 400.0F));
         CHECK(150.0F + (there.y + 1.0F) * 140.0F == doctest::Approx((feet.y + 1.0F) * 300.0F));
     }
     SUBCASE("whatever way the player faces") {
         standing.subject.creature.heading = 300.0F;
-        const auto turned = scene::figure_of(standing.subject, standing.bodies, screen, 1.0F);
+        const auto turned =
+            scene::figure_of(standing.subject, standing.bodies, scene::collectors_figure, screen, 1.0F);
         const auto same = on_the_portrait(turned, {1000.0F, 50.0F, 2000.0F}, 1.0F);
         CHECK(same.x == doctest::Approx(feet.x));
         CHECK(same.y == doctest::Approx(feet.y));
         CHECK(turned.turned.heading == doctest::Approx(300.0F + 24.0F - to_the_camera));
     }
+}
+
+TEST_CASE("Steam's equipment window sees the player from further off, turned to the camera, and its feet are in the "
+          "middle of the window") {
+    Standing standing("HelmBase");
+    const auto figure = scene::figure_of(standing.subject, standing.bodies, scene::steam_figure,
+                                         {0.0F, 0.0F, 1280.0F, 1024.0F}, 1.0F);
+    CHECK(figure.camera.position.x == doctest::Approx(1000.0 - 2336.0));
+    CHECK(figure.camera.position.y == doctest::Approx(50.0 + 864.0));
+    CHECK(figure.camera.position.z == doctest::Approx(2000.0 + 6144.0));
+    CHECK(figure.light.position.x == doctest::Approx(1000.0F).epsilon(0.0001));
+    CHECK(figure.light.position.y == doctest::Approx(50.0F + 2912.0F));
+    CHECK(figure.light.position.z == doctest::Approx(2000.0F + 6144.0F));
+    const float to_the_camera = std::atan(2336.0F / 6144.0F) * 1024.0F / (2.0F * std::numbers::pi_v<float>);
+    CHECK(figure.turned.heading == doctest::Approx(1024.0F - to_the_camera));
+
+    // The window is 500 wide at 16, and its art has a shadow on the ground at 497 from its top, which is at 152.
+    const auto feet = on_the_portrait(figure, {1000.0F, 50.0F, 2000.0F}, 1.0F);
+    CHECK((feet.x + 1.0F) * 640.0F == doctest::Approx(16.0F + 250.0F).epsilon(0.005));
+    CHECK((feet.y + 1.0F) * 512.0F == doctest::Approx(152.0F + 497.0F).epsilon(0.005));
 }
 
 TEST_CASE("one warm light from the front and above is all that lights a portrait") {

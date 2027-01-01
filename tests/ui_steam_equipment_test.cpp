@@ -158,6 +158,25 @@ TEST_CASE("the gear that a player of Steam wears stands in two columns of seven 
     CHECK(with_texture(sprites_of(worn), icons).size() == SteamEquipment::slot_count - 1);
 }
 
+TEST_CASE("the player stands over Steam's equipment window and its slots, as wide as it is high on any screen") {
+    auto made = window();
+    auto worn = state(std::nullopt);
+    worn.icons[0] = ui::Region{icons, {0, 0, 52, 52}};
+    const auto last_on = [&](float width, float height) {
+        std::vector<Sprite> sprites;
+        made.add(sprites, worn, Spot{Kind::Cross}, width, height);
+        return sprites.back();
+    };
+    CHECK(last_on(1280, 1024).texture == art);
+    made.figure = {30, 500, 648};
+    CHECK(last_on(1280, 1024) == piece(30, {0, 0, 500, 648}, 16, 152));
+    // On a wide screen the layout is 1.125 wide and 1.055 high, and begins at 240.
+    made.figure = {30, 528, 684};
+    const auto wide = last_on(1920, 1080);
+    CHECK(wide.source == Rect{0, 0, 528, 684});
+    CHECK(wide.target == Rect{std::round(240 + 266 * 1.125F - 264), std::round(152 * 1080.0F / 1024), 528, 684});
+}
+
 TEST_CASE("Steam's equipment window lights the slot, the arrow and the cross that the pointer is over") {
     const auto plain = sprites_of(state(3)).size();
     const auto light = [&](const std::optional<Spot>& lit) {
