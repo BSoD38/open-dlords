@@ -234,16 +234,19 @@ a notice, and so does experience.
 
 ## What this engine does
 
-A game of Steam shows [what the player is told of](../inventory.md#what-this-engine-does) with [the part of
-Steam](#the-notices-of-steam-here). The plain part lists these texts at the top left of the screen, for 5 seconds each.
-It is used in a game of the Collector's Edition, and when the player asks for it. [`ui::MessageBar`](#the-message-bar)
-draws the bar of the Collector's Edition and [`ui::SteamCombatText`](#the-combat-text-of-steam-here) the combat text.
-The game program shows neither of these two yet.
+The role `notices` shows [what the player is told of](../inventory.md#what-this-engine-does):
+
+- A game of the Collector's Edition has [the bar](#the-message-bar). A game of Steam can have it too, when the settings
+  ask for the skin `collectors` for this role.
+- A game of Steam has [the part of Steam](#the-notices-of-steam-here).
+  [`ui::SteamCombatText`](#the-combat-text-of-steam-here) draws the combat text, which the game program does not show
+  yet.
+- The plain part lists each text at the top left of the screen for 5 seconds, when the player asks for it.
 
 `Simulation::take_hit_reports` gives what the game would show of the hits, by the rules of its version on this page. An
 `odl::simulation::HitReport` (`engine/simulation/hit_report.h`) says who hit whom, the damage, the miss, the block or
 the healing, what the target has left, and whether the number is marked. `Play::take_hit_reports` passes on the reports
-of the last frame. Nothing takes them yet.
+of the last frame, and `Ui::tell_hits` shows them.
 
 Not as in the game:
 
@@ -254,7 +257,7 @@ Not as in the game:
 
 `ui::MessageBar` (`engine/ui/message_bar.h`) draws [the bar of the Collector's
 Edition](#the-bar-of-the-collectors-edition) at the bottom of the screen, scaled by the
-height of the screen over 600. It is not plugged into the game yet.
+height of the screen over 600. `Ui::draw` adds it first, under every other part.
 
 - `push` takes a finished notice, or a `Damage`: the name of the target, the damage, and the hit points that are left.
   The bar works out the word or the number and the colour of the health itself.
@@ -264,7 +267,11 @@ height of the screen over 600. It is not plugged into the game yet.
 - `advance` passes the time of a frame, behind a page as well.
 - `add` is given the name of what is ahead in each frame, and shows it while there is nothing else to show.
 
-Both installs have the art, so the bar can show a game of Steam too.
+Both installs have the art, so the bar can show a game of Steam too. It then shows the damage that the player does and
+no other combat text. Two things differ from the Collector's Edition:
+
+- CRITICAL stands for a critical hit as well as for a killing blow.
+- A new level shows its own line and then the last of the lines that come with it, because only one text waits.
 
 ### The notices of Steam here
 

@@ -135,12 +135,14 @@ TEST_CASE("of the parts that are built, the character has the part of the versio
     CHECK(ui_skin_of(Role::Character, asking(Skin::Collectors), true) == Skin::Steam);
 }
 
-TEST_CASE("of the parts that are built, the notices have Steam's in a game of Steam alone, and the plain lines for who "
-          "asks") {
+TEST_CASE("of the parts that are built, the notices have that of the version in play, the Collector's Edition's in a "
+          "game of Steam for who asks, and the plain lines for who asks") {
+    CHECK(ui_skin_of(Role::Notices, {}, false) == Skin::Collectors);
     CHECK(ui_skin_of(Role::Notices, {}, true) == Skin::Steam);
+    CHECK(ui_skin_of(Role::Notices, asking({}, {{Role::Notices, Skin::Collectors}}), true) == Skin::Collectors);
+    CHECK(ui_skin_of(Role::Notices, asking(Skin::Steam), false) == Skin::Collectors);
+    CHECK(ui_skin_of(Role::Notices, asking(Skin::Plain), false) == Skin::Plain);
     CHECK(ui_skin_of(Role::Notices, asking(Skin::Plain), true) == Skin::Plain);
-    CHECK(ui_skin_of(Role::Notices, {}, false) == Skin::Plain);
-    CHECK(ui_skin_of(Role::Notices, asking(Skin::Steam), false) == Skin::Plain);
 }
 
 TEST_CASE("of the parts that are built, the compass is the Collector's Edition's, which a game of Steam has for who "

@@ -5040,8 +5040,8 @@ RELEASE_TEST_CASE("game data: in the play scene the cast bar of Steam fills whil
     }
 }
 
-RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notices one at a time in two places, and one "
-                  "of the Collector's Edition has plain lines") {
+RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notices one at a time in two places, one of "
+                  "the Collector's Edition has a bar, and both have plain lines for who asks") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {
@@ -5059,6 +5059,7 @@ RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notice
         struct Shown {
             bool low = false;
             bool high = false;
+            bool bar = false;
             bool plain = false;
             bool operator==(const Shown&) const = default;
         };
@@ -5071,6 +5072,7 @@ RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notice
                 {0.0F, 0.0F, 0.0F, 1.0F});
             return Shown{.low = light_of(sprites, 220, 432, 200, 16) > 0,
                          .high = light_of(sprites, 220, 118, 200, 16) > 0,
+                         .bar = light_of(sprites, 262, 488, 116, 16) > 0,
                          .plain = ImGui::GetIO().MetricsRenderVertices > 0};
         };
         auto by_a_body = play->save();
@@ -5089,7 +5091,13 @@ RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notice
         const Shown nothing;
         const Shown low{.low = true};
         const Shown high{.high = true};
+        const Shown bar{.bar = true};
         const Shown plain{.plain = true};
+        const auto show_the_notices_in = [&](data::UiSkin skin) {
+            ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Notices, skin}}});
+            CHECK(shown() == nothing);
+            search_the_body();
+        };
 
         CHECK(shown() == nothing);
         search_the_body();
@@ -5114,13 +5122,53 @@ RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notice
                 CHECK(shown() == high);
             }
 
-            ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Notices, data::UiSkin::Plain}}});
-            CHECK(shown() == nothing);
-            search_the_body();
+            show_the_notices_in(data::UiSkin::Collectors);
         }
+        CHECK(shown() == bar);
+        ui.advance(1.5F, *play);
+        show_the_notices_in(data::UiSkin::Plain);
         CHECK(shown() == plain);
         ui.advance(6.0F, *play);
         CHECK(shown() == nothing);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at once, and goes by itself") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        SteamScreen screen(*graphics, root);
+        const auto& play = screen.play;
+        auto& ui = screen.ui;
+        ui.set_skins(screen.game, {.skin = {}, .parts = {{data::UiRole::Notices, data::UiSkin::Collectors}}});
+        // Of the bar, in pixels of Steam's layout.
+        const auto light = [&] { return screen.light_in(520.0F, 976.0F, 760.0F, 1008.0F); };
+        CHECK(light() == 0);
+
+        // The goblins at the sewer gate, which attack.
+        auto before_the_gate = play->save();
+        before_the_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        before_the_gate.players.front().character->hit_points = 30000;
+        before_the_gate.flags.push_back({0, 7, 1});
+        play->load(before_the_gate);
+        const auto is_hurt = [](const auto& actor) { return actor.hit_points() < actor.max_hit_points(); };
+        const auto actors = std::as_const(*play).simulation().actors();
+        REQUIRE(std::ranges::none_of(actors, is_hurt));
+        for (int i = 0; i < 3600 && std::ranges::none_of(actors, is_hurt); ++i) {
+            strike_at_the_nearest(*play, 20);
+        }
+        REQUIRE(std::ranges::any_of(actors, is_hurt));
+        screen.overlay.begin_frame();
+        ui.show(*play);
+        ImGui::Render();
+        CHECK(light() > 0);
+        ui.advance(1.0F, *play);
+        CHECK(light() == 0);
         CHECK(graphics->validation_messages() == 0);
     }
 }

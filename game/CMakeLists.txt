@@ -4,6 +4,7 @@ add_library(odl_game
     play.cpp
     surrounding_sounds.cpp
     ui.cpp
+    ui_hits.cpp
     ui_pack.cpp
     ui_pages.cpp
     ui_talk.cpp

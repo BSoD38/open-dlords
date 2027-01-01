@@ -239,6 +239,12 @@ ui::SteamNotices::Kind steam_kind_of(simulation::Notice::Kind kind) {
     return is_great ? ui::SteamNotices::Kind::Great : ui::SteamNotices::Kind::Everyday;
 }
 
+// 1.5C `005380d0`. Of the kinds that only Steam has, those that come with a new level wait for its own line.
+bool waits_on_the_bar(simulation::Notice::Kind kind) {
+    using enum simulation::Notice::Kind;
+    return kind == Experience || kind == Stolen || kind == BonusPoints || kind == SkillPoints || kind == NewSpell;
+}
+
 bool has_female(std::uint8_t race) { return data::player_body_type(race, true) != data::player_body_type(race, false); }
 
 } // namespace
@@ -378,6 +384,7 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
         std::ranges::transform(SteamNotices::font_numbers, steam_notices_->fonts.begin(),
                                [&](std::size_t number) { return atlas_font(game, number, true); });
     }
+    load_hits(game);
     if (steam_version_) {
         using ui::SteamCastBar;
         steam_cast_bar_ = SteamCastBar{.texture = art(game, SteamCastBar::texture_file, ui::Transparency::Alpha),
@@ -452,6 +459,9 @@ void Ui::advance(float seconds, const Play& play) {
     if (steam_notices_) {
         steam_notices_->advance(seconds);
     }
+    if (message_bar_) {
+        message_bar_->advance(seconds);
+    }
     pack_.scroll.advance(seconds);
     pack_.slider.advance(seconds);
     if (breath_meter_) {
@@ -525,6 +535,7 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     if (steam_notices_) {
         steam_notices_->add(sprites_, static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
+    add_hits(static_cast<float>(extent.width), static_cast<float>(extent.height));
     if (status_bar_) {
         const auto& character = play.character();
         // Of what Steam asks for and what it shows, the bar goes by what it asks for: it is full when the player rises.
@@ -640,6 +651,7 @@ void Ui::press_quick_slot(std::size_t slot, Play& play) const {
 }
 
 void Ui::show(Play& play) {
+    tell_hits(play);
     // The plain windows are drawn over the sprites, so they wait for the box to close.
     if (windows_.box() != nullptr) {
         if (plain(Role::MessageBox)) {
@@ -675,7 +687,8 @@ void Ui::show(Play& play) {
     for (const auto& notice : play.take_notices()) {
         const auto name = notice.kind == simulation::Notice::Kind::Stolen ? name_of(monsters_, notice.thief)
                                                                           : descriptions_.name(notice.item);
-        tell(steam_kind_of(notice.kind), text_of(notice, name, play.character().gold, strings_with_places_));
+        tell(steam_kind_of(notice.kind), text_of(notice, name, play.character().gold, strings_with_places_),
+             waits_on_the_bar(notice.kind));
     }
     if (plain(Role::Notices)) {
         show_notices();
@@ -1293,9 +1306,11 @@ void Ui::show_body(const simulation::Actor& body, Play& play) {
     }
 }
 
-void Ui::tell(ui::SteamNotices::Kind kind, std::string text) {
+void Ui::tell(ui::SteamNotices::Kind kind, std::string text, bool waits) {
     if (steam_notices_) {
         steam_notices_->push(kind, std::move(text));
+    } else if (message_bar_) {
+        message_bar_->push(std::move(text), waits);
     } else {
         notices_.push_back({std::move(text), notice_seconds});
     }

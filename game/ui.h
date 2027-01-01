@@ -16,6 +16,7 @@
 #include "engine/ui/gear_page.h"
 #include "engine/ui/item_frame.h"
 #include "engine/ui/lock_screen.h"
+#include "engine/ui/message_bar.h"
 #include "engine/ui/message_box.h"
 #include "engine/ui/mixture_panel.h"
 #include "engine/ui/pack_page.h"
@@ -318,8 +319,15 @@ private:
     void load_remark_box(const Game& game);
     void add_remark_box(const Play& play, float width, float height);
 
-    // Has the part for the notices show `text`, which is of `kind` in Steam.
-    void tell(odl::ui::SteamNotices::Kind kind, std::string text);
+    // In ui_hits.cpp: what shows the hits of the player.
+    void load_hits(const Game& game);
+    void tell_hits(Play& play);
+    void add_hits(float width, float height);
+    std::string name_of_creature(std::uint16_t kind) const;
+
+    // Has the part for the notices show `text`, which is of `kind` in Steam. One that `waits` lets the bar of the
+    // Collector's Edition finish what it shows.
+    void tell(odl::ui::SteamNotices::Kind kind, std::string text, bool waits = false);
     void show_notices() const;
     void show_overhead_texts(const Play& play) const;
     // The plain line of the vitals and of the breath, with what is plain of the two.
@@ -426,6 +434,8 @@ private:
     // There when the Collector's Edition's part shows what a character says in passing, and when Steam's does.
     std::optional<odl::ui::RemarkBox> remark_box_;
     std::optional<odl::ui::SteamRemarkBox> steam_remark_box_;
+    // There when the Collector's Edition's part shows them.
+    std::optional<odl::ui::MessageBar> message_bar_;
     // There when the Collector's Edition's part shows the pack.
     std::optional<PackPages> pack_pages_;
     PackInUse pack_;
