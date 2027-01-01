@@ -105,6 +105,7 @@ add_executable(odl_tests
     ui_fallback_font_test.cpp
     ui_game_menu_test.cpp
     ui_held_item_test.cpp
+    ui_heraldry_test.cpp
     ui_item_frame_test.cpp
     ui_lock_screen_test.cpp
     ui_gear_page_test.cpp

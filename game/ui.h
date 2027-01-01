@@ -19,6 +19,7 @@
 #include "engine/ui/conversation_page.h"
 #include "engine/ui/custom/breath_meter.h"
 #include "engine/ui/gear_page.h"
+#include "engine/ui/heraldry_page.h"
 #include "engine/ui/item_frame.h"
 #include "engine/ui/lock_screen.h"
 #include "engine/ui/message_bar.h"
@@ -37,6 +38,7 @@
 #include "engine/ui/steam_combat_text.h"
 #include "engine/ui/steam_conversation.h"
 #include "engine/ui/steam_equipment.h"
+#include "engine/ui/steam_heraldry_window.h"
 #include "engine/ui/steam_lock_screen.h"
 #include "engine/ui/steam_loot_window.h"
 #include "engine/ui/steam_message_box.h"
@@ -182,10 +184,14 @@ public:
     // shortcut: a stand-in until the game has a screen for its settings.
     std::optional<odl::data::Settings> show_settings(const odl::data::Settings& settings, SDL_Window* window);
     // Whether a window has the mouse. It also has the keyboard, unless it is the window of a corpse's loot, that of a
-    // conversation by the rules of Steam or the debug window of the settings.
-    bool is_open() const { return takes_keys() || talks_ || searched_ || settings_open_; }
+    // conversation by the rules of Steam, Steam's window of the heraldries or the debug window of the settings.
+    bool is_open() const {
+        return takes_keys() || talks_ || searched_ || settings_open_ || chooses_a_heraldry();
+    }
     // For `Play::set_behind_a_page`. A conversation and a lock are not among them.
-    bool shows_a_page() const { return windows_.has_a_page(steam_version_); }
+    bool shows_a_page() const {
+        return windows_.has_a_page(steam_version_) || (!steam_version_ && shows_heraldry_page());
+    }
     // Whether the message box stops the whole play, with its clock: 1.5C `0049eed0`, `0049f2d0`, steam `004b76e0`.
     // Behind a question of Steam it goes on as behind a page. Steam's screen that loads a game stops it too.
     bool stops_play() const {
@@ -197,7 +203,9 @@ private:
     using Role = odl::data::UiRole;
     using Names = std::map<std::uint32_t, std::string>;
 
-    bool takes_keys() const { return windows_.any() || stands_in_a_talk_ || at_a_lock_ || windows_.box() != nullptr; }
+    bool takes_keys() const {
+        return windows_.any() || stands_in_a_talk_ || at_a_lock_ || windows_.box() != nullptr || shows_heraldry_page();
+    }
     bool is_steam_question() const { return steam_version_ && windows_.box() != nullptr && windows_.box()->asks; }
     std::optional<odl::data::UiSkin> skin_of(Role role) const {
         return ui_skin_of(role, skins_, steam_version_, has_both_versions_);
@@ -451,6 +459,25 @@ private:
     void load_remark_box(const Game& game);
     void add_remark_box(const Play& play, float width, float height);
 
+    // In ui_heraldry.cpp: the choice of a heraldry, in the skin of the conversation that it comes from.
+    void load_heraldries(const Game& game);
+    // To be called in each frame.
+    void keep_the_heraldries_in_step(const Play& play);
+    // A page hides the choice, which goes on after it.
+    bool chooses_a_heraldry() const {
+        return !offered_heraldries_.empty() && !windows_.has_a_page_below_the_box(steam_version_) && !shows_text_page();
+    }
+    // Whether the choice is in place of the conversation, and has the keys: in every part but Steam's.
+    bool shows_heraldry_page() const { return chooses_a_heraldry() && !steam_heraldry_window_; }
+    void add_heraldries(float width, float height);
+    // Returns true for an event that the page or the window takes from what is under it.
+    bool press_the_heraldries(const Pointer& pointer, Play& play);
+    void take_heraldry(std::uint8_t number, Play& play);
+    // The plain list.
+    void show_heraldries(Play& play);
+    // The name of a heraldry and what it does, line by line.
+    std::vector<std::string> about_heraldry(std::uint32_t heraldry) const;
+
     // In ui_loot.cpp: Steam's window of a body that the player searches.
     void load_loot_window(const Game& game);
     bool shows_loot_window(const Play& play) const { return steam_loot_window_ && play.searched() != nullptr; }
@@ -546,7 +573,8 @@ private:
     void use_the_text_page(const Pointer& pointer);
     // Steam's panel and its quest log.
     void load_steam_quests(const Game& game);
-    bool shows_steam_text_panel() const { return steam_text_panel_ && windows_.text(); }
+    // Steam `00453d80`: not over the choice of a heraldry.
+    bool shows_steam_text_panel() const { return steam_text_panel_ && windows_.text() && !chooses_a_heraldry(); }
     void add_steam_text_panel(float width, float height);
     // Returns true for a press that the panel takes from what is under it.
     bool press_the_steam_text_panel(const Pointer& pointer);
@@ -698,6 +726,12 @@ private:
     // There when the Collector's Edition's part shows a conversation, and when Steam's does.
     std::optional<odl::ui::ConversationPage> conversation_page_;
     std::optional<odl::ui::SteamConversation> steam_conversation_;
+    // There when the Collector's Edition's part shows a conversation, and when Steam's does.
+    std::optional<odl::ui::HeraldryPage> heraldry_page_;
+    std::optional<odl::ui::SteamHeraldryWindow> steam_heraldry_window_;
+    // What `Play` offers, and the one that Steam's window takes.
+    std::vector<std::uint8_t> offered_heraldries_;
+    std::uint8_t chosen_heraldry_ = 0;
     // There when Steam's part shows a body that the player searches.
     std::optional<odl::ui::SteamLootWindow> steam_loot_window_;
     // There when Steam's part shows the spells.

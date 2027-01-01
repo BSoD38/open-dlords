@@ -5676,6 +5676,78 @@ RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notice
     }
 }
 
+TEST_CASE("game data: the player chooses a heraldry that an NPC has offered, which no key closes, on the page of the "
+          "Collector's Edition or in the window of Steam, and a saved game keeps the offer") {
+    using Button = Pointer::Button;
+    struct Shown {
+        std::filesystem::path root;
+        std::filesystem::path other;
+        bool is_steam_window;
+    };
+    std::vector<Shown> games;
+    for (const auto& root : install_dirs<CollectorsEdition>()) {
+        games.push_back({root, {}, false});
+        for (const auto& steam : install_dirs<SteamEdition>()) {
+            games.push_back({steam, root, false});
+        }
+    }
+    for (const auto& root : install_dirs<SteamEdition>()) {
+        games.push_back({root, {}, true});
+    }
+    for (const auto& [root, other, is_steam_window] : games) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        SteamScreen screen(*graphics, root, other);
+        const auto& play = screen.play;
+        auto& ui = screen.ui;
+        if (!other.empty()) {
+            ui.set_skins(screen.game, {.skin = {}, .parts = {{data::UiRole::Conversation, data::UiSkin::Collectors}}});
+        }
+        // The page of the Collector's Edition is at 403, 360 of a layout that is 600 high.
+        const auto on_the_page = [](float x, float y) {
+            return SteamScreen::At{(403.0F + x) * 1024.0F / 600.0F, (360.0F + y) * 1024.0F / 600.0F};
+        };
+        const auto second_icon = is_steam_window ? SteamScreen::At{525.0F, 357.0F} : on_the_page(60.0F, 30.0F);
+        const auto light_of_the_choice = [&] { return screen.light_in(700.0F, 620.0F, 850.0F, 700.0F); };
+        const auto light_of_the_window = [&] { return screen.light_in(420.0F, 245.0F, 860.0F, 560.0F); };
+
+        auto save = play->save();
+        auto& offered = *save.players.front().character;
+        offered.heraldries = 1;
+        offered.quests = {};
+        offered.quests[22] = 1;
+        play->load(save);
+        CHECK(screen.shown() == 0);
+        CHECK(!ui.is_open());
+        const int before = is_steam_window ? light_of_the_window() : light_of_the_choice();
+        offered.heraldry_offer = 1;
+        play->load(save);
+        CHECK(screen.shown() == 0);
+        CHECK(ui.is_open());
+        CHECK((is_steam_window ? light_of_the_window() : light_of_the_choice()) > before + 1000);
+        // In Steam the keys are still those of the game.
+        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE) == !is_steam_window);
+        CHECK(screen.shown() == 0);
+        CHECK(ui.is_open());
+        CHECK(play->save().players.front().character->heraldry_offer == 1);
+
+        if (is_steam_window) {
+            screen.press(Button::Left, second_icon);
+            CHECK(play->character().heraldries == 1);
+        }
+        screen.put(Button::Left, true, is_steam_window ? SteamScreen::At{576.0F, 517.0F} : second_icon);
+        CHECK(play->character().heraldries == (std::uint64_t{1} << 9 | 1));
+        CHECK(play->character().heraldry_offer == 0);
+        CHECK(!ui.is_open());
+        CHECK(screen.shown() == 0);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 TEST_CASE("game data: in the play scene a game of the Collector's Edition shows the parts of Steam with the folders of "
           "both versions") {
     const auto others = install_dirs<SteamEdition>();

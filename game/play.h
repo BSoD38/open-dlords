@@ -196,6 +196,10 @@ public:
     std::vector<odl::simulation::Simulation::SoundStart> take_sounds() { return std::exchange(sounds_, {}); }
     // The quest that an NPC has shown the player since the last call.
     std::optional<std::int32_t> take_shown_quest() { return std::exchange(shown_quest_, std::nullopt); }
+    // The heraldries that an NPC has the player choose from, empty for none. `take_heraldry` takes one of them. Until
+    // then the offer stays, also in a saved game.
+    std::vector<std::uint8_t> offered_heraldries() const;
+    void take_heraldry(std::uint8_t number);
     // The number of the text of an item that the player has picked up since the last call.
     std::optional<std::uint32_t> take_shown_text() { return std::exchange(shown_text_, std::nullopt); }
     // Call it when the quest log opens. Returns the numbers of the quests that it lists until it closes.

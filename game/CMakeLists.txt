@@ -6,6 +6,7 @@ add_library(odl_game
     ui.cpp
     ui_action_bar.cpp
     ui_cursor.cpp
+    ui_heraldry.cpp
     ui_hits.cpp
     ui_loot.cpp
     ui_menu.cpp

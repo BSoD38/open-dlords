@@ -691,6 +691,16 @@ void Play::play_as(data::Character character) {
 
 void Play::play_as(const rules::Choice& choice) { play_as(new_character(choice)); }
 
+std::vector<std::uint8_t> Play::offered_heraldries() const {
+    const auto rank = character_.heraldry_offer;
+    return rank > 0 ? rules::offered_heraldries(character_, rank) : std::vector<std::uint8_t>{};
+}
+
+void Play::take_heraldry(std::uint8_t number) {
+    character_.add_heraldry(number);
+    character_.heraldry_offer = 0;
+}
+
 std::vector<std::uint8_t> Play::open_quest_log() {
     const auto listed = [&] {
         constexpr std::int32_t hides_quest_68 = 3;

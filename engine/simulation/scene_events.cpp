@@ -1030,7 +1030,7 @@ void SceneEvents::give(Trigger& trigger, const EventScripts::Instruction& instru
         which = is_below(data::attribute_count) ? which : rules::below(random_, data::attribute_count);
         ++character->attributes[static_cast<std::size_t>(which)];
     } else if (gift == OfHeraldry && is_below(data::Character::heraldry_count)) {
-        character->heraldries |= std::uint64_t{1} << which;
+        character->add_heraldry(static_cast<std::size_t>(which));
     } else if (gift == OfSkill && is_below(data::CharacterRules::max_skills)) {
         ++character->skills[static_cast<std::uint8_t>(which)];
     }

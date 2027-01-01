@@ -45,8 +45,6 @@ Rect cell(std::size_t number, std::size_t in_a_row, const Rect& first, float ste
 
 Rect skill_icon(std::size_t number) { return cell(number, 11, {614.0F, 4.0F, icon_side, icon_side}, 37.0F, 37.0F); }
 
-Rect heraldry_icon(std::size_t number) { return cell(number, 14, {2.0F, 2.0F, 35.0F, 44.0F}, 36.0F, 46.0F); }
-
 // Calls `use` with the number of each class, which is below 0 while its quest is open, and with the place of its icon.
 template <typename Use>
 void each_class(const SteamClasses::State& state, Use use) {
@@ -90,6 +88,10 @@ float percent_of(int experience, int for_next_level) {
 }
 
 } // namespace
+
+Rect SteamClasses::heraldry_icon(std::size_t number) {
+    return cell(number, 14, {2.0F, 2.0F, 35.0F, 44.0F}, 36.0F, 46.0F);
+}
 
 void SteamClasses::add(std::vector<Sprite>& sprites, const State& state, const std::optional<Spot>& lit,
                        float screen_width, float screen_height) const {

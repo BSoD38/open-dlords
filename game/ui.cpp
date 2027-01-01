@@ -657,6 +657,10 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
             }
             return true;
         }
+        // 1.5C `004e8380`: no key closes the page, which asks for a choice.
+        if (shows_heraldry_page()) {
+            return true;
+        }
         const bool is_the_search_covered = shows_a_page() || shows_text_page() || windows_.text();
         if (key == SDL_SCANCODE_ESCAPE && searched_ && !is_the_search_covered) {
             play.end_search();
@@ -718,6 +722,7 @@ void Ui::show(Play& play) {
     sounds_.cast(refusal);
     tell_why_not(refusal);
     take_texts(play);
+    keep_the_heraldries_in_step(play);
     // Whatever closed the window: a key, its cross, another window, a change of the skins.
     if (shows_steam_equipment() != play.bonus_points().has_value()) {
         shows_steam_equipment() ? play.open_equipment_window() : play.close_equipment_window();
@@ -773,6 +778,9 @@ void Ui::show(Play& play) {
         lines_shown_ = 0;
     } else if (plain(Role::Conversation) && !under_a_page) {
         show_talk(*talk, play);
+    }
+    if (plain(Role::Conversation) && chooses_a_heraldry()) {
+        show_heraldries(play);
     }
     const auto window = windows_.window();
     has_new_spell_ = has_new_spell_ && window != Role::Spells;

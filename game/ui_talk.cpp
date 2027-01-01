@@ -139,7 +139,7 @@ void Ui::add_talk(const Play& play, float width, float height) {
     }
     conversation_page_->add_said(sprites_, shown, *item_frame_, width, height);
     // 1.5C `0043e300`: a page that the script opens takes the place of this one.
-    if (!shows_text_page()) {
+    if (!shows_text_page() && !shows_heraldry_page()) {
         conversation_page_->add(sprites_, shown, *item_frame_, lit, width, height);
     }
 }

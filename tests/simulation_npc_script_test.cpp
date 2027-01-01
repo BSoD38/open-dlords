@@ -69,6 +69,7 @@ enum Opcode : std::uint8_t {
     SetPlayerFlag = 0x73,
     AddToPlayerFlag = 0x74,
     SubtractFromPlayerFlag = 0x75,
+    OfferHeraldry = 0x7B,
     Delay = 0x21,
     Vanish = 0x22,
     GoToWaypoint = 0x25,
@@ -981,6 +982,24 @@ TEST_CASE("an NPC's script shows the player a quest, and what it keeps of them i
     CHECK(running.sheet.carried == std::vector<data::Character::Carried>{{120, 1, false}});
     CHECK(running.script.take_given() == std::vector<std::int32_t>{120});
     CHECK(running.script.take_given().empty());
+}
+
+TEST_CASE("an NPC's script offers the player a heraldry and goes on at once, also with none left to offer") {
+    const auto script = ScriptBuilder().then(OfferHeraldry, {2}).then(SetPlayerBit, {1, 1});
+    Running running(script, 0, 37);
+    running.meet();
+    running.after(0.0F);
+    CHECK(running.sheet.heraldry_offer == 2);
+    CHECK(running.sheet.heraldries == 0);
+    CHECK(running.sheet.dialogue_states[37].flags == 2);
+
+    // Without a quest the offer has only this one.
+    Running with_none_left(script, 0, 37);
+    with_none_left.sheet.add_heraldry(11);
+    with_none_left.meet();
+    with_none_left.after(0.0F);
+    CHECK(with_none_left.sheet.heraldry_offer == 0);
+    CHECK(with_none_left.sheet.dialogue_states[37].flags == 2);
 }
 
 TEST_CASE("an NPC's script tells the player what it gives and takes, and can empty the conversation") {

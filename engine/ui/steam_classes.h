@@ -117,6 +117,9 @@ struct SteamClasses {
     void describe(std::vector<Sprite>& sprites, const State& state, const Spot& spot, const SteamItemFrame& frame,
                   float screen_width, float screen_height) const;
 
+    // The icon of a heraldry, in texels of `heraldry_file`.
+    static Rect heraldry_icon(std::size_t number);
+
     // What is at `x`, `y`, in pixels of that screen.
     static std::optional<Spot> pressed(const State& state, float x, float y, float screen_width, float screen_height);
 };

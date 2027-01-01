@@ -149,6 +149,7 @@ void Ui::load_pages(const Game& game) {
     load_remark_box(game);
     load_item_frames(game);
     load_talk(game);
+    load_heraldries(game);
     load_text_page(game);
     load_steam_quests(game);
     load_loot_window(game);
@@ -210,6 +211,9 @@ void Ui::add_pages(const Play& play, float width, float height) {
     if (shows_steam_text_panel()) {
         add_steam_text_panel(width, height);
     }
+    if (chooses_a_heraldry()) {
+        add_heraldries(width, height);
+    }
     add_tooltip(play, width, height);
     add_held_item(play, width, height);
 }
@@ -237,6 +241,9 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
     }
     if (shows_pack()) {
         use_the_pack(pointer, play);
+        return;
+    }
+    if (chooses_a_heraldry() && press_the_heraldries(pointer, play)) {
         return;
     }
     if (shows_loot_window(play) && press_the_loot_window(pointer, play)) {
@@ -522,15 +529,7 @@ void Ui::load_character_page(const Game& game) {
         page.about_skills.push_back(described(CharacterRules::skill_descriptions, skill.description));
     }
     for (std::uint32_t heraldry = 0; heraldry < icons.heraldry_icons.size(); ++heraldry) {
-        std::vector lines{name_of(strings_, CharacterPage::first_heraldry_string + heraldry)};
-        for (std::uint32_t line = 0; line < 3; ++line) {
-            const auto text =
-                strings_with_places_.find(CharacterPage::first_heraldry_description + 3 * heraldry + line);
-            if (text != strings_with_places_.end() && !text->second.empty()) {
-                lines.push_back(text->second);
-            }
-        }
-        page.about_heraldries.push_back(std::move(lines));
+        page.about_heraldries.push_back(about_heraldry(heraldry));
     }
     character_page_ = std::move(page);
 }
@@ -736,7 +735,10 @@ void Ui::add_steam_classes(const Play& play, float width, float height) {
 
 void Ui::describe_steam_classes(const Play& play, float width, float height) {
     const auto shown = shown_classes(play);
-    if (const auto under = ui::SteamClasses::pressed(shown, pointer_.x, pointer_.y, width, height)) {
+    const auto under = ui::SteamClasses::pressed(shown, pointer_.x, pointer_.y, width, height);
+    // Steam `00501a00`.
+    const bool is_silent = under && under->kind == ui::SteamClasses::Spot::Kind::Heraldry && chooses_a_heraldry();
+    if (under && !is_silent) {
         steam_classes_->describe(sprites_, shown, *under, *steam_item_frame_, width, height);
     }
 }

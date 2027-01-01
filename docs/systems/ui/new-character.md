@@ -299,7 +299,7 @@ screen modes, which keep the hero in the frame.
 ## The choice of a heraldry in play
 
 The instruction [`heraldry(n)`](../npc-scripts.md) of an NPC's script opens it, with an offer of rank n: 1 or 2. Nothing else does.
-It gives one heraldry and costs nothing.
+It gives one heraldry and costs nothing. The script does not wait for the choice.
 
 **The offer** (`004d8840`, Steam `004f4a10`) is the same in both versions. A heraldry that the player has is left out. When
 nothing is left, no window opens and the script goes on.
@@ -323,7 +323,7 @@ Rank 0 is the offer for a new hero: 0 to 4. What each does is in [the heraldries
 
 ### In the Collector's Edition
 
-(`004e8380`.) The conversation opens it as a page over its own, and goes on when it closes. With x = W − 347 and y = H − 237:
+(`004e8380`.) The conversation opens it as a page over its own, and goes on when it closes. With x = W − 347 and y = H − 240:
 
 | What | Place |
 |---|---|
@@ -333,7 +333,8 @@ Rank 0 is the offer for a new hero: 0 to 4. What each does is in [the heraldries
 
 - The pointer starts at x + 140, y + 55.
 - **A click on an icon takes the heraldry and closes the page.** There is no question.
-- Escape closes it without a choice. Then nothing is given, and only the script can offer it again.
+- No key closes it, not even Escape. Besides the choice only leaving the play or the segment does. Then nothing is given,
+  and only the script can offer it again.
 
 ### In Steam
 
@@ -350,8 +351,8 @@ Rank 0 is the offer for a new hero: 0 to 4. What each does is in [the heraldries
 
 - The first heraldry of the offer is chosen when it opens. A click on an icon chooses another, and the pointer on one shows
   its text.
-- **Done takes the chosen one and closes the window** (`004551c4`). It is the only thing that closes it: the window has no
-  cross, and Escape, the end of the conversation and a load leave it open.
+- **Done takes the chosen one and closes the window** (`004551c4`). It is the only thing that closes it: the cross in its
+  corner is only drawn, and Escape, the end of the conversation and a load leave it open.
 - While it is open [the popup of a quest and the text of an item](quests.md) are not drawn, and the heraldries in the
   window of the classes have no text under the pointer.
 
@@ -368,6 +369,7 @@ Rank 0 is the offer for a new hero: 0 to 4. What each does is in [the heraldries
 
 Race, sex, class, hand, skin, hair style, hair colour, name, attributes, skills, the points that are left and the
 heraldries. The screen itself keeps nothing else. A window of a heraldry that is open in Steam is not in a saved game.
+[The engine saves the offer.](#the-heraldry-in-play)
 
 ## What the code here does
 
@@ -379,11 +381,37 @@ window.
 - `rules::hair_styles_of` gives the number of hair styles of a race and sex, 0 for a race without hair, and
   `rules::first_look` the look that a new hero starts with.
 - `rules::offered_heraldries` gives [the offer](#the-choice-of-a-heraldry-in-play) of a rank, and the window shows that of
-  rank 0. The instruction `heraldry` does nothing yet.
+  rank 0.
+
+### The heraldry in play
+
+**What the player sees.** The choice has the skin of the conversation: `ui::HeraldryPage` in place of the conversation,
+`ui::SteamHeraldryWindow` over the play, or a plain list. There is no way to decline. `game/ui_heraldry.cpp` loads and
+shows all three.
+
+- The page and the plain list have the mouse and all keys. In a game of the Collector's Edition the play stands still
+  behind them.
+- Steam's window leaves the keys to the play. The pointer is free for as long as the window is open, also after the end
+  of the conversation, so that the player can always reach Done.
+- When the same script shows a quest, the page of the Collector's Edition for it comes before the choice, and the popup of
+  Steam after it. Steam's menu hides the window for as long as it is open.
+- Only the program of the Collector's Edition names the icons of its page. A game of Steam without the folder of that
+  version shows Steam's window in both skins.
+
+**The offer.** `simulation::NpcScript` writes the rank into `Character::heraldry_offer`, when something is left to offer,
+and goes on with the script. `Play::offered_heraldries` lists the offer, and `Play::take_heraldry` adds the heraldry and
+ends the offer. An offer that comes before the choice is made replaces the rank.
+
+**A difference from both versions.** The offer is a part of the character, and [a saved game keeps
+it](../../formats/engine-saves.md). A change of the segment, a save or a load does not lose it: the choice is open again
+after a load when the loaded character has an offer, and closes when it has none.
+
+The pointer does not move to its place on the page.
 
 ## Open points
 
 - Which animation the hero plays on the screen was not read.
-- Whether a player in Steam can always reach the pointer to press Done, once the conversation has ended, was not tried.
+- Whether a player of the Steam version can always reach the pointer to press Done, once the conversation has ended, was
+  not tried.
 - The numbers of the hero for the wide screen modes of the Collector's Edition are not listed here.
 - No place or colour was compared with the running games.

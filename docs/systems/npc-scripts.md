@@ -200,7 +200,7 @@ conversation, and is expected for messages and trade.
 | `setpcdata(who)(field)(v)` | Changes an NPC: field 1 changes hit points by `v` (0 restores them fully), 2 maximum hit points, 3 raises attribute `v` by 1, 4 lowers attribute `v` by 1, 5 grants heraldry `v`, 6 removes heraldry `v`, 9 raises skill `v` by one level. `who` −2 is the NPC itself, which is how scripts heal their NPC; −4 is the current player character with attribute gains of 5 instead of 1. Scripts only ever change attribute 5 |
 | `setclass(slot)(class)` | Gives the class if the slot is empty or holds that class as a pending quest. Steam also gives an ability item for classes 1–4 |
 | `questclass(slot)(class)` | Marks the class as pending in an empty slot |
-| `heraldry(n)` | Opens the screen where the player picks a new heraldry (`004aa9a0`, `004e8380`; Steam `004c4c10`). `n`, 1 or 2 in scripts, is the rank of [the offer](character-growth.md#the-heraldries) (`004d8840`, Steam `004f4a10`) |
+| `heraldry(n)` | Opens [the screen where the player picks a new heraldry](ui/new-character.md#the-choice-of-a-heraldry-in-play) and goes on at once (`004aa9a0`, `004e8380`; Steam `004c4c10`). `n`, 1 or 2 in scripts, is the rank of [the offer](character-growth.md#the-heraldries) (`004d8840`, Steam `004f4a10`) |
 | `jailhouse(n)` | [Nothing](#instructions-that-do-nothing) |
 
 ### Trade and training
@@ -357,6 +357,8 @@ player without a `Character` has none of these, and nothing is kept of them.
 - `giveitem`, `takeitem`, `haveitem`, `partyhaveitem`, `setqflag`, `qflag`, `partyqflag`,
   `setpflag`, `partysetpflag`, `pflag`, `setnpcpflag`, `npcpflag`, `npcaddnewkey`, `gender`,
   `race` and `class` read and write that sheet. `showquest` says which quest to show.
+- `heraldry` writes its offer into that sheet too, where it stays until [the player has
+  chosen](ui/new-character.md#the-heraldry-in-play).
 - `setfade` makes the NPC unseen or seen at once. While it is unseen, it is not drawn, is in nobody's way and cannot be
   spoken to.
 - `dropitem` puts the item beside the NPC, in the same way as [what the dead drop](treasure.md#what-the-dead-leave).

@@ -69,6 +69,7 @@ Character some_character() {
     character.is_right_handed = true;
     character.classes = {2, -17, 0, 0, 0};
     character.heraldries = std::uint64_t{1} << 39 | 2;
+    character.heraldry_offer = 2;
     character.attributes = {10, 16, 16, 17, 9, -3};
     character.skills = {{5, 2}, {63, 1}};
     character.skill_experience = {{5, 150}};

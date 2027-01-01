@@ -343,6 +343,9 @@ void to_json(Json& json, const Character& character) {
             heraldries.push_back(number);
         }
     }
+    if (character.heraldry_offer != 0) {
+        json["heraldry_offer"] = character.heraldry_offer;
+    }
     json["attributes"] = character.attributes;
     auto& skills = json["skills"] = Json::array();
     for (const auto& [skill, level] : character.skills) {
@@ -413,8 +416,9 @@ void from_json(const Json& json, Character& character) {
     character.is_right_handed = json.value("is_right_handed", false);
     json.at("classes").get_to(character.classes);
     for (const auto& heraldry : json.at("heraldries")) {
-        character.heraldries |= std::uint64_t{1} << one_of(heraldry, Character::heraldry_count, "heraldry");
+        character.add_heraldry(one_of(heraldry, Character::heraldry_count, "heraldry"));
     }
+    character.heraldry_offer = number_in(json, "heraldry_offer");
     json.at("attributes").get_to(character.attributes);
     for (const auto& skill : json.at("skills")) {
         const auto number = one_of(skill.at("skill"), CharacterRules::max_skills, "skill");

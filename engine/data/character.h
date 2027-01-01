@@ -135,6 +135,8 @@ struct Character {
     std::array<std::int8_t, class_slots> classes{};
     // One bit for each.
     std::uint64_t heraldries = 0;
+    // The rank of the offer of heraldries that an NPC has made and the player has not chosen from yet, 0 for none.
+    std::int32_t heraldry_offer = 0;
     std::array<std::int16_t, attribute_count> attributes{};
     // The level of each skill that the player has, by skill number.
     std::map<std::uint8_t, std::int32_t> skills;
@@ -171,6 +173,7 @@ struct Character {
     Fatigue identify_fatigue;
     Fatigue repair_fatigue;
 
+    void add_heraldry(std::size_t number) { heraldries |= std::uint64_t{1} << number; }
     bool carries(std::int32_t item) const {
         return std::ranges::find(carried, item, &Carried::item) != carried.end();
     }

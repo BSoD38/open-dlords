@@ -2,6 +2,7 @@
 
 #include "engine/formats/text.h"
 #include "engine/level/creatures.h"
+#include "engine/rules/making.h"
 #include "engine/simulation/creature_animation.h"
 #include "engine/simulation/walking.h"
 
@@ -83,6 +84,7 @@ enum Opcode : std::uint8_t {
     SetPlayerFlag = 0x73,
     AddToPlayerFlag = 0x74,
     SubtractFromPlayerFlag = 0x75,
+    OfferHeraldry = 0x7B,
     Fly = 0x7C,
 };
 
@@ -631,6 +633,13 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
     case ShowQuest:
         if (character != nullptr) {
             state_.shown_quest = operand(0);
+        }
+        break;
+    // The script does not wait for the choice (1.5C `004aa9a0`, Steam `004c4c10`).
+    case OfferHeraldry:
+        if (const auto rank = operand(0);
+            character != nullptr && rank > 0 && !rules::offered_heraldries(*character, rank).empty()) {
+            character->heraldry_offer = rank;
         }
         break;
     case Fade: state_.orders.unseen = operand(0) == 0; break;
