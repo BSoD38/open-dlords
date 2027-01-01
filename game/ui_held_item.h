@@ -9,8 +9,9 @@
 #include <utility>
 
 // What the pointer holds over the bags, the worn gear and the quick slots of the Steam version (steam `00453d80`): an
-// item to move or to drop, a repair kit to mend with, or what it took off a quick slot, which is still in the pack. The
-// first two are known by their `data::PackSlot`, as `Character::carried` changes its order.
+// item to move or to drop, a repair kit to mend with, or what goes onto a quick slot, which is still in the pack. That
+// comes off another quick slot, or is a spell of the spellbook. The first two are known by their `data::PackSlot`, as
+// `Character::carried` changes its order.
 class HeldItem {
 public:
     using Slot = std::uint16_t;
@@ -28,13 +29,15 @@ public:
     // The slot of the item on the pointer, and that of the kit while the pointer mends.
     std::optional<Slot> item() const { return !mends_ ? slot_ : std::nullopt; }
     std::optional<Slot> kit() const { return mends_ ? slot_ : std::nullopt; }
-    // The number of the item that it took off a quick slot, 0 for none.
+    // The number of the item that goes onto a quick slot, 0 for none.
     std::int32_t quick_item() const { return !slot_ ? item_ : 0; }
     bool is_empty() const { return item_ == 0; }
 
-    void take_quick_item(std::int32_t item) {
+    // `is_dragged` says that a press of the left button took it, whose release over a quick slot puts it down.
+    void take_quick_item(std::int32_t item, bool is_dragged = false) {
         let_go();
         item_ = item;
+        is_dragged_ = is_dragged;
     }
     // Whether the event puts down what it holds where the pointer is: a left press, or the release that ends a drag.
     bool puts_down(const Pointer& pointer) {
@@ -69,6 +72,7 @@ public:
             return was_empty && on_an_item ? std::optional(Asked{Action::Use, *over, *over}) : std::nullopt;
         }
         if (quick_item() != 0) {
+            is_dragged_ = is_dragged_ && pointer.released != Pointer::Button::Left;
             return std::nullopt;
         }
         if (pointer.pressed == Pointer::Button::Left && over) {
@@ -105,7 +109,7 @@ private:
     }
 
     std::optional<Slot> slot_;
-    // The number of the item that was in the slot, or on the quick slot. 0 when the pointer holds nothing.
+    // The number of the item that was in the slot, or that goes onto a quick slot. 0 when the pointer holds nothing.
     std::int32_t item_ = 0;
     bool mends_ = false;
     // The left button has been down since it picked the item up.

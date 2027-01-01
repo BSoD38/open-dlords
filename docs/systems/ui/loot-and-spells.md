@@ -391,11 +391,12 @@ A game of the Collector's Edition has the plain window alone.
 - `ui::SteamSpellbook` (`engine/ui/steam_spellbook.h`) draws the book from a plain account of the open page
   (`SteamSpellbook::State`), and `pressed` says what is at a place of the screen.
 - `game/ui_spellbook.cpp` fills the account, describes what is under the pointer and does what a press asks.
+- A left press takes a spell onto the pointer, and a drag or a second left press puts it on [a slot of the action
+  bar](quick-slots.md#the-action-bar-of-steam-here) (`HeldItem`).
 - `Play::use_or_cast` casts the spell, as a slot of the action bar does, and the same sounds and texts say why it fails.
 
 Not as in the game:
 
-- A left press on a spell does nothing yet, so no spell goes from the book onto the action bar.
 - After NETHER KATALS, the school that the player chooses stays open also when the player has no level in it. The game
   goes on to another one, once.
 - The text that says why Sneak fails comes over the player each time. The game shows it only for a Sneak that is on the

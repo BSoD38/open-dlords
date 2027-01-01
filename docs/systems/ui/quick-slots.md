@@ -409,14 +409,13 @@ that second neither a spell nor an item can be used. The bar answers the pointer
 shows it. At a lock and in the menu it does not.
 
 **An item goes onto a slot** from a bag or the equipment window, by a drag or by two left presses, and comes off it by
-a right press (`Ui::use_slot_of_the_bar`). [What the pointer holds](pages.md#what-this-engine-does) then is the number
-of the item, which stays in the pack. The pointer lets go of it once the player has no such item left.
+a right press (`Ui::use_slot_of_the_bar`). A spell or an ability comes from [the
+spellbook](loot-and-spells.md#the-spells-here) in the same way. [What the pointer
+holds](pages.md#what-this-engine-does) then is the number of the item, which stays in the pack. The pointer lets go of
+it once the player has no such item left.
 
 What differs from the game:
 
-- No spell or ability can be put on a slot, as the pointer cannot take one from [the
-  spellbook](loot-and-spells.md#the-spells-here) yet. One that is on the bar, from the kit or a saved game, can be
-  moved.
 - The pointer lets go of what it holds when it is no longer shown. An item that came off a slot is then on none.
 - The button of the map does nothing yet.
 - With the plain pack, each of the six buttons of the bags opens and closes that one window. With the plain window of

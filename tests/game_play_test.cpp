@@ -4545,7 +4545,7 @@ TEST_CASE("game data: in a game of Steam the window of a body gives what the pla
 }
 
 TEST_CASE("game data: in a game of Steam the spellbook opens on a school that the player has a level in, describes "
-          "what is under the pointer, and casts a spell by a right press") {
+          "what is under the pointer, casts a spell by a right press, and gives it to the action bar") {
     using Button = Pointer::Button;
     for (const auto& root : install_dirs<SteamEdition>()) {
         const auto* graphics = device();
@@ -4566,6 +4566,7 @@ TEST_CASE("game data: in a game of Steam the spellbook opens on a school that th
         auto& character = *save.players.front().character;
         character.mana = 100;
         character.skills = {{static_cast<std::uint8_t>(book.skill_for({.school = school})), 8}};
+        character.quick_slots = {};
         for (std::size_t i = 0; i < items.size(); ++i) {
             if (rules::school_of(items[i]) == school) {
                 character.carried.push_back({.item = static_cast<std::int32_t>(i) + 1, .learned = true});
@@ -4593,7 +4594,15 @@ TEST_CASE("game data: in a game of Steam the spellbook opens on a school that th
         screen.press(Button::Left, {561.0F, 660.0F});
         CHECK(light_of_the_description(screen.beside) == 0);
         CHECK(light_of_the_description(at) > 1000);
+        constexpr SteamScreen::At first_quick_slot{333.0F, 992.0F};
+        screen.put(Button::Left, true, at);
+        CHECK(screen.light_on_the_pointer() > 0);
+        screen.put(Button::Left, false, first_quick_slot);
+        CHECK(play->character().quick_slots.front() == play->character().carried[entry->place].item);
+        CHECK(screen.light_on_the_pointer() == 0);
         screen.press(Button::Left, at);
+        screen.press(Button::Right, at);
+        CHECK(screen.light_on_the_pointer() == 0);
         CHECK(play->character().mana == 100);
         screen.press(Button::Right, at);
         CHECK(play->character().mana < 100);

@@ -118,6 +118,24 @@ TEST_CASE("the pointer mends each item that is pressed until a right press or un
     CHECK(!held.kit());
 }
 
+TEST_CASE("what goes onto a quick slot is put down by the release that ends its drag, and then by a press alone") {
+    const auto character = player();
+    HeldItem held;
+    held.take_quick_item(11, true);
+    auto let_go_elsewhere = held;
+    CHECK(held.puts_down(released()));
+    CHECK(!held.puts_down(released()));
+
+    CHECK(!let_go_elsewhere.use(released(), 7, character));
+    CHECK(let_go_elsewhere.quick_item() == 11);
+    CHECK(!let_go_elsewhere.puts_down(released()));
+    CHECK(let_go_elsewhere.puts_down(pressed(Button::Left)));
+
+    HeldItem off_a_slot;
+    off_a_slot.take_quick_item(11);
+    CHECK(!off_a_slot.puts_down(released()));
+}
+
 TEST_CASE("an item on the pointer is known by its slot, and is let go once it is not there") {
     auto character = player();
     HeldItem held;

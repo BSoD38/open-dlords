@@ -193,8 +193,13 @@ void Ui::press_the_steam_spellbook(const Pointer& pointer, bool is_empty_handed,
             spellbook_page_ = 0;
         }
         break;
-    // shortcut: a left press does not take the spell onto the pointer; do that here once a quick slot can have one.
     case Kind::Spell:
+        if (held_item_.item() || held_item_.kit()) {
+            sounds_.tried(false);
+        } else {
+            held_item_.take_quick_item(play.character().carried[shown.places[press->number]].item, true);
+        }
+        break;
     case Kind::Reagent: break;
     }
 }
