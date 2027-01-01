@@ -3,6 +3,7 @@
 #include "play.h"
 #include "ui_held_item.h"
 #include "ui_menu.h"
+#include "ui_new_character.h"
 #include "ui_parts.h"
 #include "ui_pointer.h"
 #include "ui_sounds.h"
@@ -70,6 +71,9 @@
 // The entry of `names` for `number`, or the number after a # when there is none.
 std::string name_of(const std::map<std::uint32_t, std::string>& names, std::uint32_t number);
 
+// The entries of `names` from `first` on, up to an empty one.
+std::vector<std::string> texts_from(const std::map<std::uint32_t, std::string>& names, std::uint32_t first);
+
 // The pointer that a page gets with `event`, from `pointer` at rest before it. Nothing for an event that is not of the
 // mouse, and for a press or a turn of the wheel over a window of Dear ImGui.
 std::optional<Pointer> pointer_after(Pointer pointer, const SDL_Event& event, bool over_a_plain_window);
@@ -122,9 +126,12 @@ public:
     // Opens the window where the player creates the character of a new game, or goes on with a saved one.
     void create_character();
     // shortcut: the window for a new character stands in for the main menu; ask the menu once there is one.
-    bool in_the_menu() const { return windows_.window() == Role::NewCharacter; }
+    bool in_the_menu() const {
+        return windows_.window() == Role::NewCharacter ||
+               (windows_.window() == Role::SavedGames && windows_.page() == OpenWindows::list_before_a_game);
+    }
     // Opens the list of the saved games of all characters, to load one: in Steam a screen of its own.
-    void choose_a_save();
+    void choose_a_save(std::size_t page = OpenWindows::list_to_load);
     // Opens the menu in play. What else is open closes, and a conversation ends.
     void open_menu(Play& play);
     // Writes the quick save of the player. Tells the player when that fails.
@@ -135,7 +142,7 @@ public:
     // Whether the player has asked to end the game.
     bool quits() const { return quits_; }
     // Whether the player types a name into a naming box, which needs the text input of SDL.
-    bool types_a_name() const { return menu_.typed.has_value(); }
+    bool types_a_name() const { return menu_.typed || (shows_new_character() && new_character_->typed); }
     // The file of the saved game that the player has chosen since the last call.
     std::optional<std::filesystem::path> take_chosen_save() { return std::exchange(chosen_save_, std::nullopt); }
     // To be called once a saved game is loaded: the window that it was chosen in stays open until then.
@@ -193,9 +200,10 @@ public:
         return windows_.has_a_page(steam_version_) || (!steam_version_ && shows_heraldry_page());
     }
     // Whether the message box stops the whole play, with its clock: 1.5C `0049eed0`, `0049f2d0`, steam `004b76e0`.
-    // Behind a question of Steam it goes on as behind a page. Steam's screen that loads a game stops it too.
+    // Behind a question of Steam it goes on as behind a page. Steam's screens that load a game and make a character
+    // stop it too.
     bool stops_play() const {
-        return (windows_.box() != nullptr && !is_steam_question()) ||
+        return (windows_.box() != nullptr && !is_steam_question()) || shows_new_character() ||
                (menu_.steam && shows_menu() && !menu_.steam->state.in_play);
     }
 
@@ -423,6 +431,20 @@ private:
     void show_saves(Play& play);
     void list_saves();
 
+    // In ui_new_character.cpp: Steam's screen where the player makes a new character. Its art is read as it opens.
+    void load_new_character(const Game& game);
+    bool shows_new_character() const { return new_character_ && windows_.window() == Role::NewCharacter; }
+    void begin_a_new_hero();
+    odl::ui::SteamNewCharacter::State shown_new_character() const;
+    // Draws the backdrop and the hero, and adds the sprites that go over them.
+    void draw_new_character(VkCommandBuffer commands, VkExtent2D extent);
+    void press_the_new_character(float x, float y, Play& play);
+    // Goes `step` further in a row of `ui::SteamNewCharacter::Look`, and round at its ends.
+    void change_the_look(std::size_t row, int step);
+    // Returns true for an event of the keyboard that the screen takes.
+    bool use_a_key_for_the_new_character(const SDL_Event& event);
+    void leave_the_new_character();
+
     // In ui_action_bar.cpp: the action bar of Steam.
     void load_action_bar(const Game& game);
     // Only while the pointer is shown: without a window the mouse turns the player.
@@ -589,6 +611,7 @@ private:
     // The plain line of the vitals and of the breath, with what is plain of the two.
     void show_vitals(const Play& play) const;
 
+    const Game* game_;
     const odl::data::ItemTable* item_table_;
     const odl::data::CharacterRules* character_rules_;
     const odl::data::SpellTable* spells_;
@@ -637,6 +660,7 @@ private:
     bool settings_open_ = false;
     std::size_t lines_shown_ = 0;
     std::array<char, 32> name_{"Adventurer"};
+    // With Steam's screen it has a name once the hero is finished.
     odl::rules::Choice choice_;
     odl::render::SpriteRenderer renderer_;
     // How many textures the renderer has.
@@ -664,6 +688,7 @@ private:
     // For the page of the gear or Steam's equipment window, whichever is loaded: what the play draws the player into,
     // made for the size of the screen.
     const odl::render::Device* device_;
+    VkRenderPass render_pass_;
     VkFormat colour_format_;
     std::unique_ptr<odl::render::OffscreenTarget> figure_target_;
     ImageOfThePlayer figure_;
@@ -732,6 +757,8 @@ private:
     // What `Play` offers, and the one that Steam's window takes.
     std::vector<std::uint8_t> offered_heraldries_;
     std::uint8_t chosen_heraldry_ = 0;
+    // There once Steam's part has shown the making of a new character.
+    std::optional<NewCharacter> new_character_;
     // There when Steam's part shows a body that the player searches.
     std::optional<odl::ui::SteamLootWindow> steam_loot_window_;
     // There when Steam's part shows the spells.

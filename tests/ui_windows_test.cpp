@@ -70,6 +70,16 @@ TEST_CASE("no key opens a window over the creation of a character or over the me
     }
 }
 
+TEST_CASE("the saved games that are listed before a game lead back to the new character") {
+    OpenWindows windows;
+    windows.open(Role::SavedGames, OpenWindows::list_before_a_game);
+    CHECK(windows.escape());
+    CHECK(windows.window() == Role::NewCharacter);
+    windows.open(Role::SavedGames, OpenWindows::list_to_load);
+    windows.go_back();
+    CHECK(!windows.any());
+}
+
 TEST_CASE("the pack of the Collector's Edition opens on a tab, and its key closes it on any") {
     OpenWindows windows;
     windows.toggle(Role::Inventory);

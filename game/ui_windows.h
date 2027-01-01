@@ -28,6 +28,7 @@ public:
     // Those of `Role::SavedGames`.
     static constexpr std::size_t list_to_load = 0;
     static constexpr std::size_t menu_in_play = 1;
+    static constexpr std::size_t list_before_a_game = 2;
 
     // The text of an item, by its number in the text pak, or a quest that an NPC has just given.
     struct Text {
@@ -141,6 +142,14 @@ public:
         }
         quantity_of_.reset();
     }
+    // The same as the player closes it: the list before a game leads back to the new character.
+    void go_back() {
+        const bool is_before_a_game = window_ == Role::SavedGames && page_ == list_before_a_game;
+        close();
+        if (is_before_a_game) {
+            open(Role::NewCharacter);
+        }
+    }
     void close_bags() { bags_.clear(); }
     // Steam `0044c3e0`.
     void toggle_bag(std::size_t bag) {
@@ -200,7 +209,7 @@ private:
     // No key closes a page of the Collector's Edition while its quantity box is open (1.5C `004e3480`).
     void close_by_a_key() {
         if (!quantity_of_) {
-            close();
+            go_back();
         }
     }
 

@@ -168,7 +168,7 @@ at 400, H − 119 + 23 × i, with the strings 5160 to 5162. For a game alone it 
 
 | State | Shows | Buttons |
 |---|---|---|
-| A hero | The hero that was made last. Nothing on the panel answers | NEW HERO (5269), EXIT (5271), and PLAY (5272) when there is a hero |
+| A hero | The hero that was made last, of the classes and the heraldries only its own. Nothing on the panel answers | NEW HERO (5269), EXIT (5271), and PLAY (5272) when there is a hero |
 | Making one | The choices | DONE (5270), EXIT |
 | The name | The same, with the box of the name over it | EXIT |
 
@@ -176,8 +176,8 @@ at 400, H − 119 + 23 × i, with the strings 5160 to 5162. For a game alone it 
 - DONE opens the box of the name. It never refuses, also with points left.
 - After the name the hero is complete, and the first state shows it. **PLAY starts the game**, so a new hero takes two
   clicks: DONE, then PLAY.
-- EXIT and Escape lead back to the main menu from every state. Only in the box of the name does Escape end the typing
-  instead.
+- EXIT and Escape lead back to the main menu from every state. Only in the box of the name does Escape do the same as
+  Enter: a name that was typed counts, and without a name the box stays (`004f62f0`, `004f6620`).
 - **There is no way back from the name to the choices.**
 
 ### The panel
@@ -197,7 +197,7 @@ the texture 36 (1280 × 1024), or the texture 37 (1920 × 1080) on a wide screen
 | The name of a class that is not chosen | 47 | Centred on 98 + 96 × i, line 198 |
 | The name of the chosen class, and Class (5212) below it | 38 | The same, lines 189 and 207 |
 | The attribute i, its name | 33 | 68, line 251 + 18 × i |
-| Its value, with the points put in | 36 | Centred on 291, the same line |
+| Its value, with the points put in | 34, or 36 while a hero is made and points are in it | Centred on 291, the same line |
 | Bonus Points (5211) | 37 | Centred on 386, line 269 |
 | The points left | 34 | Centred on 384, line 297 |
 | HERALDRY (5011) | 31 | Centred on 94, line 389 |
@@ -208,8 +208,11 @@ the texture 36 (1280 × 1024), or the texture 37 (1920 × 1080) on a wide screen
 | Hand, skin, hair style, hair colour, i from 0: the label (5123 to 5126) | 33 | 68, line 677 + 18 × i |
 | The value: 5171 or 5172, or `Skin A`, `Hair A`, `Hair Color A` (5208 to 5210) with the letter of the choice | 34 | Centred on 309, the same line |
 
-Every text is capitalised: a capital at the start of each word and small letters after it. The two rows of hair are there
-only for humans, elves and Dwarfs. 5123 is WEAPON HAND here.
+Every text is capitalised: a capital at the start of each word and small letters after it. 5123 is WEAPON HAND here.
+The two rows of hair are there for every race, but their arrows answer only for humans, elves and Dwarfs.
+
+With a finished hero its class is in place 0, without the frame, and so is its heraldry, which is not drawn as the chosen
+one.
 
 **The buttons** (`004f7eb0`) are 169 × 52 from 256, 43 of the texture 26, or from 436, 43 under the pointer. The caption is
 centred, 26 below the top, in font 47, or 38 under the pointer.
@@ -243,7 +246,7 @@ description](item-description.md#the-frame-in-steam), with the right edge at 1,2
 
 | Over | Strings from |
 |---|---|
-| An attribute (`004f8f40`) | 8200 + the entry of a table at `00787de8`, up to five |
+| An arrow of an attribute, while it answers (`004f8f40`) | 8200 + the entry of a table at `00787de8`, up to five |
 | A class (`004f90a0`) | 8300 + the entry of a table at `00787e18`, until an empty one |
 | A head (`004f9150`) | 7500 + the entry of a table at `00787ee0`, until an empty one |
 | A heraldry (`004f8d00`) | [As in its window](pages-steam.md#the-class-and-skill-window) |
@@ -374,18 +377,34 @@ Race, sex, class, hand, skin, hair style, hair colour, name, attributes, skills,
 heraldries. The screen itself keeps nothing else. A window of a heraldry that is open in Steam is not in a saved game.
 [The engine saves the offer.](#the-heraldry-in-play)
 
-## What the code here does
+## What this engine does
 
-A plain window stands in for the screen: `Ui::show_character_creation` (`game/ui.cpp`) asks for the name, the race, the sex,
-the hand, the skin, the hair style, the hair colour, the class and the heraldry, and `rules::new_character` makes the hero.
-Its points are spent in play. There is no file of heroes; the saved games are listed in the same window.
+**A game of Steam has [the screen of Steam](#the-screen-of-steam).** `ui::SteamNewCharacter`
+(`engine/ui/steam_new_character.h`) draws it and says what answers a press, and `game/ui_new_character.cpp` does what the
+player asks for. It is as in the game, but for these:
+
+- There is no main menu and no file of heroes yet. So the program opens the screen with a new hero to make and its points
+  drawn, and the finished hero is there until the program ends.
+- EXIT and Escape open [the screen that loads a saved game](menus.md#the-menu-in-play-here), and MAIN MENU there leads
+  back, with the choices as they were. Without any saved game they close the screen, and the play goes on as the human
+  Fighter that it began with.
+- The play stands still meanwhile.
+- The screen reads its art when it opens, and the models are in memory from the start. Another race is there in the next
+  frame: loading it takes 1 to 3 ms.
+
+`rules::rolled_attribute_points` draws the points. What the player puts in is in `rules::Choice`, and
+`rules::new_character` makes the hero of it.
+
+**The Collector's Edition, and the skin `plain`, have a plain window.** `Ui::show_character_creation` (`game/ui.cpp`) asks
+for the name, the race, the sex, the hand, the skin, the hair style, the hair colour, the class and the heraldry. The
+points are spent in play. The saved games are listed in the same window.
 
 - `rules::hair_styles_of` gives the number of hair styles of a race and sex, 0 for a race without hair, and
   `rules::first_look` the look that a new hero starts with.
 - `scene::HeroFigure` draws [the hero](#the-hero-on-the-screen) for both versions, straight over what the screen shows, and
   `scene::steam_hero` and `scene::collectors_hero` give the camera and the place. The second keeps the hero at its pixels on
   a screen of any size. The plain window does not show the hero.
-- `rules::offered_heraldries` gives [the offer](#the-choice-of-a-heraldry-in-play) of a rank, and the window shows that of
+- `rules::offered_heraldries` gives [the offer](#the-choice-of-a-heraldry-in-play) of a rank, and both show that of
   rank 0.
 
 ### The heraldry in play

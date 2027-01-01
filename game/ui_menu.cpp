@@ -59,19 +59,6 @@ std::string label_of(const data::SaveSummary& save) {
            ", saved " + saved_at.data();
 }
 
-std::optional<ui::TypedName::Key> name_key_of(const SDL_KeyboardEvent& key) {
-    using Key = ui::TypedName::Key;
-    switch (key.scancode) {
-    case SDL_SCANCODE_BACKSPACE: return Key::Backspace;
-    case SDL_SCANCODE_RETURN:
-    case SDL_SCANCODE_KP_ENTER: return Key::Enter;
-    case SDL_SCANCODE_ESCAPE: return Key::Escape;
-    case SDL_SCANCODE_CLEAR: return Key::Clear;
-    case SDL_SCANCODE_KP_5: return (key.mod & SDL_KMOD_NUM) == 0 ? std::optional(Key::Clear) : std::nullopt;
-    default: return std::nullopt;
-    }
-}
-
 std::string_view trimmed(std::string_view text) {
     const auto first = text.find_first_not_of(' ');
     return first == std::string_view::npos ? std::string_view()
@@ -87,6 +74,19 @@ std::string time_of(const data::SaveSummary& save, const std::map<std::uint32_t,
 }
 
 } // namespace
+
+std::optional<ui::TypedName::Key> name_key_of(const SDL_KeyboardEvent& key) {
+    using Key = ui::TypedName::Key;
+    switch (key.scancode) {
+    case SDL_SCANCODE_BACKSPACE: return Key::Backspace;
+    case SDL_SCANCODE_RETURN:
+    case SDL_SCANCODE_KP_ENTER: return Key::Enter;
+    case SDL_SCANCODE_ESCAPE: return Key::Escape;
+    case SDL_SCANCODE_CLEAR: return Key::Clear;
+    case SDL_SCANCODE_KP_5: return (key.mod & SDL_KMOD_NUM) == 0 ? std::optional(Key::Clear) : std::nullopt;
+    default: return std::nullopt;
+    }
+}
 
 // The game takes the texts of a row out of the name of its file, as in "Save %d - %s - %s - Lvl %d": the name, the
 // time, and after the second dash the hero.
@@ -140,7 +140,7 @@ std::string date_of(const SDL_DateTime& time, const std::map<std::uint32_t, std:
 
 void Ui::load_menu(const Game& game) {
     if (windows_.window() == Role::SavedGames) {
-        windows_.close();
+        windows_.go_back();
     }
     menu_ = {};
     using ui::NameBox;
@@ -206,11 +206,15 @@ void Ui::read_saves() {
 void Ui::create_character() {
     read_saves();
     windows_.open(Role::NewCharacter);
+    load_new_character(*game_);
+    if (new_character_) {
+        begin_a_new_hero();
+    }
 }
 
-void Ui::choose_a_save() {
+void Ui::choose_a_save(std::size_t page) {
     read_saves();
-    windows_.open(Role::SavedGames, OpenWindows::list_to_load);
+    windows_.open(Role::SavedGames, page);
     if (menu_.steam) {
         menu_.steam->state = {.in_play = false};
         list_rows();
@@ -454,8 +458,8 @@ void Ui::use_the_steam_menu(const Pointer& pointer, Play& play) {
     case On::Load:
         ask_in_the_menu(name_of(strings_with_places_, steam_leave_string), [this] { choose_a_save(); });
         break;
-    // shortcut: MAIN MENU on the screen that loads goes back to the play; open the main menu once there is one.
-    case On::Close: windows_.close(); break;
+    // shortcut: MAIN MENU on the screen that loads goes back to what opened it; open the main menu once there is one.
+    case On::Close: windows_.go_back(); break;
     case On::Quit: ask_to_quit(play); break;
     case On::Tag: menu_.typed = ui::TypedName{.name = menu_.steam->next.name}; break;
     case On::Up: state.scroll(-1); break;
@@ -577,7 +581,7 @@ void Ui::show_saves(Play& play) {
         ImGui::TextDisabled("No character has a saved game yet.");
     }
     if (!open) {
-        windows_.close();
+        windows_.go_back();
     }
     list_saves();
     ImGui::End();

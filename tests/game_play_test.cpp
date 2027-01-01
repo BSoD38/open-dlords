@@ -3342,6 +3342,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         }
 
         CHECK(!ui.shows_a_page());
+        ui.set_skins(game, {.skin = data::UiSkin::Plain, .parts = {}});
         ui.create_character();
         CHECK(ui.is_open());
         CHECK(ui.shows_a_page());
@@ -3356,7 +3357,6 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(controls.take(frame).steering.forward);
         CHECK(!taken(SDL_SCANCODE_W, false));
 
-        ui.set_skins(game, {.skin = data::UiSkin::Plain, .parts = {}});
         auto with_a_goal_reached = play->character();
         with_a_goal_reached.quests[4] = 1;
         with_a_goal_reached.quests[66] = 1;
@@ -6384,6 +6384,7 @@ RELEASE_TEST_CASE("game data: the message box over the play scene closes by its 
         CHECK(!ui.stops_play());
 
         // A message has the box of the Collector's Edition in both versions, over a window that waits under it.
+        ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::NewCharacter, data::UiSkin::Plain}}});
         ui.create_character();
         CHECK(plain_windows() > 0);
         ui.tell_not_loaded("quick.json", data::SaveVersionError("version 9"));
@@ -6775,5 +6776,101 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
         ui.autosave(play);
         CHECK(!data::has_save(folder.path, autosave));
         CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+TEST_CASE("game data: in the play scene of Steam the player makes a hero with the mouse and starts the game with it, "
+          "and EXIT leads to the saved games and back") {
+    for (const auto& root : install_dirs<SteamEdition>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        SteamScreen screen(*graphics, root);
+        auto& ui = screen.ui;
+        const auto& play = screen.play;
+        using At = SteamScreen::At;
+        const auto press = [&](At at) {
+            screen.put(SteamScreen::Button::Left, true, at);
+            ui.prepare(*play, screen.target.extent());
+            CHECK(screen.shown() == 0);
+        };
+        const auto light_of_the_hero = [&] { return screen.light_in(600.0F, 200.0F, 1100.0F, 770.0F); };
+        const auto light_of_the_description = [&] { return screen.light_in(1000.0F, 790.0F, 1250.0F, 910.0F); };
+        constexpr At exit{1180.0F, 974.0F};
+        constexpr At done{100.0F, 974.0F};
+        constexpr At start{990.0F, 974.0F};
+        constexpr At mage{194.0F, 139.0F};
+        constexpr At dwarf{400.0F, 490.0F};
+        const TemporaryDirectory folder;
+        ui.keep_saves_in(folder.path, [](const std::string& message) { FAIL_CHECK(message); });
+
+        ui.create_character();
+        ui.prepare(*play, screen.target.extent());
+        CHECK(screen.shown() == 0);
+        CHECK(ui.in_the_menu());
+        CHECK(ui.stops_play());
+        const int without_a_description = light_of_the_description();
+        press(mage);
+        CHECK(light_of_the_description() != without_a_description);
+        const int light_of_the_human = light_of_the_hero();
+        press(dwarf);
+        CHECK(light_of_the_hero() != light_of_the_human);
+
+        data::Save saved;
+        saved.players.front().character.emplace().id = data::new_character_id();
+        data::write_save(folder.path, {saved.players.front().character->id}, saved, std::nullopt);
+        press(exit);
+        CHECK(ui.in_the_menu());
+        CHECK(ui.stops_play());
+        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
+        CHECK(ui.in_the_menu());
+
+        const At up{324.0F, 243.0F};
+        const At down{260.0F, 243.0F};
+        press(up);
+        press(up);
+        press(down);
+        press({160.0F + 3.0F * 34.0F + 17.0F, 387.0F});
+        press({413.0F, 673.0F});
+        press({413.0F, 691.0F});
+        CHECK(!ui.types_a_name());
+        press(done);
+        CHECK(ui.types_a_name());
+        // A hero has to have a name.
+        CHECK(screen.press_key(SDL_SCANCODE_RETURN));
+        CHECK(ui.types_a_name());
+        SDL_Event typed{};
+        typed.type = SDL_EVENT_TEXT_INPUT;
+        typed.text.text = "Durin";
+        CHECK(ui.handle(typed, *play));
+        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
+        CHECK(!ui.types_a_name());
+        CHECK(ui.in_the_menu());
+        press(mage);
+        press(start);
+        CHECK(!ui.is_open());
+        CHECK(!ui.stops_play());
+
+        const auto& hero = play->character();
+        const auto& dwarfs = screen.game.tables.character_rules.races[2];
+        CHECK(hero.name == "Durin");
+        CHECK(hero.race == 2);
+        CHECK(hero.classes.front() == 2);
+        CHECK(hero.heraldries == 8);
+        CHECK(hero.is_right_handed);
+        CHECK(hero.look == data::Look{.skin = 1, .hair_style = 0, .hair_colour = 2});
+        CHECK(hero.attributes[0] == dwarfs.attributes[0] + 1);
+        CHECK(hero.attribute_points >= 5);
+        CHECK(hero.attribute_points < 18);
+
+        // Without a saved game the play goes on behind the screen.
+        data::delete_save(folder.path, {saved.players.front().character->id});
+        ui.create_character();
+        press(exit);
+        CHECK(!ui.is_open());
+        CHECK(play->character().name == "Durin");
     }
 }

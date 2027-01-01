@@ -313,7 +313,7 @@ std::string text_of(const std::exception& error, const std::filesystem::path& fi
 
 Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass, data::UiChoice skins,
        VkFormat colour_format)
-    : item_table_(&game.tables.items), character_rules_(&game.tables.character_rules),
+    : game_(&game), item_table_(&game.tables.items), character_rules_(&game.tables.character_rules),
       spells_(&game.tables.spells), tables_(&game.tables), steam_version_(game.install.is_steam_version()),
       has_both_versions_(game.other_version.has_value()),
       strings_(names_in<formats::StringTable>(game.install, "D6STRING.DAT")),
@@ -329,7 +329,7 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
                         : names_in<formats::TextPak>(game.other_version->install, steam_text_pak, true)),
       descriptions_(steam_version_, *item_table_, *spells_, strings_with_places_, items_),
       spell_descriptions_(*item_table_, *spells_, strings_with_places_, descriptions_),
-      renderer_(device, render_pass), device_(&device), colour_format_(colour_format),
+      renderer_(device, render_pass), device_(&device), render_pass_(render_pass), colour_format_(colour_format),
       portrait_target_(device, VkExtent2D{scene::portrait_size, scene::portrait_size}, colour_format),
       screenshots_(device, screenshot_size, colour_format) {
     set_skins(game, std::move(skins));
@@ -474,6 +474,12 @@ void Ui::tell_not_saved(const std::filesystem::path& file) {
 void Ui::advance(float seconds, const Play& play) {
     const bool stopped = stops_play();
     windows_.advance(seconds);
+    if (shows_new_character()) {
+        new_character_->hero.advance(seconds);
+        if (new_character_->typed) {
+            new_character_->typed->advance(seconds);
+        }
+    }
     if (stopped) {
         return;
     }
@@ -503,6 +509,10 @@ void Ui::advance(float seconds, const Play& play) {
 }
 
 void Ui::prepare(Play& play, VkExtent2D screen) {
+    if (shows_new_character()) {
+        new_character_->hero.show(choice_.race, choice_.is_female, choice_.look);
+        return;
+    }
     take_portrait_of_the_target(play);
     // shortcut: an image is stale by what the scene dresses the player by alone; when its model can change otherwise
     // (another player, another shape), have the scenes say when they rebuild it.
@@ -560,6 +570,13 @@ void Ui::show_image(ui::Texture& shown, const formats::Image& image) {
 
 void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     sprites_.clear();
+    if (shows_new_character()) {
+        draw_new_character(commands, extent);
+        add_message_box(static_cast<float>(extent.width), static_cast<float>(extent.height));
+        drawn_on_ = extent;
+        renderer_.draw(commands, extent, sprites_);
+        return;
+    }
     if (steam_action_bar_) {
         add_action_bar(play, static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
@@ -640,7 +657,8 @@ bool Ui::toggle(Role window, std::size_t page, Play& play) {
 bool Ui::handle(const SDL_Event& event, Play& play) {
     const bool had_mouse = is_open();
     const bool had_keys = takes_keys();
-    if (windows_.box() == nullptr && !ImGui::GetIO().WantTextInput && use_a_menu_key(event, play)) {
+    if (windows_.box() == nullptr && !ImGui::GetIO().WantTextInput &&
+        (use_a_menu_key(event, play) || use_a_key_for_the_new_character(event))) {
         return true;
     }
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && !ImGui::GetIO().WantTextInput) {

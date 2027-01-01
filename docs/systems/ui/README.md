@@ -123,6 +123,7 @@ The skins are `plain`, `collectors`, `steam` and `custom`:
 - [the menu in play](menus.md#the-menu-in-play-here) of the Collector's Edition for the saved games, in a game of the
   Collector's Edition alone. The list that loads a game is plain there;
 - [the menu in play](menus.md#the-menu-in-play-here) of Steam and its screen that loads a game, in a game of Steam;
+- [the screen of a new character](new-character.md#what-this-engine-does) of Steam, in a game of Steam;
 - [the message box](message-box.md#the-box-of-the-collectors-edition-here) of the Collector's Edition, in a game of either version;
 - [the message box of Steam](message-box.md#the-box-of-steam-here), in a game of either version. It shows the
   questions. A message has the box of the Collector's Edition there too, as in the game;

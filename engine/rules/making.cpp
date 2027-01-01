@@ -25,14 +25,6 @@ constexpr std::uint8_t rogue = 4;
 // The messenger quest of the Steam release, which is open from the start.
 constexpr std::size_t messenger_quest = 82;
 
-// Steam `004f6620`: two rolls of 3 to 6, plus a third such roll one time in twenty.
-std::int32_t rolled_attribute_points(std::minstd_rand& random) {
-    const auto below = [&](std::uint32_t count) { return static_cast<std::int32_t>((random() >> 8) % count); };
-    const auto roll = [&] { return 3 + below(4); };
-    const auto points = roll() + roll();
-    return below(20) == 0 ? points + roll() : points;
-}
-
 // Steam `004fe0b0`.
 bool starts_with(const data::CharacterRules& rules, std::uint8_t first_class, std::size_t skill) {
     const auto group = rules.skills[skill].group;
@@ -85,6 +77,13 @@ void give(data::Character& character, const std::vector<data::KitItem>& kit, con
 }
 
 } // namespace
+
+std::int32_t rolled_attribute_points(std::minstd_rand& random) {
+    const auto below = [&](std::uint32_t count) { return static_cast<std::int32_t>((random() >> 8) % count); };
+    const auto roll = [&] { return 3 + below(4); };
+    const auto points = roll() + roll();
+    return below(20) == 0 ? points + roll() : points;
+}
 
 std::uint8_t hair_styles_of(std::uint8_t race, bool is_female) {
     if (race > Dwarf) {
@@ -151,8 +150,8 @@ data::Character new_character(const data::CharacterRules& rules, const data::Ite
     character.heraldries = std::uint64_t{1} << (choice.heraldry % data::Character::heraldry_count);
     const auto& race = rules.races.at(choice.race);
     for (std::size_t i = 0; i < data::attribute_count; ++i) {
-        character.attributes[i] =
-            static_cast<std::int16_t>(race.attributes[i] + (choice.is_female ? female_adjustments[i] : 0));
+        character.attributes[i] = static_cast<std::int16_t>(
+            race.attributes[i] + (choice.is_female ? female_adjustments[i] : 0) + choice.put_in[i]);
     }
     give(character, rules.kit, items, steam_version);
     if (choice.first_class < rules.classes.size()) {
@@ -168,7 +167,7 @@ data::Character new_character(const data::CharacterRules& rules, const data::Ite
         character.hit_points = collectors::max_hit_points(vitality);
         return character;
     }
-    character.attribute_points = rolled_attribute_points(random);
+    character.attribute_points = choice.attribute_points ? *choice.attribute_points : rolled_attribute_points(random);
     for (std::size_t skill = 0; skill < rules.skills.size(); ++skill) {
         if (starts_with(rules, choice.first_class, skill)) {
             character.skills[static_cast<std::uint8_t>(skill)] = 1;

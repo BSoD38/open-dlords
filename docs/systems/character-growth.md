@@ -377,7 +377,8 @@ each version: `odl::rules::collectors` and `odl::rules::steam`.
 
 `odl::data::Character` is a player character, and [a saved game has
 it](../formats/engine-saves.md#the-character-of-a-player). `odl::rules::new_character` makes a character as either
-version does, with its points unspent and with its kit. The character wears what the game would put on. In Steam, the
+version does, with its kit. Its points are unspent, but for those that the player of Steam has put in on [the screen of a
+new character](ui/new-character.md#what-this-engine-does). The character wears what the game would put on. In Steam, the
 spells, potions and scrolls of the kit are on [the quick slots](ui/quick-slots.md).
 
 The game program starts with a human man, a Fighter with The Lady & the Lion. He is drawn as [the body

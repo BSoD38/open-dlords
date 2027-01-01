@@ -38,7 +38,14 @@ HeldItem::Slot worn_slot(std::size_t slot) {
 
 constexpr std::uint32_t level_string = 5194;
 
-// The strings from `first` on, up to an empty one.
+std::string with_decimals(double value, int decimals) {
+    std::array<char, 32> text{};
+    std::snprintf(text.data(), text.size(), "%.*f", decimals, value);
+    return text.data();
+}
+
+} // namespace
+
 std::vector<std::string> texts_from(const std::map<std::uint32_t, std::string>& strings, std::uint32_t first) {
     std::vector<std::string> texts;
     for (auto text = strings.find(first); text != strings.end() && text->first == first && !text->second.empty();
@@ -47,14 +54,6 @@ std::vector<std::string> texts_from(const std::map<std::uint32_t, std::string>& 
     }
     return texts;
 }
-
-std::string with_decimals(double value, int decimals) {
-    std::array<char, 32> text{};
-    std::snprintf(text.data(), text.size(), "%.*f", decimals, value);
-    return text.data();
-}
-
-} // namespace
 
 std::optional<Pointer> pointer_after(Pointer pointer, const SDL_Event& event, bool over_a_plain_window) {
     // An event has the place in the units of the window, which a display can have several pixels to.
@@ -148,6 +147,7 @@ void Ui::load_pages(const Game& game) {
     load_menu(game);
     load_remark_box(game);
     load_item_frames(game);
+    load_new_character(game);
     load_talk(game);
     load_heraldries(game);
     load_text_page(game);
@@ -230,6 +230,12 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
     }
     if (shows_menu()) {
         use_the_menu(pointer, play);
+        return;
+    }
+    if (shows_new_character()) {
+        if (pointer.pressed == Pointer::Button::Left) {
+            press_the_new_character(pointer.x, pointer.y, play);
+        }
         return;
     }
     if (shows_text_page()) {

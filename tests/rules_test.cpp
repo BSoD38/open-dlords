@@ -2140,6 +2140,15 @@ TEST_CASE("a new character of the Steam release has rolled points, the skills of
     CHECK(rogue.skills == std::map<std::uint8_t, std::int32_t>{{2, 1}, {4, 1}, {11, 1}});
     CHECK(rogue.hit_points == 10 + 2 * 14 + 9);
 
+    // The points that the player has put in are spent, and count for what is worked out of the attributes.
+    odl::rules::Choice raised{"Bran"};
+    raised.attribute_points = 5;
+    raised.put_in[odl::data::Vitality] = 3;
+    const auto hardy = odl::rules::new_character(rules, no_items, true, raised, random);
+    CHECK(hardy.attribute_points == 5);
+    CHECK(hardy.attributes[odl::data::Vitality] == fighter.attributes[odl::data::Vitality] + 3);
+    CHECK(hardy.hit_points == fighter.hit_points + 2 * 3);
+
     // Two rolls of 3 to 6, and rarely a third.
     int thrice = 0;
     for (int i = 0; i < 2000; ++i) {

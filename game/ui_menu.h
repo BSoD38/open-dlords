@@ -17,6 +17,9 @@
 #include <optional>
 #include <string>
 
+// What a key does to a name that the player types.
+std::optional<odl::ui::TypedName::Key> name_key_of(const SDL_KeyboardEvent& key);
+
 // When a game was saved, as the menu of the Collector's Edition has it (1.5C `0052bf80`). `strings` are those of
 // D6STRING.DAT with the places for their values.
 std::string date_of(const SDL_DateTime& time, const std::map<std::uint32_t, std::string>& strings);

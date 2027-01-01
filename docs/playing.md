@@ -80,7 +80,9 @@ you can choose them in the settings for the others too. An open window takes the
 list says otherwise. Behind some of them [the creatures stand still](systems/ui/message-box.md#what-pauses-while-a-box-or-page-is-open).
 
 - **New character.** Choose a name, a race, a sex, one of the first four classes and one of the first five
-  heraldries. You can also play the ready-made human fighter, or load a saved game.
+  heraldries. You can also play the ready-made human fighter, or load a saved game. Steam has its own screen for it, where
+  you also put points into the attributes, and see the hero. DONE asks for the name, and then PLAY starts the game. EXIT
+  lists the saved games. Without one it starts the game as the ready-made fighter.
 - **The menu**, which Escape opens. In the Collector's Edition it has [ten
   slots](systems/ui/menus.md#the-menu-in-play-here) for each character, where you save under a name. In Steam it has a
   list, where you save as often as you like, load, and delete a game with a right click. The plain window saves the

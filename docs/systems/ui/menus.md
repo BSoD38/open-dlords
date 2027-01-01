@@ -347,8 +347,9 @@ searched, and in Steam no target. `Ui::open_menu` (`game/ui_menu.cpp`) is what o
   strings of [the texts of a row and of the preview](#the-texts-of-a-row-and-of-the-preview). So the hour has its `:` in
   the rows too.
 - **The screen that loads** begins with the first row chosen. A press on the chosen row loads that game, and a right
-  press asks whether to delete it. The play stands still meanwhile. MAIN MENU and Escape go back to the play, as there
-  is no main menu yet. Home opens this screen too when the character has no quick save.
+  press asks whether to delete it. The play stands still meanwhile. MAIN MENU and Escape go back to the play, or to
+  [the screen of a new character](new-character.md#what-this-engine-does) when that opened it, as there is no main menu
+  yet. Home opens this screen too when the character has no quick save.
 - After saving, also with Insert, text 3042 or 3043 shows among [the notices](notices.md#the-notices-of-steam-here).
   When the saving has failed, the message box says so as well.
 - The title of the box for the tag is string 3009 of the install, as in the Collector's Edition. In the game it is in
