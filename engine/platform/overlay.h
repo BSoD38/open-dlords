@@ -18,6 +18,8 @@ public:
     Overlay& operator=(const Overlay&) = delete;
 
     void handle(const SDL_Event& event);
+    // From then on Dear ImGui does not change the cursor of the mouse.
+    void leave_the_cursor();
     // Starts a frame, discarding a frame that was started and not drawn.
     void begin_frame();
     // Ends and draws the frame. Call it inside the render pass, after everything else.

@@ -8,8 +8,10 @@
 #include "engine/formats/io.h"
 #include "engine/formats/text.h"
 #include "engine/importer/settings_import.h"
+#include "engine/platform/cursor.h"
 #include "engine/platform/overlay.h"
 #include "engine/platform/window.h"
+#include "engine/ui/pointer_file.h"
 
 #include <algorithm>
 #include <array>
@@ -190,6 +192,24 @@ void or_say_why_not(const Work& work) {
     }
 }
 
+struct Pointers {
+    platform::Cursor arrow;
+    platform::Cursor hourglass;
+};
+
+// Nothing without the art of the game: then the pointer of the system stays.
+std::optional<Pointers> read_pointers(const assets::Install& install) {
+    std::optional<Pointers> pointers;
+    or_say_why_not([&] {
+        const auto read = [&](const char* name) {
+            return platform::Cursor(
+                ui::PointerFile::read(name, [&](std::string_view path) { return install.read(path); }));
+        };
+        pointers = Pointers{read(ui::PointerFile::arrow_file), read(ui::PointerFile::hourglass_file)};
+    });
+    return pointers;
+}
+
 std::vector<Ui::SavedGame> quick_saves(const std::filesystem::path& folder, const Game& game) {
     std::vector<Ui::SavedGame> saves;
     for (const auto& file : data::quick_saves_in(folder)) {
@@ -226,6 +246,15 @@ int play(const Options& options) {
     if (settings.display.fullscreen && !options.size) {
         or_say_why_not([&] { window.resize(size_of(settings.display), true); });
     }
+    auto pointers = read_pointers(game.install);
+    const auto show_hourglass = [&] {
+        if (pointers) {
+            pointers->hourglass.advance(0.0F, window.handle);
+            // Sends the cursor to the window system before the program is busy.
+            SDL_PumpEvents();
+        }
+    };
+    show_hourglass();
     const render::Device device(platform::for_window(options.device, window));
     render::WindowTarget target(device, window.pixels());
     auto start = options.start;
@@ -239,6 +268,9 @@ int play(const Options& options) {
     const auto saves = platform::save_dir(game.install.is_steam_version());
     Controls controls(settings, play.goes_by_steam(data::RuleGroup::Movement));
     platform::Overlay overlay(window.handle, device, target.render_pass());
+    if (pointers) {
+        overlay.leave_the_cursor();
+    }
     Ui ui(game, device, target.render_pass(), settings.ui, target.colour_format());
     if (!start.save) {
         ui.create_character(quick_saves(saves, game));
@@ -253,6 +285,9 @@ int play(const Options& options) {
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
                 target.resize(window.pixels());
+            }
+            if (pointers && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT) {
+                pointers->arrow.press();
             }
             overlay.handle(event);
             if (ui.handle(event, play)) {
@@ -299,6 +334,9 @@ int play(const Options& options) {
         const Uint64 now = SDL_GetTicksNS();
         const float passed = std::min(static_cast<float>(now - last) * 1e-9F, max_frame_seconds);
         last = now;
+        if (pointers) {
+            pointers->arrow.advance(passed, window.handle);
+        }
         play.advance(passed, controls.take(passed));
         // shortcut: the film and the credits are left out; play them once the engine plays films, and go back to a
         // main menu once there is one.
@@ -341,6 +379,7 @@ int play(const Options& options) {
             game_audio.play_sound(number, audio::Bus::Interface);
         }
         if (const auto file = ui.take_chosen_save()) {
+            show_hourglass();
             or_say_why_not([&] { play.load(saved_in(*file, game)); });
         }
         if (std::exchange(mouse_is_free, ui.is_open()) != ui.is_open()) {

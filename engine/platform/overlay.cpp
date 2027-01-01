@@ -43,6 +43,8 @@ Overlay::~Overlay() {
 
 void Overlay::handle(const SDL_Event& event) { ImGui_ImplSDL3_ProcessEvent(&event); }
 
+void Overlay::leave_the_cursor() { ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange; }
+
 void Overlay::begin_frame() {
     if (std::exchange(frame_begun_, true)) {
         ImGui::EndFrame();

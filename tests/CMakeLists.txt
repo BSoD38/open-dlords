@@ -100,6 +100,7 @@ add_executable(odl_tests
     ui_message_box_test.cpp
     ui_pack_page_test.cpp
     ui_player_frame_test.cpp
+    ui_pointer_file_test.cpp
     ui_quantity_box_test.cpp
     ui_sounds_test.cpp
     ui_status_bar_test.cpp

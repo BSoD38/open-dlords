@@ -34,6 +34,7 @@
 #include "engine/ui/fallback_font.h"
 #include "engine/ui/item_frame.h"
 #include "engine/ui/player_frame.h"
+#include "engine/ui/pointer_file.h"
 #include "engine/ui/status_bar.h"
 #include "engine/ui/text.h"
 
@@ -265,6 +266,32 @@ TEST_CASE("game data: both installs have the art of the custom breath meter") {
         // A ring: nothing in a corner.
         CHECK(std::to_integer<int>(bubble.rgba[3]) == 0);
         CHECK(std::ranges::find(bubble.rgba, std::byte{255}) != bubble.rgba.end());
+    }
+}
+
+TEST_CASE("game data: both installs have the two pointers of the mouse, cut out of their bitmaps") {
+    using odl::ui::PointerFile;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const odl::assets::Install install(root, [](const std::string&) {});
+        const auto read = [&](const char* name) {
+            return PointerFile::read(name, [&](std::string_view path) { return install.read(path); });
+        };
+        const auto arrow = read(PointerFile::arrow_file);
+        CHECK(arrow.images.size() == 40);
+        CHECK(arrow.at_rest == 30);
+        CHECK(arrow.seconds_per_image == 0.1F);
+        const auto hourglass = read(PointerFile::hourglass_file);
+        CHECK(hourglass.images.size() == 20);
+        CHECK(hourglass.at_rest == 20);
+        // Nothing in the lower right corner.
+        for (const auto* pointer : {&arrow, &hourglass}) {
+            for (const auto& image : pointer->images) {
+                CHECK(image.width == 32);
+                CHECK(image.height == 32);
+                CHECK(image.rgba.back() == std::byte{0});
+            }
+        }
     }
 }
 

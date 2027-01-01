@@ -238,8 +238,10 @@ The images are bitmaps of 24 bits, and their pixels of pure green show nothing.
 
 - **At rest** the first 30 images loop, in which the jewel glows: 3 seconds. With 0 on line 7
   all images loop.
-- **A press of the left button** starts image 30. Images 30 to 39, a blue gleam, play once, and
-  then the loop starts anew (1.5C `0049df70`, `0049df90`; steam `004b6530`, `004b6550`).
+- **A press of the left button** has a blue gleam play once, images 31 to 39, from the next
+  change of the image on. Then the loop starts anew (1.5C `0049df70`, `0049df90`; steam
+  `004b6530`, `004b6550`). Image 30 never shows: the press sets it, and the next change steps
+  past it.
 - **Its size** is 32 × 32 pixels of the screen, however large the screen is: both programs give
   the images to Direct3D as the pointer of the hardware (1.5C `0049def0`, steam `004b64a0`).
   In Steam it is the one thing of the interface that does not grow.
@@ -314,10 +316,27 @@ arrow of the player and the dots of the others on the minimap (steam `00477930`,
 ## What the code here does
 
 [The compass](ui.md#the-compass) can be drawn, and nothing shows it yet. The names of the
-passages are [imported](../formats/scene-tables.md#the-names-of-passages). Nothing else of this page
-is built. The pointer is that of the system, shown while a window has the
-mouse. The use key takes what is nearest within 2,048 and ahead of the player, and asks neither
-for the angle nor for a clear line, so a name that follows it can be another than in the game.
+passages are [imported](../formats/scene-tables.md#the-names-of-passages). Of the rest of this
+page only [the pointer](#the-pointer-here) is built. The use key takes what is nearest within
+2,048 and ahead of the player, and asks neither for the angle nor for a clear line, so a name
+that follows it can be another than in the game.
+
+### The pointer here
+
+The game program reads both pointers from the install at its start (`ui::PointerFile`) and gives
+their images to the window system as cursors (`platform::Cursor`), so the pointer keeps up with
+the mouse whatever the frame rate is. Without the files, or with files that make no sense, the
+pointer of the system stays.
+
+- **The arrowhead** shows while a window has the mouse, over the plain windows too, with the
+  loop and the gleam of the game.
+- **The hourglass** shows while the program starts and while a saved game from the list loads.
+  It stands still, as nothing is drawn meanwhile.
+- **Its size** is 32 × 32 times the height of the screen over 600, rounded down and at least 1,
+  each texel a square of pixels. In the game it does not grow.
+
+Not as in the game: no page gives the pointer a place, it can leave the window, and it shows over
+the icon of an item that it holds.
 
 ## Open points
 

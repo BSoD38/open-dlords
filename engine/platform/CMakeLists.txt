@@ -1,6 +1,7 @@
 odl_module(platform
-    USES render formats
+    USES render ui formats
     SOURCES
+        cursor.cpp
         overlay.cpp
         window.cpp
 )
