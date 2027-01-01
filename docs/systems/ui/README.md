@@ -131,10 +131,10 @@ A game of the Collector's Edition shows the parts of Steam only when the program
 versions](../rulesets.md#giving-the-game-both-folders). The art, the fonts, the words and the names of the quests in
 these parts come from the folder of Steam, because the Collector's Edition has none of them.
 
-Three parts are built that have no role, because nothing else can take their place: [the action
-bar](quick-slots.md#the-action-bar-of-steam-here) and [the cast bar](quick-slots.md#the-cast-bar-of-steam-here) in a
-game of Steam, and [the panel of the quick keys](quick-slots.md#the-quick-keys-of-the-collectors-edition-here) in a game
-of the Collector's Edition.
+Four parts are built that have no role, because nothing else can take their place: [the action
+bar](quick-slots.md#the-action-bar-of-steam-here), [the cast bar](quick-slots.md#the-cast-bar-of-steam-here) and [the
+target frame](hud.md#the-target-frame-here) in a game of Steam, and [the panel of the quick
+keys](quick-slots.md#the-quick-keys-of-the-collectors-edition-here) in a game of the Collector's Edition.
 
 ### How a part is chosen
 
@@ -247,7 +247,7 @@ part shows in the game. The code here already differs between the versions for t
 ## Not there yet
 
 - The widgets, and every part that is not in [the list of those that are built](#what-this-engine-does).
-- The rest of the player frame of Steam: the frame of another creature and the entries of the other players.
+- The rest of the player frame of Steam: the entries of the other players.
 - Custom parts as mods of their own, written against an API for scripts, in Lua or the like. Until the engine has such
   an API, a custom part is code of the engine.
 - Settings for how the UI is scaled, for example whether it is stretched across as in Steam's game.

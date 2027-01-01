@@ -91,7 +91,8 @@ drawn after the portrait and before the frame (steam `00503890`), as three recta
 255 that lets half of what is under it through. Nothing is drawn while the breath is whole.
 
 - **The routine is given the rectangle of the portrait and an inset.** The inset is 8 for the frame of the player and 6
-  for the frame of another creature.
+  for [the second frame](hud.md#the-target-frame-of-steam). The routine draws nothing for a creature that is not a
+  player character, so the second frame has a breath only when it shows another player.
 - **The spent breath is counted in whole rows.** The number of rows is the height of the rectangle less the remaining
   breath times that height over the most breath, rounded down.
 - **The middle rectangle** is narrower than the portrait by the inset on each side. It is as high as the spent rows,
@@ -194,18 +195,24 @@ bone under it, moves more than any other bone does, in that pose. What the body 
 change the shot. The camera looks from the same side as the game's camera. Its distance is such that the larger of the
 head's width and height is half as wide as the portrait, which is about what the game shows of a human on a screen 1,280
 wide. The camera aims above the middle of the head by as much as puts that middle in the middle of the 67 × 67 pixels
-that the frame shows. All nine body types of a player have that bone. A body without the bone, or with no vertex on it,
-gets the game's shot.
+that the frame shows: from row 46 on for the player frame, and from row 36 on for [the target
+frame](hud.md#the-target-frame-here).
 
-`draw_portrait` of `scene::LevelScene` and of `scene::OverworldScene` draws the player alone, with what it wears and
-holds, by a shot that it is given. `scene::portrait_on` gives the shot for the player frame on a screen of a given size,
-with the field of view that the game has on that screen. `scene::figure_in` gives the shot for [the page of the
+All nine body types of a player have that bone. Some monsters do not have it, or have no vertex on it. Such a body gets
+the game's shot if it has one of the bones that the game looks at, and if the radius of its bounding sphere is at most
+1,250. Any other is seen whole, because the game's shot shows only a patch of its skin. In a few bodies a part far from
+the face hangs on the bone of the head, such as a long beard, so they come out small.
+
+`draw_portrait` of `scene::LevelScene` and of `scene::OverworldScene` draws the player or any other creature alone, with
+what it wears and holds, by a shot that it is given. `draws` says whether the scene has the creature to draw.
+`scene::portrait_on` gives the shot for either frame on a screen of a given size, with the field of view that the game
+has on that screen. `scene::figure_in` gives the shot for [the page of the
 gear](pages-collectors.md#the-worn-gear) and [Steam's equipment window](pages-steam.md#the-equipment-window). The player
 is drawn into a target of its own, a `render::OffscreenTarget` with the colour format of the frames, which gives it back
 as an image.
 
-`Ui::prepare` of the game program takes each of the two images that a part shows, before the render pass of a frame. It
-does so:
+`Ui::prepare` of the game program takes each of the two images of the player that a part shows, before the render pass
+of a frame. It does so:
 
 - when there is no image yet,
 - when what the scene draws the player dressed by (`Play::shown_dress`) is no longer what the image was taken of,

@@ -41,6 +41,7 @@
 #include "engine/ui/steam_message_box.h"
 #include "engine/ui/steam_notices.h"
 #include "engine/ui/steam_quest_log.h"
+#include "engine/ui/steam_target_frame.h"
 #include "engine/ui/steam_text_panel.h"
 #include "engine/ui/text_page.h"
 
@@ -439,6 +440,13 @@ private:
     std::optional<odl::ui::SteamBags::Press> pressed_bag(const Play& play, float x, float y, float width,
                                                          float height) const;
 
+    // In ui_target.cpp: Steam's frame of whom the player speaks to, or else has as its target.
+    void load_target_frame(const Game& game);
+    // Null for nobody.
+    const odl::simulation::Actor* in_the_target_frame(const Play& play) const;
+    void take_portrait_of_the_target(Play& play);
+    void add_target_frame(const Play& play, float width, float height);
+
     // In ui_hits.cpp: what shows the hits, the name of what the use key takes, and in Steam why an ability cannot be
     // used.
     void load_hits(const Game& game);
@@ -576,8 +584,8 @@ private:
     VkFormat colour_format_;
     std::unique_ptr<odl::render::OffscreenTarget> figure_target_;
     ImageOfThePlayer figure_;
-    // For the portrait of the player frame: what the play draws the player into, and the image of the frame's texture,
-    // which has the mask.
+    // For the portraits of the player frame and of the target frame: what the play draws a creature into, and the image
+    // of the frames' texture, which has the mask.
     odl::render::OffscreenTarget portrait_target_;
     // For the pictures of the saved games.
     odl::render::OffscreenTarget screenshots_;
@@ -654,6 +662,16 @@ private:
     std::optional<odl::ui::custom::BreathMeter> breath_meter_;
     // There in a game of Steam. It is of no role, as the Collector's Edition shows nothing of a cast.
     std::optional<odl::ui::SteamCastBar> steam_cast_bar_;
+    // There in a game of Steam, and of no role: the Collector's Edition has neither its art nor a target that lasts.
+    std::optional<odl::ui::SteamTargetFrame> steam_target_frame_;
+    // What its portrait was taken of.
+    struct PortraitOf {
+        std::uint32_t creature = 0;
+        std::size_t body_type = 0;
+
+        bool operator==(const PortraitOf&) const = default;
+    };
+    std::optional<PortraitOf> target_portrait_;
     // There in a game of Steam, and of no role: the install of the Collector's Edition does not have its art.
     std::optional<odl::ui::SteamActionBar> steam_action_bar_;
     struct UsedSlot {

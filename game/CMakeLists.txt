@@ -13,6 +13,7 @@ add_library(odl_game
     ui_quick_keys.cpp
     ui_quests.cpp
     ui_talk.cpp
+    ui_target.cpp
 )
 target_link_libraries(odl_game
     PUBLIC odl::scene odl::platform odl::assets odl::audio odl::camera odl::simulation odl::rules

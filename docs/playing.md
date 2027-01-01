@@ -120,6 +120,8 @@ Some things are on the screen without a window:
   the bags and the menu with its buttons.
 - Your hit points are in [the status bar](systems/ui/player-frame.md#the-status-bar) or, in Steam, [the player
   frame](systems/ui/player-frame.md#the-player-frame). The plain version is a line at the lower left.
+- In Steam, [the frame beside yours](systems/ui/hud.md#the-target-frame-here) shows whom you fight or speak to. The
+  colour of the level says how strong a foe is: green is weaker than you, yellow about as strong, and red stronger.
 - When you are dead you cannot save. Home loads your last quick save.
 - What an NPC says in passing is shown in [a box at the top](systems/ui/conversation.md#the-box-of-a-remark) until 2 seconds
   after it [has finished](systems/audio.md#speech).

@@ -2936,6 +2936,21 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait of the player is of
             if (!first) {
                 first = taken;
             }
+            // Of another creature in its turn, which leaves the player as it was.
+            const auto actors = std::as_const(play).simulation().actors();
+            const auto other = std::ranges::find_if(actors, [&](const auto& actor) {
+                return actor.is_seen() && play.draws(actor.creature.number);
+            });
+            REQUIRE(other != actors.end());
+            const auto of_the_other = portrait_target.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) {
+                    play.draw_portrait(commands, extent, scene::portrait_on(1280.0F, 1024.0F),
+                                       other->creature.number);
+                },
+                {0.0F, 0.0F, 0.0F, 1.0F});
+            CHECK(light_of(of_the_other, 31, 46, 67, 67) > 67 * 67 * 20);
+            CHECK(of_the_other.rgba != taken.rgba);
+            CHECK(!play.draws(1'000'000));
             // The same portrait wherever the player stands and whatever lights the place, but for the edges.
             std::size_t apart = 0;
             for (std::size_t i = 0; i < taken.rgba.size(); ++i) {
@@ -5739,6 +5754,75 @@ RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at onc
             show();
             CHECK(screen.light_over_the_heads() == 0);
         }
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene Steam's target frame is of the foe that the player has as its target "
+                  "or of the character that it speaks to, and a game of the Collector's Edition has none") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        SteamScreen screen(*graphics, root);
+        const auto& play = screen.play;
+        const bool is_steam_version = screen.game.install.is_steam_version();
+        const auto show = [&] {
+            screen.shown();
+            screen.ui.prepare(*play, screen.target.extent());
+        };
+        // Inside the ring, and of the bar of the hit points.
+        const auto light_of_the_portrait = [&] { return screen.light_in(510.0F, 56.0F, 556.0F, 102.0F); };
+        const auto light_of_the_bar = [&] { return screen.light_in(325.0F, 70.0F, 477.0F, 80.0F); };
+        show();
+        CHECK(light_of_the_bar() == 0);
+
+        // The goblins at the sewer gate, which attack.
+        const auto at_the_start = play->save();
+        auto before_the_gate = at_the_start;
+        before_the_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        before_the_gate.players.front().character->hit_points = 30000;
+        before_the_gate.flags.push_back({0, 7, 1});
+        play->load(before_the_gate);
+        const auto& simulation = std::as_const(*play).simulation();
+        for (int i = 0; i < 3600 && simulation.target() == nullptr; ++i) {
+            strike_at_the_nearest(*play, 20);
+        }
+        const auto* target = simulation.target();
+        REQUIRE(target != nullptr);
+        CHECK((light_of_the_bar() > 0) == is_steam_version);
+        const int without_a_portrait = light_of_the_portrait();
+        screen.ui.prepare(*play, screen.target.extent());
+        const int of_the_foe = light_of_the_portrait();
+        CHECK((of_the_foe > without_a_portrait + 23 * 23 * 20) == is_steam_version);
+        // Loaded skins have the portrait taken again.
+        screen.ui.set_skins(screen.game, {.skin = {}, .parts = {{data::UiRole::Vitals, data::UiSkin::Plain}}});
+        CHECK(light_of_the_portrait() == without_a_portrait);
+        screen.ui.prepare(*play, screen.target.extent());
+        CHECK(light_of_the_portrait() == of_the_foe);
+        screen.ui.set_skins(screen.game, {});
+        if (is_steam_version) {
+            CHECK(play->clear_target());
+            CHECK(light_of_the_bar() == 0);
+        }
+
+        play->load(at_the_start);
+        stand_before(*play, 37);
+        show();
+        play->use_what_is_ahead();
+        show();
+        REQUIRE(play->talk() != nullptr);
+        show();
+        CHECK((light_of_the_bar() > 0) == is_steam_version);
+        const int of_the_speaker = light_of_the_portrait();
+        CHECK((of_the_speaker > 23 * 23 * 20) == is_steam_version);
+        CHECK((of_the_speaker != of_the_foe) == is_steam_version);
+        play->end_talk();
+        show();
+        CHECK(light_of_the_bar() == 0);
         CHECK(graphics->validation_messages() == 0);
     }
 }

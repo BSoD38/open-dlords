@@ -32,9 +32,12 @@ struct PlayerFrame {
     // The icon of class `number`, from 1, in the texture of `class_icons_file`.
     static Rect class_icon(std::size_t number);
     // What the frame shows of `portrait_image`, the square image of 128 pixels that the game takes of a player: the
-    // part behind its ring, through the round mask that is in `frame_art`, the image of `texture_file`. Its
-    // colours are multiplied by its alpha. Throws std::invalid_argument for an image that is too small.
-    static formats::Image shown_portrait(const formats::Image& portrait_image, const formats::Image& frame_art);
+    // part behind its ring, from `first_row` down, through the round mask that is in `frame_art`, the image of
+    // `texture_file`. Its colours are multiplied by its alpha. Throws std::invalid_argument for an image that is too
+    // small.
+    static constexpr std::uint32_t first_portrait_row = 46;
+    static formats::Image shown_portrait(const formats::Image& portrait_image, const formats::Image& frame_art,
+                                         std::uint32_t first_row = first_portrait_row);
 
     struct Player {
         // Each byte is a character code of the game.

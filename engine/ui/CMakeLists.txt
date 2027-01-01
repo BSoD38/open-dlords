@@ -9,7 +9,7 @@ odl_module(ui
         steam_classes.cpp steam_combat_text.cpp steam_conversation.cpp steam_equipment.cpp
         steam_game_menu.cpp steam_lock_screen.cpp steam_loot_window.cpp
         steam_message_box.cpp steam_name_box.cpp steam_notices.cpp steam_quest_log.cpp
-        steam_text_panel.cpp text.cpp text_page.cpp typed_name.cpp
+        steam_target_frame.cpp steam_text_panel.cpp text.cpp text_page.cpp typed_name.cpp
 )
 
 # As a system header, so that its code is not held to this project's warnings.

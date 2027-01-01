@@ -397,6 +397,7 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
         using ui::SteamCastBar;
         steam_cast_bar_ = SteamCastBar{.texture = art(game, SteamCastBar::texture_file, ui::Transparency::Alpha),
                                        .name_font = atlas_font(game, SteamCastBar::name_font_number, true)};
+        load_target_frame(game);
         load_action_bar(game);
     } else {
         load_quick_keys(game);
@@ -494,6 +495,7 @@ void Ui::advance(float seconds, const Play& play) {
 }
 
 void Ui::prepare(Play& play, VkExtent2D screen) {
+    take_portrait_of_the_target(play);
     // shortcut: an image is stale by what the scene dresses the player by alone; when its model can change otherwise
     // (another player, another shape), have the scenes say when they rebuild it.
     const auto* dress = play.shown_dress();
@@ -592,6 +594,7 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
                             .max_breath = with_breath ? play.max_breath() : 0},
                            static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
+    add_target_frame(play, static_cast<float>(extent.width), static_cast<float>(extent.height));
     if (compass_ && compass_shown_) {
         compass_->add(sprites_, play.player().movement.heading(), static_cast<float>(extent.width),
                       static_cast<float>(extent.height));

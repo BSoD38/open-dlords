@@ -287,7 +287,8 @@ lines with who said them. `Play::Talk` has the topics and the replies of the win
 A conversation is in the window of the version in play, `ui::ConversationPage` or `ui::SteamConversation`, with the
 panel of what was said. A game of Steam can also have those of the Collector's Edition. What the two share is in
 `engine/ui/conversation.h`: which topics are in view, and how what was said is split into rows. The plain window has the
-text, and the topics or the replies as buttons.
+text, and the topics or the replies as buttons. In a game of Steam [the target
+frame](hud.md#the-target-frame-here) shows who speaks, whichever of the windows is used.
 
 A remark is in the box of the version in play, `ui::RemarkBox` or `ui::SteamRemarkBox`. A game of Steam can also have
 the box of the Collector's Edition, and a game of the Collector's Edition that of Steam with [the folders of both
@@ -306,7 +307,6 @@ Differences from the game:
 
 - The lines of `setpcdata` do not appear, as the instruction does nothing yet. An `@` does not begin a row.
 - The mouse wheel scrolls the topics.
-- The portrait of the speaker is missing in Steam, as [the target frame](hud.md#the-target-frame-of-steam) is.
 - The keys that scroll the page of the Collector's Edition and end the conversation are always W, S, the arrows, Space,
   0 of the keypad and Shift, also when the player has set others in `settings.json`. They do nothing in the window of
   Steam, whatever the rules are.

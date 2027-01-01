@@ -2,7 +2,7 @@
 
 #include "engine/formats/text.h"
 #include "engine/ui/art.h"
-#include "engine/ui/steam_layout.h"
+#include "engine/ui/steam_frame.h"
 
 #include <algorithm>
 #include <cmath>
@@ -25,17 +25,10 @@ constexpr Piece frame{{9.0F, 5.0F, 275.0F, 121.0F}, 12.0F, 16.0F};
 constexpr Piece hit_point_bar{{328.0F, 41.0F, 152.0F, 10.0F}, 113.0F, 70.0F};
 constexpr Piece mana_bar{{328.0F, 55.0F, 152.0F, 10.0F}, 113.0F, 84.0F};
 constexpr Piece experience_bar{{328.0F, 158.0F, 38.0F, 11.0F}, 37.0F, 117.0F};
-// The icons are in a row that ends at `icons_end`, each `between_icons` to the left of the one before.
-constexpr Rect poison_icon{455.0F, 160.0F, 13.0F, 18.0F};
-constexpr Rect fear_icon{410.0F, 160.0F, 17.0F, 17.0F};
 constexpr float icons_end = 259.0F;
-constexpr float icons_y = 73.0F;
-constexpr float between_icons = 3.0F;
 // Where the middle of each text is across, and the line that its glyphs stand on.
 constexpr float name_x = 187.0F;
-constexpr float name_y = 61.0F;
 constexpr float level_x = 54.0F;
-constexpr float level_y = 125.0F;
 // The icon of a class is drawn at `class_icon_scale` of its size.
 constexpr float class_icon_x = 75.0F;
 constexpr float class_icon_y = 94.0F;
@@ -44,11 +37,10 @@ constexpr float class_icon_scale = 0.66F;
 // `breath_inset` narrower on each side, and in two columns beside that one, which end `breath_inset` above the lower
 // edge and reach no higher than `breath_inset` below the upper one.
 constexpr Rect portrait_place{23.0F, 46.0F, 67.0F, 67.0F};
-// The top left corners of what the frame shows of the portrait of a player, and of the mask in the frame's texture.
-// Both are as large as the place of the portrait.
+// The left edge of what the frame shows of the portrait of a player, and the top left corner of the mask in the frame's
+// texture. Both are as large as the place of the portrait.
 constexpr std::uint32_t portrait_side = 67;
 constexpr std::uint32_t shown_from_x = 31;
-constexpr std::uint32_t shown_from_y = 46;
 constexpr std::uint32_t mask_x = 330;
 constexpr std::uint32_t mask_y = 75;
 constexpr float breath_inset = 8.0F;
@@ -106,19 +98,20 @@ Rect PlayerFrame::class_icon(std::size_t number) {
             320.0F + step * static_cast<float>((number - 1) / in_a_row), 52.0F, 52.0F};
 }
 
-formats::Image PlayerFrame::shown_portrait(const formats::Image& portrait_image, const formats::Image& frame_art) {
+formats::Image PlayerFrame::shown_portrait(const formats::Image& portrait_image, const formats::Image& frame_art,
+                                           std::uint32_t first_row) {
     const auto has = [](const formats::Image& image, std::uint32_t x, std::uint32_t y) {
         return image.width >= x + portrait_side && image.height >= y + portrait_side &&
                image.rgba.size() == std::size_t{image.width} * image.height * 4;
     };
-    if (!has(portrait_image, shown_from_x, shown_from_y) || !has(frame_art, mask_x, mask_y)) {
+    if (!has(portrait_image, shown_from_x, first_row) || !has(frame_art, mask_x, mask_y)) {
         throw std::invalid_argument("ui: an image is too small for the portrait of the player frame");
     }
     formats::Image shown{portrait_side, portrait_side, true, {}};
     shown.rgba.reserve(std::size_t{portrait_side} * portrait_side * 4);
     for (std::uint32_t y = 0; y < portrait_side; ++y) {
         const auto* colours =
-            &portrait_image.rgba[(std::size_t{shown_from_y + y} * portrait_image.width + shown_from_x) * 4];
+            &portrait_image.rgba[(std::size_t{first_row + y} * portrait_image.width + shown_from_x) * 4];
         const auto* mask = &frame_art.rgba[(std::size_t{mask_y + y} * frame_art.width + mask_x) * 4];
         for (std::uint32_t x = 0; x < portrait_side; ++x) {
             shown.rgba.insert(shown.rgba.end(), colours + x * 4, colours + x * 4 + 3);
@@ -131,44 +124,22 @@ formats::Image PlayerFrame::shown_portrait(const formats::Image& portrait_image,
 
 void PlayerFrame::add(std::vector<Sprite>& sprites, const Player& player, float screen_width,
                       float screen_height) const {
-    // This part is at the left edge of the screen.
-    const SteamLayout layout(screen_width, screen_height);
-    const float across = layout.across;
-    const float down = layout.down;
-    // `source` with its top left corner at `x`, `y` of the layout. Each side of its rectangle on the screen is
-    // rounded by itself.
-    const auto put_of = [&](const Texture& from, const Rect& source, float x, float y) {
-        sprites.push_back({from.number,
-                           source,
-                           {std::round(x * across), std::round(y * down), std::round(source.width * across),
-                            std::round(source.height * down)},
-                           Filter::Linear});
-    };
-    const auto put = [&](const Rect& source, float x, float y) { put_of(texture, source, x, y); };
+    const auto layout = steam_frame::layout_at_the_left(screen_width, screen_height);
+    const SteamCanvas canvas(sprites, layout);
     const auto bar = [&](const Piece& piece, std::int64_t part, std::int64_t all) {
-        const auto full = static_cast<std::int64_t>(piece.source.width);
-        const auto filled = all > 0 ? std::min(full * part / all, full) : 0;
-        if (filled > 0) {
-            put({piece.source.x, piece.source.y, static_cast<float>(filled), piece.source.height}, piece.x, piece.y);
-        }
-    };
-    float end = icons_end;
-    const auto icon = [&](const Rect& source) {
-        put(source, end - source.width, icons_y);
-        end -= source.width + between_icons;
+        steam_frame::put_bar(canvas, texture, piece.source, piece.x, piece.y, part, all);
     };
     const auto water = [&](float x, float y, float width, float height) {
         sprites.push_back({white.number,
                            {0.0F, 0.0F, 1.0F, 1.0F},
-                           {std::round(x * across), std::round(y * down), std::round(width * across),
-                            std::round(height * down)},
+                           layout.on_screen({x, y, width, height}),
                            Filter::Nearest,
                            breath_colour});
     };
 
     if (portrait.width > 0.0F) {
-        put_of(portrait, {0.0F, 0.0F, portrait_place.width, portrait_place.height}, portrait_place.x,
-               portrait_place.y);
+        canvas.put(portrait.number, {0.0F, 0.0F, portrait_place.width, portrait_place.height}, portrait_place.x,
+                   portrait_place.y);
     }
     if (player.max_breath > 0) {
         const auto rows = static_cast<std::int64_t>(portrait_place.height);
@@ -186,33 +157,21 @@ void PlayerFrame::add(std::vector<Sprite>& sprites, const Player& player, float 
             }
         }
     }
-    put(frame.source, frame.x, frame.y);
+    canvas.put(texture.number, frame.source, frame.x, frame.y);
     bar(hit_point_bar, player.hit_points, player.max_hit_points);
     bar(mana_bar, player.mana, player.max_mana);
     bar(experience_bar, std::int64_t{player.experience} - player.experience_of_level,
         std::int64_t{player.experience_of_next_level} - player.experience_of_level);
-    if (player.poisoned) {
-        icon(poison_icon);
-    }
-    if (player.afraid) {
-        icon(fear_icon);
-    }
-    // A line of white text with its middle at `x` of the layout, by a half of its width that is a whole number.
-    const auto centred = [&](const Font& font, std::string_view text, float x, float y) {
-        const float left = x - std::trunc(width_of(font, text) / 2.0F);
-        add_text(sprites, font, text, left * across, y * down, {1.0F, 1.0F, 1.0F, 1.0F}, {across, down});
-    };
-    centred(name_font, shown_name(player.name), name_x, name_y);
-    centred(level_font, std::to_string(player.level), level_x, level_y);
+    steam_frame::put_icons(canvas, texture, icons_end, player.poisoned, player.afraid);
+    canvas.write_centred(name_font, shown_name(player.name), name_x, steam_frame::name_line);
+    canvas.write_centred(level_font, std::to_string(player.level), level_x, steam_frame::level_line);
     if (const int shown = shown_class(player.classes); shown > 0) {
         const auto source = class_icon(static_cast<std::size_t>(shown));
         // The size on the screen is rounded as that of every piece, and then scaled and cut to a whole number.
-        sprites.push_back({class_icons.number,
-                           source,
-                           {std::round(class_icon_x * across), std::round(class_icon_y * down),
-                            std::trunc(std::round(source.width * across) * class_icon_scale),
-                            std::trunc(std::round(source.height * down) * class_icon_scale)},
-                           Filter::Linear});
+        auto place = layout.on_screen({class_icon_x, class_icon_y, source.width, source.height});
+        place.width = std::trunc(place.width * class_icon_scale);
+        place.height = std::trunc(place.height * class_icon_scale);
+        sprites.push_back({class_icons.number, source, place, Filter::Linear});
     }
 }
 

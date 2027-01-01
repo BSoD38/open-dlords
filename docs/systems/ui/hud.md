@@ -96,7 +96,7 @@ edge of the screen:
 | Piece | Record | Source | Place |
 |---|---|---|---|
 | Portrait, 67 × 67 from 31, 36 of its image of 128 × 128, through the round mask | 78, the mask | 330, 75 | 500, 46 |
-| [The breath](player-frame.md#the-breath-meter-of-steam), with an inset of 6 (`00503890`) | | | Over the portrait |
+| [The breath](player-frame.md#the-breath-meter-of-steam), with an inset of 6 (`00503890`) | | | Over the portrait, for another player only |
 | Frame of a creature with an NPC record, with a crest | 75 | 9, 275, 275 × 120 | 303, 16 |
 | Frame of any other creature | 74 | 22, 156, 262 × 102 | 315, 34 |
 | Hit points | 76 | 328, 41, 152 × 10 | 325, 70 |
@@ -107,6 +107,9 @@ edge of the screen:
 | Level | | By the table below | Centred on 532 with an NPC record, else on 531, line 125 |
 
 - **Bars** show the left part of the source, width × value / maximum rounded down. Nothing is drawn below one pixel.
+- **The bar of the mana is always full**, except for another player. A monster or an NPC gets 100 mana for each of its
+  levels when it is made (`004a8340`), and nothing takes any of it. At level 0 there is no bar.
+- **The name** is that of the creature's record, or `It` (3000) for a creature without one (`004213f0`).
 - The frame has **no numbers of the hit points or the mana**, no bar of experience and no icon of a class.
 - **The portrait** is taken when the target, or the shape of its body, is not the same as the last (`0044b950`). It is
   taken [as that of the player is](player-frame.md#the-portrait-on-the-player-frame).
@@ -323,7 +326,9 @@ player on the minimap and the dots of the others (steam `00477930`, from `00477e
 ## What this engine does
 
 [The compass](#the-compass-here) shows in a game of the Collector's Edition, and in a game of Steam if the player asks
-for it. So does [the name of what is ahead](#the-name-of-what-is-ahead-here). Of the rest of this page, only [the pointer](#the-pointer-here) and the rules of [the target](#the-target-here) are built.
+for it. So does [the name of what is ahead](#the-name-of-what-is-ahead-here). A game of Steam has [the target
+frame](#the-target-frame-here). Of the rest of this page, [the pointer](#the-pointer-here) and the rules of [the
+target](#the-target-here) are built. The marks over the target and the tooltip are not.
 
 `Play::what_is_ahead` says what the use key takes now, for the heading that the use gives the player.
 `Simulation::what_is_ahead` chooses it by [the rules of the game](../scene-logic.md#using-a-prop). Three things differ
@@ -352,13 +357,40 @@ far the player makes out a hidden prop.
 ### The target here
 
 `Simulation::target` is the creature that the player has as its target, or null. The creature's `life` says whether it
-is an ally, and its state has its hit points. In a game of the Collector's Edition the target is the foe ahead. Nothing
-draws the target yet, and no click sets or clears it.
+is an ally, and its state has its hit points. In a game of the Collector's Edition the target is the foe ahead. No
+click sets or clears the target yet.
 
 Escape opens [the menu](menus.md#the-menu-in-play-here) when there is no target to clear.
 
 Not as in the game: the game picks whom a swing may meet as the swing starts, and prefers that creature as the attack
 lands (`004389d0`, `0042b0d0`). This engine only prefers the target.
+
+### The target frame here
+
+During a conversation the frame shows the character that the player speaks to. Otherwise it shows the target, and
+without a target there is no frame. `ui::SteamTargetFrame` (`engine/ui/steam_target_frame.h`) draws it with the pieces,
+the places and the rules [above](#the-target-frame-of-steam). What it has in common with [the player
+frame](player-frame.md#the-player-frame) is in `engine/ui/steam_frame.h`: how the layout is kept at the left, a bar, and
+the two icons. `game/ui_target.cpp` finds the creature and takes its portrait.
+
+- **The portrait** is taken before a frame is drawn, when the creature or its body type is not the same as at the last
+  portrait. It is a still: [the shot of the player frame](player-frame.md#the-portrait), for the rows that this frame
+  shows. Taking it loads nothing, because the scene already has the models of what it draws.
+- **Without a portrait the ring is empty.** That is so for a creature that the scene does not draw yet, as its models
+  are still being loaded. The portrait is taken as soon as the scene draws the creature.
+- **Every game of Steam has the frame, and it belongs to no role**, like [the cast
+  bar](quick-slots.md#the-cast-bar-of-steam-here). Nothing could take its place: the Collector's Edition shows its foe
+  only for a second after a hit, and its install does not have the art.
+- **A Steam game with the status bar of the Collector's Edition** has both at the top left. On a screen of 1,280 ×
+  1,024 the right end of that bar is under the frame of an NPC by 12 pixels. On a screen of 4:3 or wider the two do not
+  touch.
+
+Not as in the game:
+
+- The portrait is the same on a screen of any size, and every head fits into it. A body without a head is seen whole,
+  where the camera of the game would show a patch of its skin.
+- What the creature wears is as it was when the portrait was taken. A change of it does not take the portrait again.
+- There is no breath, because there are no other players, and no frame of a shopkeeper, because there is no shop yet.
 
 ### The compass here
 
@@ -392,6 +424,10 @@ an item that it holds.
 
 ## Open points
 
+- Steam: whose portrait the frame has in a conversation. The frame has the name, the level and the bars of the speaker.
+  But the portrait is taken only for the target (`0044b950`), and an NPC that is not provoked is dropped as the target
+  before the portrait is taken. No routine was found that takes the portrait of a speaker. This engine shows the
+  speaker.
 - Steam: where three more routines, `004530d0`, `0050b8a0` and `005078a0`, put the pointer. They were not read whole.
 - Whether a saved game of either version keeps the target. Nothing was seen that does.
 - Neither game was watched: the gleam at a press and the size on a large screen are from the code and the files.
