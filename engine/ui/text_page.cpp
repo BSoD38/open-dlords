@@ -102,10 +102,14 @@ void TextPage::add(std::vector<Sprite>& sprites, const State& state, const ItemF
     }
 }
 
-bool TextPage::is_on_the_cross(const State& state, float x, float y, float screen_width, float screen_height) const {
+Rect TextPage::cross_place(const State& state, float screen_width, float screen_height) const {
     const CollectorsLayout screen(screen_width, screen_height);
-    return contains(place_of_the_cross(cross, layout_of(*this, state, screen).frame), x / screen.scale,
-                    y / screen.scale);
+    const auto place = place_of_the_cross(cross, layout_of(*this, state, screen).frame);
+    return {place.x * screen.scale, place.y * screen.scale, place.width * screen.scale, place.height * screen.scale};
+}
+
+bool TextPage::is_on_the_cross(const State& state, float x, float y, float screen_width, float screen_height) const {
+    return contains(cross_place(state, screen_width, screen_height), x, y);
 }
 
 std::size_t TextPage::max_scroll(const State& state) const {

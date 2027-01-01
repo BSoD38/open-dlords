@@ -4470,6 +4470,10 @@ TEST_CASE("game data: in a game of Steam the window of a body gives what the pla
         CHECK(screen.shown() == 0);
         CHECK(ui.is_open());
         CHECK(light_of_the_window() > 10000);
+        const auto cursor = ui.cursor_place(*play, {1280, 1024});
+        REQUIRE(cursor.has_value());
+        CHECK(cursor->x == 790.0F);
+        CHECK(cursor->y == 512.0F);
 
         // The description of an item is above it.
         const auto on_row = [](std::size_t row) {
@@ -4507,12 +4511,14 @@ TEST_CASE("game data: in a game of Steam the window of a body gives what the pla
         const auto under_the_window = screen.middle_of(PackSlot::Armour);
         screen.press(Button::Left, under_the_window);
         CHECK(screen.light_on_the_pointer() == 0);
+        CHECK(!ui.hides_the_cursor(*play));
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
         CHECK(play->searched() == nullptr);
         CHECK(screen.shown() == 0);
         CHECK(ui.is_open());
         screen.press(Button::Left, under_the_window);
         CHECK(screen.light_on_the_pointer() > 0);
+        CHECK(ui.hides_the_cursor(*play));
 
         play->use_what_is_ahead();
         CHECK(screen.shown() == 0);

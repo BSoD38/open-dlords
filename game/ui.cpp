@@ -911,6 +911,7 @@ void Ui::show_character_creation(Play& play) {
         auto choice = choice_;
         choice.name = name_.front() != '\0' ? name_.data() : play.character().name;
         choice.is_female = choice.is_female && has_female(choice.race);
+        before_a_new_game_();
         play.play_as(choice);
         windows_.close();
     }

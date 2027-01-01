@@ -169,6 +169,13 @@ public:
     void set_skins(const Game& game, odl::data::UiChoice skins);
     // Whether the compass is there, in the skin that has one: the option `compass` of the settings.
     void set_compass(bool shown) { compass_shown_ = shown; }
+    // `loading` is called before the window for a new character starts its game, which takes a while.
+    void set_before_a_new_game(std::function<void()> loading) { before_a_new_game_ = std::move(loading); }
+    // In ui_cursor.cpp. Where the game puts the cursor as it frees the mouse for what is open, in pixels of a screen of
+    // `screen`. Nothing where it leaves the cursor alone.
+    std::optional<SDL_FPoint> cursor_place(const Play& play, VkExtent2D screen) const;
+    // Whether the icon of what the pointer holds is in the place of the cursor.
+    bool hides_the_cursor(const Play& play) const;
     // Lays out the debug window that Pause opens, which offers the display, the volumes, the fixes, the rules and the
     // skins of `settings`, the compass, and the cone over the target.
     // Returns the settings that the player has changed, if any. `window` is on the display whose modes it lists.
@@ -240,6 +247,8 @@ private:
     void load_steam_bags(const Game& game);
     void add_steam_bags(const Play& play, float width, float height);
     void describe_steam_bag(const Play& play, float width, float height);
+    // Of what the pointer holds.
+    std::optional<odl::ui::Region> held_icon(const Play& play) const;
     // Adds what the pointer holds, over all pages.
     void add_held_item(const Play& play, float width, float height);
     // Returns true for an event that the bags or the equipment window take from what is under them.
@@ -568,6 +577,7 @@ private:
     Menu menu_;
     bool quits_ = false;
     std::optional<std::filesystem::path> chosen_save_;
+    std::function<void()> before_a_new_game_ = [] {};
     UiSounds sounds_{steam_version_};
     std::minstd_rand random_{std::random_device{}()};
     std::int32_t offered_sound_ = 25;

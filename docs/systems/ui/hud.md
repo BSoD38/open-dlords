@@ -294,14 +294,17 @@ last one closes, the mouse turns the player again.
 
 ### Where the pointer appears
 
-A page puts the pointer near what the player is likely to press. Going from one page to another leaves the pointer where
-it is (1.5C `006a3628`).
+A page puts the pointer near what the player is likely to press. Steam leaves the pointer where it is when the player
+goes from one page to another (`007dab10`). In the Collector's Edition only the conversation, the pack and the new
+character do that (`006a3628`), and the other pages put it in its place each time they open.
 
 | Collector's Edition | Place |
 |---|---|
 | Conversation (`0043e300`) | 48 inside the right edge of the page, 72 below its top |
 | Lock (`0043f9c0`) | W / 2, H − 128 |
 | Pack (`004dd550`) | W − 48, H / 2 |
+| Pack with the worn gear beside it (`004e3480`) | 3 × W / 4 − 100, H / 2 |
+| Character (`004ec760`) | The middle of the screen |
 | Letter (`004e7750`) | W / 2 + 184, 64 below the text |
 | Quest log (`004e8100`) | W / 2 + 232, 64 below its height |
 | Heraldry (`004e8380`) | 140 from the left edge of the page, 55 below its top |
@@ -312,6 +315,9 @@ it is (1.5C `006a3628`).
 | Steam version | Place |
 |---|---|
 | Any window in play that frees the pointer, and the moon bridge (`00453d80` at `00455f78`, `0050c740`) | 150 pixels of the layout to the right of the middle |
+| Lock (`004530d0`) | The same |
+| Menu in play, and the screen that loads a game (`0050b8a0`) | 621, 373, in pixels of the screen |
+| Options (`005078a0`) | 290, 376, in pixels of the screen, and 340 further to the right on the second page |
 | New character, and after loading (`004f6620`, `004563f0`) | The middle of the screen |
 | Main menu (`0045a210`) | 200 pixels of the layout below the middle |
 
@@ -448,13 +454,18 @@ Without the files, or with files that make no sense, the pointer of the system s
 
 - **The arrowhead** shows while a window has the mouse, also over the plain windows, with the loop and the gleam of the
   game.
-- **The hourglass** shows while the program starts and while a saved game from the list loads.
-  It stands still, as nothing is drawn meanwhile.
+- **The hourglass** shows while the program starts, while the game of a new character begins and while a saved game
+  loads. It stands still, as nothing is drawn meanwhile.
 - **The size of the pointer** is 32 × 32 times the height of the screen over 600, rounded down and at least 1, with each
   texel a square of pixels. In the game the pointer does not grow.
 
-Not as in the game: no page gives the pointer a place, the pointer can leave the window, and it shows over the icon of
-an item that it holds.
+- **The icon of what the pointer holds** is in the place of the pointer, but not over a plain window or the message box.
+- **A window that frees the mouse** puts the pointer where the game does (`Ui::cursor_place`, by [the two
+  tables](#where-the-pointer-appears)). A plain window of the Collector's Edition leaves it where the window system has
+  it. On Wayland a program may not move the pointer everywhere, so nothing depends on its place.
+
+Not as in the game: the pointer can leave the window, going from one page to another never moves it, and the places of
+the menu of Steam grow with the screen.
 
 ## Open points
 
@@ -462,6 +473,5 @@ an item that it holds.
   But the portrait is taken only for the target (`0044b950`), and an NPC that is not provoked is dropped as the target
   before the portrait is taken. No routine was found that takes the portrait of a speaker. This engine shows the
   speaker.
-- Steam: where three more routines, `004530d0`, `0050b8a0` and `005078a0`, put the pointer. They were not read whole.
 - Whether a saved game of either version keeps the target. Nothing was seen that does.
 - Neither game was watched: the gleam at a press and the size on a large screen are from the code and the files.

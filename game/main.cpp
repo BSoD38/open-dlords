@@ -227,8 +227,13 @@ int play(const Options& options) {
         or_say_why_not([&] { window.resize(size_of(settings.display), true); });
     }
     auto pointers = read_pointers(game.install);
+    // Whether a window has the mouse cursor. Otherwise the mouse turns the player. Empty until the next frame sets it.
+    std::optional<bool> mouse_is_free;
     const auto show_hourglass = [&] {
         if (pointers) {
+            SDL_SetWindowRelativeMouseMode(window.handle, false);
+            mouse_is_free.reset();
+            SDL_ShowCursor();
             pointers->hourglass.advance(0.0F, window.handle);
             // Sends the cursor to the window system before the program is busy.
             SDL_PumpEvents();
@@ -255,11 +260,13 @@ int play(const Options& options) {
     ui.set_compass(settings.options.compass);
     play.show_target_cone(settings.options.target_cone);
     ui.keep_saves_in(saves, report);
+    ui.set_before_a_new_game(show_hourglass);
     play.set_on_leaving_a_segment([&] { ui.autosave(play); });
     if (!start.save) {
         ui.create_character();
     }
     const auto load = [&](const std::filesystem::path& file) {
+        show_hourglass();
         or_say_why_not(
             [&] {
                 play.load(saved_in(file, game));
@@ -267,8 +274,6 @@ int play(const Options& options) {
             },
             [&](const std::exception& error) { ui.tell_not_loaded(file, error); });
     };
-    // True while a window has the mouse cursor. Otherwise the mouse turns the player.
-    bool mouse_is_free = true;
     bool types = false;
 
     std::uint64_t shown = 0;
@@ -389,12 +394,18 @@ int play(const Options& options) {
             game_audio.play_sound(number, audio::Bus::Interface);
         }
         if (const auto file = ui.take_chosen_save()) {
-            show_hourglass();
             load(*file);
         }
         if (std::exchange(mouse_is_free, ui.is_open()) != ui.is_open()) {
-            SDL_SetWindowRelativeMouseMode(window.handle, !mouse_is_free);
+            SDL_SetWindowRelativeMouseMode(window.handle, !ui.is_open());
             controls.let_go();
+            if (const auto place = ui.cursor_place(play, target.extent()); place && ui.is_open()) {
+                const float density = SDL_GetWindowPixelDensity(window.handle);
+                SDL_WarpMouseInWindow(window.handle, place->x / density, place->y / density);
+            }
+        }
+        if (pointers) {
+            ui.hides_the_cursor(play) ? SDL_HideCursor() : SDL_ShowCursor();
         }
         if (std::exchange(types, ui.types_a_name()) != ui.types_a_name()) {
             types ? SDL_StartTextInput(window.handle) : SDL_StopTextInput(window.handle);

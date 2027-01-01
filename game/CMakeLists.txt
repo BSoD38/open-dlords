@@ -5,6 +5,7 @@ add_library(odl_game
     surrounding_sounds.cpp
     ui.cpp
     ui_action_bar.cpp
+    ui_cursor.cpp
     ui_hits.cpp
     ui_loot.cpp
     ui_menu.cpp

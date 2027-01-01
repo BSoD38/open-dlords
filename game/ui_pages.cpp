@@ -1033,14 +1033,17 @@ void Ui::press_the_steam_equipment(const ui::SteamEquipment::Spot& spot, Play& p
     }
 }
 
-void Ui::add_held_item(const Play& play, float width, float height) {
+std::optional<ui::Region> Ui::held_icon(const Play& play) const {
+    if (held_item_.kit() && steam_bags_) {
+        return ui::Region{steam_bags_->mending.number, ui::SteamBags::mending_source};
+    }
     const auto held = held_item_.item();
     const auto place = held ? play.character().place_in(*held) : std::nullopt;
-    auto shown = item_icon(place ? play.character().carried[*place].item : held_item_.quick_item());
-    if (held_item_.kit() && steam_bags_) {
-        shown = {steam_bags_->mending.number, ui::SteamBags::mending_source};
-    }
-    if (shown) {
+    return item_icon(place ? play.character().carried[*place].item : held_item_.quick_item());
+}
+
+void Ui::add_held_item(const Play& play, float width, float height) {
+    if (const auto shown = held_icon(play)) {
         ui::add_on_the_pointer(sprites_, *shown, pointer_.x, pointer_.y, width, height);
     }
 }
