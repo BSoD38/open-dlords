@@ -336,12 +336,14 @@ is built in this phase at the latest.
       which triggers have fired, how far each script has come
       ([formats/engine-saves.md](formats/engine-saves.md#what-became-of-a-segment))
 - [ ] The rest of a saved game, as the engine comes to have it: the NPCs and what they
-      carry, a list of saved games. The player that is played is in it with what it is, has
-      and knows
-      ([formats/engine-saves.md](formats/engine-saves.md#the-character-of-a-player))
+      carry. The player that is played is in it with what it is, has and knows
+      ([formats/engine-saves.md](formats/engine-saves.md#the-character-of-a-player)). Each
+      character has saved games of its own, with a name, a time and a screenshot
+      ([formats/engine-saves.md](formats/engine-saves.md#the-files-of-the-saved-games)). Left:
+      saving under a name, which waits for the menu in play, and an autosave
 - [ ] Script VM, dialogue, quests, inventory. The NPCs talk with the player that is played:
       messages, questions and their replies, topics, items and gold given and taken, quest values,
-      and what a script asks about another creature, without the notice of the gold
+      and what a script asks about another creature
       ([systems/npc-scripts.md](systems/npc-scripts.md#what-the-code-here-does)). With that the
       opening runs from the messenger to the sewer under Fargrove. A new character has the kit of
       its class ([systems/character-growth.md](systems/character-growth.md#the-kit)). The goblins on
@@ -352,8 +354,8 @@ is built in this phase at the latest.
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-player-wears-and-holds))
 - [ ] The rest of what the scripts of the NPCs do. An instruction that the engine does not have is
       passed over and a function that it does not have gives 0, both without a word, so a quest can
-      take the wrong turn unnoticed. Left: the experience, the attributes and the heraldries that a
-      script gives, and how it heals its NPC; further classes; the topics that it turns on and off;
+      take the wrong turn unnoticed. Left: the attributes and the heraldries that a
+      script gives, and how it heals its NPC; further classes;
       the flags and the timers of the world; what an NPC puts on, which way it turns at once, and
       the props that it moves; whether a player is in a fight or in a given level; and the riddle of
       script 84. Trade waits for the shop, and the choice of a heraldry for its screen
@@ -387,9 +389,11 @@ is built in this phase at the latest.
 - [x] Putting on, taking off and changing what is worn, the weapon in the hand and the stance with a
       bow, what worn items add to a fight, and the potions of health and mana
       ([systems/inventory.md](systems/inventory.md#what-the-code-here-does))
-- [ ] The rest of using what is carried: revival, ammunition, and the quick slots. Potions, cures,
-      scrolls, crystals, runes, reagents and the spells that gear holds work
-      ([systems/spells.md](systems/spells.md#what-the-code-here-does))
+- [ ] The rest of using what is carried: revival, ammunition, and a place where the player sees and
+      fills the quick slots. Their keys work, and potions, cures, scrolls, crystals, runes, reagents
+      and the spells that gear holds do
+      ([systems/spells.md](systems/spells.md#what-the-code-here-does),
+      [systems/ui-quick-slots.md](systems/ui-quick-slots.md#what-the-code-here-does))
 - [ ] What picking an item up brings besides the item: its text, and items that fly to where they fall
       ([systems/treasure.md](systems/treasure.md#what-the-code-here-does))
 - [x] The [make of a find](systems/treasure.md#how-a-find-is-made) in the Steam release, and the
@@ -427,21 +431,30 @@ is built in this phase at the latest.
       ([systems/random-encounters.md](systems/random-encounters.md#what-the-code-here-does))
 - [ ] The rest of what events do: the film at the end
       ([systems/event-instructions.md](systems/event-instructions.md#what-the-code-here-does)),
-      and the screen of a lock or a trap ([systems/scene-logic.md](systems/scene-logic.md#traps))
+      and the screen of a lock or a trap for an item that lies in the world
+      ([systems/scene-logic.md](systems/scene-logic.md#what-the-code-here-does))
 - [ ] More than one player character
 - [ ] The map that uncovers itself as the player goes
       ([formats/saved-games.md](formats/saved-games.md#the-maps))
 - [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe), each part
       of it in the skin that the player asks for ([systems/ui.md](systems/ui.md)). The roles,
       the setting, the choice of a part, the reading of the art and the drawing of sprites
-      and of text are there, and the first parts: the status bar of the Collector's Edition,
-      the player frame of Steam with its portrait and Steam's breath meter on it, a breath
-      meter of this engine's own, and the screen of a lock or a trap of each version. Until
-      the other parts of the two skins are, the game
-      program has [plain windows](systems/player-movement.md#the-windows) for a new
-      character, a conversation, the quests, what is carried and the spells. What the pages of
-      the pack, the worn gear and the character look like in both versions is read
-      ([systems/ui-pages.md](systems/ui-pages.md))
+      and of text are there. So are these parts:
+  - Of both versions: [the pack, the worn gear and the character](systems/ui-pages.md), the screen
+    of a lock or a trap, [the message box](systems/ui-menus.md) and
+    [the mouse pointer](systems/ui-hud.md#the-mouse-pointer)
+  - Of the Collector's Edition: the status bar and the compass
+  - Of Steam: the player frame with its portrait and its breath meter, the cast bar and
+    [the notices](systems/ui-notices.md)
+  - Of this engine's own: a breath meter
+
+  Drawn and tested, and not yet in the game: the message bar and the menu in play of the Collector's
+  Edition, and the action bar, the combat text and the menu in play of Steam. Read and not yet
+  drawn: [the quest log](systems/ui-quests.md), [the
+  conversation](systems/ui-conversation.md) and [the target](systems/ui-hud.md) of Steam. Until the
+  parts of the two skins are there, the game program has [plain
+  windows](systems/player-movement.md#the-windows) for a new character, the saved games, a
+  conversation, the quests, loot and the spells
 - [x] The [screen of a lock or a trap](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap), in
       that UI layer: both versions' screens, played with the mouse
       ([systems/ui.md](systems/ui.md#the-lock-screen))
