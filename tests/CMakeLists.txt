@@ -125,6 +125,7 @@ add_executable(odl_tests
     ui_steam_message_box_test.cpp
     ui_steam_name_box_test.cpp
     ui_steam_notices_test.cpp
+    ui_steam_quest_log_test.cpp
     ui_steam_text_panel_test.cpp
     ui_text_page_test.cpp
     ui_text_test.cpp

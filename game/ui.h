@@ -32,6 +32,7 @@
 #include "engine/ui/steam_lock_screen.h"
 #include "engine/ui/steam_message_box.h"
 #include "engine/ui/steam_notices.h"
+#include "engine/ui/steam_quest_log.h"
 #include "engine/ui/steam_text_panel.h"
 #include "engine/ui/text_page.h"
 
@@ -370,11 +371,17 @@ private:
     std::vector<std::string> texts_of_the_page() const;
     void add_text_page(float width, float height);
     void use_the_text_page(const Pointer& pointer);
-    void load_steam_text_panel(const Game& game);
+    // Steam's panel and its quest log.
+    void load_steam_quests(const Game& game);
     bool shows_steam_text_panel() const { return steam_text_panel_ && windows_.text(); }
     void add_steam_text_panel(float width, float height);
     // Returns true for a press that the panel takes from what is under it.
     bool press_the_steam_text_panel(const Pointer& pointer);
+    bool shows_steam_quest_log() const { return steam_quest_log_ && windows_.window() == Role::Quests; }
+    // `names` and `task` keep what the log shows of the quests.
+    odl::ui::SteamQuestLog::State shown_quests(std::vector<std::string>& names, std::string& task) const;
+    void add_steam_quest_log(float width, float height);
+    void press_the_steam_quest_log(float x, float y);
 
     void show_notices() const;
     void show_overhead_texts(const Play& play) const;
@@ -475,6 +482,10 @@ private:
     std::size_t text_scroll_ = 0;
     // There when Steam's part shows the quests.
     std::optional<odl::ui::SteamTextPanel> steam_text_panel_;
+    std::optional<odl::ui::SteamQuestLog> steam_quest_log_;
+    // The page of that log, which stays from one opening to the next, and an index into `quest_log_`.
+    std::size_t quest_page_ = 0;
+    std::optional<std::size_t> chosen_quest_;
     // The segment that the player is in, 0 for the overworld.
     std::size_t segment_ = 0;
     HeldItem held_item_;

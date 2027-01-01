@@ -617,6 +617,10 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
             if (asked_for->window == Role::Character && windows_.window() == Role::Character) {
                 sounds_.raised(play.open_character_page());
             }
+            if (asked_for->window == Role::Quests && shows_steam_quest_log()) {
+                // Steam `00452ff0`.
+                play.end_talk();
+            }
             return true;
         }
     }
@@ -715,9 +719,9 @@ void Ui::show(Play& play) {
     } else if (!quest_log_) {
         quest_log_ = play.open_quest_log();
         text_scroll_ = 0;
+        chosen_quest_.reset();
     }
-    const bool log_has_no_part = window == Role::Quests && steam_text_panel_;
-    if (!window || (!plain(*window) && !log_has_no_part)) {
+    if (!window || !plain(*window)) {
         return;
     }
     switch (*window) {

@@ -394,6 +394,13 @@ the game:
 - A new quest is shown whatever its number. The game gives text 10005 for a quest that no log lists,
   and no script shows one.
 
+`ui::SteamQuestLog` (`engine/ui/steam_quest_log.h`) is [the quest log of
+Steam](#the-quest-log-of-steam), and a game of Steam has it unless another part is asked for. Not as
+in the game:
+
+- 16 quests have one page, without the empty second one.
+- The three quests are settled as the log opens, and not with each frame.
+
 `ui::SteamTextPanel` (`engine/ui/steam_text_panel.h`) is Steam's panel for [a new
 quest](#the-popup-of-steam) and for [the text of an item](#the-text-of-an-item-in-steam), and a game
 of Steam has it unless another part is asked for. It does not free the pointer and takes no key, so

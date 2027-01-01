@@ -147,7 +147,7 @@ void Ui::load_pages(const Game& game) {
     load_remark_box(game);
     load_item_frames(game);
     load_text_page(game);
-    load_steam_text_panel(game);
+    load_steam_quests(game);
 }
 
 void Ui::add_pages(const Play& play, float width, float height) {
@@ -165,6 +165,9 @@ void Ui::add_pages(const Play& play, float width, float height) {
     }
     if (shows_steam_classes()) {
         add_steam_classes(play, width, height);
+    }
+    if (shows_steam_quest_log()) {
+        add_steam_quest_log(width, height);
     }
     if (!windows_.bags().empty()) {
         add_steam_bags(play, width, height);
@@ -216,6 +219,8 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
         press_the_character_page(pointer.x, pointer.y, play);
     } else if (shows_steam_classes()) {
         press_the_steam_classes(pointer.x, pointer.y, play);
+    } else if (shows_steam_quest_log()) {
+        press_the_steam_quest_log(pointer.x, pointer.y);
     } else if (shows_lock_screen(play)) {
         press_the_lock_screen(pointer.x, pointer.y, play);
     }

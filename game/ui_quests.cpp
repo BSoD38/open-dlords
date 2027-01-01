@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <utility>
@@ -112,9 +113,11 @@ void Ui::use_the_text_page(const Pointer& pointer) {
     }
 }
 
-void Ui::load_steam_text_panel(const Game& game) {
+void Ui::load_steam_quests(const Game& game) {
+    using ui::SteamQuestLog;
     using ui::SteamTextPanel;
     steam_text_panel_.reset();
+    steam_quest_log_.reset();
     const bool is_shown = ui_skin_of(Role::Quests, skins_, steam_version_) == data::UiSkin::Steam;
     windows_.set_steam_texts(is_shown);
     if (!is_shown) {
@@ -127,6 +130,16 @@ void Ui::load_steam_text_panel(const Game& game) {
                        .task_font = atlas_font(game, SteamTextPanel::task_font_number, false),
                        .text_font = atlas_font(game, SteamTextPanel::text_font_number, false),
                        .new_quest_title = name_of(strings_, SteamTextPanel::new_quest_string)};
+    steam_quest_log_ =
+        SteamQuestLog{.texture = art(game, SteamQuestLog::texture_file, ui::Transparency::Alpha),
+                      .white = texture({1, 1, false, std::vector(4, std::byte{255})}),
+                      .title_font = steam_text_panel_->title_font,
+                      .name_font = atlas_font(game, SteamQuestLog::name_font_number, false),
+                      .lit_name_font = atlas_font(game, SteamQuestLog::lit_name_font_number, false),
+                      .chosen_name_font = steam_text_panel_->name_font,
+                      .task_font = steam_text_panel_->task_font,
+                      .title = name_of(strings_, SteamQuestLog::title_string),
+                      .page_word = name_of(strings_, SteamQuestLog::page_string)};
 }
 
 void Ui::add_steam_text_panel(float width, float height) {
@@ -151,4 +164,45 @@ bool Ui::press_the_steam_text_panel(const Pointer& pointer) {
         windows_.close_text();
     }
     return spot.has_value();
+}
+
+ui::SteamQuestLog::State Ui::shown_quests(std::vector<std::string>& names, std::string& task) const {
+    if (quest_log_) {
+        std::ranges::transform(*quest_log_, std::back_inserter(names),
+                               [this](std::uint32_t quest) { return texts_of_quest(quest).name; });
+        if (chosen_quest_) {
+            task = texts_of_quest((*quest_log_)[*chosen_quest_]).task;
+        }
+    }
+    const auto last_page = ui::SteamQuestLog::page_count(names.size()) - 1;
+    return {.names = names, .page = std::min(quest_page_, last_page), .chosen = chosen_quest_, .task = task};
+}
+
+void Ui::add_steam_quest_log(float width, float height) {
+    std::vector<std::string> names;
+    std::string task;
+    const auto shown = shown_quests(names, task);
+    const auto lit = steam_quest_log_->pressed(shown, pointer_.x, pointer_.y, width, height);
+    steam_quest_log_->add(sprites_, shown, lit, width, height);
+}
+
+// Steam `00455277`, `00455417`.
+void Ui::press_the_steam_quest_log(float x, float y) {
+    using Kind = ui::SteamQuestLog::Spot::Kind;
+    std::vector<std::string> names;
+    std::string task;
+    const auto shown = shown_quests(names, task);
+    const auto press = steam_quest_log_->pressed(shown, x, y, static_cast<float>(drawn_on_.width),
+                                                 static_cast<float>(drawn_on_.height));
+    if (!press) {
+        return;
+    }
+    switch (press->kind) {
+    case Kind::Cross: windows_.close(); break;
+    case Kind::PageBack: quest_page_ = shown.page - std::min(shown.page, std::size_t{1}); break;
+    case Kind::PageOn:
+        quest_page_ = std::min(shown.page + 1, ui::SteamQuestLog::page_count(names.size()) - 1);
+        break;
+    case Kind::Quest: chosen_quest_ = press->index; break;
+    }
 }

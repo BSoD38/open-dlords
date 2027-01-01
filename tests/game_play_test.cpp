@@ -5295,7 +5295,7 @@ RELEASE_TEST_CASE("game data: in the play scene the compass of the Collector's E
 }
 
 RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the letter that the player picks up have the page "
-                  "of the Collector's Edition or the panel of Steam over the play scene") {
+                  "of the Collector's Edition or the log and the panel of Steam over the play scene") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {
@@ -5453,6 +5453,41 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
         play->end_talk();
         show_a_few();
         CHECK(light_of_the_panel() == 0);
+
+        // Play goes on beside Steam's log, and a conversation ends as it opens.
+        const auto light_of_the_names = [&] { return light_of(show(), 200, 145, 170, 220); };
+        const auto light_of_the_task = [&] { return light_of(show(), 36, 140, 150, 60); };
+        const auto press = [&](float layout_x, float layout_y) {
+            CHECK(press_at(layout_x * 0.625F, layout_y * 600.0F / 1024.0F));
+        };
+        for (std::size_t quest = 1; quest < 60; ++quest) {
+            quests[quest] = 1;
+        }
+        play->load(save);
+        stand_before(*play, 37);
+        show_a_few();
+        play->use_what_is_ahead();
+        show_a_few();
+        REQUIRE(play->talk() != nullptr);
+        CHECK(takes_the_key(SDL_SCANCODE_L));
+        const int first_page = light_of_the_names();
+        CHECK(play->talk() == nullptr);
+        CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
+        CHECK(!ui.shows_a_page());
+        const int no_task = light_of_the_task();
+        press(457.0F, 266.0F);
+        CHECK(light_of_the_task() > no_task);
+        press(545.0F, 673.0F);
+        const int second_page = light_of_the_names();
+        CHECK(second_page != first_page);
+        press(580.0F, 182.0F);
+        CHECK(!ui.is_open());
+        CHECK(light_of_the_task() == 0);
+        CHECK(takes_the_key(SDL_SCANCODE_L));
+        CHECK(light_of_the_names() == second_page);
+        CHECK(light_of_the_task() == no_task);
+        press(373.0F, 673.0F);
+        CHECK(light_of_the_names() == first_page);
         CHECK(graphics->validation_messages() == 0);
     }
 }
