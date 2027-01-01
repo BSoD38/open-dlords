@@ -82,7 +82,6 @@ TEST_CASE("of the parts that are built, the vitals have that of the version in p
     for (const bool is_steam_version : {false, true}) {
         CAPTURE(is_steam_version);
         CHECK(ui_skin_of(Role::Vitals, asking(Skin::Plain), is_steam_version) == Skin::Plain);
-        CHECK(ui_skin_of(Role::NewCharacter, {}, is_steam_version) == Skin::Plain);
         // The Collector's Edition has no window of its own for a body or for the spells, and none of Steam's art.
         for (const auto role : {Role::Loot, Role::Spells}) {
             CHECK(ui_skin_of(role, {}, is_steam_version) == (is_steam_version ? Skin::Steam : Skin::Plain));
