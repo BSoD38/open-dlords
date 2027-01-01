@@ -3429,6 +3429,32 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             CHECK((play->talk() == nullptr) == (!stands || !game.install.is_steam_version()));
             play->end_talk();
             shown_after(4);
+
+            // A press of the mouse asks about the first topic, and one on the cross ends the conversation.
+            using Topic = simulation::NpcScript::Topic;
+            const auto press_at = [&](float x, float y) {
+                SDL_Event event{};
+                event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+                event.button.button = SDL_BUTTON_LEFT;
+                event.button.down = true;
+                event.button.x = x;
+                event.button.y = y;
+                CHECK(ui.handle(event, *play));
+                shown_after(4);
+            };
+            speak();
+            REQUIRE(!play->talk()->topics.empty());
+            const auto asked = play->talk()->topics.front();
+            REQUIRE(asked.kind != Topic::Kind::Asked);
+            const bool below_the_gap = asked.kind == Topic::Kind::New;
+            const bool in_steam = game.install.is_steam_version();
+            press_at(240.0F, in_steam ? (below_the_gap ? 117.5F : 114.5F) : (below_the_gap ? 119.5F : 116.0F));
+            REQUIRE(play->talk() != nullptr);
+            CHECK(std::ranges::any_of(play->talk()->topics, [&](const Topic& topic) {
+                return topic.text == asked.text && topic.kind == Topic::Kind::Asked;
+            }));
+            press_at(in_steam ? 267.5F : 310.0F, in_steam ? 108.0F : 100.0F);
+            CHECK(play->talk() == nullptr);
         }
 
         // The plain window, and Escape, which ends the conversation.

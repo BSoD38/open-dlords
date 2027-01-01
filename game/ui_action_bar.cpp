@@ -67,7 +67,7 @@ ui::SteamActionBar::State Ui::shown_action_bar(const Play& play) const {
     const std::array has_news{character.attribute_points > 0, has_new_spell_, character.points > 0, false};
     for (std::size_t button = 0; button < windows_of_the_buttons.size(); ++button) {
         const auto& [role, page] = windows_of_the_buttons[button];
-        const bool is_open = windows_.window() == role && (windows_.page() == page || plain(role));
+        const bool is_open = windows_.window() == role && (windows_.page() == page || !windows_.has(role, page));
         shown.windows[button] = {.is_open = is_open, .has_news = has_news[button]};
     }
     for (std::size_t bag = 0; bag < shown.open_bags.size(); ++bag) {
@@ -125,7 +125,7 @@ bool Ui::use_action_bar(const Pointer& pointer, Play& play) {
     case On::Window:
         if (number < windows_of_the_buttons.size()) {
             const auto& [role, page] = windows_of_the_buttons[number];
-            windows_.toggle(role, plain(role) ? 0 : page);
+            toggle(role, windows_.has(role, page) ? page : 0, play);
         } else if (number == menu_button) {
             open_menu(play);
         }
@@ -134,7 +134,7 @@ bool Ui::use_action_bar(const Pointer& pointer, Play& play) {
         if (steam_bags_) {
             windows_.toggle_bag(number);
         } else {
-            windows_.toggle(Role::Inventory);
+            toggle(Role::Inventory, 0, play);
         }
         break;
     // shortcut: the player has neither the shield block mode nor the point-and-click mode; switch them here once it

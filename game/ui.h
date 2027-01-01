@@ -216,6 +216,8 @@ private:
         return play.lock() != nullptr && (lock_screen_ || steam_lock_screen_);
     }
     void add_lock_screen(const Play& play, float width, float height);
+    // What the key and the button of a window do. Returns false when that is nothing.
+    bool toggle(Role window, std::size_t page, Play& play);
     // Gives the pointer to the page that is on top, at each event of the mouse.
     void use_pointer(const Pointer& pointer, Play& play);
     // Does what a press of the left mouse button at `x`, `y` asks of the lock screen, in pixels of the screen that

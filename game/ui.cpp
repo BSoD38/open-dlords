@@ -599,6 +599,19 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     renderer_.draw(commands, extent, sprites_);
 }
 
+bool Ui::toggle(Role window, std::size_t page, Play& play) {
+    if (talk_keeps_shut(window, page, play)) {
+        return true;
+    }
+    if (!windows_.toggle(window, page)) {
+        return false;
+    }
+    if (window == Role::Character && windows_.window() == Role::Character) {
+        sounds_.raised(play.open_character_page());
+    }
+    return true;
+}
+
 bool Ui::handle(const SDL_Event& event, Play& play) {
     const bool had_mouse = is_open();
     const bool had_keys = takes_keys();
@@ -630,12 +643,7 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
         } else if (key == SDL_SCANCODE_ESCAPE && talks_) {
             play.end_talk();
             return true;
-        } else if (asked_for && talk_keeps_shut(asked_for->window, asked_for->page, play)) {
-            return true;
-        } else if (asked_for && windows_.toggle(asked_for->window, asked_for->page)) {
-            if (asked_for->window == Role::Character && windows_.window() == Role::Character) {
-                sounds_.raised(play.open_character_page());
-            }
+        } else if (asked_for && toggle(asked_for->window, asked_for->page, play)) {
             return true;
         }
         press_in_the_talk(key, play);

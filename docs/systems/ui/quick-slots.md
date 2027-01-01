@@ -381,15 +381,15 @@ What differs from the game:
 - The pointer lets go of what it holds when it is no longer shown. An item that came off a slot is then on none.
 - The button of the spellbook opens the plain window of the spells. That of the map does nothing yet.
 - With the plain pack, each of the six buttons of the bags opens and closes that one window. With the plain window of
-  the character, the button of the classes opens it too.
+  the character or the page of the Collector's Edition, the button of the classes opens it too.
 - The two buttons of the modes do nothing. The game has neither a point-and-click mode nor a shield block mode yet, so
   the pointer is always grey and the shield always gold.
 - There is no option Auto-swap, so the piece in place of the weapon is shown only while the player fights with its
   fists.
 - The description of a spell on a slot is that of its item. The mana, the time of the cast and the cooldown are not in
   it.
-- In a game of Steam with parts of the Collector's Edition, the status bar, the message bar and the compass lie over
-  the bar.
+- In a game of Steam with parts of the Collector's Edition, the status bar, the message bar, the compass and the page of a
+  conversation lie over the bar. Where they meet, the bar still takes the press.
 
 How the part is built:
 
