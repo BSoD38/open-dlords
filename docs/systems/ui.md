@@ -614,6 +614,21 @@ pure green: `DLCompassDial.bmp` has them black, and the game does not load it. B
 have the art. Nothing shows the compass yet: it has no role, and the option
 [`compass`](../formats/configuration.md#gameoptdat-collectors-edition) does nothing.
 
+### The message bar
+
+`ui::MessageBar` (`engine/ui/message_bar.h`) draws [the bar of the Collector's
+Edition](ui-notices.md#the-bar-of-the-collectors-edition) at the bottom of the screen, scaled by the
+height of the screen over 600. It is not plugged into the game yet.
+
+- `push` takes a finished notice, or a `Damage`: the name of the target, the damage, and the hit points
+  that are left. The bar makes the word or the number and the colour of the health itself.
+- A notice and damage show at once, for 1.5 seconds and for 1. A notice that waits shows after what is
+  there. Only one waits: the last that came. A notice that does not wait drops it, and damage does not.
+- `advance` passes the time of a frame, behind a page as well.
+- `add` is given the name of what is ahead in each frame, and shows it while there is nothing else.
+
+Both installs have the art, so the bar can show a game of Steam too.
+
 ### The player frame
 
 `ui::PlayerFrame` (`engine/ui/player_frame.h`) is the part of Steam for the vitals, and

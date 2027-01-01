@@ -43,8 +43,9 @@ covers the bar and the time of a text runs on.
 ### Who draws on the bar
 
 In each frame the bar first shows a notice or the damage. Only when it shows neither does it
-take [the name of what the use key would take](ui-hud.md) (`00439b60`, by a mark at `0077b4b8`),
-drawn as a notice is.
+take [the name of what the use key would take](ui-hud.md#the-name-of-what-is-ahead) (`00439b60`, by a
+mark at `0077b4b8`), drawn as a notice is. The name of a passage has the white font of slot 11, and its
+bar is 220 wide at least (`004e6900`).
 
 ### A notice
 
@@ -57,8 +58,9 @@ drawn as a notice is.
 | Right half | The same file, the last b / 2 columns | From W / 2 |
 | Text | Slot 13 | Centred on W / 2, top at 576 |
 
-Pure green shows nothing in the art. A bar of 220 is the file as it is. **The art ends at 440
-pixels**: a longer text goes past both ends of it.
+Pure green shows nothing in the art. A bar of 220 is the file as it is. **A half is no longer than the
+file**: on a bar of more than 440 the left half ends before the middle, and the text goes past the end
+of the right one.
 
 ### Damage
 
@@ -239,8 +241,9 @@ An item from an NPC shows there and as a notice, and experience as well.
 ## What the code here does
 
 The plain part lists [what the player is told of](inventory.md#what-the-code-here-does), for 5
-seconds each, at the top left of the screen. The looks of the two versions are not drawn, and there
-is no combat text.
+seconds each, at the top left of the screen. [`ui::MessageBar`](ui.md#the-message-bar) draws the bar
+of the Collector's Edition and [`ui::SteamNotices`](ui.md#the-notices-of-steam) the notices of Steam,
+but the game program shows neither yet, and there is no combat text.
 
 `Simulation::take_hit_reports` gives what the game would show of the hits, by the rules of its version
 on this page: an `odl::simulation::HitReport` (`engine/simulation/hit_report.h`) says who hit whom,

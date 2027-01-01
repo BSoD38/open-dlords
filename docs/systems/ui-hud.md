@@ -37,7 +37,7 @@ no click and no key, and nothing of it is saved.
 | A creature that has an NPC record, is not provoked (byte 0x179 of the record is −1) and has no creature for its target | The name of its kind (`0041cd20`), "It" (3000) without one | [As a notice](ui-notices.md#a-notice) (`004e6aa0`), 140 wide at least |
 | NPC 139 | The name of prop 32, a treasure chest | The same |
 | An item on the ground | Its name, or `? KIND ?` while it is unidentified (`004e07b0`): [the name](ui-pages.md#the-name) | The same |
-| A passage: a prop with the flag `0x04` that is in [the table](#the-passages) | Its string | The same look from another routine (`004e6900`): 220 wide, and more only for a text wider than 188 |
+| A passage: a prop with the flag `0x04` that is in [the table](#the-passages) | Its string | The same look from another routine (`004e6900`): 220 wide, and more only for a text wider than 188, in the white font of slot 11 |
 | Any other prop whose [record](../formats/data-tables.md#d6propdat) has the flag `0x04` | The name of its kind | As a notice |
 
 - **A hostile creature gets no name here**, so the name never has a colour for a relation or a
