@@ -562,7 +562,48 @@ is built in this phase at the latest.
       shows and never reads, and a bonus to the attack delay that slows its wielder down
       ([systems/statuses.md](systems/statuses.md#oddities-of-the-original),
       [systems/combat.md](systems/combat.md#oddities-of-the-original),
-      [systems/inventory.md](systems/inventory.md#oddities-of-the-original))
+      [systems/inventory.md](systems/inventory.md#oddities-of-the-original)); and the
+      Sword of Flame, which an NPC takes back for 500 pieces of gold again and again until the
+      conversation ends, read from the code and the script and still to be seen in the running game
+      ([systems/npc-scripts.md](systems/npc-scripts.md#instructions))
+- [ ] Fixes for the faults and the shortcomings of the original's UI, each a setting like those above.
+      Until then each stays as its version has it. All are read from the code, and still to be seen in
+      the running game:
+  - Both releases: closing a conversation at a question answers it for the player, with the last reply
+    in the Collector's Edition and with the first in Steam
+    ([systems/ui-conversation.md](systems/ui-conversation.md#when-it-opens-and-closes))
+  - Both: quests 4, 71 and 73 end only when the player opens the quest log after reaching their goal,
+    and what two NPCs say depends on it
+    ([systems/ui-quests.md](systems/ui-quests.md#opening-the-log-settles-three-quests))
+  - Both: what was said in a conversation cannot be scrolled back
+    ([systems/ui-conversation.md](systems/ui-conversation.md#what-was-said))
+  - Collector's Edition, put right in Steam: quest 81 is never in the log once its monster is dead
+    ([systems/ui-quests.md](systems/ui-quests.md#which-quests-are-listed))
+  - Collector's Edition, put right in Steam: the message bar shows one text at a time, and a new one
+    drops the one that waits ([systems/ui-notices.md](systems/ui-notices.md))
+  - Steam: a marked text has an empty line before every line that follows its first paragraph mark
+    ([systems/ui-quests.md](systems/ui-quests.md#how-a-text-is-broken-into-lines))
+  - Steam: the thumb beside the topics of a conversation never moves
+    ([systems/ui-conversation.md](systems/ui-conversation.md#the-window-of-steam))
+- [ ] Shortcomings of the original's UI that this engine does not copy, in either version and with no
+      setting. To check once their windows are built:
+  - The quest log of the Collector's Edition drops what comes after line 28. Here the mouse wheel
+    scrolls it ([systems/ui-quests.md](systems/ui-quests.md#the-quest-log-of-the-collectors-edition))
+  - The quest log of Steam has an empty second page with exactly 16 quests. Here it has none
+    ([systems/ui-quests.md](systems/ui-quests.md#what-a-click-does))
+  - Escape does not close the quest popup of Steam, nor the text of an item by itself. Here it does
+    ([systems/ui-quests.md](systems/ui-quests.md#the-popup-of-steam))
+  - The mouse wheel does nothing on the topics of a conversation. Here it scrolls them
+    ([systems/ui-conversation.md](systems/ui-conversation.md#the-window-of-the-collectors-edition))
+  - The menu of the Collector's Edition overwrites a saved game and leaves the game without asking.
+    Here it asks ([systems/ui-menus.md](systems/ui-menus.md#what-a-click-does))
+  - All characters of the Collector's Edition share ten saved games. Here each has ten of its own
+    ([systems/ui-menus.md](systems/ui-menus.md#the-menu-in-play-of-the-collectors-edition))
+  - Steam deletes a saved game before it writes the new one over it, and so can lose both. Here the
+    new file is whole before the old one goes
+    ([systems/ui-menus.md](systems/ui-menus.md#every-use-of-it))
+  - The mouse pointer stays 32 pixels wide on every screen. Here it grows with the height of the
+    screen ([systems/ui-hud.md](systems/ui-hud.md#the-mouse-pointer))
 - [ ] A view distance on the overworld longer than the game's, off unless the player asks
       for it: the viewer can already draw the ground and the water to any distance, with the
       fog stretched as far
