@@ -1,10 +1,9 @@
-# How the game animates a creature
+# Creature animation
 
-A creature's [body type](../formats/body-table.md) keeps its animations by number.
-[model-drawing.md](model-drawing.md#playing-an-animation) has how one animation moves a
-model. This page is about which one the game plays and when, as read from the Collector's
-Edition (1.5C). The Steam release's routines are the same but for a speed that they take
-too.
+Which animation a creature plays, and when. Every [body type](../formats/body-table.md) has a numbered list of
+animations; how a single one moves the model is explained in [model drawing](model-drawing.md#playing-an-animation).
+
+**Source:** the code of the Collector's Edition (1.5C). Steam does the same, except that its routines also take a speed.
 
 | | 1.5C | Steam |
 |---|---|---|
@@ -77,7 +76,7 @@ An animation that is eased out with nothing eased in against it keeps its bones 
 weight falls below 0.2, and then sinks towards the skeleton's own pose. By its code the game
 shows that before what follows with an ease of 0, for the last 0.29 of the easing: 0.06
 seconds for the 13 actions of creatures that do so, up to 0.29 for two kinds of talking
-heads. The code here does the same; the [roadmap](../roadmap.md#phase-4-beyond-parity) has
+heads. The code here does the same; the [roadmap](../roadmap.md#phase-4-beyond-the-original) has
 easing the two into each other as a setting to come.
 
 ## What the game asks for
@@ -155,7 +154,7 @@ does this to what the player plays, whatever changed:
 - **It stops everything that the model plays**, at once and without easing (`0046fc10`): the
   animation of the body, what is played over it and what is held over it.
 - **It removes the player's delayed actions of type 60**, which show an item in a socket
-  ([effect-launching.md](effect-launching.md#delayed-actions)). The others stay, so an
+  ([launching effects](effects/launching.md#delayed-actions)). The others stay, so an
   attack that is on its way still lands.
 - **It ends by putting the player in the state of standing**, with a flag set (`006aaeb8`;
   Steam `007e36ec`) that makes the idle animation 0 whatever the player is in. The animation
@@ -194,11 +193,11 @@ such a piece the animation that its body is in.
 - `PlayerCharacter::dress_again` is for [a player that is dressed](#a-player-that-is-dressed): the
   scenes call it when what the player wears or its weapon stance changes, and the `start` that
   follows eases the player into standing at ease.
-- The [viewer](../viewer.md#actions) has a body do the actions one after another.
+- The [viewer](../viewer/README.md#actions) has a body do the actions one after another.
 
 Not as in the game: Granny keeps the four values of a curve as bytes, the code here as they
 are; and all animations play at their own speed, but for the steps behind a player's
-[guard](combat.md#other-rules-in-steam) in the Steam release.
+[guard](combat/steam.md#other-rules-in-steam) in the Steam release.
 
 It does not do:
 

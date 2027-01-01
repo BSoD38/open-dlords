@@ -12,7 +12,7 @@
 #include <vector>
 
 // How a spell is cast, from the choice of a creature until its missiles leave (docs/systems/spells.md and
-// docs/systems/effect-launching.md, "Spells"). Times are in seconds from the start of the cast.
+// docs/systems/effects/launching.md, "Spells"). Times are in seconds from the start of the cast.
 namespace odl::rules {
 
 // A missile that leaves the caster, or the spell itself when it works without a missile.

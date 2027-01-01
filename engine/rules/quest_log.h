@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-// What the quest log lists and what opening it does (docs/systems/ui-quests.md).
+// What the quest log lists and what opening it does (docs/systems/ui/quests.md).
 namespace odl::rules {
 
 // The numbers of the quests in the log, in its order (1.5C `004e7ed0`, Steam `00502620`). `hides_quest_68` is state

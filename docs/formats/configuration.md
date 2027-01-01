@@ -196,7 +196,7 @@ uses what is ahead, and `+cam_swingleft` brings the camera nearer.
 | `+lookleft`, `+lookright` | LOOK LEFT, RIGHT | Numpad 4; Numpad 6 | Turns the player |
 | `+lookup`, `+lookdown` | LOOK UP, DOWN | Page Up; Page Down | Changes its pitch |
 | `jump` | JUMP | Space, Numpad 0 | |
-| `+actionbutton` | ACTION BUTTON | Numpad 1 | [Swings at what is ahead](../systems/combat.md#an-attack) (`00443af0`). The left button of the mouse does the same |
+| `+actionbutton` | ACTION BUTTON | Numpad 1 | [Swings at what is ahead](../systems/combat/swings.md#from-the-swing-to-the-hit) (`00443af0`). The left button of the mouse does the same |
 | `+blockbutton` | BLOCK BUTTON | Numpad 3 | The right button of the mouse does the same |
 | `run_toggle` | GET-ACTIVATE-TALK | Left and right Shift | Uses what is ahead (`00415810`, answered by `00443640`) |
 | `realtime_turnbase` | EQUIP & INVENTORY | E | |
@@ -234,7 +234,7 @@ uses what is ahead, and `+cam_swingleft` brings the camera nearer.
 | `+blockbutton` | SHIELD BLOCK MODE | Left and right Shift | In point-and-click mode, turns the shield block mode on or off (`0041af70`) |
 | `run_lock` | RUNLOCK TOGGLE | Caps Lock | Holds forward for the player (`0041b060`) |
 | `object_action` | GET-ACTIVATE-TALK | E | Uses what is ahead |
-| `target_cycle` | TARGET ENEMY CYCLE | Tab | Makes the next foe [the target](../systems/ui-hud.md#who-is-the-target) (`0044b340`) |
+| `target_cycle` | TARGET ENEMY CYCLE | Tab | Makes the next foe [the target](../systems/ui/hud.md#who-is-the-target) (`0044b340`) |
 | `pc_revive` | REVIVE | R | |
 | `equip_page` | CHARACTER STATS & EQUIPMENT | C | |
 | `magic_display` | SPELLBOOK | B | |
@@ -353,14 +353,14 @@ and `saves`. `odl::data::Settings` reads and writes it:
   groups `movement`, `encounters`, `locks` and `loot`: [the rules of either
   version](../systems/rulesets.md). A group that is left out goes by the version in play. A group or
   a version that the engine does not have is an error.
-- `ui` has the skins that the player asks for the [parts of the UI](../systems/ui.md): `skin`
+- `ui` has the skins that the player asks for the [parts of the UI](../systems/ui/README.md): `skin`
   for all of them, and under `parts` one for a role by itself. A skin is `plain`,
   `collectors`, `steam` or `custom`, the last for a part of this engine's own. The roles are
   `vitals`, `notices`, `overhead_texts`, `conversation`, `loot`, `new_character`, `saved_games`,
   `quests`, `inventory`, `spells`, `character`, `breath`, `lock`, `compass` and `message_box`.
   Without `skin` the parts have the skin of the version in play. A skin that has no part
   for a role, or none that can show the game in play, gives way to
-  [the next one](../systems/ui.md#which-part-shows-a-role). A skin or a role that the engine
+  [the next one](../systems/ui/README.md#which-part-shows-a-role). A skin or a role that the engine
   does not have is an error.
 - `keys` lists the keys of each action. A key is named as SDL names its place on the
   keyboard: `W`, `Left Shift`, `Keypad 4`, `PageUp`.
@@ -372,7 +372,7 @@ The actions are `forward`, `back`, `left`, `right`, `turn_left`, `turn_right`, `
 `menu`, `swap_weapon`, `cycle_target`, `cast`, `quick_save`, `quick_load`, and `quick_slot_1` to
 `quick_slot_24`. `attack` is the action button and `block` the block button. The game has no command for
 `cast`, `quick_save` and `quick_load`, which are R, Insert and Home unless the file says otherwise, nor
-for the [quick slots](../systems/ui-quick-slots.md), whose keys are fixed in both versions: 1 to 9, 0, -
+for the [quick slots](../systems/ui/quick-slots.md), whose keys are fixed in both versions: 1 to 9, 0, -
 and =, then F1 to F12. The Collector's Edition has the first 8 slots, and no command for `cycle_target`,
 which is Tab and does nothing in its games. A key of one of these that has another action as well does
 that one.
@@ -384,7 +384,7 @@ to Insert and Home. Any other keys stay as they are written.
 The game program writes the file when there is none (`odl::importer::settings_in`): the
 options of `gameopt.dat` or `config.dat`, and for each action the keys that `default.kbd`
 binds to the command of that release. After that the file is the player's. Pause opens a plain
-[window of the settings](../systems/player-movement.md#the-windows) in the game, which changes
+[window of the settings](../playing.md#the-windows) in the game, which changes
 `display`, `fixes`, `rules`, `ui` and, among the `options`, `compass` and the five volumes at once, and
 writes those to the file. The rest of what the engine reads from the file is kept as it is there.
 A `settings.json` in the folder `imported` is moved to its place when there is none there yet.
@@ -395,7 +395,7 @@ A `settings.json` in the folder `imported` is moved to its place when there is n
   the guard up, so `block` keeps Numpad 3;
 - the buttons of the mouse.
 
-The [game program](../systems/player-movement.md#the-game-program) takes its keys and its
+The [game program](../playing.md) takes its keys and its
 fixes, its rules, its display and its skins from the file. Of the options it takes `compass`, the five
 volumes, and `random_encounters` and `monster_difficulty` when it starts. It does nothing with the others
 yet.

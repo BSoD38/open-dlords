@@ -13,7 +13,8 @@
 #include <string_view>
 #include <vector>
 
-// The frame that describes what is under the pointer: an item, an attribute, a skill (docs/systems/ui-pages.md).
+// The frame that describes what is under the pointer, an item, an attribute or a skill:
+// docs/systems/ui/item-description.md.
 namespace odl::ui {
 
 struct FrameLine {

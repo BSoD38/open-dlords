@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <optional>
 
-// What `Character::quick_slots` can hold and what a slot stands for (docs/systems/ui-quick-slots.md). `place` is an
+// What `Character::quick_slots` can hold and what a slot stands for (docs/systems/ui/quick-slots.md). `place` is an
 // index into `Character::carried`.
 namespace odl::rules {
 

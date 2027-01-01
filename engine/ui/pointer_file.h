@@ -9,7 +9,7 @@
 
 namespace odl::ui {
 
-// An animated pointer of the mouse, a .PTR file with its images: docs/systems/ui-hud.md#the-mouse-pointer.
+// An animated pointer of the mouse, a .PTR file with its images: docs/systems/ui/hud.md#the-mouse-pointer.
 struct PointerFile {
     static constexpr const char* arrow_file = "MP_POINT.PTR";
     static constexpr const char* hourglass_file = "MP_WAIT.PTR";

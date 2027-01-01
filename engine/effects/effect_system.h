@@ -47,12 +47,12 @@ struct Beam {
     std::uint16_t texture = 101;
     Blend blend = Blend::Additive;
 };
-// Appends the quads that a beam is drawn in (docs/systems/effect-drawing.md#beams).
+// Appends the quads that a beam is drawn in (docs/systems/effects/beams.md#beams).
 void add_beam(std::vector<Billboard>& to, const Beam& beam, const formats::Vec3& camera);
 
 // Simulates the effects and builds what is drawn for each: its model, sprite and glow, the trail of a
 // missile, the sprites of a stream, the emitters that follow it and those it leaves where it ends
-// (docs/systems/effect-drawing.md).
+// (docs/systems/effects/README.md).
 class EffectSystem {
 public:
     // `frames_of_texture`: see `Emitters`.

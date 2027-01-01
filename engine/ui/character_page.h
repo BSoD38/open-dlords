@@ -15,7 +15,7 @@
 namespace odl::ui {
 
 // The page of the character of the Collector's Edition: the attributes and the numbers at the left of the screen, the
-// classes and the skills at the right (1.5C `004eb9f0`): docs/systems/ui-pages.md.
+// classes and the skills at the right (1.5C `004eb9f0`): docs/systems/ui/pages-collectors.md.
 struct CharacterPage {
     static constexpr std::size_t attribute_count = 6;
     static constexpr std::size_t class_places = 5;

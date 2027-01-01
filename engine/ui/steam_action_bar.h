@@ -13,7 +13,7 @@
 namespace odl::ui {
 
 // The action bar of the Steam version, at the lower edge of the screen: the weapon in use, two rows of quick slots, and
-// the buttons of the windows, the bags and two modes of play (steam `004f9f90`): docs/systems/ui-quick-slots.md.
+// the buttons of the windows, the bags and two modes of play (steam `004f9f90`): docs/systems/ui/quick-slots.md.
 struct SteamActionBar {
     static constexpr std::size_t slots_in_a_row = 12;
     static constexpr std::size_t slot_count = 2 * slots_in_a_row;

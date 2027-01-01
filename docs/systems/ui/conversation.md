@@ -1,25 +1,25 @@
-# The conversation, and what an NPC says in passing
+# Conversations, and what NPCs say in passing
 
-The window in which a player talks with an NPC, the text of what was said, and the box for what
-an NPC says outside a conversation. What a script does is in [npc-scripts.md](npc-scripts.md),
-the recordings are in [audio.md](audio.md#speech), and how a part becomes a part of the UI is in
-[ui.md](ui.md). Everything here was read from the executables, and nothing was compared with the
-running games.
+The window in which a player talks with an NPC, the text of what was said, and the box for what NPCs say in passing. What
+the scripts do is in [NPC scripts](../npc-scripts.md), the recorded voices are in [audio](../audio.md#speech), and how a part of the
+interface is built is in [the UI](README.md).
+
+**Source:** the code of both versions; not compared with the running games.
 
 | | Collector's Edition | Steam version |
 |---|---|---|
 | [The window](#the-window-of-the-collectors-edition) with the topics or the replies | A page at the lower right (`0043e300`, drawn by `0043de70`) | A window at the lower right (`0044ca60`, drawn by `0044c520`) |
 | [What was said](#what-was-said) | A framed panel at the lower left (`0044c940`) | A dark rectangle at the lower left (`0045f8d0`) |
 | [The box of a remark](#the-box-of-a-remark) | At the top middle, with the name (`0044cae0`, `004e7000`) | At the top middle, without a name (`0045fda0`, `0045fb90`) |
-| Text over the head of an NPC | None | [Its name](ui-hud.md#the-marks-over-the-target), no speech |
-| Portrait | None | That of [the target frame](ui-hud.md#the-target-frame-of-steam) |
+| Text over the head of an NPC | None | [Its name](hud.md#the-marks-over-the-target), no speech |
+| Portrait | None | That of [the target frame](hud.md#the-target-frame-of-steam) |
 | The player meanwhile | Stands still | Can walk, and walking away ends the conversation |
 | A line to type a topic | None | None |
 | Something to give | Only the script gives and takes | The same |
 
 Numbers in brackets after a text are those of `D6STRING.DAT`. Positions of the Collector's
 Edition are in pixels of a screen of 600 lines, and W is the width of that screen. Those of
-Steam are in [the layout](ui.md#how-large-it-is-on-the-screen) of 1,280 × 1,024, where a text
+Steam are in [the layout](drawing.md#how-large-it-is-on-the-screen) of 1,280 × 1,024, where a text
 stands on the line that is given. Colours of Steam are red, green, blue in hex.
 
 ## When it opens and closes
@@ -48,10 +48,10 @@ Collector's Edition, and the conversation goes on after it.
 |---|---|---|
 | The player | **Stands still**: the keys that walk work the page (`0049da00`, `004376d0`) | Walks, turns and can act as in play |
 | The camera | As in play. Nothing of a conversation moves it | The same |
-| The pointer | [Put](ui-hud.md#where-it-starts) 48 inside the right edge of the page and 72 below its top | Free, as with any window |
+| The pointer | [Put](hud.md#where-it-starts) 48 inside the right edge of the page and 72 below its top | Free, as with any window |
 | The creatures | Stand (`00497230`), but for one whose script has `bflag` 1 set | Stand, but for the speaker (`004acd20`). Not in multiplayer |
 | Random encounters | None: their time is set to 60,000 ms each frame (`00778b94`) and to 0 at the end | The same (`008bc80c`) |
-| All else | Goes on, [as behind a page](ui-menus.md#what-stands-still-meanwhile) | Goes on |
+| All else | Goes on, [as behind a page](message-box.md#what-stands-still-meanwhile) | Goes on |
 | The status bar, the compass | Are drawn | Are drawn, with the target frame of the speaker |
 | The name of what is ahead | Is not drawn | |
 
@@ -182,7 +182,7 @@ A control character in the text says whose each part is. The font goes by it.
 A name is in capitals in the Collector's Edition, and has a capital for each word in Steam. The
 `~` around a topic is left out, and nothing marks the word.
 
-The lines of the game come from the [instructions](npc-scripts.md#instructions) of the script
+The lines of the game come from the [instructions](../npc-scripts.md#instructions) of the script
 (`004caed0`, Steam `004e8950`):
 
 | Instruction | What the line says | Strings |
@@ -195,12 +195,12 @@ The lines of the game come from the [instructions](npc-scripts.md#instructions) 
 | `setpcdata` 9 | The name of the skill and its new level | 5100 |
 
 The strings 5090 to 5092, of a trained attribute, skill or heraldry (`004c8900`), never come, as
-[no screen for training](npc-scripts.md#what-has-no-effect) opens.
+[no screen for training](../npc-scripts.md#what-has-no-effect) opens.
 
 ### The panel of the Collector's Edition
 
 (`0044c940`, called each frame by `0044ceb0`.) It has [the frame of an
-item](ui-pages.md#the-frame-in-the-collectors-edition), without the plate for a title, around
+item](item-description.md#the-frame-in-the-collectors-edition), without the plate for a title, around
 12, 360 with a width of 397 and a height of 191: on the screen from 4, 351, 437 × 232. Inside is
 black with an alpha of 128.
 
@@ -239,7 +239,7 @@ are 22 apart. An empty row takes only 7. A line is wrapped at 863.
 
 What an NPC says with `blurbmsg` is **not over its head in either version**, but in a box at the
 top middle of the screen, wherever the NPC is. One text is shown at a time, and the others wait
-in [the queue](audio.md#speech).
+in [the queue](../audio.md#speech).
 
 - The box stays until the recording, or the time for the letters, is over, **and 2,000 ms more**,
   or until the next text comes (`0044d5c0`, Steam `00460a00`).
@@ -249,7 +249,7 @@ in [the queue](audio.md#speech).
 
 | | Collector's Edition (`004e7000`) | Steam version (`0045fb90`) |
 |---|---|---|
-| Frame | [That of an item](ui-pages.md#the-frame-in-the-collectors-edition) | [That of an item](ui-pages.md#the-frame-in-steam) |
+| Frame | [That of an item](item-description.md#the-frame-in-the-collectors-edition) | [That of an item](item-description.md#the-frame-in-steam) |
 | Inside | Black, opaque | As the frame of an item has it |
 | With b for the widest row and n rows | At W / 2 − w / 2 − 16, 64. Width w = max(b, 148) + 32, height 18 n + 2 | At 640 − b / 2, 120. Width b + 30, height 18 n + 36. It is kept 8 inside the layout |
 | Name of the speaker | In capitals, slot 13, centred on W / 2, top at 61, on the plate `TitleBar.bmp`, its top at 56. A name wider than 118 has the two halves of the plate moved apart | Not drawn |
@@ -258,8 +258,8 @@ in [the queue](audio.md#speech).
 
 ## What a saved game keeps
 
-A saved game has [whom each character talks with](../formats/saved-games.md), [the state of the
-scripts](npc-scripts.md#what-a-saved-game-has) and, with the character, the topics that it has learnt
+A saved game has [whom each character talks with](../../formats/saved-games.md), [the state of the
+scripts](../npc-scripts.md#what-a-saved-game-has) and, with the character, the topics that it has learnt
 and which of them it asked about. The text of what was said was not found in it. *Inferred:* that text
 is empty after loading.
 
@@ -304,7 +304,7 @@ replies, and a remark is a plain text over the head of its speaker. Not as in th
 - Training (activity 3a hex in the Collector's Edition) also takes the place of the window and goes
   back to the conversation. Its page, and what Steam does, were not read.
 - The colour of the font slots 8, 10, 11 and 13 is as [the loading of the
-  fonts](../formats/fonts.md#how-the-game-loads-and-draws-the-bitmap-fonts) has it, and was not
+  fonts](../../formats/fonts.md#how-the-game-loads-and-draws-the-bitmap-fonts) has it, and was not
   compared with a picture of the game.
 - What the two halves of `TitleBar.bmp` leave open between them for a long name is taken from the
   calls and was not seen.

@@ -1,11 +1,10 @@
 # Random encounters
 
-How the game spawns creatures around the player: which monsters, how many and where. When
-it decides to spawn them is in
-[../formats/segment-table.md](../formats/segment-table.md#the-random-encounters), and the
-tables it draws from are in [../formats/encounter-table.md](../formats/encounter-table.md).
-Everything here was read from the Collector's Edition executable and set beside the Steam
-one, which differs where [the last section](#the-steam-release) says.
+How the game makes creatures appear around the player: which ones, how many and where. When it does so is in [the segment
+table](../formats/segment-table.md#the-random-encounters), and the lists of monsters are in [the encounter
+table](../formats/encounter-table.md).
+
+**Source:** the code of the Collector's Edition, compared with Steam, which has [a few differences](#the-steam-release).
 
 | Routine | 1.5C | Steam |
 |---|---|---|
@@ -268,7 +267,7 @@ Each creature is made [stronger](statuses.md#what-the-code-here-does) by the ten
 are drawn for it, and a saved game has them.
 
 While an NPC talks with the player, or has a line for them to read, none starts and the
-wait stands still; the rest goes on. Behind [a page](ui-menus.md#what-stands-still-meanwhile) none
+wait stands still; the rest goes on. Behind [a page](ui/message-box.md#what-stands-still-meanwhile) none
 starts either, and no time passes, the rest included.
 
 The wait, the rest and the distance go on from one scene to the next and when a game is

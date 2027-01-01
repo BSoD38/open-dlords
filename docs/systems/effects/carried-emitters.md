@@ -1,13 +1,11 @@
-# The emitters that items and creatures carry, and the changes to a prop
+# Emitters on items and creatures, and changes to a prop
 
-A prop of some kinds is made with a particle emitter that lasts as long as the prop does
-([prop-lights.md](../formats/prop-lights.md#the-emitter-of-a-kind)). The game makes
-emitters of that sort in three more places: for an item that lies in the world, on the
-hand or the weapon of a creature, and when a message changes a prop. The same message is
-what stops and starts the emitter of a prop, and events send it.
+Torches, fires and other props can carry a particle emitter that lasts as long as the prop
+([how](../../formats/prop-lights.md#the-emitter-of-a-kind)). This page is about the other emitters of that sort: on items that lie
+in the world, and on the hands and weapons of creatures. It also covers the message with which an event changes a
+prop, which can start and stop the prop's emitter.
 
-This was read from the Collector's Edition (1.5C). The routines of the Steam Edition in the
-table were found and compared as far as each section says.
+**Source:** the code of the Collector's Edition (1.5C). Each section says how far Steam was compared.
 
 | | Collector's Edition (1.5C) | Steam Edition |
 |---|---|---|
@@ -28,7 +26,7 @@ table were found and compared as far as each section says.
 ## Lasting emitters
 
 The game has 256 emitters at a time (`00a004a0`). The routine that makes one takes the
-[kind of emitter](../formats/effect-table.md#the-kinds-of-emitter) in ECX, a pointer to the
+[kind of emitter](../../formats/effect-table.md#the-kinds-of-emitter) in ECX, a pointer to the
 position in EDX, and on the stack a pointer to a direction, three effect textures that
 replace the kind's, each -1 to keep the kind's, a scale, and 1 for an emitter that lasts.
 What it gives back is the emitter's number. Other routines take that number:
@@ -51,7 +49,7 @@ first, at scale 1. With the flag 1 it sends [change 4](#the-changes) instead, so
 player's game makes the emitter.
 
 The routine that makes an item lie in the world calls it with the flag 0, by the model the
-item lies as ([item-table.md](../formats/item-table.md), record offset 0x2C) and for a few
+item lies as ([item-table.md](../../formats/item-table.md), record offset 0x2C) and for a few
 items by their number. It takes the first row that fits:
 
 | The item | Kind of emitter | Texture | What is seen |
@@ -67,7 +65,7 @@ the stars. Model 146 is a crystal and model 348 a vial of blood. The Steam relea
 same numbers.
 
 The loader of a level's object file hands an `I` record to that routine with no
-[flags](monsters-and-items.md#an-item), and then looks at bit `0x02` of the record's first
+[flags](../monsters-and-items.md#an-item), and then looks at bit `0x02` of the record's first
 option byte itself: an item with the bit that has no emitter yet gets kind 67 with texture
 128, the smoke of the third row. One item of each release has the bit, a crystal of the
 shadow ruins whose model is not 146.
@@ -78,7 +76,7 @@ of the overworld carries an emitter.
 
 Two more routines call it, with the flag 1: the one that drops the treasure of a container
 (`0053b420`) and the one that drops treasure beside a prop (`0053b860`,
-[treasure.md](treasure.md#where-treasure-is-used)). Each item they drop gets kind 40 with
+[treasure.md](../treasure.md#where-treasure-is-used)). Each item they drop gets kind 40 with
 texture 107, whatever its model: what falls out of a chest twinkles blue.
 
 ## The emitters of a creature
@@ -91,7 +89,7 @@ bytes:
 |---|---|---|
 | 0x00 | i32 | The creature |
 | 0x04 | i32 | Kind of emitter |
-| 0x08 | i32 | The place: a [socket](../formats/attachment-table.md#sockets) of the body, or the hand that holds the weapon |
+| 0x08 | i32 | The place: a [socket](../../formats/attachment-table.md#sockets) of the body, or the hand that holds the weapon |
 | 0x0C | i32 | The weapon, an item number, or 0 for an emitter at a socket |
 | 0x10 | i16 | Number of the emitter |
 | 0x12 | u16 | Bit 0: in use. Bit 1: stopped, and waiting for its last particle |
@@ -103,7 +101,7 @@ bytes:
 **Making one** (`00529520`) takes the creature in ECX, the kind of emitter in EDX, and on
 the stack the place, three effect textures, a sound or -1, and the item number of a weapon
 or 0. An emitter that the creature already has at that place is freed first. The sound is a
-number of [`MONSOUND.DAT`](../formats/data-tables.md#monsounddat): the maker has it loop
+number of [`MONSOUND.DAT`](../../formats/data-tables.md#monsounddat): the maker has it loop
 at the creature (`00401be0`) and keeps its handle. The game's table of the sounds it has
 loaded is at `009c8060`.
 
@@ -111,7 +109,7 @@ loaded is at `009c8060`.
 blade, in the left hand for place 1 (`0052dd40`) and else in the right (`0052dc00`). The
 blade lies on the line through the bones `HandRBase` and `HandR`, or `HandLBase` and
 `HandL`. A table (`00664368`) gives where on that line it starts and how long it is, by the
-item's blade shape ([item-table.md](../formats/item-table.md), record offset 0xA2), 104 and
+item's blade shape ([item-table.md](../../formats/item-table.md), record offset 0xA2), 104 and
 748 units for an item without one, and the emitter is 128 units short of the tip.
 
 **Each frame** (`005296d0`, `00529780`) every emitter in use moves to where its socket or
@@ -140,7 +138,7 @@ emitter at that place yet:
 1. a sound that is not -1 is played at the creature (`004a6ed0`, message `0x4f`);
 2. message `0xb6` goes to every player (`004a73d0`), and each game makes the emitter as it
    gets it (`004a7340`);
-3. with a time above 0, a [delayed action](effect-launching.md#delayed-actions) of type 43 is
+3. with a time above 0, a [delayed action](launching.md#delayed-actions) of type 43 is
    queued for that time, which stops the emitter at that place.
 
 Every call that was read asks for sound 17 and, to keep, sound 18 on the first hand, and for
@@ -178,9 +176,9 @@ textures 110 and 106 for status 22. The routines that end those statuses stop it
 ### An attack
 
 The routine that carries out an attack (`0042cbb0`) asks for hand emitters for the [lit
-claws](combat.md#the-moves-of-each-body-type) of thirteen body types.
+claws](../combat/moves.md) of thirteen body types.
 
-It also asks for one along a weapon that has a [strike effect](../formats/item-table.md#flags),
+It also asks for one along a weapon that has a [strike effect](../../formats/item-table.md#flags),
 item flag `0x10000`: the emitter is of the kind that the item's record names as its strike
 effect (offset 0x5C), with the weapon's item number, sound 17 and sound 18 to keep, for the time
 of the attack and a quarter of a second. It is asked for on the right hand, place 0, and
@@ -220,7 +218,7 @@ sends it to the other players.
 The fades of 6 and 7 are queued (`0045e460`) and run each frame (`0045e500`) at 64 of the
 255 a second.
 
-Option byte 2 of a [prop in a level's object file](../formats/level.md#objects-bol) sets the
+Option byte 2 of a [prop in a level's object file](../../formats/level.md#objects-bol) sets the
 flag of change 3 from the start.
 
 The Steam release has the nine, and two more: 10 gives a creature an emitter, and 11 sets or
@@ -258,7 +256,7 @@ Three routines send change 3, and none of them change 1.
   is set a device spins up to 2,048 units of angle a second for 5 to 10 seconds, slows to
   256 and stops on a quarter turn. There it plays action 19, sends change 3 with the value 0
   so that the prop can be used, and launches [effect
-  136](effect-launching.md#props-and-places) from three bones of the model with sound 19
+  136](launching.md#props-and-places) from three bones of the model with sound 19
   and spell 18 (`004545a0`). Three seconds later it plays action 21 and sends the value 1.
   The routines that set the devices up give the prop object flags `0x20000` and `0x40000`
   (`0045f410`, `0045f490`).
@@ -273,7 +271,7 @@ Three routines send change 3, and none of them change 1.
 ### An event changes a prop
 
 These [event
-opcodes](../formats/scene-tables.md#event-scripts-eventsdcl-and-eventscod) send the change:
+opcodes](../../formats/scene-tables.md#event-scripts-eventsdcl-and-eventscod) send the change:
 
 | Opcode | Arguments | Change |
 |---|---|---|
@@ -301,7 +299,7 @@ flag is set and the second while it is not.
 None uses another change.
 
 Segment 45, the shadow ruins, shows what change 1 is for. Its level has gates of shadow,
-props of a kind that is an [emitter without a model](../formats/level.md#props). An area
+props of a kind that is an [emitter without a model](../../formats/level.md#props). An area
 where the player arrives sets state flag 2, and nine triggers that follow that flag stop the
 emitters of nine gates, once. Other flags, set as the player gets on, start them again one
 by one: the gates are the way the level opens up.
@@ -328,11 +326,11 @@ A prop that is not drawn turns, moves and stands in the way as the game's does.
 Not there:
 
 - Changes 2 to 9, and opcodes 52, 72, 88, 110 and 112, which are on
-  [event-instructions.md](event-instructions.md).
+  [event-instructions.md](../event-instructions.md).
 - Opcode 41 on the overworld: three props of segment 0 are named by its triggers.
-- The emitters along a weapon with a strike effect. Those of a [spell](spells.md#what-the-code-here-does)
-  that is cast, of a [status](statuses.md#what-the-code-here-does) and of [lit
-  claws](combat.md#the-moves-of-each-body-type) are there: `odl::scene::EmittersOfCreatures`
+- The emitters along a weapon with a strike effect. Those of a [spell](../spells.md#what-the-code-here-does)
+  that is cast, of a [status](../statuses.md#what-the-code-here-does) and of [lit
+  claws](../combat/moves.md) are there: `odl::scene::EmittersOfCreatures`
   keeps an emitter on a socket of a creature for as long as it is in the list that
   `odl::simulation::Simulation::hand_emitters` gives.
 
@@ -340,7 +338,7 @@ Not there:
 
 - The Steam release's counterparts of the three routines that send change 3.
 - What sends the Steam release's changes 10 and 11, besides the routine that has stars rise over
-  a [body that holds something](treasure.md#what-the-dead-leave) (`0056e3e0`, called from
+  a [body that holds something](../treasure.md#what-the-dead-leave) (`0056e3e0`, called from
   `004ac0a0`), which goes through change 10.
 - What object flag `0x4000` does, and what field `+0xf0` of an object is.
 - How the light at an emitter on a creature flickers for each kind (`005290b0`).

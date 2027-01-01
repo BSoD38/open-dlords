@@ -82,7 +82,7 @@ two columns name the routines that read the field in the record.
 | 0x7A | i16 | Attack: what the creature brings to the roll for whether its strike or its shot lands (`00426d60`, `00428ba0`). 0 to 80. Scaled with the difficulty setting, as the two below are | set-up | set-up |
 | 0x7C | i16 | What the creature brings against that roll to avoid the attack, in the first of two rolls. −2 to 50 | set-up | set-up |
 | 0x7E | i16 | Defence: what it brings against the second roll. −20 to 80. What the creature wears adds to it | set-up, `0047e580` | set-up, `004994a0` |
-| 0x82 | u16 | Blood: the [effect](../systems/effect-drawing.md) that an attack leaves on the creature, kind 107 for 0, 108 for 1 and 112 for 2. Any other number leaves none; 3 is on 24 records below 385 | `0041ba50` | `00427eb0` |
+| 0x82 | u16 | Blood: the [effect](../systems/effects/README.md) that an attack leaves on the creature, kind 107 for 0, 108 for 1 and 112 for 2. Any other number leaves none; 3 is on 24 records below 385 | `0041ba50` | `00427eb0` |
 | 0x8A | i16 | Height that the creature keeps over the ground while it flies, in world units. 1536 where it is below 1. 256 to 2048 on 64 records | `00495e70`, `00497f80`, `0049a4a0` | `004ab840`, `004b1470` |
 | 0x90 | u16 | A spell that the creature casts from near: [below](#what-a-creature-does-in-a-fight) | `00429dc0` | `00435ac0` |
 | 0x92 | u16 | A second such spell | `00429dc0` | `00435ac0` |
@@ -118,7 +118,7 @@ gloves, 15 boots. Placements 2, 3 and 10 hold a mix. The code that dresses a cre
 three of them: a weapon of placement 1 is held in the right hand, one of placement 2 in the
 left, and one of placement 6 is not shown
 ([monsters-and-items.md](../systems/monsters-and-items.md#what-a-monster-wears-and-holds))
-until the creature [takes it in its hand](../systems/combat.md#which-weapon-a-creature-holds)
+until the creature [takes it in its hand](../systems/combat/missiles.md#which-weapon-a-creature-holds)
 to shoot or throw. The weapons of placement 6 are bows and weapons to throw, and those of
 placement 1 are melee weapons but for a few magic ones.
 
@@ -159,7 +159,7 @@ creature of type 14 looks for a target although it has flag `0x01` (`004957e0`, 
 `004ab0f0`).
 
 The routines of spells and of strikes ask for the type; what comes of it is in
-[combat.md](../systems/combat.md) and [spells.md](../systems/spells.md). What they single out:
+[combat](../systems/combat/README.md) and [spells.md](../systems/spells.md). What they single out:
 
 - A spell that is told to damage only some creatures damages types 2, 4 and 7 in one case
   and types 2, 3, 4, 6 and 7 in the other (`0041d300`, `0041f7a0`).
@@ -228,7 +228,7 @@ of its record (`0041cf30`). A player also gets 10 for a heraldry, by the type th
 heraldry's own line of text names (`00418900`, Steam `0041eb50`). So type 2 is what anything
 that holds a creature is rolled against, and not stone alone.
 
-The same routine does [more with the number](../systems/combat.md#area-damage): statuses add to it
+The same routine does [more with the number](../systems/combat/damage.md#area-damage): statuses add to it
 or raise it, a caster's level takes from it, 100 or more leaves no damage, and the damage loses half
 the percentage and a random share of the other half, the percentage counted as 95 at most. Record
 659 takes no damage from a player character.
@@ -388,7 +388,7 @@ Edition.
 | 0x24 | float | Radius, in world units. Mostly a power of two such as 512, 1024 or 8192 | the maker | the maker |
 | 0x28 | float | Height, the same kind of value; the cylinder that creatures collide with is twice as high. From the two the game makes the bounding sphere an object has until its bounds are computed from its model's vertices ([model-drawing.md](../systems/model-drawing.md#the-lights-of-an-object)) | the maker | the maker |
 | 0x2C | float | 0 in every record. Above 0 it would keep the prop from being set down on the ground; two more routines compare it with 0 | the maker, `0042b600`, `00540ca0` | the maker, `00577770` |
-| 0x32 | i16 | How the prop breaks, 0 for a prop that does not: the entry of a table of the executables that names an [effect](../systems/effect-launching.md#props-and-places) and a sound. Entry 1 is effect 113 with sound 585, entry 2 the sound alone. 1 on the four records that break | `0053b420` | `0056e610` |
+| 0x32 | i16 | How the prop breaks, 0 for a prop that does not: the entry of a table of the executables that names an [effect](../systems/effects/launching.md#props-and-places) and a sound. Entry 1 is effect 113 with sound 585, entry 2 the sound alone. 1 on the four records that break | `0053b420` | `0056e610` |
 | 0x34 | i16 | Sound, a number of [`MONSOUND.DAT`](#monsounddat), 0 for none: played when the prop [opens](../systems/scene-logic.md#traps) or is [switched](../systems/scene-logic.md#switches), unless the switch names a sound of its own. 89 records: 520 on locks, 521 on levers, 522 on chests, 601 on fires, 588 on water, 408 and 410 on blades | the maker, `00454670`, `004575d0`, `0053b860`, `0053be80` | the maker, `004691e0`, `0046f3f0`, `0056eaa0`, `0056f0b0` |
 | 0x38 | i32 | Above 0, the sound plays for as long as the prop is there and is heard up to this far, in world units (`00454540`). 2048 on the torches, up to 32000; 32 records, each with a sound | the maker | the maker |
 | 0x3C | i16 | Above 0, an [emitter](prop-lights.md#the-emitter-of-a-kind) by its number: what streams from the prop, such as a torch's flame. Some [lights of props](prop-lights.md#with-an-emitter) are made only with one | the maker | the maker |

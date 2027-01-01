@@ -14,7 +14,7 @@
 namespace odl::ui {
 
 // The combat text of the Steam version: the numbers and the words that rise over a creature or the player (steam
-// `0056ab10`): docs/systems/ui-notices.md#the-combat-text-of-steam.
+// `0056ab10`): docs/systems/ui/notices.md#the-combat-text-of-steam.
 class SteamCombatText {
 public:
     // Those with a word of their own come first.

@@ -1,8 +1,9 @@
 # The notices and the combat text
 
-The short texts that come up in play by themselves: what the player received, lost or cannot
-do, and what each hit did. How a part becomes a part of the UI is in [ui.md](ui.md). Everything
-here was read from the executables, and nothing was compared with the running games.
+The short texts that appear during play: what the player received, lost or cannot do, and what each hit did. How a part of
+the interface is built is in [the UI](README.md).
+
+**Source:** the code of both versions; not compared with the running games.
 
 | | Collector's Edition | Steam version |
 |---|---|---|
@@ -18,7 +19,7 @@ In both versions nothing answers to a click or a key here, and a saved game keep
 
 Numbers in brackets after a text are those of `D6STRING.DAT`. Positions of the Collector's
 Edition are in pixels of a screen of 600 lines, and W is the width of that screen. Those of
-Steam are in [the layout](ui.md#how-large-it-is-on-the-screen) of 1,280 × 1,024, where a text
+Steam are in [the layout](drawing.md#how-large-it-is-on-the-screen) of 1,280 × 1,024, where a text
 stands on the line that is given.
 
 ## The bar of the Collector's Edition
@@ -43,7 +44,7 @@ covers the bar and the time of a text runs on.
 ### Who draws on the bar
 
 In each frame the bar first shows a notice or the damage. Only when it shows neither does it
-take [the name of what the use key would take](ui-hud.md#the-name-of-what-is-ahead) (`00439b60`, by a
+take [the name of what the use key would take](hud.md#the-name-of-what-is-ahead) (`00439b60`, by a
 mark at `0077b4b8`), drawn as a notice is. The name of a passage has the white font of slot 11, and its
 bar is 220 wide at least (`004e6900`).
 
@@ -84,7 +85,7 @@ n + h + 25 wide and centred on W / 2.
 - **f** is that h before it grew × hit points left / m, and at least 1 while the target lives.
   Nothing is drawn for 0.
 - **The colour** is red below m / 5 hit points, gold below m / 2, else green.
-- **The text** is CRITICAL (5179) for [a killing blow](combat.md#the-killing-blow), else DIES
+- **The text** is CRITICAL (5179) for [a killing blow](../combat/damage.md#the-killing-blow), else DIES
   (5180) when no hit points are left, else the damage.
 
 The damage is that of the attack, also when the target had less left. The hit points left are
@@ -97,7 +98,7 @@ here (`004ac0c0`, `004ac060`):
 | Missile | `00428ba0`, at `00429828` |
 | Spell on one target, and each tick of a stream | `0041cf30`, at `0041d24e` |
 | Spell on an area, for each target: the last one is seen | `0041d300`, at `0041d6c3` |
-| [Spitting Shield](statuses.md) of the player, on whom it blocks | `00426d60`, at `004283f6` |
+| [Spitting Shield](../statuses.md) of the player, on whom it blocks | `00426d60`, at `004283f6` |
 
 A miss, a parry, a block, damage to the player and healing show nothing. Neither does what nobody
 deals: burning, poison, traps, falls, and the burst of an item that is picked up.
@@ -106,7 +107,7 @@ deals: burning, poison, traps, falls, and the burst of an item that is picked up
 
 | What happened | Text | Waits | Where |
 |---|---|---|---|
-| An item received: picked up, bought, from an event, from an NPC, or a key that a switch gives back | `%s ACQUIRED` (5008), [the name](ui-pages.md#the-name) as the pack shows it, without the amount | No | `004a9140`, from `0042a810`, `004c7ee0`, `004575d0`, `004caed0`, `00454d50` |
+| An item received: picked up, bought, from an event, from an NPC, or a key that a switch gives back | `%s ACQUIRED` (5008), [the name](item-description.md#the-name) as the pack shows it, without the amount | No | `004a9140`, from `0042a810`, `004c7ee0`, `004575d0`, `004caed0`, `00454d50` |
 | Gold received as an item | `+%d Gold (%d)` (5007), the amount and what the player has now | No | The same |
 | The pack is full, at 256 entries, and the item lies beside the player | INVENTORY FULL (5009) | No | The same |
 | A piece of gear that the player carries already is thrown away, because 18 such duplicates are set aside and each is worth more. When it takes the place of one of them, only ACQUIRED shows | `%s DISCARDED` (5006) | No | The same, by `0044be20` and `0044c3c0` |
@@ -197,9 +198,9 @@ falls, drowning, and the burst of an item that is picked up.
 
 | What happened | Text | Font | Whose attack | Where |
 |---|---|---|---|---|
-| Damage above 0: what armour and [Divine Aura](statuses.md) left of it, also when the target had less left (`00427eb0`) | The number | 28, gold, over a creature; 29, red, over a player | The player's, and those on the player | Melee `0042b0d0`, missile `0042d9b0`, spell on one and each tick of a stream `0042ee40`, spell on an area `0042f340` |
-| Damage of a critical hit, or of a killing blow; in melee also of an attack out of [sneaking](combat.md#who-hits) | The number and `(2x)` | 27, white | The same, but no spell | `0042d306`, `0042ebfa` |
-| Damage that [Spitting Shield](statuses.md) does to whom it blocks | The number | As damage | The attacker is the target here | `0042cfc9` |
+| Damage above 0: what armour and [Divine Aura](../statuses.md) left of it, also when the target had less left (`00427eb0`) | The number | 28, gold, over a creature; 29, red, over a player | The player's, and those on the player | Melee `0042b0d0`, missile `0042d9b0`, spell on one and each tick of a stream `0042ee40`, spell on an area `0042f340` |
+| Damage of a critical hit, or of a killing blow; in melee also of an attack out of [sneaking](../combat/steam.md#who-hits) | The number and `(2x)` | 27, white | The same, but no spell | `0042d306`, `0042ebfa` |
+| Damage that [Spitting Shield](../statuses.md) does to whom it blocks | The number | As damage | The attacker is the target here | `0042cfc9` |
 | A creature blocked and strikes back at once | Block (5255) | 28 | The player's | `0042d06c` |
 | A worn shield let less than 1 through | The same | 28 | The player's | `0042d183`, `0042eb03` |
 | Missed, dodged, parried | 5217, 5218, 5219 | 28 | The player's | `0042d7f9`, `0042eda1` |
@@ -207,7 +208,7 @@ falls, drowning, and the burst of an item that is picked up.
 | An ability cannot be used now, or needs a target | 6800, 6801 | 29 | Over the player | `00453d80`, at `004560a3` |
 
 Any other block is silent: a shield that [stops all of an
-attack](combat.md#the-damage-of-an-attack) by the roll of its condition (`0042d0c8`) or of its
+attack](../combat/steam.md#the-damage-of-an-attack) by the roll of its condition (`0042d0c8`) or of its
 rating (`0042d10b`) says nothing. So is an attack that armour stops.
 
 A killing blow marks the number of the attack that dealt it, and adds nothing to it. A target that
@@ -240,10 +241,10 @@ An item from an NPC shows there and as a notice, and experience as well.
 
 ## What the code here does
 
-A game of Steam shows [what the player is told of](inventory.md#what-the-code-here-does) with [the part
-of Steam](ui.md#the-notices-of-steam). The plain part lists it for 5 seconds each at the top left of the
-screen, in a game of the Collector's Edition and for who asks. [`ui::MessageBar`](ui.md#the-message-bar)
-draws the bar of the Collector's Edition and [`ui::SteamCombatText`](ui.md#the-combat-text-of-steam) the
+A game of Steam shows [what the player is told of](../inventory.md#what-the-code-here-does) with [the part
+of Steam](#the-notices-of-steam-here). The plain part lists it for 5 seconds each at the top left of the
+screen, in a game of the Collector's Edition and for who asks. [`ui::MessageBar`](#the-message-bar)
+draws the bar of the Collector's Edition and [`ui::SteamCombatText`](#the-combat-text-of-steam-here) the
 combat text. The game program shows neither yet.
 
 `Simulation::take_hit_reports` gives what the game would show of the hits, by the rules of its version
@@ -255,6 +256,60 @@ Not as in the game:
 
 - A potion that heals is not reported.
 - An attack out of sneaking has no mark, because it does no more damage here either.
+
+### The message bar
+
+`ui::MessageBar` (`engine/ui/message_bar.h`) draws [the bar of the Collector's
+Edition](#the-bar-of-the-collectors-edition) at the bottom of the screen, scaled by the
+height of the screen over 600. It is not plugged into the game yet.
+
+- `push` takes a finished notice, or a `Damage`: the name of the target, the damage, and the hit points
+  that are left. The bar makes the word or the number and the colour of the health itself.
+- A notice and damage show at once, for 1.5 seconds and for 1. A notice that waits shows after what is
+  there. Only one waits: the last that came. A notice that does not wait drops it, and damage does not.
+- `advance` passes the time of a frame, behind a page as well.
+- `add` is given the name of what is ahead in each frame, and shows it while there is nothing else.
+
+Both installs have the art, so the bar can show a game of Steam too.
+
+### The notices of Steam here
+
+`ui::SteamNotices` (`engine/ui/steam_notices.h`) shows the short texts that tell the player what
+happened, as the game does (steam `0056ab10`). It is the part of Steam for the notices, and what a
+game of Steam has unless the settings ask for the plain lines. It takes finished texts, each of a
+kind, and `advance` passes the time of a frame. The lines are those of [the
+layout](drawing.md#how-large-it-is-on-the-screen).
+
+| Kind | Atlas font | The text stands on | Shows for | Then nothing for |
+|---|---|---|---|---|
+| `Everyday` | 28, gold | The line at 888 | 2 seconds, or 1 while more than two are held | 0.2 seconds |
+| `Failure` | 29, red | The same | The same | The same |
+| `Great` | 27, white | The line at 262 | 3.5 seconds | 0.5 seconds |
+
+The great ones have a queue of their own, and the other two share one. A queue shows one text at a
+time, in the order in which they came, and holds ten: what comes while it is full is dropped
+(`0056a750`, `0056a7b0`). A text is centred on the middle of the layout and comes and goes at once,
+without a fade. A frame ends one text of a queue at the most, however long it is, so after a long
+one the texts that wait still show.
+
+`Great` are a new level, its two lines of points and a new spell. `Failure` is the line for a skill
+that cannot go above the level of the player. Everything else that [the player is told
+of](../inventory.md#what-the-code-here-does) is `Everyday`. `Ui::draw` adds the notices first, under every
+other part, as the game draws them at the end of its scene.
+
+### The combat text of Steam here
+
+`ui::SteamCombatText` (`engine/ui/steam_combat_text.h`) draws [the numbers and the
+words](#the-combat-text-of-steam) that rise over whom an attack hit (steam `0056ab10`). It
+is not plugged into the game yet.
+
+- `push` takes what happened, the number of the creature or the player that the text is over, and the
+  damage or the healing. The kind gives the text and its atlas font: 28, gold, over a creature; 29, red,
+  over the player; 27, white, for a critical hit; 30, pale blue, for healing.
+- `add` asks its caller where each creature is on the screen, in each frame: three quarters of the
+  height of its cylinder above its feet. A text without a place is not drawn.
+- A text goes by its own age, and is gone after the square root of 2 seconds. 32 are held, and what
+  comes while there are as many is dropped.
 
 ## Open points
 

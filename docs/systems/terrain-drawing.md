@@ -1,16 +1,16 @@
-# How the game draws the overworld
+# Drawing the overworld
 
-Read in the executable of the Collector's Edition (1.5C); addresses are its own. Of the
-Steam release the colour of the ground, the light of the day, the water, the fog and the
-light on a prop were compared: [the differences](#the-two-releases) are a handful of
-numbers.
+How the game draws the ground, the water, the plants and the buildings of the overworld. The files behind it are described in
+[the terrain format](../formats/terrain.md).
 
-What the terrain's files hold is in [terrain.md](../formats/terrain.md). `odl::terrain` and
-`odl::render::TerrainRenderer` follow this page as far as [they go](#what-the-code-here-does);
-[the viewer](../viewer.md#the-overworld) shows the result.
+`odl::terrain` and `odl::render::TerrainRenderer` implement this page ([what is built](#what-the-code-here-does)), and [the
+viewer](../viewer/overworld.md) shows the result.
 
-World units are used throughout: a cell of the terrain's grid is 1,024 of them, a tile two
-cells, a block 128 cells.
+Lengths are in world units. A cell of the terrain's grid is 1,024 units wide, a tile 2 cells and a block 128 cells.
+
+**Source:** the code of the Collector's Edition (1.5C), which the addresses belong to. From Steam the colour of the ground, the
+daylight, the water, the fog and the light on props were compared, and [only a few numbers
+differ](#the-two-releases).
 
 ## The frame
 
@@ -132,7 +132,7 @@ leaves the shade as it is.
 
 Two routines hand it lights: the one for [the light the player
 carries](#the-light-the-player-carries) and the one for the [effects that are
-lit](effect-lights.md#what-it-lights) (`0044f740`, Steam `00463610`): a missile, or the flare
+lit](effects/lights.md#what-it-lights) (`0044f740`, Steam `00463610`): a missile, or the flare
 it ends in, lights the ground within 2,560 to 3,056 units of it, 16 for each unit of its
 radius in a level, in its own colour. The [lights that props
 carry](model-drawing.md#the-lights-that-props-carry) are not among them: a lantern of a town
@@ -312,7 +312,7 @@ sun by night; in the Steam release, where a light source leaves the shade, it ha
 
 Besides the sun a prop takes the [lights around it](model-drawing.md#the-sun) as any object
 does: those that props carry, and the special lights of the player and of the
-[effects](effect-lights.md#what-it-lights).
+[effects](effects/lights.md#what-it-lights).
 
 ## What is placed by hand
 
@@ -676,7 +676,7 @@ to the renderers with the frame (`odl::render::GroundLights`). The grid is not w
 `odl::terrain::lit` gives the shade and the light of a point under the frame's lights, and
 `ground_colour` and `cover_colour` the colour that comes of them, by the release's rule.
 `odl::terrain::PlayerLight` makes the two lights of a player character, and `odl::effects::Light`
-those of an effect ([effect-lights.md](effect-lights.md#what-the-code-here-does)).
+those of an effect ([lights of effects](effects/lights.md#what-the-code-here-does)).
 
 - The ground computes both in the vertex shader, for each of its points, which comes to what
   the game writes into its grid.

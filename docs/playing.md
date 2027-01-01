@@ -1,0 +1,104 @@
+# How to play
+
+`open-dlords` plays the game that is installed in a folder. For now you play one character, without a main menu: a new
+game starts by asking who your character is.
+
+## Starting the game
+
+```sh
+open-dlords "/path/to/Dungeon Lords"
+open-dlords "/path/to/Dungeon Lords" --level Inn21
+open-dlords "/path/to/Dungeon Lords" "/path/to/the other version"
+```
+
+The game starts on the overworld unless you name a level. The second folder is only needed for [the rules that use
+files of both versions](systems/rulesets.md#the-folders-of-both-versions). The first start takes longer, because it
+[imports](viewer/README.md#the-import) the data inside the game's executable.
+
+| Option | What it does |
+|---|---|
+| `--load <file>` | Continues [a saved game](formats/engine-saves.md), from this program or from the original. `--level` and `--hour` are then ignored |
+| `--level <name>` | Starts in a level. The name is that of its file, without `.bsp` |
+| `--hour <0-24>` | Sets the time of day; 12 if you leave it out |
+| `--doors-give-up` | A blocked door goes back and stays there, instead of trying again and again |
+| `--no-encounters` | Turns off [random encounters](systems/random-encounters.md#what-the-code-here-does) |
+| `--size <W>x<H>` | Plays in a window of this size, whatever the settings say |
+| `--import-dir <dir>` | Where to keep the imported data |
+| `--device <name>` | Which GPU to use, by a part of its name |
+| `--validate` | Checks every Vulkan call with the validation layer |
+| `--frames <n>` | Quits after that many frames |
+
+## Keys
+
+These are the keys that the game comes with, by their place on a QWERTY keyboard. They are in
+[`settings.json`](formats/configuration.md#what-the-code-here-does), which is made from the original's own settings on the first
+start, and you can change most of them there. All commands for moving are in [player movement](systems/player-movement.md#the-commands).
+
+| Key | What it does |
+|---|---|
+| W, A, S, D or the arrows | Move |
+| Mouse | Turns the player and looks up and down; with Ctrl held it circles the camera around the player |
+| Mouse wheel, Delete, End | Moves the camera closer or further away |
+| Space | Jumps |
+| Shift | Uses what is ahead, picks up what lies there, or talks to somebody |
+| Left mouse button, Numpad 1 | Attacks |
+| Right mouse button, Numpad 3 | Raises the guard |
+| Q | Swaps between the melee and the ranged weapon |
+| R | Casts the last spell again |
+| 1 to 8; in Steam 1 to =, and F1 to F12 | Uses [a quick slot](systems/ui/quick-slots.md#what-the-code-here-does) |
+| Tab | In Steam, goes to [the next target](systems/ui/hud.md#who-is-the-target) |
+| I | What the character carries |
+| C | The character page; in Steam the equipment |
+| V | In Steam, classes and skills |
+| B | Spells |
+| L | Quests |
+| F | Opens or closes all doors of the level (for testing) |
+| Insert, Home | [Saves, and loads](formats/engine-saves.md#what-the-game-program-does) the quick save |
+| Pause | Opens the settings |
+| Escape | Closes a window, ends a conversation, or clears the target in Steam. Otherwise it quits the game |
+
+## Settings
+
+Pause opens a window with the settings, while the game goes on. Every change applies at once and is saved in
+`settings.json`:
+
+- fullscreen, the resolution and the volumes;
+- the fixes for [faults of the original](original-faults.md#fixed-with-a-setting), which are all off at first;
+- which version's [rules](systems/rulesets.md) to use for movement, encounters, locks and loot;
+- which look each [part of the interface](systems/ui/README.md#which-part-shows-a-role) has, and whether the
+  [compass](systems/ui/hud.md#the-compass-here) is shown.
+
+It also has a button that plays any [sound](systems/audio.md) by its number, for testing.
+
+## The windows
+
+Not all of the game's interface is built yet. Until it is, plain windows in English stand in for the missing parts, and
+you can choose them in the settings for the others too. An open window takes the mouse and the keys, except where the
+list says otherwise. Behind some of them [the creatures stand still](systems/ui/message-box.md#what-stands-still-meanwhile).
+
+- **New character.** Choose a name, a race, a sex, one of the first four classes and one of the first five
+  heraldries. You can also play the ready-made human fighter, or load a saved game.
+- **Saved games** of all characters, with their level and when they were saved. Home opens it when your character has no quick
+  save.
+- **Conversation.** Shows what was said, and your replies or the topics you can ask about. Topics you have asked
+  about are grey. Space or Enter continues.
+- **Quests**, as [the version you play lists them](systems/ui/quests.md#which-quests-are-listed), with Steam's texts.
+- **What you carry.** The game shows [the pack or the bags](systems/ui/pages.md) of its version. The plain window lists everything with
+  buttons to [use it or put it on](systems/inventory.md). At a lock or a trap you can also pick an item for it there.
+- **Spells** that you can [cast](systems/spells.md#what-a-cast-takes), from your book, scrolls, crystals, runes and gear, with
+  their cost or the reason why you cannot cast them now. In the Collector's Edition you also mix potions here.
+- **A letter.** Shows its text, in Steam's bags.
+- **A body** that you search, with [what is on it](systems/treasure.md#what-the-dead-leave). Click to take one thing, or use the
+  body again to take everything. You can still move, and walking away closes the window.
+- **A lock or a trap.** The game shows [the lock screen](systems/ui/lock-screen.md) of its version. The plain window has the same
+  [attempt](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap) as text and buttons.
+- **Questions and errors.** The game shows [the message box](systems/ui/message-box.md#what-the-code-here-does-with-a-box) of its version.
+
+Some things are on the screen without a window:
+
+- What you [received or learned](systems/inventory.md#what-the-code-here-does) appears at the upper left for 5 seconds. Steam has
+  [its own notices](systems/ui/notices.md#the-notices-of-steam-here).
+- Your hit points are in [the status bar](systems/ui/player-frame.md#the-status-bar) or, in Steam, [the player
+  frame](systems/ui/player-frame.md#the-player-frame). The plain version is a line at the lower left.
+- When you are dead you cannot save. Home loads your last quick save.
+- What an NPC says in passing is shown over its head [until it has finished](systems/audio.md#speech).

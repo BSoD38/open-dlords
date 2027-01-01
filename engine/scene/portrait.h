@@ -17,7 +17,7 @@
 #include <functional>
 
 // Images of a creature alone. How the Steam version takes the portrait of one (`00504bf0`, `00505010`):
-// docs/systems/ui.md#the-portrait-on-the-player-frame.
+// docs/systems/ui/player-frame.md#the-portrait-on-the-player-frame.
 namespace odl::scene {
 
 // The side of the square portrait, in pixels.

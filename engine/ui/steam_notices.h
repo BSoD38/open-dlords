@@ -13,7 +13,7 @@
 namespace odl::ui {
 
 // The notices of the Steam version, lines of text that show one at a time: the great ones near the top of the screen,
-// the others low on it (steam `0056ab10`): docs/systems/ui.md.
+// the others low on it (steam `0056ab10`): docs/systems/ui/notices.md.
 class SteamNotices {
 public:
     enum class Kind : std::uint8_t { Everyday, Failure, Great };

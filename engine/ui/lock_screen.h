@@ -15,7 +15,7 @@
 namespace odl::ui {
 
 // The screen of a lock or a trap of the Collector's Edition, over the scene at the bottom of the screen (1.5C
-// `0043f0b0`): docs/systems/ui.md.
+// `0043f0b0`): docs/systems/ui/lock-screen.md.
 struct LockScreen {
     static constexpr std::size_t symbol_count = 9;
     static constexpr std::size_t effect_count = 14;

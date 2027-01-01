@@ -254,7 +254,7 @@ Collector's Edition, or a number of the Steam release, which counts on.
 - **The names of the files come from the slot alone.** What a player types is in the JSON and never
   in a path, and an `id` that is no UUID is refused.
 - **The picture** is a BMP of 24 bits per pixel. The game program takes it of the scene without the
-  UI, 400 × 320: twice the preview of [Steam's menu](../systems/ui-menus.md), whose sides are 5 to 4.
+  UI, 400 × 320: twice the preview of [Steam's menu](../systems/ui/menus.md), whose sides are 5 to 4.
   The Collector's Edition draws it into a square. A saved game without a picture, or with one that
   cannot be read, is whole.
 - **Writing** replaces the JSON first. If that fails, the old game and its picture stay as they
@@ -269,7 +269,7 @@ Collector's Edition, or a number of the Steam release, which counts on.
 
 Insert saves and Home loads, or the keys of the actions `quick_save` and `quick_load` in
 [`settings.json`](configuration.md#what-the-code-here-does). Nothing writes a numbered game yet, and
-nothing shows the name and the picture: the [menus](../systems/ui-menus.md) will. The clock of the
+nothing shows the name and the picture: the [menus](../systems/ui/menus.md) will. The clock of the
 engine stands still so far, so the day and the hour stay those of the file that was loaded.
 
 Home loads the quick save of the character that is played. If it has none, a window lists those of
@@ -277,7 +277,7 @@ all characters, the newest first, and so does the window in which a new game beg
 starts from any file of either format, wherever it is. A character without an `id`, as one of the
 original has, gets one when it is saved, so that loading its file again and saving makes another
 folder. When a game cannot be loaded or saved, [the message
-box](../systems/ui-menus.md#what-the-code-here-does-with-a-box) says so, and the game that is going
+box](../systems/ui/message-box.md#what-the-code-here-does-with-a-box) says so, and the game that is going
 on stays.
 
 A game that was saved on the map where the player is loads in a few milliseconds: the walls or the
@@ -286,7 +286,7 @@ what lives and lies there is made again from the file. The map is loaded whole f
 for a player with another body type.
 
 A loaded segment is as it was, as [one that the player comes back
-to](../systems/player-movement.md#the-game-program) is. On the overworld the player is put on the
+to](../playing.md) is. On the overworld the player is put on the
 ground, or on the prop that is under its saved height and no more than 4,096 units below it: the
 floor of a building that stands over the ground. One that was saved with its feet in water stays
 where it was.

@@ -25,7 +25,7 @@ release, which has the texts of books and letters too. The English Steam install
 | 4 + 12`n` | bytes | Texts, back to back |
 
 `size` includes the terminating NUL. The texts use in-band markup, which [the quest log and the page of an
-item](../systems/ui-quests.md#the-markers) read:
+item](../systems/ui/quests.md#the-markers) read:
 
 - `%TITLE%` at the start gives the title. At the start of a later line it is centred.
 - `@` starts a new paragraph.

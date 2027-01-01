@@ -79,8 +79,9 @@ std::string text_of(const std::exception& error, const std::filesystem::path& fi
 
 // The player-facing UI: character creation, saved games, conversations, quests, the inventory, the spells, notices,
 // a corpse's loot, a lock or a trap, hit points, the character page, the message box, and the text over NPCs' heads.
-// Each is a role of docs/systems/ui.md, shown by the part that `ui_skin_of` picks for it. The plain parts are drawn
-// with Dear ImGui between `begin_frame` and `draw` of an `odl::platform::Overlay`, the others as sprites by `draw`.
+// Each is a role of docs/systems/ui/README.md, shown by the part that `ui_skin_of` picks for it. The plain parts are
+// drawn with Dear ImGui between `begin_frame` and `draw` of an `odl::platform::Overlay`, the others as sprites
+// by `draw`.
 // shortcut: nearly every part is a plain one, an English stand-in with nothing of the game's own interface; the UI
 // layer of docs/roadmap.md takes their place.
 class Ui {

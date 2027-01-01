@@ -1,14 +1,12 @@
-# How the game draws the sky
+# Drawing the sky
 
-Read in the executable of the Collector's Edition (1.5C); addresses are its own unless they
-say Steam. The Steam release has the same stars, moon and clouds by the same numbers, and
-[a sky of models](#the-steam-releases-sky-of-models) behind them that the Collector's
-Edition lacks: [the two releases](#the-two-releases).
+How the game draws the stars, the moon and the clouds. Steam uses the same ones with the same numbers, and adds [models of the
+sky](#the-steam-releases-sky-of-models) behind them ([all differences](#the-two-releases)).
 
-`odl::sky` and `odl::render::SkyRenderer` follow this page as far as
-[they go](#what-the-code-here-does); [the viewer](../viewer.md#the-sky) shows the result.
+`odl::sky` and `odl::render::SkyRenderer` implement this page ([what is built](#what-the-code-here-does)), and [the
+viewer](../viewer/README.md#the-sky) shows the result. Lengths are in world units and angles in 1,024ths of a turn.
 
-World units are used throughout, and angles are counted in 1,024ths of a turn.
+**Source:** the code of the Collector's Edition (1.5C), which the addresses belong to unless they say Steam.
 
 ## The frame
 
@@ -189,7 +187,7 @@ and neither executable holds either name.
 
 [The light of the day](model-drawing.md#the-sun) does not come from a place in the sky
 either: the game makes it for each object, on the same side of it at every hour, and only its
-colour goes by the clock. A sun is [an addition for later](../roadmap.md#phase-4-beyond-parity),
+colour goes by the clock. A sun is [an addition for later](../roadmap.md#phase-4-beyond-the-original),
 off unless the player asks for it.
 
 ## Where there is a sky
@@ -409,7 +407,7 @@ It is as the game draws it but for these:
 The viewer scatters the stars and the clouds with seeds of its own choosing, the same in
 every run. Its camera has [the game's perspective](camera.md), so the moon and the clouds are
 as large in its frames as on the game's screen. It is [given its
-weather](../viewer.md#the-sky) and does not draw one, and it opens under the sky of its
+weather](../viewer/README.md#the-sky) and does not draw one, and it opens under the sky of its
 hour, without the fade from the fair sky of the day that starts a segment in the game.
 
 A scene says whether [the camera is under water](#under-water), and the sky then has

@@ -13,7 +13,7 @@
 namespace odl::ui {
 
 // The box of the Steam version with a question, YES and NO, or with a message and OK (steam `00507c70`):
-// docs/systems/ui.md#the-message-box-of-steam.
+// docs/systems/ui/message-box.md#the-box-of-steam-here.
 struct SteamMessageBox {
     // Its text has one line here.
     using Message = MessageBox::Message;

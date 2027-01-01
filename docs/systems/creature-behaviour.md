@@ -1,18 +1,16 @@
-# What a creature does by itself
+# Creature behaviour
 
-What a creature of a level or of the overworld does, up to the first hit. A monster wanders
-about, an NPC does what its script has it do, and both stand and walk by the actions of
-[creature-animation.md](creature-animation.md). Some are dormant until [something wakes
-them](#waking), and one that [notices](#noticing) a player character [goes after
-them](#going-after-somebody). Where a monster is placed and what it is drawn as is in
-[monsters-and-items.md](monsters-and-items.md).
+What creatures do on their own until a fight begins. Monsters wander about, NPCs follow their scripts, and some creatures
+lie dormant until [something wakes them](#waking). A creature that [notices](#noticing) the player [goes after
+them](#going-after-somebody).
 
-Read from `dlords.exe` 1.5C; addresses are of that file. The Steam executable has the same
-speeds, the same reach when it wanders and the same tests of a waypoint's flags (`004f2110`,
-`004b1d43`), notices by the same ranges and angles (`004ab0f0`), and has the same rules for
-who can be spoken to (`004aa4a0`) and for one that has got up (`004ad3b0`). It adds two
-exceptions to whom a creature notices, about allies and about players that are unseen, which
-were not followed. The rest of it was not compared.
+How creatures move their bodies is in [creature animation](creature-animation.md), and where they are placed in
+[monsters and items](monsters-and-items.md).
+
+**Source:** the code of the Collector's Edition (1.5C), which the addresses belong to. These parts of Steam were compared and are
+the same: the speeds, how far a creature wanders, the tests of a waypoint's flags (`004f2110`, `004b1d43`), the ranges and
+angles of noticing (`004ab0f0`), who can be spoken to (`004aa4a0`), and the rules for a creature that has got up (`004ad3b0`).
+Steam also has two exceptions for allies and unseen players, which were not studied. The rest was not compared.
 
 ## Who does anything
 
@@ -36,7 +34,7 @@ strikes. The main loop takes it for a talk when the player's activity is `0x21` 
 Steam release) or the mode of the talk is not 0. Two kinds of NPC go on: one that no player
 is [linked](npc-scripts.md#who-is-greeted) to, and one with `bflag` 1 set. The scripts run
 all the same. In the Collector's Edition a talk is a page as well, behind which [less of a
-creature goes on](ui-menus.md#what-a-creature-still-does): of these two kinds only the second
+creature goes on](ui/message-box.md#what-a-creature-still-does): of these two kinds only the second
 does, and nobody while the mode alone makes it a talk.
 
 The overworld shows 92 monsters in each release. Of these 23 are dormant, and the other 69
@@ -163,7 +161,7 @@ time in two as if it were on the side of the player.
 **Whom an attack hits** (`00417e90`, Steam `0041dc40`) does not depend on the target: it is the
 one in reach, up to 50 degrees to either side, with the lowest sum of the distance and twice the
 angle. Spared are those of the same body type, and of the pairs 38 and 57, and 20 and 31, unless
-they are hated. A [sweep](combat.md#the-moves-of-each-body-type) spares the same body type alone
+they are hated. A [sweep](combat/moves.md) spares the same body type alone
 (`004181f0`, Steam `0041e000`), and a missile meets whoever is in its way.
 
 One that is struck keeps its target, and takes the one who struck it when it has none
@@ -212,7 +210,7 @@ its weapon, less 1,024; and the heights of the two are no farther apart than tha
 Steam release takes 960 off, not 1,024 (`0056dd80`), so a creature stops and attacks from 64
 units farther there. The reach is a field of the weapon, for one that shoots or is thrown
 the range (`0053ad20`), and [which of its weapons a creature
-holds](combat.md#which-weapon-a-creature-holds) is settled just before. It also has to have
+holds](combat/missiles.md#which-weapon-a-creature-holds) is settled just before. It also has to have
 a clear line. An NPC that is not provoked stops within 2,560 units.
 
 **Standing**, whatever it stands for, it turns to its target. One that stays where it is does
@@ -249,7 +247,7 @@ its end, and after one back the creature stands for half a second. A step that s
 is over, and the creature thinks of the next half a second later. Raising its shield ends a
 step as well.
 
-A creature that [steps back](combat.md#stagger) takes the same step back.
+A creature that [steps back](combat/damage.md#stagger) takes the same step back.
 
 **On its way** a creature steps by a rule of the routine that moves it (`00497f80`): with
 between 384 and 1,280 units left to go, a target that is alive and no step, it takes the angle
@@ -284,7 +282,7 @@ when the body bumps into a creature or a prop, and the creature [falls](#falling
 
 **Its attack.** In the air it picks nothing but an attack: the first time that it is free to
 strike and near enough, it starts [the move that its body type has for a
-leap](combat.md#the-moves-of-each-body-type), and it casts no spell.
+leap](combat/moves.md), and it casts no spell.
 
 The rise is 2,560 and not 3,200 whenever the player does not hold the key that walks forward:
 the routine of a jump reads the keys of that player for a creature as well. The leap then
@@ -296,7 +294,7 @@ taking a step in the air.
 ## Falling
 
 A creature with no floor under it falls (`005419f0`, Steam `00575b10`): one that a
-[hit](combat.md#the-push) pushed over a ledge, that bumped into something in a leap, that can no
+[hit](combat/damage.md#the-push) pushed over a ledge, that bumped into something in a leap, that can no
 longer fly, or that was [stored](monsters-and-items.md#setting-an-object-down) or spawned over
 the floor. One that stands still or is dormant falls as well (`00497f80`, `00542dd0`). After t
 seconds it has come down C × 4/3 × t³ units, and at least 4 units in each frame:
@@ -337,7 +335,7 @@ height of that point when it is the lower one. Its steps in flight are no higher
 
 **Its actions.** A creature with `0x20000` plays action 88 in the air when it moves and animation
 152 when it does not, also in a fight, and has [attacks for the
-air](combat.md#the-moves-of-each-body-type). One that only flies has its flight in the animations of
+air](combat/moves.md). One that only flies has its flight in the animations of
 its walk.
 
 [A hold](statuses.md#the-conditions) brings a flyer down, and so do petrification and death: it falls.
@@ -516,12 +514,12 @@ A creature starts with the hit points that its record of [the monster
 table](../formats/data-tables.md) has rolled (`00492b60`). A roll of 32,500 or more counts as
 32,000 and up to 499: such a creature is as good as unkillable. A
 [door](player-movement.md#doors) and [the attacks of the
-player](combat.md#what-the-code-here-does) take some away here.
+player](combat/engine.md) take some away here.
 
-One that is hurt [staggers](combat.md#stagger) (`0041ba50`, `0041b760`), which is action 11,
+One that is hurt [staggers](combat/damage.md#stagger) (`0041ba50`, `0041b760`), which is action 11,
 and stands still for as long as it staggers. The attack that it had on its way does not
 land. A few body types are knocked down instead, which is action 76. The hit
-[pushes](combat.md#the-push) it as well, even one that kills it.
+[pushes](combat/damage.md#the-push) it as well, even one that kills it.
 
 One without hit points dies, with action 12, and lets go of what it holds over its body. It is
 gone five seconds later in the Collector's Edition, and in the Steam release 15 seconds after
@@ -612,8 +610,8 @@ draws a number and names the next waypoint.
 - `odl::level::solid_triangles` gives the triangles of a prop that creatures collide with,
   and `surface_at` the highest surface among them at a point.
 
-The [game](player-movement.md#the-game-program) has the creatures of a level and of the
-overworld do all this, and so does the [viewer](../viewer.md#levels), with the camera for the
+The [game](../playing.md) has the creatures of a level and of the
+overworld do all this, and so does the [viewer](../viewer/levels.md), with the camera for the
 one player character. On the overworld:
 
 - All 69 characters act from the start, wherever the camera is, so each is where its script

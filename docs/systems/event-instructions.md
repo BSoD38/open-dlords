@@ -1,14 +1,12 @@
-# What the instructions of an event do
+# Event instructions
 
-An event is a short script that a trigger calls. How events run, and the instructions that
-work doors, flags, switches and waits and take the player elsewhere, are in
-[scene-logic.md](scene-logic.md#events). This page has the others: what they give, take,
-make, move, hurt and test. The operands of each are in the [table of
+An event is a short script that a trigger starts. This page explains the instructions that give, take, move, hurt
+and test things. The ones for doors, flags, switches, waiting and travelling are in [scene
+logic](scene-logic.md#events), along with how events run. The operands are in [the table of
 opcodes](../formats/scene-tables.md#event-scripts-eventsdcl-and-eventscod).
 
-Everything here was read from both executables, the Collector's Edition's interpreter
-(`004575d0`) and the Steam release's (`0046f3f0`), case by case. They do the same but for
-what [the last section but two](#the-steam-release) lists.
+**Source:** the code of both versions, the Collector's Edition (`004575d0`) and Steam (`0046f3f0`), instruction by instruction.
+They do the same, with [a few exceptions](#the-steam-release).
 
 | Routine | 1.5C | Steam |
 |---|---|---|
@@ -79,10 +77,10 @@ slot may then name another object or none.
 
 ## Effects, sounds and lights
 
-Opcodes 38, 54, 66, 75, 78 and 97 [launch an effect](effect-launching.md#props-and-places)
+Opcodes 38, 54, 66, 75, 78 and 97 [launch an effect](effects/launching.md#props-and-places)
 with a sound and a spell:
 
-- The effect is [a kind](effect-drawing.md#every-kind-of-effect); a negative one launches
+- The effect is [a kind](effects/README.md#every-kind-of-effect); a negative one launches
   nothing.
 - The sound is a number of `MONSOUND.DAT`, played where the effect goes to; 0 and below is
   none. The game does not load the sound for the event, as it does for opcodes 68 and 113,
@@ -119,7 +117,7 @@ keeps the two places, so the beam does not follow the props. The type picks a ro
 | 0 | 32 | 80, 80, 255 | 145 |
 | 1 | 52 | 255, 224, 0 | 145 |
 
-It is drawn as [the beams of the effects](effect-drawing.md#beams) are, with effect texture
+It is drawn as [the beams of the effects](effects/beams.md#beams) are, with effect texture
 101 added to what is behind it, in as many quads of one length as it is 128 times that half
 width long, and one at the least. It lights nothing and hurts nobody. There is room for 32,
 and a saved game has them. A type of −1 ends the first beam with the number that the trigger
@@ -162,7 +160,7 @@ interval. What it does is a row of one of two tables in the executable:
 - Fire 5 always hurts by 32. Its row says 8d8 + 32, and neither release rolls it.
 
 The triggers use pool 1 and fire 5 in segment 45, fire 1 in segment 9 and fires 3 and 4 in
-segment 47. What the damage comes to is with [area damage](combat.md#area-damage) and with
+segment 47. What the damage comes to is with [area damage](combat/damage.md#area-damage) and with
 [fire and poison](statuses.md#fire-and-wounds).
 
 ## Props
@@ -470,7 +468,7 @@ release calls. What they do, for those not named above:
 ## What the code here does
 
 `odl::simulation::SceneEvents` does every instruction that a trigger runs. Of the [changes of
-a prop](carried-emitters.md#an-event-changes-a-prop) (41) it does the first alone, which shows
+a prop](effects/carried-emitters.md#an-event-changes-a-prop) (41) it does the first alone, which shows
 and hides a prop or starts and stops its emitter.
 
 Of the instructions that no trigger runs it does opcode 105 alone. What opcode 93 says of a

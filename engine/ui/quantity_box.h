@@ -15,7 +15,7 @@
 namespace odl::ui {
 
 // The box of the Collector's Edition that asks how many of an item the player drops, and that identifies and mends it
-// (1.5C `004e47b0`): docs/systems/ui-pages.md#the-quantity-box.
+// (1.5C `004e47b0`): docs/systems/ui/pages-collectors.md#the-quantity-box.
 struct QuantityBox {
     // From the folder of the game. The pixels of pure green show nothing.
     static constexpr const char* box_file = "interface/tradeqty.bmp";

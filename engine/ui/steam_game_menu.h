@@ -13,7 +13,7 @@
 namespace odl::ui {
 
 // The menu of the Steam version with the list of saved games, and the screen that loads one (steam `00505f30`,
-// `0050b8a0`): docs/systems/ui.md#the-menu-of-steam.
+// `0050b8a0`): docs/systems/ui/menus.md#the-menu-of-steam.
 struct SteamGameMenu {
     static constexpr std::size_t rows_shown = 5;
     // From the folder of the game. The first two have an alpha channel. The third is behind the screen that loads.

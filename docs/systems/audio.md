@@ -1,12 +1,12 @@
 # Audio
 
-How the two versions play sounds, speech and music, and how this engine is to do it. The
-first part was read from the code of both executables, their `mss32.dll` and their files;
-nothing was compared by ear with the running games. The second part is the design of this
-engine's audio, most of whose [steps](#the-steps) are built.
+How the two versions play sounds, speech and music, and how this engine does it. Most [steps](#the-steps) of the
+engine's audio are built.
 
-Both versions work alike, on the Miles Sound System 6.6 with the same `mss32.dll`. Where only
-one address is given, the routine was read in 1.5C and not looked up in Steam.
+Both versions use the same library, the Miles Sound System 6.6.
+
+**Source:** the code of both versions, their `mss32.dll` and their files; not compared with the running games. A single address means that the
+routine was only looked up in the Collector's Edition (1.5C).
 
 | Routine | 1.5C | Steam |
 |---|---|---|
@@ -153,7 +153,7 @@ player has gone out of its range and come back.
 
 The engine has no time spell, so its loop and the slower rate under it are left out. It does
 not make the [emitter along a weapon with a strike
-effect](carried-emitters.md#an-attack) either, and cue 17 waits for the sounds of
+effect](effects/carried-emitters.md#an-attack) either, and cue 17 waits for the sounds of
 casts.
 
 ### The player
@@ -296,7 +296,7 @@ What the NPCs have to say waits in one queue for all of them (1.5C `0044d5c0`, S
 
 - A message is over as soon as its recording has started, so its script goes on at once, and a
   conversation does not wait for the voice. A question waits for its reply.
-- [A remark](ui-conversation.md#the-box-of-a-remark), which is a `blurbmsg`, holds up the queue and its
+- [A remark](ui/conversation.md#the-box-of-a-remark), which is a `blurbmsg`, holds up the queue and its
   script until its recording has ended. Without one it takes 50 ms for each letter and 41 more
   (`004c6a50`). Its box stays for 2 seconds longer, or until the next text.
 - While a conversation is open the lines over heads are not shown and hold up nothing, but are

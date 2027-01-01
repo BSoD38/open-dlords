@@ -1,22 +1,17 @@
-# How a character grows
+# Character growth
 
-What a player character starts with, what it earns, and what its attributes, skills, classes
-and heraldries are worth. The two releases are two different games here, so each has its own
-part:
+What a player character starts with, what they earn, and what attributes, skills, classes and heraldries do. The two
+versions work very differently:
 
-- **In the Collector's Edition the player spends what a kill brings.** The points that the
-  character earns go straight into attributes and skills, each with a price that grows. A
-  level is worked out beside that and shown, and all it does for the player is to add a
-  bonus of points.
-- **In the Steam release a player levels up.** A kill brings experience, a level brings a
-  fixed number of points for attributes and for skills, and hit points and mana go by the
-  level and the class.
+- **Collector's Edition:** the points that a kill brings are spent directly on attributes and skills, which get more
+  expensive as they rise. The level is only worked out from that, and gives a few extra points.
+- **Steam:** a kill brings experience, and experience brings levels. Each level gives a fixed number of points for
+  attributes and skills, and hit points and mana depend on the level and the class.
 
-Who shares in a kill, the races, the heraldries and the awards are the same in both. The
-tables of the executables are described in
-[../formats/character-tables.md](../formats/character-tables.md); what the numbers do in a
-fight is in [combat.md](combat.md) and [spells.md](spells.md). Everything here was read from
-the code and nothing was tried in the running games.
+Sharing a kill, the races, the heraldries and the awards work the same in both. The numbers come from [the character
+tables](../formats/character-tables.md), and what they do in a fight is in [combat](combat/README.md) and [spells](spells.md).
+
+**Source:** the code of both versions; nothing was tried in the running games.
 
 | Routine | 1.5C | Steam |
 |---|---|---|
@@ -180,7 +175,7 @@ What each is read for, besides the strike and the spells:
 | Bargain | [Prices](#prices) |
 | Repair | Mends 10 points of durability a level, one of which comes back every 3,600 / (10 × Repair) seconds |
 | Identify | Certain when the skill less the item's level and less the player's fatigue is 0 or more. At −1 the chance is one in two, at −2 one in four, both only for a rested player. [A try that fails](inventory.md#identifying) makes the player as tired as the item's level, and 5 × (Identify + 1) of that go in an hour |
-| Iron Will | [Staggers less](combat.md#stagger) |
+| Iron Will | [Staggers less](combat/damage.md#stagger) |
 | Sneak | Hides with 10 × Sneak %, from 5 to 95. A creature minds the skill less a third of its own level |
 | Steal | 5 × (2 × Steal − level) %, 50 at the most |
 | Alchemy | More pieces when reagents are picked up |
@@ -285,7 +280,7 @@ times (that level − 1) / 5. Both numbers end at 65,535.
 | Second class Rogue | 9 for a Mage | | as for Fighter | |
 
 The third to fifth classes, and any but the first four, add nothing to these. Strength no
-longer adds to the damage in percent; [what it adds](combat.md#the-damage-of-an-attack) is
+longer adds to the damage in percent; [what it adds](combat/steam.md#the-damage-of-an-attack) is
 counted in the attack. There is no penalty for gear that asks for more than its wearer has.
 
 ### Other rules in Steam
@@ -381,7 +376,7 @@ level, the prices, the hit points, the mana and the attack interval are function
 it](../formats/engine-saves.md#the-character-of-a-player). `odl::rules::new_character` makes one
 as either release does, with its points unspent and with its kit, of which it wears what the
 game puts on. In the Steam release the spells, potions and scrolls of the kit are on [the quick
-slots](ui-quick-slots.md). The game program starts with a human man, a Fighter with The Lady &
+slots](ui/quick-slots.md). The game program starts with a human man, a Fighter with The Lady &
 the Lion, who is drawn as [the body type](../formats/body-table.md#the-body-types) of his race
 and sex (`004d7e90`, Steam `004f3d30`): 30 and 32 for a man and a woman of the humans, 65 and 66
 of the elves, 49 for a Dwarf, 64 for a Wylvan, 33 for an Urgoth, 76 for a Zaur and 75 for a
@@ -395,15 +390,15 @@ program works the level out as each original does: in every frame in the Steam r
 the character page opens in the Collector's Edition. The player [is told
 of](inventory.md#what-the-code-here-does) the experience of each frame, and in the Steam release of
 each new level, its points and the spells that it brings. The page opens with **C**. It is [the page
-of the game](ui-pages.md#the-character-page) in the Collector's Edition. In the Steam release **C**
-opens [the equipment window](ui-pages.md#the-equipment-window), where `odl::rules::BonusPoints` has the
+of the game](ui/pages-collectors.md#the-character-page) in the Collector's Edition. In the Steam release **C**
+opens [the equipment window](ui/pages-steam.md#the-equipment-window), where `odl::rules::BonusPoints` has the
 points that the player puts into its attributes until it closes, and **V** opens [the window of the
-skills](ui-pages.md#the-class-and-skill-window). The gear that asks for
+skills](ui/pages-steam.md#the-class-and-skill-window). The gear that asks for
 more than its wearer has costs the player of the Collector's Edition strike, parry and time [in
-the fight](combat.md#what-the-code-here-does).
+the fight](combat/engine.md).
 
 What it wears is [drawn on it](monsters-and-items.md#what-a-player-wears-and-holds) and
-[protects it](combat.md#what-the-code-here-does), and its attacks go by the weapon in its
+[protects it](combat/engine.md), and its attacks go by the weapon in its
 hand.
 
 Not as in the game:
@@ -411,7 +406,7 @@ Not as in the game:
 - Skill experience comes from attacks, from missiles, from a trap that is disarmed and from a
   repair: not from a spell or a theft.
 - There is no trainer and no award, and a heraldry is not got in play.
-- Most skills do nothing yet. [The fight](combat.md#what-the-code-here-does) says which
+- Most skills do nothing yet. [The fight](combat/engine.md) says which
   count there, and [what a player may put on](inventory.md) goes by them.
 
 ## Oddities of the original
@@ -424,7 +419,7 @@ Not as in the game:
 - Both: the sheet counts The Tiger's parry twice; the fight counts it once.
 - Both: the kit of the thief names 50 for its weapon to throw, and the record of that weapon a
   quantity of 100, but the item is not stackable and [nothing uses it
-  up](combat.md#how-a-player-shoots-and-throws): the numbers are in the count of the item, and
+  up](combat/missiles.md#how-a-player-shoots-and-throws): the numbers are in the count of the item, and
   the windows count it as one. The 50 that the card of that weapon shows is another number:
   its range of 12,800 units, which the card divides by 256 (`004e00d0`).
 - Steam: the bar of the level goes by numbers that the game does not use.

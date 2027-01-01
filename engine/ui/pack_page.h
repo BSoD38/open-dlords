@@ -36,7 +36,7 @@ struct PackScroll {
 };
 
 // The pack of the Collector's Edition, at the right edge of the screen (1.5C `004e21f0`, `004e2070`):
-// docs/systems/ui-pages.md#the-pack.
+// docs/systems/ui/pages-collectors.md#the-pack.
 struct PackPage {
     static constexpr std::size_t tab_count = 12;
     static constexpr std::size_t shown_at_once = 15;

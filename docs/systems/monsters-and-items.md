@@ -1,10 +1,9 @@
 # Monsters and items
 
-How the game makes the monsters and the items that a level's
-[object file](../formats/level.md#objects-bol) and the overworld's
-[list](../formats/terrain.md#placed-objects-terrdatalst) place, where it puts them, and what
-the code here does of it. Addresses are those of the Collector's Edition unless a line says
-otherwise.
+How the game creates the monsters and items that are placed in [levels](../formats/level.md#objects-bol) and on [the
+overworld](../formats/terrain.md#placed-objects-terrdatalst), where it puts them, and how much of that is built here.
+
+**Source:** the code of the Collector's Edition, which the addresses belong to unless a line says otherwise.
 
 ## A monster
 
@@ -79,7 +78,7 @@ on the body is a socket, a number that stands for a bone
 
 | Item | Where |
 |---|---|
-| A weapon | Socket 0, the right hand, or socket 1, the left. The first piece of the record's gear that is this item says which: placement 1 the right hand, 2 the left, and 6 that the weapon is not shown until the creature [takes it in its hand](combat.md#which-weapon-a-creature-holds). With no such piece it is the right hand |
+| A weapon | Socket 0, the right hand, or socket 1, the left. The first piece of the record's gear that is this item says which: placement 1 the right hand, 2 the left, and 6 that the weapon is not shown until the creature [takes it in its hand](combat/missiles.md#which-weapon-a-creature-holds). With no such piece it is the right hand |
 | A shield | The socket of the body's shield. A body type without one shows none |
 | Armour of kind 5, a helm | Socket 10 |
 | Armour of kind 6, hair | Socket 10. One with the item flag `0x80000` is worn in the place of the body's own hair instead: [below](#where-a-piece-is-drawn) |
@@ -374,13 +373,13 @@ Whatever calls the routine gives it flags:
 
 The loader of a level gives none (`005100c0`; Steam `005352a0`), so each item of a level
 lies where it is stored. What it reads of the record's first option byte is bit `0x02`,
-which gives the item [a column of smoke](carried-emitters.md#an-item-that-lies-in-the-world).
+which gives the item [a column of smoke](effects/carried-emitters.md#an-item-that-lies-in-the-world).
 The overworld's items are made with both flags (`00510660`), but for two records of the list
 that the code names by their id and number, which are made with none. All six are stored at
 a height of their own, on tables and floors of what is built there.
 
 An item of some models, and a few items by their number, lie with a particle emitter over
-them: [carried-emitters.md](carried-emitters.md#an-item-that-lies-in-the-world).
+them: [carried emitters](effects/carried-emitters.md#an-item-that-lies-in-the-world).
 
 ## What the code here does
 
@@ -421,7 +420,7 @@ The monsters of a level are numbered from 8 in the order of the level's records,
 of the overworld from 8 in the order of its list. The game counts on through the levels of
 a segment, and numbers the monsters of the overworld as it spawns them.
 
-The [viewer](../viewer.md#levels) draws the monsters and the items of a level and of the
+The [viewer](../viewer/levels.md) draws the monsters and the items of a level and of the
 overworld. A monster plays animation 0 of its body type, all those of one body type in the same
 pose, and one that is awake [goes about](creature-behaviour.md) in a pose of its own. Both are lit
 as a prop without light factors of its own is. A piece that a monster holds is drawn at its bone in
@@ -435,7 +434,7 @@ goes without its textures. And a substitute keeps the full colour of its file, w
 game converts it to 16-bit colour. Both are limits of the game's memory and nothing that
 a player is meant to see.
 
-Nothing here makes more than one player character yet. The [viewer](../viewer.md#body-types) shows a body
+Nothing here makes more than one player character yet. The [viewer](../viewer/README.md#body-types) shows a body
 type with the looks given on its command line: `ModelLibrary::dress_player` puts the substitutes
 of a player in a body's textures, each with its colours alone, so a texture keeps its alpha as
 in both releases. For the thirteen body types with the textures of a player, every substitute of

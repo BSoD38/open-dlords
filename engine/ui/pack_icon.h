@@ -7,7 +7,7 @@
 
 namespace odl::ui {
 
-// An item on the pages of the Collector's Edition: docs/systems/ui-pages.md#the-pack.
+// An item on the pages of the Collector's Edition: docs/systems/ui/pages-collectors.md#the-pack.
 struct PackIcon {
     enum class Charge { None, Crystal, Rune };
 

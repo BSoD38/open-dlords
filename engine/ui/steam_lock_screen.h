@@ -14,7 +14,7 @@
 namespace odl::ui {
 
 // The screen of a lock or a trap of the Steam version, a panel at the right of the middle of the screen (steam
-// `0044cf50`): docs/systems/ui.md.
+// `0044cf50`): docs/systems/ui/lock-screen.md.
 struct SteamLockScreen {
     using Attempt = LockScreen::Attempt;
     using Action = LockScreen::Action;

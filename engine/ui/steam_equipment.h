@@ -15,7 +15,7 @@ namespace odl::ui {
 
 // The equipment window of the Steam version, at the left of the screen: the numbers of the player and what it wears,
 // and arrows to raise its attributes while it has points for them (steam `00500640`, `004ff950`):
-// docs/systems/ui-pages.md.
+// docs/systems/ui/pages-steam.md.
 struct SteamEquipment {
     static constexpr std::size_t attribute_count = 6;
     static constexpr std::size_t number_count = 6;

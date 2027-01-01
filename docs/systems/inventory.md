@@ -1,9 +1,10 @@
-# What a player wears, holds and uses
+# Inventory: wearing, holding and using items
 
-How a player character puts an item on, takes it off, changes the weapon in its hand and
-drinks a potion. Read from the executables of both releases. What the worn items then do is in
-[combat.md](combat.md), and how they look on the player in
-[monsters-and-items.md](monsters-and-items.md#what-a-player-wears-and-holds).
+How a player puts items on and takes them off, changes weapons and drinks potions. What worn items do in a fight is in
+[combat](combat/README.md), and how they look on the player in [monsters and
+items](monsters-and-items.md#what-a-player-wears-and-holds).
+
+**Source:** the code of both versions.
 
 | Routine | 1.5C | Steam |
 |---|---|---|
@@ -101,7 +102,7 @@ In the Collector's Edition a weapon that is put on is in the hand at once, but f
 melee weapon. In the Steam release the ranged weapon is in the hand, or is not, until the key is
 pressed or it comes off.
 
-The weapon stance, which picks the [combo](combat.md#an-attack) and the animations, is that of the
+The weapon stance, which picks the [combo](combat/swings.md#the-combos-of-a-player) and the animations, is that of the
 melee weapon that is worn, whichever is in the hand (`004825a0`, Steam `00498fb0`). Before a foe, a
 player with a bow in its hand stands in animation 62 and any other in 9.
 
@@ -131,7 +132,7 @@ the Steam release and 2.75 in the Collector's Edition.
 In the Collector's Edition every item that does not stack has a place of its own in the pack. A
 weapon, a piece of armour, a shield, a piece of jewellery or a key that the player already has one of
 is marked as a duplicate as it is received (`0044be20`, `0044bdb0`), unless its record has the flag
-0x200000. Those are [the junk](ui-pages.md#the-pack): no other tab but ALL lists them, and they cannot be
+0x200000. Those are [the junk](ui/pages-collectors.md#the-pack): no other tab but ALL lists them, and they cannot be
 put on (`004df810`). A click there takes the mark off when no other one of the item is without it.
 
 A player keeps 18 of them. One more takes the place of the one with the lowest `value`, or is lost
@@ -147,7 +148,7 @@ any direction, as what a creature leaves does, and is gone
 marks of being worn and of being a duplicate, so it is the same item when somebody picks it up.
 
 - **In the Collector's Edition** a part of a stack can be dropped: [the quantity
-  box](ui-pages.md#the-quantity-box) asks how many. Crystals, runes, rune spells and what is no
+  box](ui/pages-collectors.md#the-quantity-box) asks how many. Crystals, runes, rune spells and what is no
   stack go as a whole. Of spellbooks only as many can go as have their charge, and those go
   with it.
 - **In the Steam release** the whole stack is dropped.
@@ -169,7 +170,7 @@ experience](character-growth.md#attributes-and-skills) in Repair: 5 and a random
 ## Identifying
 
 Items with an `identify_level` above 0 have to be identified before the player sees [what they
-do](ui-pages.md#the-description-of-an-item). They work the same before that.
+do](ui/item-description.md). They work the same before that.
 
 **In the Collector's Edition** the character tries it with the skill Identify. With d for the
 skill less the `identify_level` and less how tired the character is:
@@ -206,7 +207,7 @@ release the player sees the slots, so an item stays where it is put. Of the 405 
 | Slots | For |
 |---|---|
 | 0 to 119 | The six bags, 20 each |
-| 120 to 139 | [What is worn](ui-pages.md#the-equipment-window): helmet, necklace, shoulders, torso, belt, trousers, boots, gloves, bracers, two rings, main weapon, shield or second weapon, ranged weapon, ammunition |
+| 120 to 139 | [What is worn](ui/pages-steam.md#the-equipment-window): helmet, necklace, shoulders, torso, belt, trousers, boots, gloves, bracers, two rings, main weapon, shield or second weapon, ranged weapon, ammunition |
 | 140 to 299 | The spells that the character has learned, 40 slots each: arcane, crystals, nether, runes |
 | 300 to 339 | The abilities of its classes |
 | 340 to 389 | Reagents |
@@ -247,21 +248,21 @@ weapons to the main hand, so that the second ring and the second weapon exchange
 `put_on`, `take_off`, `swap_weapons`, `can_use` and `use`; `max_drop` and `drop`; `identify_chance`
 and `identify`; and `worn_off`, `mendable`, `percent_once_mended`, `mend` and `mend_with_kit`.
 `Character::ranged_in_hand` says whether the player holds the ranged weapon instead of the melee
-one. `CombatRules` counts [what the worn items add](combat.md#what-the-code-here-does), the bonuses
+one. `CombatRules` counts [what the worn items add](combat/engine.md), the bonuses
 of a find among them.
 
 `Simulation::drop_carried` drops an item, and what lies there keeps the whole `Carried` for who picks
 it up. `Carried::identified` is false only for a find that has to be identified.
 `Character::identify_fatigue` and `repair_fatigue` say how tired the player is, and
 `recover_from_fatigue` takes that off as the simulation passes time. `Play` has `drop`,
-`mend_with_kit`, `identify` and `mend`, which [the pages](ui-pages.md#what-the-code-here-does) call.
+`mend_with_kit`, `identify` and `mend`, which [the pages](ui/pages.md#what-the-code-here-does) call.
 
 `Carried::duplicate` marks what a player of the Collector's Edition has already. `Simulation` has
 `Inventory::set_duplicates_aside` do that at the end of every update and as the player picks something
 up, and only then `discard_a_duplicate` throws one away: an older saved game loses nothing.
 `keep_duplicate` takes the mark off.
 
-`listed_in` (`engine/rules/pack_list.h`) gives what [a tab of the pack](ui-pages.md#the-pack) of the
+`listed_in` (`engine/rules/pack_list.h`) gives what [a tab of the pack](ui/pages-collectors.md#the-pack) of the
 Collector's Edition lists, in its order, and `lockpicks_of` what the pack has when it is open for a
 lock.
 
@@ -282,13 +283,13 @@ what it received, INVENTORY FULL for what fell beside it, a duplicate that was t
 [switches](scene-logic.md#what-the-code-here-does), [thieves](creature-behaviour.md#stealing) and
 [experience](character-growth.md#what-the-code-here-does) add. `Play::take_notices` adds new levels
 and spells. `text_of` in `game/ui.cpp` gives the line of each from the texts of the game, and [the
-part for the notices](ui-notices.md#what-the-code-here-does) shows it.
+part for the notices](ui/notices.md#what-the-code-here-does) shows it.
 
 `Simulation::use_item` has the player use an item, and `LevelScene::dress_player` and
 `OverworldScene::dress_player` show what it wears and holds now, and have the player [stand
 anew](creature-animation.md#a-player-that-is-dressed). They keep the models they have loaded. The
 game program asks for that every frame, so that a piece that breaks goes off the body too. The plain
-list of what the character carries ([the windows](player-movement.md#the-windows)) has the buttons.
+list of what the character carries ([the windows](../playing.md#the-windows)) has the buttons.
 
 Not as in the game:
 

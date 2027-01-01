@@ -108,7 +108,7 @@ struct EmitterSetup {
 };
 
 // Light on the particles of an emitter whose kind is lit
-// (docs/systems/effect-drawing.md#emitters-and-particles).
+// (docs/systems/effects/particles.md).
 struct ParticleLighting {
     // The colour of a particle that no light reaches, out of 255. Over terrain, the colour of the daylight.
     std::array<float, 3> min_colour{64.0F, 64.0F, 64.0F};
@@ -124,7 +124,7 @@ using LightingAt = std::function<ParticleLighting(const formats::Vec3&)>;
 using InView = std::function<bool(const formats::Vec3& low, const formats::Vec3& high)>;
 
 // The particle emitters of the game and their particles
-// (docs/systems/effect-drawing.md#emitters-and-particles).
+// (docs/systems/effects/particles.md).
 class Emitters {
 public:
     using Id = std::uint32_t;

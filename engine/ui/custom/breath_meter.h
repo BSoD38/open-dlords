@@ -9,13 +9,13 @@
 #include <span>
 #include <vector>
 
-// The parts of the UI that are this engine's own, and in neither version of the game: docs/systems/ui.md.
+// The parts of the UI that are this engine's own, and in neither version of the game: docs/systems/ui/player-frame.md.
 namespace odl::ui::custom {
 
 // A breath meter, which neither version of the game has in this look: a plate of the Collector's Edition
 // crowded with bubbles that float about, at the top of the screen in its middle. As the breath is spent the bubbles
 // burst, each time the one farthest to the right. It comes when the player goes under water and leaves when the breath
-// is back: docs/systems/ui.md.
+// is back: docs/systems/ui/player-frame.md.
 class BreathMeter {
 public:
     static constexpr std::size_t max_bubbles = 200;

@@ -12,7 +12,7 @@
 namespace odl::ui {
 
 // The box of the Collector's Edition with a message and OK (1.5C `0049eed0`), or with a question, YES and NO
-// (1.5C `0049f2d0`): docs/systems/ui.md#the-message-box.
+// (1.5C `0049f2d0`): docs/systems/ui/message-box.md#the-box-of-the-collectors-edition-here.
 struct MessageBox {
     // From the folder of the game. The pixels of pure green show nothing.
     static constexpr const char* box_file = "interface/msgreq00.bmp";

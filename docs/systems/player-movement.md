@@ -1,16 +1,16 @@
-# How the player gets about
+# Player movement
 
-How a player character walks, runs, jumps, falls and swims, what it collides with, and what
-a door does to those in its way. Read in the executable of the Collector's Edition (1.5C);
-addresses are its own. The Steam release moves a player by [other
-numbers](#the-steam-release), and the engine has a player go by those of the release that is played.
+How a player walks, runs, jumps, falls and swims, what they bump into, and what a door does to whoever is in its way. To
+just play the game, see [how to play](../playing.md).
 
-Lengths are in world units, 16 to a unit of a level's files, and angles in units of 1024 to
-the full turn. A player faces along (sin heading, 0, cos heading).
+Steam uses [other numbers](#the-steam-release), and the engine moves the player by the version that is played.
+`odl::simulation::PlayerMovement` and [`collision.h`](../../engine/simulation/collision.h) implement this page. The camera has [its
+own page](camera.md#following-the-player).
 
-- `odl::simulation::PlayerMovement` and [`collision.h`](../../engine/simulation/collision.h)
-  follow this page, and the [game](#the-game-program) is played with them.
-- [The camera](camera.md#following-the-player) has a page of its own.
+Lengths are in world units, 16 to each unit of a level's files, and angles in 1,024ths of a turn. A player faces along (sin
+heading, 0, cos heading).
+
+**Source:** the code of the Collector's Edition (1.5C), which the addresses belong to.
 
 ## The commands
 
@@ -137,7 +137,7 @@ tenth of a second, and goes on so for a fifth after the roll. The player can tur
 jump.
 
 No guard goes up in a jump, in a roll or on a ledge (`00443a40`). No attack starts in a roll or on a
-ledge, but one does [in a jump](combat.md#an-attack) (`00443af0`). Who rolls or hangs on a ledge is
+ledge, but one does [in a jump](combat/swings.md#the-combos-of-a-player) (`00443af0`). Who rolls or hangs on a ledge is
 not pushed and does not stagger, but is hit as ever.
 
 ## Ledges
@@ -291,13 +291,13 @@ Not as in the game:
   player slides along there and still looks as in its guard.
 - The end of a flip backwards does not look like a fall. In the game it does for the last 370 units,
   as the way down is that deep.
-- It loses hit points to [the attacks of creatures](combat.md#what-the-code-here-does), to
+- It loses hit points to [the attacks of creatures](combat/engine.md), to
   [water](statuses.md#under-water) without breath, to a [fall](statuses.md#falls) and to a door
   that crushes it. One that is struck staggers for as long as a creature would, and stands
   meanwhile. Without hit points it dies and stays where it fell, and no creature minds it any more.
-  An attack [pushes](combat.md#the-push) it, on top of where it goes.
-- It [swings](combat.md#what-the-code-here-does) the weapon of its kit, or its fists, at what
-  is ahead, and plays that over what its legs do. It holds its [guard](combat.md#an-attack)
+  An attack [pushes](combat/damage.md#the-push) it, on top of where it goes.
+- It [swings](combat/engine.md) the weapon of its kit, or its fists, at what
+  is ahead, and plays that over what its legs do. It holds its [guard](combat/swings.md#the-guard)
   up and stands as in a fight by the rule of each release.
 - It stands and swings in the weapon stance of the weapon that it has when the scene is
   made, and is [dressed](monsters-and-items.md#what-a-player-wears-and-holds) in what it
@@ -341,122 +341,7 @@ Not as in the game:
 One that falls out of a level, through a crack between two of its walls, is put back where it
 last stood after 65,536 units.
 
-## The game program
-
-`open-dlords` plays the game that is installed in a folder. So far one player character
-walks about, on the overworld or in a level, with creatures, doors, scene logic and effects
-going on around it, and goes from one to another where the game's events take it.
-
-```sh
-open-dlords "/path/to/Dungeon Lords"
-open-dlords "/path/to/Dungeon Lords" --level Inn21
-open-dlords "/path/to/Dungeon Lords" "/path/to/the other version"
-```
-
-The second folder is for [the rules that need both versions](rulesets.md#the-folders-of-both-versions).
-
-Without `--level` it starts on the overworld, at the first of its
-[arrivals](../formats/segment-table.md). CMake builds it with
-[the viewer](../viewer.md#building), and it reads the same [import](../viewer.md#the-import).
-
-| Option | Does |
-|---|---|
-| `--load <file>` | Goes on from [a saved game](../formats/engine-saves.md), of this program or of the original, whatever `--level` and `--hour` say |
-| `--level <name>` | Starts in a level of the game, by the name of its file without `.bsp` |
-| `--hour <0-24>` | The time of the day |
-| `--doors-give-up` | A door that somebody blocks goes back and stays there |
-| `--no-encounters` | No [random encounters](random-encounters.md#what-the-code-here-does) |
-| `--size <W>x<H>` | Plays in a window of that size, whatever `display` in `settings.json` says |
-| `--import-dir <dir>` | Where the data imported from the executable in the first folder is kept |
-| `--device <name>` | Part of the name of the GPU to use |
-| `--validate` | Has Vulkan's validation layer check every call |
-| `--frames <n>` | Exits after n frames |
-
-The keys are those of `settings.json`, which the game program makes of
-[the game's own](../formats/configuration.md#what-the-code-here-does): those of
-[the table](#the-commands) unless the player has others, by where they are on a QWERTY
-keyboard. The same file has the fixes that the player turns on, so far
-[`run_diagonally` and `tilt_under_water`](#what-the-code-here-does), and
-[`orbit_camera` and `stiff_camera`](camera.md#the-two-settings). The action button is `attack` there, the
-block button `block`, and the change of weapons `swap_weapon`. It has these besides:
-
-| Key | Does |
-|---|---|
-| Left button | Swings at what is ahead, as the action button does |
-| Right button | Raises the guard, as the block button does |
-| F | Opens or shuts the doors of the level, all of them |
-| Insert, Home | [Saves, and loads](../formats/engine-saves.md#what-the-game-program-does) what the player has saved |
-| L, I, B | Open and shut the list of quests, of what the character carries, and of [its spells](#the-windows) |
-| R | Casts the spell that it cast last (`cast` in the settings) |
-| Tab | Makes the next foe ahead [the target](ui-hud.md#who-is-the-target) in Steam (`cycle_target` in the settings) |
-| 1 to 8; with Steam's 1 to 9, 0, - and =, F1 to F12 | Use or cast what is on [the quick slot](ui-quick-slots.md#what-the-code-here-does) |
-| Pause | Opens and shuts [the window of the settings](#the-windows) |
-| Escape | Shuts a window or ends a conversation, clears [the target](ui-hud.md#who-is-the-target) in Steam, and leaves when there is none |
-
-### The windows
-
-The game's own interface is not made yet. In its place the program has plain windows, in
-English, that take nothing from it. Each is the plain part of a [role of the UI](ui.md):
-
-- **A new character.** A game that is not loaded begins with the choice of a name, a race,
-  a sex where the race has two, one of the first four classes and one of the first five
-  heraldries, or of the human Fighter that is there already, or of a saved game of another
-  NPC. The world goes on behind it, [but for the
-  creatures](ui-menus.md#what-stands-still-meanwhile).
-- **The saved games** of all NPCs, with the level of each and when it was saved, for a player that
-  Home finds no saved game of.
-- **A conversation** opens when an NPC has something to say to the player: what it has
-  said, then *Continue* (Space or Enter) after a message outside a conversation, the replies to a
-  question, or the topics that the player can ask about, those asked before in grey, and
-  *Goodbye*.
-- **The quests** that [the log of the version lists](ui-quests.md#which-quests-are-listed), with
-  the text that the Steam release has for each. A script that shows a quest opens the list.
-- **What the player carries**, with what is left of each thing, how it is made, and its gold. Each
-  has the buttons that [apply to it](inventory.md): *Put on*, *Second hand*, *Take off* and *Use*,
-  or the seconds until it can be used again. While the player is at a lock or a trap and has not
-  started, each thing has *For the lock* or *For the trap*, which shuts the window, and the one
-  that was chosen has *Put back*. This window is for who asks for the plain part in the settings.
-  Unasked, a game has [the pack or the bags](ui-pages.md#what-the-code-here-does) of its version.
-- **The spells** that the player can [cast](spells.md#what-a-cast-takes): from its book, its
-  scrolls, crystals and runes, and the gear that holds one. Each has *Cast* with what it takes, or
-  why it cannot be cast now. In the Collector's Edition the potions that its reagents make are under
-  them, with *Mix*. A page that teaches the Steam release's player a spell has *Learn* in the plain
-  list of what it carries.
-- **The text of a letter** in Steam's bags.
-- **A body** that the player searches, with [what is on it](treasure.md#what-the-dead-leave): a
-  click takes one thing, and using the body again takes all. The keys stay with the player, and
-  walking away shuts the window.
-- **A lock or a trap** that the player is at since it used the prop, with its
-  [attempt](scene-logic.md#the-screen-of-a-lock-or-a-trap): the kind, the level and the chance,
-  the symbols of the ring by their numbers, the one under the pointer in brackets, and a button
-  for each symbol to find. *Pick the lock* or *Disarm* starts the countdown, *Bash* is the button
-  BASH, *Inventory* opens what the player carries, and *Leave* or Esc gives up. The world goes on
-  behind it, [but for the creatures](ui-menus.md#what-stands-still-meanwhile), and the player
-  [bends over the prop](scene-logic.md#the-screen-of-a-lock-or-a-trap) meanwhile. This window is
-  for who asks for the plain part in the settings: unasked, a game has [the lock
-  screen](ui.md#the-lock-screen) of its version.
-- **A message box** with what is asked or told, and YES and NO or OK. Unasked, a game has [the box of
-  its version](ui-menus.md#what-the-code-here-does-with-a-box).
-- **The settings**, with Pause: fullscreen and the resolution, the volumes, a button that plays a
-  [sound](audio.md) by its number, a box for each of the fixes, the version
-  that each [group of rules](rulesets.md) is of, the
-  skin of each [part of the UI](ui.md#which-part-shows-a-role) that has more than one, and a box for
-  [the compass](ui.md#the-compass) where its skin has one. A change
-  shows at once and goes to [`settings.json`](../formats/configuration.md#what-the-code-here-does).
-  The keys stay with the player. It is a debug window and no part of the UI.
-- What the player [is told of](inventory.md#what-the-code-here-does), in the texts of the game, is
-  at the upper left for 5 seconds. A game of Steam has [its own notices](ui.md#the-notices-of-steam)
-  unless the settings ask for the plain ones. The player picks up what lies at its feet, or ahead of
-  it, with the key that uses things.
-- **The hit points** of the player, at the lower left, and its breath once it has spent some. Once
-  it is dead that says so: Home goes back to the saved game, and Insert saves none. With [the status
-  bar](ui.md#the-status-bar) or [the player frame](ui.md#the-player-frame), one of which a game
-  has unless the settings ask for the plain vitals, the line has the breath alone, and that only
-  in a game of Steam that has no player frame, which shows the breath itself.
-- What an NPC says over its head stays there [until it is over](audio.md#speech).
-
-While any other window is open it has the mouse and the keys, and the player stands. They are drawn
-with Dear ImGui by `odl::platform::Overlay`, which the debug windows of the programs are to share.
+## Going from level to level
 
 The [events](scene-logic.md#going-elsewhere) take the player from level to level, into
 another segment and to the overworld and back: through the door of an inn that it uses, or

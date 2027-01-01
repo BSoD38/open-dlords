@@ -11,7 +11,7 @@
 #include <optional>
 #include <random>
 
-// Melee combat rules, from the hit roll to the damage dealt (docs/systems/combat.md).
+// Melee combat rules, from the hit roll to the damage dealt (docs/systems/combat/README.md).
 namespace odl::rules {
 
 // The combat stats of an attacker or a target. Each release uses its own subset.

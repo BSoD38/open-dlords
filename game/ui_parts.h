@@ -18,9 +18,9 @@ struct UiPart {
     std::optional<odl::data::UiRole> on{};
 };
 
-// Every part that is built: docs/systems/ui.md. Each role but the compass has a plain part. The Collector's Edition
-// shows nothing of the breath, which is its part for it, and Steam shows the breath on its player frame. Steam's part
-// for the compass shows nothing either.
+// Every part that is built: docs/systems/ui/README.md. Each role but the compass has a plain part. The Collector's
+// Edition shows nothing of the breath, which is its part for it, and Steam shows the breath on its player frame.
+// Steam's part for the compass shows nothing either.
 inline constexpr auto ui_parts = [] {
     using odl::data::UiRole;
     using odl::data::UiSkin;

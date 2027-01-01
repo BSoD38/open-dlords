@@ -14,7 +14,7 @@
 namespace odl::ui {
 
 // What the player wears, at the left edge of the screen beside the pack of the Collector's Edition (1.5C `004e1950`,
-// `004e32a0`): docs/systems/ui-pages.md#the-worn-gear.
+// `004e32a0`): docs/systems/ui/pages-collectors.md#the-worn-gear.
 struct GearPage {
     static constexpr std::size_t place_count = 16;
     // From the folder of the game. The pixels of pure green show nothing.

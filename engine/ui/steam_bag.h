@@ -14,7 +14,7 @@
 namespace odl::ui {
 
 // The bags of the Steam version, which stand on each other at the right of the screen in the order in which they were
-// opened (steam `004ff130`, `004fec20`): docs/systems/ui-pages.md.
+// opened (steam `004ff130`, `004fec20`): docs/systems/ui/pages-steam.md.
 struct SteamBags {
     static constexpr std::size_t bag_count = 6;
     static constexpr std::size_t slot_count = 20;

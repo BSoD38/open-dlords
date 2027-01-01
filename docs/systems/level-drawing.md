@@ -1,12 +1,13 @@
-# How the game draws a level
+# Drawing a level
 
-Read in the executable of the Collector's Edition (1.5C); addresses are its own. Of the
-Steam release [the doors](#doors), [the water](#water), [the moving
-lights](#moving-lights) and [the fog](#fog) were compared.
+How the game draws the walls, doors, water, lights and fog of a level. The files behind it are described in [the level
+format](../formats/level.md).
 
-What a level's files hold is in [level.md](../formats/level.md). `odl::level` and
-`odl::render::LevelRenderer` follow this page as far as [they go](#what-the-code-here-does);
-[the viewer](../viewer.md#levels) shows the result.
+`odl::level` and `odl::render::LevelRenderer` implement this page ([what is built](#what-the-code-here-does)), and [the
+viewer](../viewer/levels.md) shows the result.
+
+**Source:** the code of the Collector's Edition (1.5C), which the addresses belong to. From Steam [the doors](#doors), [the
+water](#water), [the moving lights](#moving-lights) and [the fog](#fog) were compared.
 
 ## The frame
 
@@ -195,7 +196,7 @@ each other ([terrain-drawing.md](terrain-drawing.md#the-light-the-player-carries
 Eight kinds of the game's effects, missiles and what they burst into, add a moving light
 where they are in every frame they live (`0044f740`, Steam `00463610`): warm or violet, with
 a radius of 160 to 191 and a widening of 16 to 31, all drawn anew for each frame, and dimmer
-and smaller as a flare dies. [effect-lights.md](effect-lights.md) has the kinds, the numbers
+and smaller as a flare dies. [Lights of effects](effects/lights.md) has the kinds, the numbers
 and how long each lives. An effect also registers a special light for the models, as a
 player character does.
 
@@ -606,7 +607,7 @@ game. What is not the game's:
   and its lights are where that puts them.
 - The flame of a torch or a fire is the
   [emitter](../formats/prop-lights.md#the-emitter-of-a-kind) that the prop carries, which
-  `odl::scene` makes and draws with the [effects](effect-drawing.md).
+  `odl::scene` makes and draws with the [effects](effects/README.md).
 - Occlusion by walls: every prop of the level is drawn in every frame.
 
 `LevelMesh` also holds the water: the faces that make surfaces in the game, after the walls,
@@ -627,7 +628,7 @@ the props. It differs from the game in this:
 `odl::level::PlayerLight` the two lights of a player character, with the colour of either release;
 `odl::level::trace` traces a line segment to the first solid in its way.
 `odl::effects::Light::on_walls` is the moving light of an effect
-([effect-lights.md](effect-lights.md#what-the-code-here-does)). `LevelRenderer::lights` takes the
+([lights of effects](effects/lights.md#what-the-code-here-does)). `LevelRenderer::lights` takes the
 moving lights of a frame, those that [an event has given a
 prop](event-instructions.md#effects-sounds-and-lights) among them. The shaders of the walls and of
 the water evaluate the rule per pixel and output, channel by channel, whichever is greater: the

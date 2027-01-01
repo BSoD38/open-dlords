@@ -14,7 +14,7 @@
 namespace odl::ui {
 
 // The box of the Collector's Edition where the player types the name of a saved game (1.5C `004db680`):
-// docs/systems/ui.md#the-naming-box.
+// docs/systems/ui/menus.md#the-naming-box-of-the-collectors-edition.
 struct NameBox {
     using State = TypedName;
     using Key = TypedName::Key;

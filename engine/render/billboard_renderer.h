@@ -21,7 +21,7 @@ namespace odl::render {
 // Draws the billboards of effects: quads that face the view plane or lie along the axes they are
 // given, each with a frame of an effect texture, blended over what is drawn already, tested
 // against the depth buffer without writing to it and not affected by fog
-// (docs/systems/effect-drawing.md#billboards). A run of billboards of one texture and one blend
+// (docs/systems/effects/README.md#billboards). A run of billboards of one texture and one blend
 // mode is one instanced draw call, and the GPU expands each into its quad. A bolt of lightning is
 // a draw call of its own, whose vertices the GPU places along its curve.
 class BillboardRenderer {

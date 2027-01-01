@@ -1,10 +1,13 @@
-# How the game's camera sees, and how it follows the player
+# The camera
 
-Read in the executable of the Collector's Edition (1.5C); addresses are its own. The Steam
-release does the same with another number: [the two releases](#the-two-releases).
+How the camera of the game sees the world, and how it follows the player. `odl::camera` implements this page, for
+[the viewer](../viewer/README.md#the-camera) and [the game](../playing.md).
 
-`odl::camera` follows this page; [the viewer](../viewer.md#the-camera) and
-[the game](player-movement.md#the-game-program) look through it.
+**Source:** the code of the Collector's Edition (1.5C), which the addresses belong to. Steam works the same way with [one
+number changed](#the-two-releases).
+
+`odl::camera` follows this page; [the viewer](../viewer/README.md#the-camera) and
+[the game](../playing.md) look through it.
 
 ## The perspective
 
@@ -119,7 +122,7 @@ aspect ratio of a frame, and `collectors_zoom` and `steam_zoom` are the two numb
 
 Nothing here widens the field of view on a wide screen. A setting that keeps the vertical
 field of view of a 4 to 3 screen and shows more at the sides is for
-[later](../roadmap.md#phase-4-beyond-parity).
+[later](../roadmap.md#phase-4-beyond-the-original).
 
 `odl::camera::FollowCamera` follows a player character. What it does goes by the time, where
 some of the game's goes by the frame, so it moves alike at any frame rate. It does not yet

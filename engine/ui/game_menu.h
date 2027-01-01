@@ -13,7 +13,7 @@
 namespace odl::ui {
 
 // The menu that the Collector's Edition lays over the game, with ten slots for saved games (1.5C `004e9390`):
-// docs/systems/ui.md#the-menu-of-the-collectors-edition.
+// docs/systems/ui/menus.md#the-menu-of-the-collectors-edition.
 struct GameMenu {
     static constexpr std::size_t slot_count = 10;
     static constexpr std::size_t button_count = 3;

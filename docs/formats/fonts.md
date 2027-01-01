@@ -47,7 +47,7 @@ Nine fonts, `DAKFNT12` to `DAKFNT19` and `DAKFNT21`, have glyphs above 127: 53 o
 their places in Windows-1252. They are ¡, ¨, ª, º, ¿ and the letters from À to ü without Å,
 Æ, Ï, Ð, ×, Ø, Ý, Þ and the small letters of those. 255 has the glyph bitmap of 223, ß,
 which is what the 0x20 that [Steam adds to a
-capital](../systems/ui.md#the-player-frame-of-steam) makes of 223. `DAKFNT18` has 175 and
+capital](../systems/ui/player-frame.md#the-player-frame-of-steam) makes of 223. `DAKFNT18` has 175 and
 239 in place of 191 and 255. The other 13 fonts have nothing above 127, and no font has
 anything from 128 to 160. The record of a character without a glyph has a width and shows
 nothing.
@@ -233,9 +233,9 @@ dltool font Fonts/DLII_Font37.FNT a.tga   # the glyphs of an atlas font, and its
 ```
 
 `engine/ui/text.h` lays a line of text out as sprites of the sheet or of the atlas, and
-measures it: [the text of the UI](../systems/ui.md#text). The game program draws the name
-on [the status bar](../systems/ui.md#the-status-bar) with it, and the name and the level on
-[the player frame](../systems/ui.md#the-player-frame).
+measures it: [the text of the UI](../systems/ui/drawing.md#text). The game program draws the name
+on [the status bar](../systems/ui/player-frame.md#the-status-bar) with it, and the name and the level on
+[the player frame](../systems/ui/player-frame.md#the-player-frame).
 
 ### What the programs give the fonts
 

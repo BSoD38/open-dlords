@@ -1,10 +1,10 @@
 # The quick slots, the action bar and the cast bar
 
-What the two versions show of the items and spells that the player has put on keys: where
-every piece goes, what a slot can hold, how something gets on it and off it, and what a key
-does. How a part of the UI is built is in [ui.md](ui.md), the pages that items come from are in
-[ui-pages.md](ui-pages.md), and what a cast costs is in [spells.md](spells.md). Everything here
-was read from the executables, and nothing was compared with the running games.
+The items and spells that the player puts on keys, in both versions: where everything goes, what fits in a slot, how it gets
+there, and what a key does. Items come from [the pack](pages.md), and the cost of casting is in [spells](../spells.md). How a
+part of the interface is built is in [the UI](README.md).
+
+**Source:** the code of both versions; not compared with the running games.
 
 | | Collector's Edition | Steam version |
 |---|---|---|
@@ -21,7 +21,7 @@ was read from the executables, and nothing was compared with the running games.
 | A cast under way | Nothing shows it | [The cast bar](#the-cast-bar-of-steam) |
 
 Positions of the Collector's Edition are in pixels of the screen: W and H are its width and
-height. Those of Steam are in [the layout of 1,280 × 1,024](ui.md#how-large-it-is-on-the-screen).
+height. Those of Steam are in [the layout of 1,280 × 1,024](drawing.md#how-large-it-is-on-the-screen).
 A text of the Collector's Edition is at its top left corner, and one of Steam stands on the line
 that is given. A record is one of the table at `007883c8`: six numbers, two for the place, two
 for the corner in the texture, and the size.
@@ -43,7 +43,7 @@ X is W − 289 and Y is H − 100, which is 511, 500 at 800 × 600.
 | The panel, green where it shows nothing. The digits 1 to 8 are painted on it | `MagicHotMenu06.bmp`, 279 × 99 | X, Y |
 | The item that is ready, or that was ready last and is still at its place in the pack | Its large icon (`006a3924`), icon 34 for a number outside 0 to 670, without the outer 6 pixels. A crystal shows how full it is, from two bitmaps (`004dc640`) | X + 25, Y + 13 |
 | The icon of key k, from 0 | [The small icon](#the-small-icons), 25 × 25, every pixel drawn. Icon 0 for a number outside 0 to 153 | X + 105 + 45 × (k mod 4), Y + 14 + 38 × (k / 4) |
-| How many, when above 0 | The [font of slot 13](../formats/fonts.md#how-the-game-loads-and-draws-the-bitmap-fonts) | Ends 26 right of the left edge of the icon, 16 below its top |
+| How many, when above 0 | The [font of slot 13](../../formats/fonts.md#how-the-game-loads-and-draws-the-bitmap-fonts) | Ends 26 right of the left edge of the icon, 16 below its top |
 
 - The number of a crystal (category 12) is its charges over `charges_per_use`.
 - The grey icon is drawn when the item has a `quantity` of 1 or more and none is left
@@ -113,7 +113,7 @@ What the player is doing is then state 0x10 (`0315e920`), with the item at `0319
 Only in play: a page, a conversation and a lock have loops of their own, which do not look at these
 keys (`00443e00`). A press while the player swings, guards, staggers or uses something waits until it
 is free (`004ada40`, `0049a4a0`), and so does one while it sleeps or is held, but for
-[the spells that free it](spells.md#what-a-cast-takes). A later press takes its place. A use that
+[the spells that free it](../spells.md#what-a-cast-takes). A later press takes its place. A use that
 lacks something is heard: sound 22 (`004ad8c0`).
 
 ### An item that is gone
@@ -132,7 +132,7 @@ another item or none, which the game looks at after each use (`004dbc70`, from `
 
 ### The small icons
 
-An item record [names one](../formats/item-table.md) at 0x26, 0 to 153. The program has 154
+An item record [names one](../../formats/item-table.md) at 0x26, 0 to 153. The program has 154
 pairs of file names at `00607778`, one in colour and one in grey, for the pattern
 `interface/spellicons/%s.bmp` (`0060ff70`). The loop at `00446e69` loads them with the loader that
 lets nothing show through (`004024e0`) and keeps them at `006aa888`. All 308 files are 25 × 25
@@ -142,7 +142,7 @@ with 24 bits a pixel.
 
 The keys are eight pairs of i16, place and item, at `00a03280`: one set for the program, and not
 one for each player of a network game. The program empties them when it starts (`004dbc50`,
-from `00446630`). They are [in the state of the game](../formats/saved-games.md#the-state-of-the-game)
+from `00446630`). They are [in the state of the game](../../formats/saved-games.md#the-state-of-the-game)
 (`00516dc0`, `005177e0`), after the two lists of numbers that go with what each member is doing.
 
 The spell that is ready comes back as well: what each member is doing is in the same state,
@@ -182,7 +182,7 @@ In the order in which they are drawn:
 | Slot i of the second row | The same | 52 × 52 | 307 + 56 × i, 902 |
 | The windows: six buttons | 5, 10 to 15 | 36 × 39 at 2 + 41 × n, 52 | 5 + 39 × n, 976 |
 | Their key plate, with the letter in font 20, white, centred on 2 right of the button, on the line 35 below its top | 5, 80 | 14 × 15 at 78, 150 | −2, 27 from the button |
-| The bags: six buttons, in the order of [the bags](ui-pages.md#the-bags) | 5, 16, 17, 21, 18, 19, 20 | 36 × 39 at 2, 43, 207, 84, 125 and 166, each at 94 down | 1044 + 39 × n, 976 |
+| The bags: six buttons, in the order of [the bags](pages-steam.md#the-bags) | 5, 16, 17, 21, 18, 19, 20 | 36 × 39 at 2, 43, 207, 84, 125 and 166, each at 94 down | 1044 + 39 × n, 976 |
 | A shield, for the shield block mode: grey while it is off in point-and-click mode, and else gold | 5, 219 grey, 220 gold | 31 × 37 at 248, 150 and at 248, 190 | 10, 926 |
 | A pointer, for the point-and-click mode: grey while it is off, gold while it is on | 5, 221 grey, 222 gold | 31 × 37 at 285, 150 and at 285, 190 | 49, 926 |
 
@@ -286,7 +286,7 @@ pack. Then:
 | The player rolls or is on a ledge (`0044c050`), swings, staggers, sleeps or is held | Nothing, and the press is lost (`004b3ab0`) |
 | The player guards | The guard goes down first (`00424cf0`) |
 | The item cools down, the second of the last spell is not over, or mana, a reagent or a charge is missing | Sound 22 (`004c7760`, `004c7ad0`) |
-| Otherwise | [The cast](spells.md) or the use of the item (`0044c050`, `004c79f0`, `00435460`) |
+| Otherwise | [The cast](../spells.md) or the use of the item (`0044c050`, `004c79f0`, `00435460`) |
 
 ### An item that moves or is gone
 
@@ -300,13 +300,13 @@ item.
 | The player gets an item of that number, in any way | The first slot that waits for it has its place (`004f95a0`, from `004c32a0`) |
 | Another stack of it was in the pack already | Nothing: the slot waits for one that comes |
 
-**A new character** has something on its bar. [The kit](character-growth.md#the-kit) names a slot from 0
+**A new character** has something on its bar. [The kit](../character-growth.md#the-kit) names a slot from 0
 for each potion, scroll, spell and crystal in it (`0052cf40`): the potions of everyone's kit are on
 10 and 11, the keys − and =.
 
 ### What a saved game has
 
-The 24 records are in [the sheet](../formats/saved-games.md#the-sheet), from +0x550E, the first row
+The 24 records are in [the sheet](../../formats/saved-games.md#the-sheet), from +0x550E, the first row
 and then the second. Behind them is a third row that the program empties with the others
 (`004f94a0`) and never uses. Each player of a network game has its own. The slots of a saved game of
 version 200 are emptied when it is loaded.
@@ -329,9 +329,9 @@ Everything is of texture 6. From 524, 869:
 r is the percent of the cast that is done × 214 / 100, rounded down. The percent is what has passed
 over the whole time (`03412cec`).
 
-- It is there for [a spell that works at the end of its time](spells.md#learning-mana-and-cooldowns),
+- It is there for [a spell that works at the end of its time](../spells.md#learning-mana-and-cooldowns),
   from its start (`00424440`, from `00431e40`). A spell without a time shows none.
-- The name is [that of the spell](../formats/character-tables.md), string 9000 + its number (`00431eb1`,
+- The name is [that of the spell](../../formats/character-tables.md), string 9000 + its number (`00431eb1`,
   from the table that `00457760` fills).
 - Damage that delays the cast adds to what is left (`00427b00`), so the bar goes back.
 - It goes when the time is over and when the cast is broken.
@@ -344,7 +344,7 @@ what fits a slot, putting an item there, the item of the pack that a use takes, 
 and the emptying of the slots whose item is gone.
 
 **The keys** are the actions `quick_slot_1` to `quick_slot_24` of
-[`settings.json`](../formats/configuration.md#what-the-code-here-does), so the player can change
+[`settings.json`](../../formats/configuration.md#what-the-code-here-does), so the player can change
 them, which neither game allows. `Controls::quick_slot_of` turns a key into a slot,
 `Ui::press_quick_slot` passes it on unless what is open holds it back, and
 `Play::use_pressed_quick_slot` uses the item or casts its spell once a frame, as a press in the pack
@@ -369,6 +369,35 @@ A slot has the number of the item and not its place in the pack, which differs f
 
 A number that no item has counts as an empty slot. The Steam version does not check for one.
 
+### The action bar of Steam here
+
+`ui::SteamActionBar` (`engine/ui/steam_action_bar.h`) draws [the
+bar](#the-action-bar-of-steam) at the lower edge of the screen, and `pressed` says which
+slot or button a point is on (steam `004f9f90`). It is not plugged into the game yet.
+
+- It is given plain values for each frame: for a slot its icon, its count, the part of its wait that is
+  left and whether it can be used, and for a button whether its window or bag is open. It knows no
+  items and no spells.
+- The letters on the buttons of the windows are given with its art. The keys of the slots are part of it,
+  as no one can change them in the game.
+- `State::seconds` can be the time of any clock. The glow of the buttons follows from it.
+- The cast bar is [a part of its own](#the-cast-bar-of-steam-here). The routine of the game draws it under the
+  action bar.
+- The bar has nothing of the experience, and no place on it but its slots and buttons answers the
+  pointer, as in the game.
+
+### The cast bar of Steam here
+
+`ui::SteamCastBar` (`engine/ui/steam_cast_bar.h`) draws the bar that fills while the player
+casts (steam `004f8230`): its frame, the part that is over, and the name of the spell in
+small letters in the middle. It is in the middle area of a wide screen, and its pieces and
+its text are scaled as those of the player frame. `simulation::Casting::progress` gives the
+spell and the part, for a cast with [a countdown](../spells.md#a-cast-that-is-struck) alone, as
+in the game. Damage puts the cast off, and so sets the bar back.
+
+Every game of Steam has the bar. It is of no role: the Collector's Edition shows nothing of a
+cast, and its install does not have the art, so there is nothing to choose.
+
 ## Showing the game of the other version
 
 | Part | Shows the other version's game? |
@@ -381,4 +410,4 @@ A number that no item has counts as an empty slot. The Steam version does not ch
 
 - What the two texts over the player (6800, 6801) look like, and how long they stay, belongs to the
   texts over the heads (`0056a810`).
-- What the violet rectangle under the panel is for, as for [the status bar](ui.md#open-points).
+- What the violet rectangle under the panel is for, as for [the status bar](README.md#open-points).

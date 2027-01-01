@@ -8,7 +8,7 @@
 
 namespace odl::ui {
 
-// Which pixels of a bitmap of the game's interface show nothing: docs/systems/ui.md.
+// Which pixels of a bitmap of the game's interface show nothing: docs/systems/ui/drawing.md.
 enum class Transparency : std::uint8_t {
     // None.
     Opaque,

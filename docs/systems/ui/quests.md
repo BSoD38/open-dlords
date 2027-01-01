@@ -1,12 +1,10 @@
 # The quest log, and the text of a letter or a book
 
-What the two versions show of the quests of the player, and of the text that an item holds:
-where every piece and text goes, and what a click or a key does. How a part of the UI is built
-is in [ui.md](ui.md). Where the values of the quests come from is in
-[npc-scripts.md](npc-scripts.md#state-a-script-can-read-and-write) and in
-[event-instructions.md](event-instructions.md#quests). Everything here was read from the
-executables and from the texts of both installs, and nothing was compared with the running
-games.
+The quest log, and the window for the text of a letter or a book, in both versions: where everything goes, and what a click
+or a key does. Where the quests' values come from is in [NPC scripts](../npc-scripts.md#state-a-script-can-read-and-write) and
+[event instructions](../event-instructions.md#quests). How a part of the interface is built is in [the UI](README.md).
+
+**Source:** the code and the texts of both versions; not compared with the running games.
 
 | | Collector's Edition | Steam version |
 |---|---|---|
@@ -14,22 +12,22 @@ games.
 | A quest that is done | Is not in it | Is not in it |
 | A new quest in a conversation | The same page with that quest alone | [A popup](#the-popup-of-steam) over the game |
 | The text of an item | [A page over the game](#the-text-of-an-item-in-the-collectors-edition) | [The panel of the popup](#the-text-of-an-item-in-steam) |
-| Behind them | [The creatures and the random encounters stand still](ui-menus.md#what-stands-still-meanwhile) | Nothing stops |
+| Behind them | [The creatures and the random encounters stand still](message-box.md#what-stands-still-meanwhile) | Nothing stops |
 | Texts | `TEXTPAK.000` | `QUESTTEXT.PAK` |
 | Sounds | None | None |
 
 Positions of the Collector's Edition are in pixels of the screen: W is its width, and a number
 in brackets is the place at 800 × 600. Those of Steam are in [the layout of
-1,280 × 1,024](ui.md#how-large-it-is-on-the-screen). A text of the Collector's Edition is at its
+1,280 × 1,024](drawing.md#how-large-it-is-on-the-screen). A text of the Collector's Edition is at its
 top left corner, and one of Steam stands on the line that is given. "Centred on 457" gives the
 middle of its width. A record is one of the table at `007883c8`. The Collector's Edition asks for
 a colour with each text, which changes nothing: [the
-fonts](../formats/fonts.md#the-colours-of-text) of these slots have colours of their own. All
+fonts](../../formats/fonts.md#the-colours-of-text) of these slots have colours of their own. All
 texts of Steam here are white, at the size of their font.
 
 ## The texts
 
-Both versions read a [text pak](../formats/text-and-scripts.md#text-pak): 116 texts in the
+Both versions read a [text pak](../../formats/text-and-scripts.md#text-pak): 116 texts in the
 Collector's Edition, 240 in Steam. The English Steam install has no `TEXTPAK.000`.
 
 | Number | Collector's Edition | Steam version |
@@ -63,7 +61,7 @@ Both versions do the same (1.5C `004e7d00` for the log and `004e7580` for an ite
 `004602d0`; steam `00502450`, with `00461750`). For each line:
 
 1. Spaces at its start are skipped.
-2. It gets as many characters of the rest of the text as [fit](../formats/fonts.md) in the width.
+2. It gets as many characters of the rest of the text as [fit](../../formats/fonts.md) in the width.
    The markers are measured with the others, and do not end the line yet.
 3. If not all of the rest fits, the line ends at the last space in it. So a word that ends just at
    the width goes to the next line, and so does the last word before a marker when what follows the
@@ -88,7 +86,7 @@ step](#the-text-of-an-item-in-steam).
 
 1.5C `004e7ed0`, steam `00502620`. In the order of their numbers, in one list, with nothing for
 what is new. Quests from 120 on never are: [two of those values are no
-quests](event-instructions.md#quests).
+quests](../event-instructions.md#quests).
 
 | Quest | Listed when its value is |
 |---|---|
@@ -109,7 +107,7 @@ Each goes from 1 to 2, and the other players of a network game are told:
 |---|---|
 | 4 | Quest 66 is 1 or more |
 | 71 | Quest 67 is 2 or more |
-| 73 | The player's [`pflag`](npc-scripts.md#state-a-script-can-read-and-write) 2 of NPC 43 is set |
+| 73 | The player's [`pflag`](../npc-scripts.md#state-a-script-can-read-and-write) 2 of NPC 43 is set |
 
 - **The Collector's Edition** does it as the page opens, before it makes the list (`004e8100`). The
   quest is gone from the log at once.
@@ -131,7 +129,7 @@ NPCs say depends on whether the player has looked at the log.
 | The command `cam_swinglock`, L by default (`004158f0`) | Opens it with every quest, in play and in a conversation (`0043ebaa`) |
 | `showquest` in the script of an NPC (`004aa7f0`) | Opens it with title 10002 and that quest alone, whatever its value. Only a quest that is never listed, or 68 below 2, gives text 10005 |
 | L again, Escape, or a left click on the cross | Closes it |
-| Key code 7, which seems to be the key that jumps | Closes it. *Inferred*, as [for the other pages](ui-menus.md#open-points) |
+| Key code 7, which seems to be the key that jumps | Closes it. *Inferred*, as [for the other pages](menus.md#open-points) |
 | The player leaves play, or the segment changes (`004dbbe0`) | Closes it |
 
 The scripts show 21 quests this way, all of them below 82.
@@ -142,7 +140,7 @@ With n lines, of which p start with `@`, H = 15 × n + 8 × p + 11. The title co
 
 | What | Art or font | Where |
 |---|---|---|
-| The frame | [That of the description of an item](ui-pages.md#the-frame-in-the-collectors-edition) (`004e65b0`): width 496, height H − 23, with black of an alpha of 128 behind it | W/2 − 264 (136), 64 |
+| The frame | [That of the description of an item](item-description.md#the-frame-in-the-collectors-edition) (`004e65b0`): width 496, height H − 23, with black of an alpha of 128 behind it | W/2 − 264 (136), 64 |
 | The plate of the title | `interface/titlebar.bmp`, 140 × 21, green shows nothing. Wider for a title over 118, as in that frame | Centred on W/2, 56 |
 | The title | Font slot 13 | Centred on W/2, 61 |
 | The lines | See below | W/2 − 240 (160). The first at 80, each 15 lower, and 8 more before a line with `@` |
@@ -171,7 +169,7 @@ With n lines, of which p start with `@`, H = 15 × n + 8 × p + 11. The title co
 | What | Does |
 |---|---|
 | The command `quest_log`, L by default (`0041b120`) | Opens or closes it, and closes the popup and the text of an item |
-| The button of [the action bar](ui.md#the-action-bar-of-steam) (`00455078`) | Opens or closes it |
+| The button of [the action bar](quick-slots.md#the-action-bar-of-steam-here) (`00455078`) | Opens or closes it |
 | A click on its cross (`00455277`) | Closes it |
 | Escape (`00456226`) | Closes the windows in their usual order |
 
@@ -264,7 +262,7 @@ There is no time limit. These end it, and the text of an item with it:
 
 ## The items that have a text
 
-The number of the text is [`pickup_text` of the item](../formats/item-table.md), the same in both
+The number of the text is [`pickup_text` of the item](../../formats/item-table.md), the same in both
 versions. All of them are of category 15.
 
 | Item | Text | | Item | Text |
@@ -290,7 +288,7 @@ read is set.
 | Picking the item up (`0042a810`) | Opens it |
 | A left click on the item in the pack (`00443fbf`) | Closes the pack and opens it. The item is not used |
 | Its quick slot (`00443f69`) | Opens it |
-| [Event 28](event-instructions.md#the-text-and-the-end) (`004abd70`) | Opens it. No event of the game does |
+| [Event 28](../event-instructions.md#the-text-and-the-end) (`004abd70`) | Opens it. No event of the game does |
 | Escape, key code 7, a left click on the cross, leaving play | Closes it, as the quest log. L does not |
 
 An item that an NPC gives does not open it: *inferred*, as none of the writers of the number is on
@@ -395,6 +393,6 @@ The window of the quests (`Ui::show_quests` in `game/ui.cpp`) and the window of 
 
 ## Open points
 
-- Whether key code 7 is the key that jumps, as [for the other pages](ui-menus.md#open-points).
+- Whether key code 7 is the key that jumps, as [for the other pages](menus.md#open-points).
 - How the full log of the Collector's Edition looks on a screen of 600.
 - Whether an item that an NPC gives shows its text. Neither executable has a way to it that was found.

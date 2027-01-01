@@ -416,11 +416,11 @@ Options:
 |---|---|---|
 | Prop | 0 | Non-zero hides the prop: the game makes it and does not draw it. 64 props |
 | Prop | 1 | Non-zero sets object flag `0x20000`: the prop can only be [used](../systems/scene-logic.md#using-a-prop) from its front |
-| Prop | 2 | Non-zero sets object flag `0x40000`: the prop [cannot be used](../systems/carried-emitters.md#the-changes). 4 props |
+| Prop | 2 | Non-zero sets object flag `0x40000`: the prop [cannot be used](../systems/effects/carried-emitters.md#the-changes). 4 props |
 | Prop | 3 | Bit `0x01` sets object flag `0x100000`: using the prop takes no clear line. Bit `0x02` keeps the prop from being set down on the ground, see below |
 | Monster | 0 | [Spawn flags](../systems/monsters-and-items.md#a-monster): `0x01` has the monster wait, `0x08` keeps it where it is stored, `0x10` has it hide |
 | Monster | 1 | Its instance number: 0 to 5, or 98 and 99 for [statues](../systems/creature-behaviour.md#who-does-anything) |
-| Item | 0 | Bit `0x02` gives an item that has no emitter of its own [a column of smoke](../systems/carried-emitters.md#an-item-that-lies-in-the-world). One item of each release has 2, the others 0 |
+| Item | 0 | Bit `0x02` gives an item that has no emitter of its own [a column of smoke](../systems/effects/carried-emitters.md#an-item-that-lies-in-the-world). One item of each release has 2, the others 0 |
 
 The props, monsters and items of all levels: 3,200, 254 and 33 in the Collector's Edition;
 3,290, 256 and 40 in the Steam release, the difference being its two extra levels. Counted
@@ -447,7 +447,7 @@ it (`0050e7e0`):
   so before it makes the prop's [lights](prop-lights.md), which are so where the prop comes
   to rest. The Steam release has the same rule (`00533980`).
 - A prop with option byte 0 set is made and never drawn, and an emitter that its kind names
-  is stopped. It is [in the world all the same](../systems/carried-emitters.md#the-changes):
+  is stopped. It is [in the world all the same](../systems/effects/carried-emitters.md#the-changes):
   it collides, plays its animations and can be worked.
 - A prop whose record has flag `0x40000` **starts switched off**: the routine that draws a
   prop (`0048e030`) does not draw its model. For a kind without an emitter the game clears
@@ -547,7 +547,7 @@ The Steam executable opens the same extensions.
   material per texture, and the textures as TGA. Positions are written as stored, and
   every face is written, those the game does not draw as walls too.
 - `dlview <game-dir> --level <name>` shows the walls of a level with their textures and
-  their light, to fly through ([viewer.md](../viewer.md#levels)).
+  their light, to fly through ([the viewer](../viewer/levels.md)).
 
 ## Open points
 

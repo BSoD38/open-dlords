@@ -15,7 +15,7 @@
 namespace odl::ui {
 
 // The panel beside the tab NETHER of the pack, where the player mixes reagents (1.5C `004dcc30`):
-// docs/systems/ui-pages.md#the-mixture.
+// docs/systems/ui/pages-collectors.md#the-mixture.
 struct MixturePanel {
     static constexpr std::size_t max_reagents = 8;
     // From the folder of the game. The pixels of pure green show nothing.

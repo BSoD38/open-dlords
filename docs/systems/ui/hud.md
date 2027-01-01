@@ -1,9 +1,9 @@
 # The target, the compass and the mouse pointer
 
-What the screen says of whom or what the player deals with, the compass of the Collector's
-Edition, and the pointer of the mouse. How a part becomes a part of the UI is in
-[ui.md](ui.md). Everything here was read from the executables and from the files of the art,
-and nothing was compared with the running games.
+What the screen says about the creature or thing the player is dealing with, the compass of the Collector's Edition, and the
+mouse pointer. How a part of the interface is built is in [the UI](README.md).
+
+**Source:** the code and the art of both versions; not compared with the running games.
 
 | | Collector's Edition | Steam version |
 |---|---|---|
@@ -16,7 +16,7 @@ and nothing was compared with the running games.
 
 Positions of the Collector's Edition are in pixels from the top left corner of a screen that
 is W wide and H high, and it draws a texel for a pixel. Those of Steam are in [the
-layout](ui.md#how-large-it-is-on-the-screen) of 1,280 × 1,024, where a text stands on the line
+layout](drawing.md#how-large-it-is-on-the-screen) of 1,280 × 1,024, where a text stands on the line
 that is given. Numbers in brackets after a text are those of `D6STRING.DAT`. Angles are in
 units of 1,024 to the full turn, lengths in world units.
 
@@ -24,21 +24,21 @@ units of 1,024 to the full turn, lengths in world units.
 
 The Collector's Edition shows the name of the thing that the use key would take now
 (`00439b60`), and nothing while there is none. The thing is worked out anew in every frame
-(`00494bf0`, from `00442700`, kept at `006a3578`): [using a prop](scene-logic.md#using-a-prop)
+(`00494bf0`, from `00442700`, kept at `006a3578`): [using a prop](../scene-logic.md#using-a-prop)
 has the rules. The reach is 2,048, and 4,096 for a creature. The name goes at once when the
 thing is removed (`004964b0`, `0053d6c0`).
 
-It is on [the bar of the notices](ui-notices.md#the-bar-of-the-collectors-edition), which shows
+It is on [the bar of the notices](notices.md#the-bar-of-the-collectors-edition), which shows
 one thing at a time: a notice or the damage hides it (`0077b4b8`). It has no time of its own,
 no click and no key, and nothing of it is saved.
 
 | What is ahead | Text | Bar |
 |---|---|---|
-| A creature that has an NPC record, is not provoked (byte 0x179 of the record is −1) and has no creature for its target | The name of its kind (`0041cd20`), "It" (3000) without one | [As a notice](ui-notices.md#a-notice) (`004e6aa0`), 140 wide at least |
+| A creature that has an NPC record, is not provoked (byte 0x179 of the record is −1) and has no creature for its target | The name of its kind (`0041cd20`), "It" (3000) without one | [As a notice](notices.md#a-notice) (`004e6aa0`), 140 wide at least |
 | NPC 139 | The name of prop 32, a treasure chest | The same |
-| An item on the ground | Its name, or `? KIND ?` while it is unidentified (`004e07b0`): [the name](ui-pages.md#the-name) | The same |
+| An item on the ground | Its name, or `? KIND ?` while it is unidentified (`004e07b0`): [the name](item-description.md#the-name) | The same |
 | A passage: a prop with the flag `0x04` that is in [the table](#the-passages) | Its string | The same look from another routine (`004e6900`): 220 wide, and more only for a text wider than 188, in the white font of slot 11 |
-| Any other prop whose [record](../formats/data-tables.md#d6propdat) has the flag `0x04` | The name of its kind | As a notice |
+| Any other prop whose [record](../../formats/data-tables.md#d6propdat) has the flag `0x04` | The name of its kind | As a notice |
 
 - **A hostile creature gets no name here**, so the name never has a colour for a relation or a
   level: it is the one colour of the font of slot 13.
@@ -76,13 +76,13 @@ The state of the world changes some of them. A flag is one of the segment itself
 
 The Collector's Edition shows the health of a creature only as the answer to a hit: the bar
 with the name, what is left of the hit points as a coloured bar, and the damage in numbers, for
-1,000 ms ([damage](ui-notices.md#damage); `004ac0c0`, `00538160`, `00538290`, `004e6c40`). A
+1,000 ms ([damage](notices.md#damage); `004ac0c0`, `00538160`, `00538290`, `004e6c40`). A
 hit on another creature takes its place at once. So this version has no target that lasts: a
 melee attack takes whom it meets, and a missile the foe ahead at that moment (`00494910`).
 
 ## The target frame of Steam
 
-A second frame beside [the player frame](ui.md#the-player-frame-of-steam), by the same routine
+A second frame beside [the player frame](player-frame.md#the-player-frame-of-steam), by the same routine
 (`00503a90`).
 
 | Drawn from | Whose frame |
@@ -97,7 +97,7 @@ linear filter, texture 14), and the layout kept at the left edge of the screen:
 | Piece | Record | Source | Place |
 |---|---|---|---|
 | Portrait, 67 × 67 from 31, 36 of its image of 128 × 128, through the round mask | 78, the mask | 330, 75 | 500, 46 |
-| [The breath](ui.md#the-breath-meter-of-steam), with an inset of 6 (`00503890`) | | | Over the portrait |
+| [The breath](player-frame.md#the-breath-meter-of-steam), with an inset of 6 (`00503890`) | | | Over the portrait |
 | Frame of a creature with an NPC record, with a crest | 75 | 9, 275, 275 × 120 | 303, 16 |
 | Frame of any other creature | 74 | 22, 156, 262 × 102 | 315, 34 |
 | Hit points | 76 | 328, 41, 152 × 10 | 325, 70 |
@@ -111,7 +111,7 @@ linear filter, texture 14), and the layout kept at the left edge of the screen:
   below one pixel.
 - **No numbers of the hit points or the mana**, no bar of experience and no icon of a class.
 - **The portrait** is taken when the target, or the shape of its body, is another than the last
-  (`0044b950`), [as that of the player](ui.md#the-portrait-on-the-player-frame).
+  (`0044b950`), [as that of the player](player-frame.md#the-portrait-on-the-player-frame).
 - **It takes no click.**
 
 The level tells how the creature compares. The name has the same colour for all.
@@ -133,7 +133,7 @@ The target (`03412cbc`) is a creature by its number, −1 for none.
 | | A shot or a throw starts with a foe ahead in the range of the weapon | `004383c0` at `004384fb`, bow at `00438066` |
 | | The player casts from the bar with a foe ahead and no target | `00453d80` at `00455fe3`, `004b3ab0` |
 | | A click on a creature while the pointer is free | `00453d80` |
-| | The key [`target_cycle`](../formats/configuration.md): the next foe of a list | `0044b340`, list by `004aa280` |
+| | The key [`target_cycle`](../../formats/configuration.md): the next foe of a list | `0044b340`, list by `004aa280` |
 | Kept | In every frame while it is alive, not hidden, hostile, within 32,768 and in sight. Its angle does not matter, and an ally of the player stays one | `0044b450`, `004a9e60`, `004a9480` |
 | Cleared | It is no foe any more. The foe ahead does not take its place | `0044b450` |
 | | The player is dead, held, of stone or charmed | `004a9e60` |
@@ -167,7 +167,7 @@ The target (`03412cbc`) is a creature by its number, −1 for none.
 
 ### The marks over the target
 
-Both only with the option [target cone](../formats/configuration.md#configdat-steam-release)
+Both only with the option [target cone](../../formats/configuration.md#configdat-steam-release)
 on, and for the creature of the frame alone. The name is drawn on the screen after the scene, so
 a wall does not hide it. There is none in a frame in which its anchor is off the screen.
 
@@ -194,11 +194,11 @@ items within 2,048 of the player.
 | Under the pointer | Text |
 |---|---|
 | A creature (`004f8bf0`) | Its name; then `Level` (5207) with the number and its kind (1600 + kind) |
-| An item | [Its description](ui-pages.md#the-description-of-an-item), with its price in a shop (5048) |
+| An item | [Its description](item-description.md), with its price in a shop (5048) |
 | A prop (`004f8cc0`) | The name of its kind. Loose ones by Scout: 1,152 + 128 × Scout away, 1,024 to 2,560 |
 | A passage | Its string, without a frame: font 35, white, centred on 640, line 20 |
 
-All but the last are in [the frame of an item](ui-pages.md#the-description-of-an-item)
+All but the last are in [the frame of an item](item-description.md)
 (`004f8970`) with its right edge at 1,260 and its lower edge at 899.
 
 A pointer over the frame of the player shows a tooltip of the player as well (`00508d80`): name,
@@ -221,7 +221,7 @@ the files, and its program has no option for a compass and does not name them.
 - **Nothing turns, blends or eases.** The images have the middle of the dial behind the needle.
 - **It is there** in play and behind every page (`00443e00`, `004dbb40`), after the status bar
   and before the pages, while the option
-  [`compass`](../formats/configuration.md#gameoptdat-collectors-edition) is on (`00601ddc`).
+  [`compass`](../../formats/configuration.md#gameoptdat-collectors-edition) is on (`00601ddc`).
   Nothing else hides it, and it takes no click.
 - **State**: the heading. A saved game keeps nothing for it.
 - `DLCompassDial.bmp`, whose corners are black, and `DLCompassDial_bw.bmp` are never loaded.
@@ -313,7 +313,7 @@ Steam only. The last thing of the interface in play (`00453d80`, from `00454370`
 | To mend, with a kit or in a shop (`00754924` is 1) | Record 162 | 124, 707, 44 × 41 in `interface_DL2012/ShopPage_DL2012_GUI_V03_RM.bmp` |
 | To identify in a shop (`00754924` is 3) | Record 163 | 124, 652, 42 × 40 in the same file |
 
-A right press lets go of it: [what the pointer does](ui-pages.md#what-the-pointer-does). It is
+A right press lets go of it: [what the pointer does](pages-steam.md#what-the-pointer-does). It is
 not drawn while the left button turns the view. The Collector's Edition holds nothing on the
 pointer.
 
@@ -326,26 +326,26 @@ arrow of the player and the dots of the others on the minimap (steam `00477930`,
 | Part | Can it show a game of the other version? |
 |---|---|
 | The name of what is ahead | Yes: names, strings 3500 to 3595 and the passages are in both |
-| The bar with the health | Yes: [ui-notices.md](ui-notices.md#where-the-versions-differ) |
+| The bar with the health | Yes: [the notices](notices.md#where-the-versions-differ) |
 | The target frame | Not in a game of the Collector's Edition: it needs Steam's art, mana, and a target that lasts |
 | The compass | Yes |
 | The pointer | Yes, it is the same |
 
 ## What the code here does
 
-[The compass](ui.md#the-compass) shows in a game of the Collector's Edition, and in one of Steam for
+[The compass](#the-compass-here) shows in a game of the Collector's Edition, and in one of Steam for
 who asks. The names of the passages are
-[imported](../formats/scene-tables.md#the-names-of-passages). Of the rest of this page only [the
+[imported](../../formats/scene-tables.md#the-names-of-passages). Of the rest of this page only [the
 pointer](#the-pointer-here) and the rules of [the target](#the-target-here) are built.
 
 `Play::what_is_ahead` says what the use key takes now, for the heading that the use gives the
 player. `Simulation::what_is_ahead` chooses it by [the rules of the
-game](scene-logic.md#using-a-prop). Three things are not as there:
+game](../scene-logic.md#using-a-prop). Three things are not as there:
 
 - Of two things with the same sum, and of several items at the feet, the order here decides:
   items, props, creatures, and of several items at the feet the one with the smallest sum.
 - The line to an item with an emitter goes to its usual height, not by its bounding sphere.
-- Whether a corpse is there to search goes by the [rules of the loot](treasure.md), which a
+- Whether a corpse is there to search goes by the [rules of the loot](../treasure.md), which a
   player can choose apart from the version.
 
 ### The target here
@@ -358,6 +358,22 @@ Escape leaves the game when there is no target to clear, as there is no menu yet
 
 Not as in the game: it picks whom a swing may meet as the swing starts, and prefers that one as the
 attack lands (`004389d0`, `0042b0d0`). Here only the target is preferred.
+
+### The compass here
+
+`ui::Compass` (`engine/ui/compass.h`) draws the compass of the Collector's Edition (1.5C
+`004332e0`) as two sprites, scaled by the height of the screen over 600: a dial at the top
+right corner, and over its middle one of 32 needles, the one nearest to the heading of the
+player. Needle 0 points to the N of the dial, for the heading 0 along +Z, and needle 8 to
+the E, along +X. The dial does not turn. It is `DLCompassDial_mask.bmp`, whose corners are
+pure green: `DLCompassDial.bmp` has them black, and the game does not load it. Both installs
+have the art.
+
+It is there in a game of the Collector's Edition while the option
+[`compass`](../../formats/configuration.md#gameoptdat-collectors-edition) is on, as in the game. A
+game of Steam shows nothing unless the settings ask for the skin `collectors`, for the role
+`compass` or for all roles, and then goes by the option too. The role has no plain part, so who
+asks for that one has the compass of the version in play.
 
 ### The pointer here
 

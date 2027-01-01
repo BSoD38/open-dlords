@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-// The text that describes an item under the pointer (docs/systems/ui-pages.md).
+// The text that describes an item under the pointer (docs/systems/ui/item-description.md).
 namespace odl::rules {
 
 struct DescriptionLine {

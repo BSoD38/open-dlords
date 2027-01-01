@@ -18,7 +18,7 @@ class CollectorsCanvas;
 
 // The bar of the Collector's Edition at the bottom of the screen. It shows a notice or what a hit of the player did,
 // and while there is neither, the name of what the use key would take (1.5C `00538290`, `00439b60`):
-// docs/systems/ui-notices.md#the-bar-of-the-collectors-edition.
+// docs/systems/ui/notices.md#the-bar-of-the-collectors-edition.
 class MessageBar {
 public:
     enum class Health : std::uint8_t { Green, Gold, Red };

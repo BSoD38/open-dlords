@@ -1,12 +1,10 @@
-# How the game animates a prop
+# Prop animation
 
-A prop's model keeps its animations by number, as the [model
-table](../formats/model-table.md#animations) lists them.
-[model-drawing.md](model-drawing.md#playing-an-animation) has how one animation moves a
-model. This page is about which one a prop plays and when: a chest that opens, a lever that
-goes down, a crate that falls apart, a blade that swings. It was read from the Collector's
-Edition (1.5C). Of the Steam release the routine that plays an action was read, and it is
-the same.
+Which animation a prop plays, and when: a chest opens, a lever goes down, a crate falls apart, a blade swings. Every
+model has [a numbered list of animations](../formats/model-table.md#animations); how a single one moves the model is explained
+in [model drawing](model-drawing.md#playing-an-animation).
+
+**Source:** the code of the Collector's Edition (1.5C). The routine that plays an action is the same in Steam.
 
 | | 1.5C | Steam |
 |---|---|---|
@@ -106,7 +104,7 @@ What asks for an action:
 | A prop that breaks when the player strikes it | `0053b420` | The second model, then 19 |
 | An opened or broken prop of a saved game | `0053b3e0` | The second model, then 20 |
 | An event | `004575d0` | The action that the trigger names, or the second model and 19 |
-| [A device that turns a prop](carried-emitters.md#what-else-sends-a-change), three props of segment 46 | `0045f560` | 19 as it stops on a quarter turn, 21 three seconds later |
+| [A device that turns a prop](effects/carried-emitters.md#what-else-sends-a-change), three props of segment 46 | `0045f560` | 19 as it stops on a quarter turn, 21 three seconds later |
 
 [scene-logic.md](scene-logic.md#switches) has the switches and their rings.
 
@@ -143,7 +141,7 @@ the player strike at it:
 
 - the key that uses what is ahead (`00443640`, Steam `00453920`);
 - the action button, while the player has nobody to fight ahead (`00443af0`, `00443aa0`), in
-  Steam while it has no [target](ui-hud.md#who-is-the-target) (`0044bf70`, `0044bde0`). Else it
+  Steam while it has no [target](ui/hud.md#who-is-the-target) (`0044bf70`, `0044bde0`). Else it
   strikes at that one as ever.
 
 A trap on the prop would come first, but no prop that breaks has one in either release. The
@@ -151,7 +149,7 @@ player then plays action 10 over what it does and cannot act again for 0.5 secon
 (`0042a640`, Steam `004363b0`). After 0.35 seconds the prop breaks, wherever the player is by
 then (`0042a6f0`, `0053b420`, Steam `00436490`, `0056e610`), unless a stagger has broken off
 the attack (`0044ad00`). It shows its second model and does action 19, launches [effect
-113](effect-launching.md#props-and-places) with sound 585 where the effect goes to, and drops its
+113](effects/launching.md#props-and-places) with sound 585 where the effect goes to, and drops its
 [treasure](treasure.md#where-treasure-is-used). Every one breaks at the first hit, whatever
 the player holds.
 
@@ -201,7 +199,7 @@ It does not touch the animation.
 - `odl::scene::ShownProps` gives a level and the overworld alike the model that each of the
   simulation's props shows now and the pose that it has taken, and `odl::scene::OwnPoses` has
   those poses: one for all that play the same on the same model.
-- The [viewer](../viewer.md#levels) loops the animation that each prop starts in, in a level
+- The [viewer](../viewer/levels.md) loops the animation that each prop starts in, in a level
   and over the overworld, all props of a model in one pose.
 
 71 kinds of 1.5C and 69 of the Steam release can be turned on so, and 1,178 and 1,180 props

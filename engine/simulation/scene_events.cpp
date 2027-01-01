@@ -1358,8 +1358,8 @@ SceneEvents::Trigger* SceneEvents::run_until_call(Trigger& trigger, const Actor&
             break;
         case EventScripts::ChangeProp:
             // shortcut: of the changes that an event can make to a prop, only the first is done, which shows and
-            // hides it (docs/systems/carried-emitters.md#an-event-changes-a-prop). Add each of the others with what
-            // it needs: collisions, opacity, what can be used.
+            // hides it (docs/systems/effects/carried-emitters.md#an-event-changes-a-prop). Add each of the others with
+            // what it needs: collisions, opacity, what can be used.
             if (operand(1) == 1 && operand(0) > 0) {
                 const auto prop = object_of(operand(0));
                 prop_with(prop).now.shown = operand(2) != 0;

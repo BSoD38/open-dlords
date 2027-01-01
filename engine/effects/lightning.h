@@ -12,7 +12,7 @@ namespace odl::effects {
 inline constexpr std::uint16_t lightning_texture = 12;
 
 // A bolt of lightning at one moment, in world units: a strip along a cubic Hermite curve, turned
-// about it to face the camera (docs/systems/effect-drawing.md#lightning).
+// about it to face the camera (docs/systems/effects/beams.md#lightning).
 struct Lightning {
     formats::Vec3 start;
     formats::Vec3 end;

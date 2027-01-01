@@ -11,7 +11,7 @@
 #include <vector>
 
 // What is open of the windows that open one at a time, beside it the bags when Steam's part shows the pack, and over
-// them the message box: docs/systems/ui-pages.md.
+// them the message box: docs/systems/ui/pages.md.
 class OpenWindows {
 public:
     using Role = odl::data::UiRole;

@@ -1,11 +1,10 @@
 # Spells
 
-What it takes to cast a spell, what a spell does and how that grows with the caster. The
-spells themselves, their levels and what they are made of are in
-[../formats/character-tables.md](../formats/character-tables.md#spells). When a spell leaves
-the hand and what is seen of it is in [effect-launching.md](effect-launching.md), and what a
-status or a condition does is in [statuses.md](statuses.md). Everything here was read from
-the code and nothing was tried in the running games.
+What it takes to cast a spell, what each spell does, and how it grows stronger with the caster. The list of spells with their
+levels and ingredients is in [the character tables](../formats/character-tables.md#spells). How a spell looks is in [launching
+effects](effects/launching.md), and what a status or a condition does is in [statuses](statuses.md).
+
+**Source:** the code of both versions; nothing was tried in the running games.
 
 | Routine | 1.5C | Steam |
 |---|---|---|
@@ -33,7 +32,7 @@ number means the same spell in both releases for the most part, but some have an
 do something else in the Steam release.
 
 Nothing fails by chance: no roll decides whether a cast works, and there is no save against a
-spell but the [resistance](combat.md#area-damage).
+spell but the [resistance](combat/damage.md#area-damage).
 
 ## In the Collector's Edition
 
@@ -94,7 +93,7 @@ a limit, which starts at c and halves each time. Cheap reagents come in greater 
 
 The caster neither attacks nor casts again until the time is over. A missile leaves at a point inside
 it, 0.2 to 2.7 seconds after the start by the action and the body type. A spell
-[without a missile](effect-launching.md#spells) works as the cast starts.
+[without a missile](effects/launching.md#spells) works as the cast starts.
 
 - **An attack spell** takes the use time of the item, 1 to 8 seconds, less 100 ms × m for each
   level that the skill is above the spell's, with [the m of the school](#how-a-spell-scales). Rune
@@ -110,7 +109,7 @@ it, 0.2 to 2.7 seconds after the start by the action and the body type. A spell
 - No cast is over sooner than a tenth of a second after the point where its missile leaves. One with
   action 49 takes 2.1 seconds at the least, one with action 50 3.3.
 
-**It is lost, with its charge,** when the caster [staggers](combat.md#stagger), is held or
+**It is lost, with its charge,** when the caster [staggers](combat/damage.md#stagger), is held or
 dies before the missile has left. A spell without a missile has worked by then.
 
 ### How a spell scales
@@ -134,7 +133,7 @@ So the heraldries and Spellfire add nothing to the damage of a spell at its own 
 Everybody within the radius is rolled for apart, whole within three quarters of it and then
 straight down to 0. The distance is that between the centres + 512, less twice the radius of the
 target's cylinder. The caster is spared, and players spare each other. A Dispel spares every
-player and the types that it does not name. What is hurt is [pushed](combat.md#the-push) away
+player and the types that it does not name. What is hurt is [pushed](combat/damage.md#the-push) away
 from the caster, or from the centre when nobody cast it.
 
 | Spell | Damage | Radius: base, step, most | Type | More |
@@ -163,7 +162,7 @@ when random below 100 is above what the resistance to ice leaves of 150. Status 
 
 The first six work round the caster, whole within three quarters of the radius (Silence nine
 tenths) and falling to its edge, with no highest radius. The resistance to petrification
-[shortens them](combat.md#area-damage).
+[shortens them](combat/damage.md#area-damage).
 
 | Spell | Radius: base, step | Seconds | What |
 |---|---|---|---|
@@ -204,7 +203,7 @@ already takes the new time, a shorter one too.
 enchants the weapon in hand of each.
 
 **Spells for a weapon** enchant the melee weapon in hand, with a
-[strike effect](combat.md#what-a-hit-may-add) of their own. The seconds of the first three are a value
+[strike effect](combat/damage.md#what-a-hit-may-add) of their own. The seconds of the first three are a value
 that grows, of 60 with a step of 60.
 
 | Spell | Seconds | Strike | Damage | Strike effect | Shown on who is struck |
@@ -248,7 +247,7 @@ each time.
 | By the whole breath | 9 Dragon Breath: 18. 18 Fire Breath: 36. 20 Poison Breath: 6. 21 Queen Breath: 12. 43 Blasting Wind: 7. 129 Nether Stream: 12. 8 and 10: 0, they make ill |
 | By the frame, for each sprite that touches | 35 Ice Shards: 12. 70 Shooting Sparks: 7. 73 Flamethrower: 28. 119 Shards of Stone: 48 |
 
-[Whom an effect touches, and when](effect-drawing.md#how-an-effect-gives-its-spell), goes by its
+[Whom an effect touches, and when](effects/kinds.md#how-an-effect-gives-its-spell), goes by its
 kind. A beam, a cloud and an effect that goes about give the damage of a second times the length
 of the frame, every frame. A stream gives damage with each sprite that lands on a creature, and
 a sprite does that once:
@@ -267,7 +266,7 @@ radius: from 0.8 of the radius for 1, which grows by 1,792 a step to 3,584 at th
 from 1,638 to 0 at 2,048.
 
 A stream is not held on one target. It is aimed at whomever [the caster fights at that
-moment](effect-drawing.md#where-a-beam-or-a-stream-is), and its sprites land on whoever is in
+moment](effects/beams.md#where-a-beam-or-a-stream-is), and its sprites land on whoever is in
 their way.
 
 20, 21 and 38 poison and make ill, 35 freezes, 129 paralyses, 9, 18, 73 and 129 burn, 43 pushes.
@@ -429,7 +428,7 @@ no item (`00435460`). A weapon that shoots magic still shoots (`00437a40`).
   58, 61, 64, 66, 69, 72, 79, 80, 90, 91, 99, 102, 103, 129 to 134, 138, 139 and 141. The missiles
   of a creature do not wait for it: damage puts off only its spells without a missile.
 - **Every cast** that launches something, one without a countdown too, and every shot of a [weapon
-  that shoots magic](effect-launching.md#weapons-and-items) keeps the caster from staggering and
+  that shoots magic](effects/launching.md#weapons-and-items) keeps the caster from staggering and
   from casting again for one second. Only 111, 113, 114, 117 and 140 do not.
 
 ### How a spell scales in Steam
@@ -446,7 +445,7 @@ spared. Dispel Undead spares a player that it is aimed at.
 Only 2, 16, 41, 109 and 112 fall off, from three quarters of the radius on. The others hit everybody
 whole, up to 2,048 beyond the radius. What a creature does to a player is multiplied by the
 [difficulty](statuses.md#the-strength-of-a-creature), or on easy loses random below a quarter + 2.
-Armour then takes its part [as of an attack](combat.md#the-damage-of-an-attack). A creature that is
+Armour then takes its part [as of an attack](combat/steam.md#the-damage-of-an-attack). A creature that is
 possessed or was summoned by a player spares players.
 
 A frost lasts 8 seconds. On a player it is half as long after each other in the last 20 seconds, and
@@ -564,8 +563,8 @@ that is ready to attack, and `work` for what a spell does where it arrives.
 `odl::simulation::Casting` is a cast under way, which a hold, death and in the Collector's Edition a
 stagger end, and which damage puts off in the Steam release. `odl::simulation::SpellFlights` has the
 missiles, the beams, the streams and the clouds fly, by the rules of [their
-effects](effect-drawing.md#what-the-code-here-does), and says whom each meets. The [window of the
-spells](player-movement.md#the-windows) is a stand-in, as the others are.
+effects](effects/engine.md), and says whom each meets. The [window of the
+spells](../playing.md#the-windows) is a stand-in, as the others are.
 
 Not as in the game:
 

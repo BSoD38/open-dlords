@@ -1,9 +1,8 @@
-# The rules of either version
+# Mixing the rules of both versions
 
-The Collector's Edition and the Steam release do not play by the same rules. A game goes by those
-of the version that is played, but for four groups of rules that the player can take from either
-version. They are the `rules` of [`settings.json`](../formats/configuration.md#what-the-code-here-does),
-and the window that Pause opens has a list for each.
+The Collector's Edition and Steam have different rules. A game uses the rules of the version that is played, but four
+groups of them can be taken from the other version. They are under `rules` in
+[`settings.json`](../formats/configuration.md#what-the-code-here-does), and the window that Pause opens has a list for each.
 
 | Group | What it covers | Asked of the other version |
 |---|---|---|
@@ -12,8 +11,8 @@ and the window that Pause opens has a list for each.
 | `locks` | [The attempt at a lock or a trap, the button BASH, and what an attempt comes to](scene-logic.md#the-steam-release) | Nothing |
 | `loot` | [What the dead leave, on the ground or on the body, and how long the body lies there](treasure.md#what-the-dead-leave) | Nothing |
 
-A change applies at once. A player who is at a lock leaves it when the rules of the locks change.
-A saved game does not have the rules: it goes on by those that are set.
+A change applies at once. Changing the rules for locks closes the lock screen if it is open. Saved games do not store
+the rules, so a loaded game uses the current settings.
 
 ## The folders of both versions
 
@@ -23,7 +22,7 @@ open-dlords "/path/to/the version that is played" "/path/to/the other version"
 
 The order says which one is played: its levels, items, monsters, saved games and characters. The
 program tells the versions by their executables, and refuses two folders of the same one. The
-other folder is [imported](../viewer.md#the-import) as the first is, into a folder of its own, and
+other folder is [imported](../viewer/README.md#the-import) as the first is, into a folder of its own, and
 only its tables are read. A rule that needs it and does not have it gives way to that of the
 version in play. The setting stays as it is, and the window of the settings says that it is not in use.
 

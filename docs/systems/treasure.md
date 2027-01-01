@@ -1,9 +1,10 @@
-# Treasure and shop stock
+# Treasure and shops
 
-How the records of `D6TREAS.DAT` and `D6TRLIST.DAT` become items. The file layouts are in
-[../formats/data-tables.md](../formats/data-tables.md). Everything here was read from the
-Collector's Edition executable. Rolling a record, and what containers, broken props and the dead
-drop, were compared with the Steam executable; where that differs it is said.
+How the game decides what chests, broken props, dead creatures and shops hold. The tables behind it are in [the data
+tables](../formats/data-tables.md).
+
+**Source:** the code of the Collector's Edition. Rolling a record, and what containers, broken props and the dead drop, were
+compared with Steam; the differences are pointed out.
 
 | Routine | 1.5C | steam |
 |---|---|---|
@@ -121,7 +122,7 @@ stays when it is a quest item, and is gone otherwise after (1.5C `0053cc90`, Ste
 | Any other | 60 |
 
 It does not go while a player is within 2,048 units of it, unless it cannot be picked up or
-was [shot or thrown](combat.md#how-a-missile-flies). It goes at once when all are farther than
+was [shot or thrown](combat/missiles.md#how-a-missile-flies). It goes at once when all are farther than
 18,432 from it.
 
 ## How a find is made
@@ -147,7 +148,7 @@ With g the level, from 1 to 10:
    chance it is 5.
 3. **Quality 1** becomes the lowest quality of the record, when that is above 0. It has no grade and
    no bonus.
-4. **The grade** of any other is g. It is what [combat](combat.md#the-damage-of-an-attack)
+4. **The grade** of any other is g. It is what [combat](combat/steam.md#the-damage-of-an-attack)
    calls the quality of a weapon or a piece of armour, where one without a grade counts as 1.
 
 One of quality 2 or better has bonuses, with t = 1, or 2 for quality 4 and 3 for quality 5:
@@ -173,7 +174,7 @@ quality, and grade 1, or 2 when that quality is above 2.
   [what one of them holds](spells.md#what-a-cast-takes).
 - **A reagent** in the Collector's Edition comes in greater number to one with
   [Alchemy](spells.md). The Steam release does not ask for the skill here.
-- **An item that blows up** is lost, see [effect-launching.md](effect-launching.md).
+- **An item that blows up** is lost, see [launching effects](effects/launching.md).
 - **A trigger** sets a state flag: 4 sets flag 65 of segment 49, 6 flag 23 of segment 48, 7 flag 37
   of segment 0, 8 flag 136 of segment 45 and 9 flag 23 of segment 9. Trigger 3 sets flag 130 of
   segment 45, for one item that is placed there. Trigger 2 switches [random

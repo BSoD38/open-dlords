@@ -1,10 +1,10 @@
 # Scene logic: areas, switches, traps, triggers and events
 
-What the game does with the scene tables and event scripts. Their layouts are in
-[../formats/scene-tables.md](../formats/scene-tables.md). Everything here was read from the
-Collector's Edition executable. The Steam executable loads the same tables with the same
-record sizes, and its routines for the queue, the doors and the moves of the player were
-set beside these: [they do the same](#the-steam-release).
+How areas, switches, traps, triggers and events work together in a level or on the overworld. How they are stored is in [the
+scene tables](../formats/scene-tables.md).
+
+**Source:** the code of the Collector's Edition. Steam loads the same tables. Its routines for the event queue, the doors and
+moving the player were compared and [do the same](#the-steam-release).
 
 | Routine | 1.5C | Steam |
 |---|---|---|
@@ -124,7 +124,7 @@ of the middle of such a door, however wide it is.
 **The line** (`00494140`, Steam `004a9700`) is clear when nothing solid of the level, doors
 included, is between the middles of the two or between their tops. Props never block it. On the
 overworld only the ground between the middles does. The middle of a prop is its half height
-over its position. For a prop with [an emitter](carried-emitters.md) it is the radius of its
+over its position. For a prop with [an emitter](effects/carried-emitters.md) it is the radius of its
 model's [bounding sphere](model-drawing.md#the-lights-of-an-object) instead. That is how a
 player can use the gate of kind 284, whose record is taller than the room that it stands in.
 
@@ -138,7 +138,7 @@ Four things change the choice:
   thrown has it from then on (`0048c4e0`).
 
 The flags come from [the options of a placed prop](../formats/level.md#props), and [an
-event](carried-emitters.md#an-event-changes-a-prop) sets and clears the last. Props of kind
+event](effects/carried-emitters.md#an-event-changes-a-prop) sets and clears the last. Props of kind
 504 that stand on the overworld have `0x100000` too (`00530c70`, Steam `005628d0`).
 
 The prop then does what its records say: its [trap](#traps) first, as long as that is
@@ -227,7 +227,7 @@ props with the object ids 100,005 to 100,010 do not open.
 
 The screen (`0043f9c0`) shows a ring of seven places, each with one of nine symbols, all
 different, and the symbols to find among them. How each version draws it is in
-[the UI](ui.md#the-screen-of-a-lock-or-a-trap).
+[the UI](ui/lock-screen.md).
 
 - **How many** goes by the level of the record: one at level 1 or less, two at 2 and 3,
   three at 4 to 6, four at 7 to 10 and five above. For a lock they are drawn at random.
@@ -288,7 +288,7 @@ The outcome goes to the host with the object, the effect and the lockpick that w
 | 4 | It goes off, and is dealt with | It is dealt with |
 
 A trap that goes off (`0053c0e0`) launches [a missile with a spell of its
-effect](effect-launching.md#props-and-places) at the player, from 512 units above the prop. The
+effect](effects/launching.md#props-and-places) at the player, from 512 units above the prop. The
 spell is cast at the level of the record, 1 at the least, which the missile carries as a
 negative number. The spell makes nothing of it: its damage and its times are [those of the
 spell's own level](spells.md#how-a-spell-scales) (`0041c680`, `0041c980`). The trap stays armed.
@@ -402,7 +402,7 @@ it does, and which it passes over, is in
 queue as in the game, without its limit. What the events cannot do themselves they hand on:
 the doors to move, the waypoints to open or shut, the creatures to spawn or to put elsewhere
 and the props to show, to turn or to move go to the level that they are on, and where the
-player is to go goes to [the program](player-movement.md#the-game-program).
+player is to go goes to [the program](../playing.md).
 `odl::simulation::WorldFlags` has the state flags, which the [scripts of
 NPCs](npc-scripts.md#state-a-script-can-read-and-write) share.
 
@@ -455,8 +455,8 @@ outcome that ends it, when the player leaves, when it dies, when it is turned to
 Steam's rules, and when it is put elsewhere. For as long as it lasts the player bends over
 the prop (`PlayerCharacter::work_at_a_prop`): it plays action 57 and neither walks, turns
 nor acts. A medium or heavy stagger and a hold end that, and the attempt goes on. [The lock
-screen](ui.md#the-lock-screen) of the Collector's Edition plays it, [that of
-Steam](ui.md#the-lock-screen-of-steam) or [a plain window](player-movement.md#the-windows).
+screen](ui/lock-screen.md#the-lock-screen) of the Collector's Edition plays it, [that of
+Steam](ui/lock-screen.md#the-lock-screen-of-steam) or [a plain window](../playing.md#the-windows).
 The viewer answers every attempt with outcome 0. A player with the key of the switch on the
 prop passes the lock or the trap. Not there: the screen for an item that lies, whose lock or
 trap is dealt with as the item is picked up. What a record has rolled is saved with the

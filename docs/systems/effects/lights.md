@@ -1,14 +1,10 @@
-# How the game's effects light what is around them
+# Lights of effects
 
-An effect is what a spell or an attack shows: a missile that flies, a burst where it lands,
-a glow that hangs in the air. The game holds 32 of them at a time, each of a kind numbered
-up to 137. Eight of the kinds light the walls, the ground and the models around them for as
-long as they live. This page is about those lights, and about how long and where the eight
-kinds live. What the effects themselves look like, their sprites and particles, is on
-[a page of its own](effect-drawing.md).
+Eight kinds of [effect](README.md) light up the walls, the ground and the models around them. This page
+describes their light, where these effects are and how long they last. The game can show 32 effects at a time, and numbers
+their kinds up to 137.
 
-It was read from the Collector's Edition (1.5C). Of the Steam release the routine that
-makes the lights was read, and it is the same.
+**Source:** the code of the Collector's Edition (1.5C). The routine that makes the lights is the same in Steam.
 
 | | 1.5C | Steam |
 |---|---|---|
@@ -41,7 +37,7 @@ The names are this page's, for what each kind does.
 | 127 | Shadow flare | Violet | Stays, for 1,350 ms | |
 
 Five more kinds of missile, 97 to 101, leave a burst as well and have no light themselves.
-They are among [the kinds that are not lit](effect-drawing.md#the-kinds-that-are-not-lit),
+They are among [the kinds that are not lit](kinds.md),
 which live as the lit ones do.
 
 ## The light
@@ -56,7 +52,7 @@ four whole numbers at random and makes the effect's light of them:
 | Blue | 0 to 127 | 255 |
 
 The radius is 160 to 191 level units and the widening 16 to 31, as [a moving light of a
-level](level-drawing.md#moving-lights) has them. A violet light draws one number for its
+level](../level-drawing.md#moving-lights) has them. A violet light draws one number for its
 colour, a warm one two. The light so flickers from frame to frame, in colour and in size.
 
 Three kinds dim as they end. With `left` the milliseconds a flare has left, and `done` the
@@ -75,12 +71,12 @@ shrinks as it dims.
 
 The light is at the effect's position. It goes three ways:
 
-- **To the models.** A [special light](model-drawing.md#the-lights-of-an-object) of the
+- **To the models.** A [special light](../model-drawing.md#the-lights-of-an-object) of the
   colour, each channel truncated to a whole number, with a range of 16 world units for each
   unit of the radius: the radius in level units. This one is always registered, in a level
   and over the overworld. The game keeps 64 special lights for a frame.
 - **To the ground.** Where the terrain is loaded, a [light on the
-  ground](terrain-drawing.md#lights) of the same colour and radius. Nothing else is tested.
+  ground](../terrain-drawing.md#lights) of the same colour and radius. Nothing else is tested.
 - **To the walls.** Where it is not, a moving light of the level that the position is in,
   with the radius, the widening and the colour as they are. Three things can keep it from
   the walls: the level is not being drawn; the position is behind the camera or outside the
@@ -90,7 +86,7 @@ The light is at the effect's position. It goes three ways:
 
 A model takes the most intense special light at its centre as its main light, and ranks the
 others with the lights that are not special
-([model-drawing.md](model-drawing.md#the-lights-of-an-object)). So a chest beside a flare has
+([model-drawing.md](../model-drawing.md#the-lights-of-an-object)). So a chest beside a flare has
 its highlight from the flare, not from the light the player carries, for as long as the flare
 is the brighter there.
 
@@ -105,7 +101,7 @@ stopped where that step crosses a solid of the level or the ground of the overwo
 what one more routine finds within 256 units of it (`0050d4f0`), a creature at the least. A
 test on what was found can turn the effect round instead of stopping it (`004187f0`); it was
 not read, and one shield of the game [sends missiles
-back](../formats/item-table.md#flags).
+back](../../formats/item-table.md#flags).
 
 **A missile** (111, 115, 126) flies until it is stopped. It then leaves the kind of the
 table above and ends with the next frame. What it leaves is not put where it stopped but
@@ -148,14 +144,14 @@ one, moves and ends them as time passes, and leaves what each leaves.
   level, and `terrain::lights_beside_the_sun` does the same outdoors.
 
 `EffectSystem` runs the effects that `ActiveEffects` keeps together with [what they
-show](effect-drawing.md#what-the-code-here-does). [The viewer](../viewer.md#effects)
+show](engine.md). [The viewer](../../viewer/effects.md)
 launches them from its camera, in a level and over the overworld, stops them at the level's
 solids or at the ground, and draws a new flicker 60 times a second.
 
 ## Open points
 
 - Which spell gives which status and what each does where it lands. [What launches each
-  kind](effect-launching.md) is on a page of its own.
+  kind](launching.md) is on a page of its own.
 - Whether anything ends a missile that nothing stops. Every effect is made with a second
   number by its kind (`005d5118`), 55,296 for each of the lit kinds, which the routines of
   the effects do not read.

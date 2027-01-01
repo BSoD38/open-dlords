@@ -14,7 +14,7 @@
 namespace odl::ui {
 
 // The box of the Steam version where the player types the tag of the next saved game (steam `004f4700`):
-// docs/systems/ui.md#the-naming-box-of-steam.
+// docs/systems/ui/menus.md#the-naming-box-of-steam.
 struct SteamNameBox {
     using State = TypedName;
     using Key = TypedName::Key;

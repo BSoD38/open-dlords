@@ -10,7 +10,7 @@
 namespace odl::simulation {
 
 // An emitter on a socket of a creature's body: on the hand of a creature that casts, or of one whose hands burn or
-// freeze (docs/systems/carried-emitters.md).
+// freeze (docs/systems/effects/carried-emitters.md).
 struct HandEmitter {
     // The creature's number.
     std::uint32_t creature = 0;

@@ -1,12 +1,12 @@
-# How the game draws a model
+# Drawing a model
 
-Read in the executable of the Collector's Edition (1.5C) and in its `granny2.dll`. Addresses
-are those of 1.5C unless they say `granny`. The Steam release was not read, but for the
-light on [its models of the sky](sky-drawing.md#the-steam-releases-sky-of-models).
+How the game draws a model: its pose, its textures and its light. What the name of a texture changes is in [the texture
+rules](../formats/texture-rules.md), and how models are stored is in [the Granny format](../formats/gr2.md).
 
-What a texture's name changes is in [texture-rules.md](../formats/texture-rules.md), and what
-a model's file holds in [gr2.md](../formats/gr2.md). `odl::model` and `odl::render` follow
-this page; [the viewer](../viewer.md) shows the result.
+`odl::model` and `odl::render` implement this page, and [the viewer](../viewer/README.md) shows the result.
+
+**Source:** the code of the Collector's Edition (1.5C) and its `granny2.dll`. Addresses belong to 1.5C unless they say
+`granny`. From Steam only the light on [its sky models](sky-drawing.md#the-steam-releases-sky-of-models) was read.
 
 ## From a file to an object
 
@@ -257,7 +257,7 @@ centre, and is then the main light. Of several special lights the brightest at t
 the one so kept, and the others are ranked with the lights that are not special. None of a
 level's files is special: [the light the player
 carries](level-drawing.md#the-light-the-player-carries) is, and the light of an
-[effect](effect-lights.md#what-it-lights). That makes three lights at most.
+[effect](effects/lights.md#what-it-lights). That makes three lights at most.
 
 The lights are chosen anew for each frame and nothing is kept of the last one, so the light
 on a creature that walks changes at once when another lamp becomes the brighter or a wall
@@ -416,7 +416,7 @@ sum them with the sun's light as above: the sun as the main light, or after a sp
 `odl::level::share_of_special_light` has what an object takes of a special main light, and
 what the player's own character takes of it. A level and the overworld ask for the second
 for the player character, and so does [the
-portrait](ui.md#the-portrait-on-the-player-frame).
+portrait](ui/player-frame.md#the-portrait-on-the-player-frame).
 
 - All of it is computed per pixel, with `N`, `L` and `V` normalised there. A surface of few
   triangles is lit more evenly than in the game. [Leaves](#leaves) are lit per vertex.
@@ -608,7 +608,7 @@ Two things are not the game's way:
 
 An object does not fade with its distance here, so neither do its leaves. The opacity of an
 `Instance` is that of its alpha-blended batches alone, which is what the
-[models of the effects](effect-drawing.md#models) that fade are made of.
+[models of the effects](effects/kinds.md#models) that fade are made of.
 
 ## Scrolling
 

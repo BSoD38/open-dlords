@@ -1,8 +1,11 @@
-# NPC scripts: behaviour
+# NPC scripts
 
-What the NPC script VM does, worked out from the interpreters of the original executables
-and from how the shipped scripts use each instruction. The byte encoding is in
-[formats/npc-script.md](../formats/npc-script.md).
+What the scripts of NPCs can do, and how the game runs them. How a script is stored is in [the script
+format](../formats/npc-script.md).
+
+**Source:** the code of the Collector's Edition, compared instruction by instruction with Steam, and the way the game's own scripts
+use each instruction. Both versions behave the same, except for [these
+differences](#differences-between-the-releases).
 
 Everything here was read from the Collector's Edition interpreter and then compared, case by
 case, with the Steam one. The two behave the same except where
@@ -154,20 +157,20 @@ and trade.
 | Keyword | Effect |
 |---|---|
 | `msg "text"` | Shows a dialogue message; suspends until its [recording](audio.md#speech) has started or is found missing, a frame or two |
-| `blurbmsg "text"` | Shows a short line in [a box at the top of the screen](ui-conversation.md#the-box-of-a-remark); suspends until it [is over](audio.md#speech) |
+| `blurbmsg "text"` | Shows a short line in [a box at the top of the screen](ui/conversation.md#the-box-of-a-remark); suspends until it [is over](audio.md#speech) |
 | `newmsg`, `addmsg`, `outmsg` | Build one message from several pieces; `outmsg` adds the last piece, shows it and suspends |
 | `qa "question" "reply"…` | Shows a question with up to 16 replies; suspends. A `msg` is a question without replies (`004c77d0`). The reply that the player picks is added to the dialogue as a line of their character's, `NAME: reply` with the name in capitals (`004c7c10`). Closing the dialogue while a question is open picks its last reply, and then ends the conversation (`0043e300`); in Steam it picks the first (`0044c820`) |
 | `priorityqa` | The same, queued with priority |
 | `onreply $label…` | Jumps to the label matching the chosen reply. Most scripts give one label more than the question has replies |
 | `talkkey "keyword"` | Tests the keyword the player used, ignoring case. A `&` in the keyword ends it and makes the rest of what the player typed irrelevant; no shipped keyword uses this |
-| `addlexiop "text"` | Adds a ready-made [topic](ui-conversation.md#what-the-window-lists) that every player can ask this NPC about, switched on. Only for a text that is among the keywords of the script, ignoring case, and up to 16 (`004c6100`) |
+| `addlexiop "text"` | Adds a ready-made [topic](ui/conversation.md#what-the-window-lists) that every player can ask this NPC about, switched on. Only for a text that is among the keywords of the script, ignoring case, and up to 16 (`004c6100`) |
 | `disablelexiop(who) "text"`, `enablelexiop "text"` | Switch a ready-made topic off and on again (`004c5fb0`; Steam `004e7550`): `enablelexiop` for the current player character, `disablelexiop` for them (−1) or for everybody (−2). No script names anybody else |
 | `clearlexiop` | Switches all of them off for everybody (`004c5f60`) |
 | `npcaddnewkey(who)(npc) "keyword"` | Adds a keyword, marked as new, to the list the current player character knows for NPC `npc` |
 | `talkmode(n)` | Non-zero puts the NPC into conversation |
 | `cleardialog` | Empties the dialogue text buffers |
 | `goodbye` | Ends the conversation with the current player character once the script has stopped: what is still queued for them is dropped, their dialogue closes and the [link](#who-is-greeted) goes (`004d0ba0`, called by `004d0d80`; Steam `004e71a0`, `004ed1c0`) |
-| `showquest(q)` | Shows quest `q` alone: in the player's [quest log](ui-quests.md) in the Collector's Edition (`004aa840`, `004e7ed0`), in [a popup](ui-quests.md#the-popup-of-steam) in Steam (`004c4ab0`, `00502df0`) |
+| `showquest(q)` | Shows quest `q` alone: in the player's [quest log](ui/quests.md) in the Collector's Edition (`004aa840`, `004e7ed0`), in [a popup](ui/quests.md#the-popup-of-steam) in Steam (`004c4ab0`, `00502df0`) |
 | `maptag(spoke)(tag)` | Marks a place of the map as told of, with [nothing to see](#what-has-no-effect) |
 
 ### Variables
@@ -295,7 +298,7 @@ Found by comparing the interpreter, the evaluator and the per-update driver of b
 executables, and the routines behind the instructions for messages, screens, props and the
 end of a conversation. Those that the scripts share with the rest of the game, which hand
 over items, experience, damage and spells, are with [growth](character-growth.md),
-[combat](combat.md) and [spells](spells.md).
+[combat](combat/README.md) and [spells](spells.md).
 
 Rules that differ, and that a reimplementation has to switch with the rule set:
 
@@ -348,7 +351,7 @@ and nothing is kept of them.
   two marks becomes a topic that the player knows for this NPC. `cleardialog` empties the
   conversation.
 - While `talkmode` is on and `interrupt` is 0, the player is offered topics, in [the order of the
-  game](ui-conversation.md#what-the-window-lists) and each with its kind: ready-made, new, or
+  game](ui/conversation.md#what-the-window-lists) and each with its kind: ready-made, new, or
   asked about. Asking runs `act-talk`, and ending the conversation runs `act-donetalk`.
   `clearlexiop` forgets the ready-made ones. There is no limit to their number, nor to that of the
   topics that a player knows.
@@ -374,7 +377,7 @@ and nothing is kept of them.
 - `givegold` and `takegold` move gold between the player's sheet and the NPC, which starts
   with the gold of its [record](../formats/data-tables.md#d6npcdat), and `gold` reads
   either. Gold and items that are given or taken make [lines of the
-  conversation](ui-conversation.md#what-a-line-says). The player is also told of an item that it gets
+  conversation](ui/conversation.md#what-a-line-says). The player is also told of an item that it gets
   as of [any other](inventory.md#what-the-code-here-does).
 - `expbonus` gives the player experience as a [kill](character-growth.md) does, whoever it is for,
   unless they are dead. It makes a line of the conversation too.
@@ -387,7 +390,7 @@ and nothing is kept of them.
   it](creature-behaviour.md#staying-with-another-creature).
 
 The game shows the lines, the replies and the topics in [a
-window](player-movement.md#the-windows). Still passed over: trade and training, what a script does
+window](../playing.md#the-windows). Still passed over: trade and training, what a script does
 to the player's body and classes, `equipitem` and `incombat`. `takeitem` takes the item that it
 names and no other in its place. `playsfx` follows the NPC, and the sound of `playefx` is where its
 effect goes to, as in the game (`004caed0`). How far a script has come is kept with [what became of

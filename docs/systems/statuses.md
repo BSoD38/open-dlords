@@ -1,10 +1,9 @@
-# Statuses, conditions and what else hurts
+# Statuses, conditions, healing and death
 
-The status effects of a creature, how it burns, bleeds and is poisoned, how it heals, what a
-fall and the water cost, how a player dies and comes back, and what the difficulty does to a
-monster. The spells that give all this are in [spells.md](spells.md), and what it changes in
-an attack is in [combat.md](combat.md). Everything here was read from the code and nothing
-was tried in the running games.
+Status effects, fire, bleeding, poison, healing, falling, drowning and dying, and how the difficulty changes
+monsters. The spells that cause them are in [spells](spells.md), and their effect on an attack is in [combat](combat/README.md).
+
+**Source:** the code of both versions; nothing was tried in the running games.
 
 | Routine | 1.5C | Steam |
 |---|---|---|
@@ -40,19 +39,19 @@ are with [the spells](spells.md#statuses).
 | 2 | Nobody | Nothing | Sneaking, until the next attack |
 | 3 | Berserk | Damage +100 %, dealt and taken | 60 seconds |
 | 4 | Bloodlust | Damage +50 %, dealt and taken, unless 3 | [One hit](#one-hit), which heals the player that strikes it |
-| 5 | Weaken | [Less damage](combat.md#an-attack) | |
+| 5 | Weaken | [Less damage](combat/README.md#an-attack) | |
 | 6 | Nobody | Nothing | Divine Aura, 20 seconds |
 | 7 | Rune Speed | Waits half as long after an attack, and a player casts in half the time | 15 seconds; waits 35 % less after an attack, and the player moves 35 % faster |
 | 8 | Slow Monsters | Its waits and holds run at half speed, and its combos break off three times in four. It walks as fast as ever | 15 seconds, and it walks at half speed |
 | 9 | Rune Armor | Armour +5 | Armour +15 % |
-| 10 | Soften | Whoever strikes it strikes [at half](combat.md#an-attack) | Armour −25 % |
+| 10 | Soften | Whoever strikes it strikes [at half](combat/README.md#an-attack) | Armour −25 % |
 | 11 | Nobody | Nothing | [One hit](#one-hit), of Crystal |
 | 12 | Rune Warrior | Strike, parry and armour +5, damage +35 %, waits a quarter less, resistances +30; no frost, and fire does no damage | Armour +5 %, and dodge +5 in place of the parry |
 | 13 | A [fountain](event-instructions.md#pools-and-fires) | Immune to fire for 60 seconds, but for the fire that kills | |
 | 14 | Breath of Air | Breath stays full | 120 seconds |
 | 15 | Nobody | Nothing | Vengeance, 15 seconds; no frost, and fire does no damage |
 | 16 | Sanctuary | Resists magic, fire, ice and petrification by 90 or more | 20 seconds |
-| 17 | Shadowlord | Faint: [harder to hit](combat.md#an-attack) | Phantasm too, 3 seconds |
+| 17 | Shadowlord | Faint: [harder to hit](combat/README.md#an-attack) | Phantasm too, 3 seconds |
 | 18 | Nobody | Unseen: harder still | |
 | 19 | Hate | Other monsters turn on it, one time in two | Seduction too, 10 seconds |
 | 20 | Mystic Vision | Read by the map and by what the player can reach; not followed | |
@@ -74,13 +73,13 @@ has already is given its new time, a shorter one too. In the Steam release a cas
 A hit that does damage takes 2.5 seconds off status 21, and half the time of its burn off status 22:
 3 seconds at the most, 2.5 in the Collector's Edition. In the Steam release 1 and 4 lose 2.5 seconds
 as well, and 11 what 22 loses. There an attack under one of the five [never
-misses](combat.md#who-hits), and a roll goes in the place of [that of the
-weapon](combat.md#the-damage-of-an-attack), grown as that of the spell. The first that the creature
+misses](combat/steam.md#who-hits), and a roll goes in the place of [that of the
+weapon](combat/steam.md#the-damage-of-an-attack), grown as that of the spell. The first that the creature
 has counts:
 
 | Status | Spell | Roll | Adds, if the weapon adds nothing |
 |---|---|---|---|
-| 22 | 40 | 1d9 + 9 | [Effect 5](combat.md#what-a-hit-may-add), and a burn |
+| 22 | 40 | 1d9 + 9 | [Effect 5](combat/damage.md#what-a-hit-may-add), and a burn |
 | 21 | 39 | 1d6 + 6 | Frost |
 | 11 | 82 | 1d7 + 8 | Effect 4, and a burn that is resisted as magic |
 | 1 | 29 | 1d6 + 7 | Effect 1 |
@@ -113,10 +112,10 @@ release, and do not wear.
 | Condition | Value | Ends | What it does |
 |---|---|---|---|
 | 0 Asleep | Time | With the hold, or at once by damage | Held |
-| 1 Afraid | Time | Counted down | [Strikes worse](combat.md#an-attack); a monster holds back, and runs away in Steam |
+| 1 Afraid | Time | Counted down | [Strikes worse](combat/README.md#an-attack); a monster holds back, and runs away in Steam |
 | 2 Silenced | Time | Counted down | [Casts nothing](spells.md#what-a-cast-takes) |
 | 3 Paralysed | Time | With the hold | Held |
-| 4 Blind | Time | A cure; in Steam also counted down | [Strikes worse](combat.md#an-attack), no parry |
+| 4 Blind | Time | A cure; in Steam also counted down | [Strikes worse](combat/README.md#an-attack), no parry |
 | 5 Insane | Time | A cure | A monster turns on others one time in two. A player loses its target; nothing else was found for it |
 | 6 Poisoned | Level, 1 to 16 | [Below](#poison) | Loses hit points |
 | 7 Ill | Time | Counted down | Coughs, and can neither strike, shoot, throw nor cast. It walks |
@@ -171,7 +170,7 @@ vines of spells and weapons and the stun of a weapon share one count, frost has 
 may not be above 150 less the resistance. It ends any fire or wound.
 
 **Stone** is no condition but a state, like death. Random below 125 has to be below 100 less the
-resistance to petrification, by [the contest of levels](combat.md#area-damage). It holds the body
+resistance to petrification, by [the contest of levels](combat/damage.md#area-damage). It holds the body
 for an hour in the pose of a sleeper, action 157 (`0042b900`, Steam `00437640`), and does not end by
 itself. A [pool](event-instructions.md#pools-and-fires) cures it, and coming back to life.
 
@@ -287,7 +286,7 @@ under. At 0 the water does q + 1 to 2 × q every 4 seconds, q being a tenth of t
 Breath is full again at once above it. The head is 192 under the top of the player, and as much
 lower as half its height times [the lean of its body](player-movement.md#in-water) over 256 (248 in
 the Steam release). It leans only under water, so at the surface its head is out. Every four seconds
-with breath left it [sends up bubbles](effect-launching.md#the-rest), so none come in the first
+with breath left it [sends up bubbles](effects/launching.md#the-rest), so none come in the first
 four.
 
 ## Death and coming back
@@ -345,7 +344,7 @@ monster is spawned.
 | Wait after an attack | / f |
 | Experience, speed | As above; at 0.65 the speed is × 0.8 |
 | **The damage that it does to a player** | × f above 1, for an attack, a missile and a spell |
-| [Who hits whom](combat.md#who-hits) | 5 × f percent for the monster and against the player |
+| [Who hits whom](combat/steam.md#who-hits) | 5 × f percent for the monster and against the player |
 
 On the easiest an attack does up to 1 less against a player below level 4, and a spell up
 to a quarter and 1 less.
@@ -397,9 +396,9 @@ What the choice of a target makes of the statuses (`004957e0`, `00494f20`, Steam
 
 [Holding the breath and drowning](#under-water), by the rules of each release
 (`Simulation::breathe`, `PlayerCharacter::breathe`). A game of Steam shows the breath that is spent [on
-the player frame](ui.md#the-breath-meter-of-steam), as the game does, or in a plain line where the
+the player frame](ui/player-frame.md#the-breath-meter-of-steam), as the game does, or in a plain line where the
 settings ask for another part for the vitals. A game of the Collector's Edition shows none, as in
-the game. In either, [the custom breath meter](ui.md#the-custom-breath-meter) shows it to who asks
+the game. In either, [the custom breath meter](ui/player-frame.md#the-custom-breath-meter) shows it to who asks
 for it. Breath of Air keeps it full. Not as in the game: items 9998 and 9999, which lengthen it,
 add nothing, and creatures do not drown. What a player has spent goes with it to another level and
 is [saved](../formats/engine-saves.md#the-character-of-a-player).
@@ -424,7 +423,7 @@ The arithmetic is in 32-bit floats and in the games' order.
 wounds](#fire-and-wounds) and [poison](#poison), as rules for either release (`rules::StatusRules`)
 over the state of one creature (`data::StatusEffects`): giving and ending them, what a time does,
 what they change in an attack, a missile, a wait and a walk, what [a hit may
-add](combat.md#what-a-hit-may-add), and what shows of them. `odl::simulation::Simulation` applies
+add](combat/damage.md#what-a-hit-may-add), and what shows of them. `odl::simulation::Simulation` applies
 them to the player character and to the creatures, in `engine/simulation/status_effects.cpp`:
 attacks, missiles, [spells](spells.md#what-the-code-here-does), time and the cures among the
 [items](inventory.md#what-the-code-here-does). What insanity, charm and hate change in [whom a

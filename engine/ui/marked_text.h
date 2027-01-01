@@ -5,7 +5,7 @@
 #include <string_view>
 #include <vector>
 
-// The texts of TEXTPAK.000 and QUESTTEXT.PAK, whose markers are `@`, `]` and `%` (docs/systems/ui-quests.md).
+// The texts of TEXTPAK.000 and QUESTTEXT.PAK, whose markers are `@`, `]` and `%` (docs/systems/ui/quests.md).
 namespace odl::ui {
 
 struct MarkedLine {

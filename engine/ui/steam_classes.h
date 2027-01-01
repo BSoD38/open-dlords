@@ -15,7 +15,7 @@
 namespace odl::ui {
 
 // The window of the classes and the skills of the Steam version, at the left of the screen (steam `00501a00`):
-// docs/systems/ui-pages.md.
+// docs/systems/ui/pages-steam.md.
 struct SteamClasses {
     static constexpr std::size_t class_places = 5;
     static constexpr std::size_t group_count = 5;

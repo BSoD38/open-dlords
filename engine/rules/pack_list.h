@@ -11,7 +11,8 @@
 
 namespace odl::rules {
 
-// The tabs of the pack of the Collector's Edition, by their numbers there (docs/systems/ui-pages.md#the-pack).
+// The tabs of the pack of the Collector's Edition, by their numbers there:
+// docs/systems/ui/pages-collectors.md#the-pack.
 enum class PackTab : std::uint8_t {
     Equip,
     Keys,
@@ -34,7 +35,7 @@ std::vector<std::size_t> listed_in(PackTab tab, const data::Character& character
 // The same for the pack that the player chooses a lockpick from.
 std::vector<std::size_t> lockpicks_of(const data::Character& character, const data::ItemTable& items);
 
-// The places of the page of the worn gear, by their numbers there (docs/systems/ui-pages.md#the-worn-gear).
+// The places of the page of the worn gear, by their numbers there (docs/systems/ui/pages-collectors.md#the-worn-gear).
 struct GearPlace {
     enum : std::size_t {
         // The first of two, and of four.

@@ -9,7 +9,7 @@
 #include <vector>
 
 // The melee attacks of each body type: an entry of the body table, which is the model and the animation set that a
-// creature is drawn with (docs/systems/combat.md, "The moves of each body type").
+// creature is drawn with (docs/systems/combat/moves.md).
 namespace odl::rules {
 
 // What the style of an attack adds to it: `strike` to the attacker's strike bonus, `damage_bonus_percent` to its damage

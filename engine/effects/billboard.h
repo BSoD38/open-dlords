@@ -11,7 +11,7 @@ namespace odl::effects {
 using Blend = data::EmitterKind::Blend;
 
 // A frame of an effect texture on a quad, in world units
-// (docs/systems/effect-drawing.md#billboards). The quad faces the camera unless it is given the
+// (docs/systems/effects/README.md#billboards). The quad faces the camera unless it is given the
 // two directions that it lies along.
 struct Billboard {
     formats::Vec3 centre;

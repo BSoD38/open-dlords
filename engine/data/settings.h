@@ -14,7 +14,7 @@
 
 namespace odl::data {
 
-// Optional fixes of the original game's behaviour, each switched on its own: docs/roadmap.md, Phase 4.
+// Optional fixes of the original game's behaviour, each switched on its own: docs/original-faults.md.
 // `Ui::show_settings` of the game program has a checkbox for each.
 struct Fixes {
     // Forward and a sideways key together run at 45 degrees with the body turned that way, as in the
@@ -57,7 +57,7 @@ using RuleChoice = std::map<RuleGroup, GameVersion>;
 // own, which neither version of the game has.
 enum class UiSkin : std::uint8_t { Plain, Collectors, Steam, Custom };
 
-// What a part of the UI is for: docs/systems/ui.md.
+// What a part of the UI is for: docs/systems/ui/README.md.
 enum class UiRole : std::uint8_t {
     Vitals,
     Notices,
