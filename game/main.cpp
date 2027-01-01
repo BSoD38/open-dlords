@@ -75,10 +75,10 @@ int usage() {
                  "number pad to strike and 3 to raise the guard, Delete and End to have the camera\n"
                  "nearer or farther, Escape to open the menu. The mouse turns and looks up and down, and round\n"
                  "the player with Ctrl held; its wheel has the camera nearer or farther, its left button\n"
-                 "strikes at what is ahead and its right one raises the guard. F opens and shuts the\n"
-                 "doors of a level. Insert saves the game and Home goes back to where the character was\n"
+                 "strikes at what is ahead and its right one raises the guard. O opens and shuts all\n"
+                 "doors of a level, for testing. Insert saves the game and Home goes back to where the character was\n"
                  "saved, or shows the saved games of all characters if it has none. L shows the quests and\n"
-                 "I what the player carries. Escape shuts a window, ends a conversation or, in the Steam\n"
+                 "E what the player carries. Escape shuts a window, ends a conversation or, in the Steam\n"
                  "release, clears the target before it opens the menu, which saves the game and leads\n"
                  "back to the main menu.\n"
                  "Tab makes the next foe the target there.\n"
@@ -295,14 +295,17 @@ int play(const Options& options) {
                 pointers->arrow.press();
             }
             overlay.handle(event);
+            const auto action = controls.action_of(event);
+            // Escape closes what is open even when it is the key of a quick slot or of a page.
+            if (event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_ESCAPE &&
+                ui.handle(event, play, action)) {
+                continue;
+            }
             if (const auto slot = controls.quick_slot_of(event)) {
                 ui.press_quick_slot(*slot, play);
                 continue;
             }
-            if (const auto key = controls.page_key_of(event); key && ui.press_page_key(*key)) {
-                continue;
-            }
-            if (ui.handle(event, play)) {
+            if (ui.press_page_key(action) || ui.handle(event, play, action)) {
                 continue;
             }
             switch (controls.handle(event)) {

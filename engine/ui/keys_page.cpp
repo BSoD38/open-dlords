@@ -42,7 +42,7 @@ std::optional<OptionsScreen::Button> KeysPage::press(State& state, float x, floa
     const CollectorsScreen screen(screen_width, screen_height);
     const auto button = OptionsScreen::pressed(screen, x, y);
     for (std::size_t row = 0; row < std::min(state.rows.size(), row_count); ++row) {
-        for (std::size_t key = 0; key < columns[0].click_x.size(); ++key) {
+        for (std::size_t key = 0; key < columns[0].click_x.size() && !state.rows[row].unavailable; ++key) {
             if (contains({column_of(row).click_x[key], row_y(row) + click_drop, click_side, click_side},
                          screen.across(x), screen.down(y))) {
                 state.waiting = KeyField{row, key};
@@ -64,10 +64,11 @@ void KeysPage::add(std::vector<Sprite>& sprites, const State& state, const Optio
         canvas.put(fields, column_of(row).fields_x, row_y(row));
     }
     for (std::size_t row = 0; row < std::min(state.rows.size(), row_count); ++row) {
-        const auto& [label, keys] = state.rows[row];
-        canvas.write_ending(shared.label_font, label, column_of(row).label_end, row_y(row) + label_drop);
+        const auto& [label, keys, unavailable] = state.rows[row];
+        const auto& colour = unavailable ? grey_text : white_text;
+        canvas.write_ending(shared.label_font, label, column_of(row).label_end, row_y(row) + label_drop, colour);
         for (std::size_t key = 0; key < keys.size(); ++key) {
-            canvas.write(shared.value_font, keys[key], column_of(row).key_x[key], row_y(row) + key_drop);
+            canvas.write(shared.value_font, keys[key], column_of(row).key_x[key], row_y(row) + key_drop, colour);
         }
     }
     if (state.waiting) {

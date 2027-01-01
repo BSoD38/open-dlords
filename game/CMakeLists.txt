@@ -1,6 +1,7 @@
 add_library(odl_game
     audio.cpp
     controls.cpp
+    key_rows.cpp
     play.cpp
     surrounding_sounds.cpp
     ui.cpp

@@ -69,6 +69,8 @@ struct KeyRow {
     std::string label;
     // The names of its keys. Empty for none.
     std::array<std::string, 2> keys;
+    // The row is grey and answers nothing.
+    bool unavailable = false;
 };
 
 // The place of one key on the pages of the keys.

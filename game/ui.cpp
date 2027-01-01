@@ -230,14 +230,15 @@ struct WindowKey {
     std::size_t page = 0;
 };
 
-// The window that a key opens and shuts.
-std::optional<WindowKey> window_of(SDL_Scancode key) {
-    switch (key) {
-    case SDL_SCANCODE_L: return WindowKey{data::UiRole::Quests};
-    case SDL_SCANCODE_I: return WindowKey{data::UiRole::Inventory};
-    case SDL_SCANCODE_B: return WindowKey{data::UiRole::Spells};
-    case SDL_SCANCODE_C: return WindowKey{data::UiRole::Character};
-    case SDL_SCANCODE_V: return WindowKey{data::UiRole::Character, OpenWindows::classes_and_skills};
+// The window that the key of an action opens and shuts.
+std::optional<WindowKey> window_of(Controls::Action action) {
+    using Action = Controls::Action;
+    switch (action) {
+    case Action::QuestLog: return WindowKey{data::UiRole::Quests};
+    case Action::Inventory: return WindowKey{data::UiRole::Inventory};
+    case Action::Spellbook: return WindowKey{data::UiRole::Spells};
+    case Action::Character: return WindowKey{data::UiRole::Character};
+    case Action::ClassesAndSkills: return WindowKey{data::UiRole::Character, OpenWindows::classes_and_skills};
     default: return std::nullopt;
     }
 }
@@ -680,7 +681,7 @@ bool Ui::toggle(Role window, std::size_t page, Play& play) {
     return true;
 }
 
-bool Ui::handle(const SDL_Event& event, Play& play) {
+bool Ui::handle(const SDL_Event& event, Play& play, Controls::Action action) {
     const bool had_mouse = is_open();
     const bool had_keys = takes_keys();
     if (windows_.box() == nullptr && !ImGui::GetIO().WantTextInput &&
@@ -689,20 +690,22 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
     }
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && !ImGui::GetIO().WantTextInput) {
         const auto key = event.key.scancode;
-        const auto asked_for = window_of(key);
-        if (key == SDL_SCANCODE_PAUSE || (key == SDL_SCANCODE_ESCAPE && settings_open_)) {
+        // Escape closes even when it is the key of another action.
+        const bool closes = key == SDL_SCANCODE_ESCAPE || action == Controls::Action::Menu;
+        const auto asked_for = window_of(action);
+        if (key == SDL_SCANCODE_PAUSE || (closes && settings_open_)) {
             settings_open_ = !settings_open_;
             return true;
         }
         if (windows_.box() != nullptr) {
             // The one key that answers a box: steam `0050b8a0`.
-            if (key == SDL_SCANCODE_ESCAPE && is_steam_question()) {
+            if (closes && is_steam_question()) {
                 windows_.answer_the_box(OpenWindows::Answer::No);
             }
             return true;
         }
         if (in_the_menu()) {
-            if (key == SDL_SCANCODE_ESCAPE) {
+            if (closes) {
                 windows_.escape();
             }
             return true;
@@ -712,21 +715,21 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
             return true;
         }
         const bool is_the_search_covered = shows_a_page() || shows_text_page() || windows_.text();
-        if (key == SDL_SCANCODE_ESCAPE && searched_ && !is_the_search_covered) {
+        if (closes && searched_ && !is_the_search_covered) {
             play.end_search();
             return true;
-        } else if (key == SDL_SCANCODE_ESCAPE && windows_.escape()) {
+        } else if (closes && windows_.escape()) {
             return true;
-        } else if (key == SDL_SCANCODE_ESCAPE && at_a_lock_) {
+        } else if (closes && at_a_lock_) {
             play.leave_lock();
             return true;
-        } else if (key == SDL_SCANCODE_ESCAPE && talks_) {
+        } else if (closes && talks_) {
             play.end_talk();
             return true;
         } else if (asked_for && toggle(asked_for->window, asked_for->page, play)) {
             return true;
         }
-        press_in_the_talk(key, play);
+        press_in_the_talk(action, play);
     }
     if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
         held_item_.let_go();

@@ -32,8 +32,9 @@ Steam](systems/ui/README.md#what-this-engine-does) in a game of the Collector's 
 ## Keys
 
 These are the keys that the game comes with, by their place on a QWERTY keyboard. They are in
-[`settings.json`](formats/configuration.md#what-this-engine-does), which is made from the original's own settings on the first
-start, and you can change most of them there. All commands for moving are in [player movement](systems/player-movement.md#the-commands).
+[`settings.json`](formats/configuration.md#what-this-engine-does), which is made from the original's own settings on the
+first start, and you can change them there, except O and Pause. All commands for moving are in [player
+movement](systems/player-movement.md#the-commands).
 
 | Key | What it does |
 |---|---|
@@ -41,7 +42,7 @@ start, and you can change most of them there. All commands for moving are in [pl
 | Mouse | Turns the player and looks up and down; with Ctrl held it circles the camera around the player |
 | Mouse wheel, Delete, End | Moves the camera closer or further away |
 | Space | Jumps |
-| Shift | Uses what is ahead, picks up what lies there, or talks to somebody |
+| Shift in the Collector's Edition, E in Steam | Uses what is ahead, picks up what lies there, or talks to somebody |
 | Left mouse button, Numpad 1 | Attacks, or casts the spell that is ready |
 | Right mouse button, Numpad 3 | Raises the guard |
 | Q | Swaps between the melee and the ranged weapon |
@@ -49,7 +50,7 @@ start, and you can change most of them there. All commands for moving are in [pl
 | 1 to 8; in Steam 1 to =, and F1 to F12 | Uses [a quick slot](systems/ui/quick-slots.md#what-this-engine-does). In the pack of the Collector's Edition, puts the item under the pointer on the key |
 | F | In the Collector's Edition, makes [a spell ready](systems/ui/quick-slots.md#the-quick-keys-of-the-collectors-edition-here) or puts it away. Q puts it away too |
 | Tab | In Steam, goes to [the next target](systems/ui/hud.md#who-is-the-target) |
-| I | What the character carries |
+| E in the Collector's Edition, I in Steam | What the character carries |
 | C | The character page; in Steam the equipment |
 | V | In Steam, classes and skills. In the Collector's Edition, the settings of the mouse |
 | B | Spells |
@@ -59,7 +60,7 @@ start, and you can change most of them there. All commands for moving are in [pl
 | O | Opens or closes all doors of the level (for testing) |
 | Insert, Home | [Saves, and loads](formats/engine-saves.md#what-the-game-program-does) the quick save |
 | Pause | Opens the settings |
-| Escape | Closes a window, ends a conversation, or clears the target in Steam. Otherwise it opens the menu, where you save and quit |
+| Escape | Closes a window, ends a conversation, or clears the target in Steam. Otherwise it opens the menu, where you save and quit. If you give the menu another key, that key does all of this, and Escape still closes what is open |
 
 ## Settings
 

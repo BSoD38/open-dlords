@@ -33,29 +33,44 @@ float turn_of_a_count(std::uint32_t sensitivity, bool is_inverted, bool steam_ve
 Controls::Controls(const odl::data::Settings& settings, bool steam_version)
     : options_(settings.options), fixes_(settings.fixes), steam_version_(steam_version),
       keys_turn_as_in_steam_(steam_version) {
+    set_keys(settings);
+}
+
+void Controls::set_keys(const odl::data::Settings& settings) {
+    Keys keys;
     const auto bind = [&](std::string_view name, Action action, std::size_t quick_slot = 0) {
-        const auto keys = settings.keys.find(name);
-        if (keys == settings.keys.end()) {
+        const bool opens_a_window = action >= Action::QuestLog && action <= Action::ClassesAndSkills;
+        const auto bound = settings.keys.find(name);
+        if (bound == settings.keys.end()) {
             return;
         }
-        for (const auto& key : keys->second) {
+        for (const auto& key : bound->second) {
             const auto scancode = SDL_GetScancodeFromName(key.c_str());
             if (scancode == SDL_SCANCODE_UNKNOWN) {
                 throw std::runtime_error("the settings give " + std::string(name) + " a key that there is not: " + key);
             }
-            action_of_[scancode] = action;
-            quick_slot_of_[scancode] = quick_slot;
+            // A window wins the key from any other action but these.
+            const auto other = keys.action_of[scancode];
+            const bool opens_a_page = other >= Action::MousePage && other <= Action::MouseYLock && !steam_version_;
+            if (opens_a_window && (other == Action::QuickSlot || opens_a_page)) {
+                continue;
+            }
+            keys.action_of[scancode] = action;
+            keys.quick_slot_of[scancode] = quick_slot;
         }
     };
     // The actions without a command in one of the originals come first, so that any other action wins a key that is
     // bound to both: an action that the settings file leaves out keeps its default key.
+    if (!steam_version_) {
+        bind("classes_and_skills", Action::ClassesAndSkills);
+    }
     bind("mouse_page", Action::MousePage);
     bind("help", Action::Help);
     bind("mouse_y_lock", Action::MouseYLock);
     for (std::size_t slot = 0; slot < odl::data::Character::quick_slot_count; ++slot) {
         bind(odl::data::Settings::quick_slot_action(slot), Action::QuickSlot, slot);
     }
-    constexpr std::array<std::pair<std::string_view, Action>, 22> actions{{
+    constexpr std::array<std::pair<std::string_view, Action>, 26> actions{{
         {"cycle_target", Action::CycleTarget},
         {"ready_spell", Action::ReadySpell},
         {"quick_save", Action::QuickSave},
@@ -78,41 +93,35 @@ Controls::Controls(const odl::data::Settings& settings, bool steam_version)
         {"camera_nearer", Action::CameraNearer},
         {"camera_farther", Action::CameraFarther},
         {"menu", Action::Menu},
+        {"quest_log", Action::QuestLog},
+        {"inventory", Action::Inventory},
+        {"spellbook", Action::Spellbook},
+        {"character", Action::Character},
     }};
     for (const auto& [name, action] : actions) {
         bind(name, action);
     }
+    if (steam_version_) {
+        bind("classes_and_skills", Action::ClassesAndSkills);
+    }
+    keys_ = keys;
+    let_go();
+}
+
+Controls::Action Controls::action_of(const SDL_Event& event) const {
+    const bool is_a_press =
+        event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && event.key.scancode < SDL_SCANCODE_COUNT;
+    return is_a_press ? keys_.action_of[event.key.scancode] : Action::None;
 }
 
 std::optional<std::size_t> Controls::quick_slot_of(const SDL_Event& event) const {
-    if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat || event.key.scancode >= SDL_SCANCODE_COUNT ||
-        action_of_[event.key.scancode] != Action::QuickSlot) {
-        return std::nullopt;
-    }
-    return quick_slot_of_[event.key.scancode];
-}
-
-// 1.5C `0043dc20`.
-std::optional<Controls::PageKey> Controls::page_key_of(const SDL_Event& event) const {
-    if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat || event.key.scancode >= SDL_SCANCODE_COUNT) {
-        return std::nullopt;
-    }
-    switch (action_of_[event.key.scancode]) {
-    case Action::Forward:
-    case Action::TurnLeft: return PageKey::Previous;
-    case Action::Back:
-    case Action::TurnRight: return PageKey::Next;
-    case Action::Jump: return PageKey::Close;
-    case Action::MousePage: return PageKey::MousePage;
-    case Action::Help: return PageKey::Help;
-    case Action::MouseYLock: return PageKey::MouseYLock;
-    default: return std::nullopt;
-    }
+    return action_of(event) == Action::QuickSlot ? std::optional(keys_.quick_slot_of[event.key.scancode])
+                                                 : std::nullopt;
 }
 
 bool Controls::held(Action action) const {
     for (std::size_t key = 0; key < held_.size(); ++key) {
-        if (held_[key] && action_of_[key] == action) {
+        if (held_[key] && keys_.action_of[key] == action) {
             return true;
         }
     }
@@ -191,7 +200,7 @@ Controls::Command Controls::handle(const SDL_Event& event) {
     if (!event.key.down || event.key.repeat) {
         return Command::None;
     }
-    const auto action = action_of_[event.key.scancode];
+    const auto action = keys_.action_of[event.key.scancode];
     if (action == Action::None && event.key.scancode == SDL_SCANCODE_O) {
         return Command::Doors;
     }

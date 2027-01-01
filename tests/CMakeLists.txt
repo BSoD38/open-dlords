@@ -213,6 +213,7 @@ if(TARGET odl_render)
         drawn_scene_test.cpp
         game_play_test.cpp
         game_scene_test.cpp
+        key_rows_test.cpp
         scene_fitting_test.cpp
         scene_hero_figure_test.cpp
         scene_item_models_test.cpp

@@ -114,6 +114,11 @@ struct Settings {
     // Uses the keys of the Collector's Edition.
     Settings();
 
+    // Gives `action` a key, by its SDL scancode name, in place of the one at `place`: 0 for its first key, 1 for its
+    // second. Takes the key from every other action and returns those that lost it. `mouse_page` and
+    // `classes_and_skills` can have the same key.
+    std::vector<std::string> bind(std::string_view action, std::size_t place, const std::string& key);
+
     // Values that the text leaves out keep their defaults.
     static Settings parse(std::span<const std::byte> json);
     std::string serialize() const;

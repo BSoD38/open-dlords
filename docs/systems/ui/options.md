@@ -361,16 +361,17 @@ So nobody sees this text. It may be left from a demo: *a guess*.
 A game of the Collector's Edition has the page of the mouse and the help, with their three keys. The screen of its
 options is built, but the game does not open it yet. The key Pause opens [a plain window](../../playing.md#settings) in
 play. Its changes apply at once and are written to
-[`settings.json`](../../formats/configuration.md#what-this-engine-does). The keys can be changed only in that file.
+[`settings.json`](../../formats/configuration.md#what-this-engine-does). The player can change the keys only in that
+file, because the game opens no page of the keys yet.
 
 **The page of the mouse** is `ui::MousePage` (`engine/ui/mouse_page.h`): what it looks like, what the pointer is on, and
 the values until it closes. **The help** is `ui::HelpPage` (`engine/ui/help_page.h`), with the table of its pages.
 `game/ui_mouse_help.cpp` opens and closes both. They have no [role](README.md): the art is in every install of the
 Collector's Edition, so they look the same with every skin.
 
-- **The keys.** `Controls::page_key_of` says which key of the two pages an event is, and `Ui::press_page_key` does what
-  it asks. V and ? open nothing while another window is open, while in the game ? opens the help once that window has
-  closed. In a game of Steam the three keys do nothing of this.
+- **The keys.** `Controls::action_of` says which action the key of an event has, and `Ui::press_page_key` does what the
+  two pages do with it. V and ? open nothing while another window is open, while in the game ? opens the help once that
+  window has closed. In a game of Steam the three keys do nothing of this.
 - **A change of the page** goes the same way as one of the plain window. `Ui` has the options as the settings have them
   (`Ui::set_options`). Once the page has closed, `Ui::show_settings` returns the settings with its values, and the game
   program applies and writes them. A screen for the options can change `Ui::options_` in the same way.
@@ -386,7 +387,6 @@ layout of 800 × 600 is in the middle, with black beside it.
   was let go, and the caller applies, writes and plays it. `KeysPage::State` tells which field waits for a key, and the
   caller takes the key.
 - **An option can be unavailable.** It stays on the page, grey, and answers nothing. The original has no such state.
-- **The two empty rows of the keys** can show two more commands.
 
 **The two pages of Steam** are `ui::SteamOptionsPage` and `ui::SteamKeysPage` (`engine/ui/steam_options_page.h`,
 `engine/ui/steam_keys_page.h`). They share the backdrop, the title, the fonts and the buttons of
@@ -400,6 +400,21 @@ layout of 800 × 600 is in the middle, with black beside it.
   there. The bar has a thumb then, which the page of the original lacks.
 - **The tooltip** of the resolution is left out, because a new size needs no restart here.
 
+**What the pages of the keys list** is in `game/key_rows.h`, for both versions. `key_commands` has the 30 commands in
+the order of the page, each with the number of its label and the
+[action](../../formats/configuration.md#what-this-engine-does) of this engine.
+
+- **A command without an action here** keeps its row, grey, and answers nothing. These are REVIVE, CHAT, the automap
+  with its zoom, CENTER VIEW and VIEW DISTANCE, and in Steam also POINT&CLICK MODE, SHIELD BLOCK MODE and RUNLOCK.
+- **Actions that the original has no command for** come after them, with labels of this engine. The page of the
+  Collector's Edition has two rows left: CAST AGAIN and QUICK SAVE. That of Steam scrolls, so it has all of them: also
+  QUICK LOAD, turning, blocking, the camera and the 24 quick slots.
+- **The names of the keys** are those of the game, such as LSHIFT and PAD_4, because they fit the fields. A key that the
+  game has no name for has that of SDL.
+- **More keys can be taken** than in the original: 1 to 0, - and =, and F1 to F12 in both versions, because the quick
+  slots can have other keys here. Caps Lock, Backspace and the buttons of the mouse are as in the original.
+- **DEFAULTS** is `default_keys`: the keys that the version ships with.
+
 | Option of the original | In this engine |
 |---|---|
 | The five volumes, the compass and the target cone | Work, and are in the window |
@@ -411,7 +426,7 @@ layout of 800 × 600 is in the middle, with black beside it.
 | Gamma, shadows, toon shader | Are kept in the file and do nothing |
 | Point-and-click mode, shield block mode, auto-swap | Are kept in the file and do nothing |
 
-These settings of this engine have no place on the pages of either version:
+These settings of this engine have no place on the pages:
 
 | Setting | What it is |
 |---|---|
@@ -419,7 +434,7 @@ These settings of this engine have no place on the pages of either version:
 | `fixes` | Six [faults of the original](../../original-faults.md#fixed-with-a-setting) that can be fixed |
 | `rules` | Whose [rules](../rulesets.md) each of six groups follows |
 | `ui` | The skin of all parts, and of each of the 15 roles |
-| The keys of `cast`, `quick_save`, `quick_load` and the quick slots | Actions that [no command of the original](../../formats/configuration.md#what-this-engine-does) has |
+| The keys of `quick_load`, `spellbook` and the quick slots, in the Collector's Edition | Its page has no room for them |
 
 ## Open points
 

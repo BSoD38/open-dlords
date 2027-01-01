@@ -381,9 +381,20 @@ and `saves`. `odl::data::Settings` reads and writes it:
   does not have is an error, and so is a key that SDL has no name for.
 
 The actions are `forward`, `back`, `left`, `right`, `turn_left`, `turn_right`, `look_up`, `look_down`, `jump`,
-`attack`, `block`, `use`, `camera`, `camera_nearer`, `camera_farther`, `mouse_page`, `help`, `mouse_y_lock`, `menu`,
-`swap_weapon`, `ready_spell`, `cycle_target`, `cast`, `quick_save`, `quick_load`, and `quick_slot_1` to
-`quick_slot_24`. `attack` is the action button and `block` the block button.
+`attack`, `block`, `use`, `camera`, `camera_nearer`, `camera_farther`, `quest_log`, `inventory`, `spellbook`,
+`character`, `classes_and_skills`, `mouse_page`, `help`, `mouse_y_lock`, `menu`, `swap_weapon`, `ready_spell`,
+`cycle_target`, `cast`, `quick_save`, `quick_load`, and `quick_slot_1` to `quick_slot_24`. `attack` is the action button
+and `block` the block button.
+
+Five actions open and close a window:
+
+| Action | Key if the file has none | Command in the Collector's Edition | Command in Steam |
+|---|---|---|---|
+| `quest_log` | L | `cam_swinglock` | `quest_log` |
+| `inventory` | I | `realtime_turnbase`, which is E | `mouse_menu` |
+| `spellbook` | B | – | `magic_display` |
+| `character` | C | `group_party` | `equip_page` |
+| `classes_and_skills` | V | – | `pcstat_page` |
 
 Some actions have no command in the original game:
 
@@ -393,11 +404,17 @@ Some actions have no command in the original game:
 - The Collector's Edition has no command for `cycle_target`, which is Tab and does nothing in its games.
 - Steam has no command for `ready_spell`, which is F and does nothing in its games. The command of the Collector's
   Edition is `split_party`.
-- Steam has none for `mouse_page`, `help` and `mouse_y_lock` either. They are V, / and Z, and do nothing in its games,
-  where V opens the classes and skills. The commands of the Collector's Edition are `cam_toggle`, `devstats` and
-  `cam_move`.
+- Steam has none for `mouse_page`, `help` and `mouse_y_lock` either. They are V, / and Z, and do nothing in its games.
+  The commands of the Collector's Edition are `cam_toggle`, `devstats` and `cam_move`.
 
-If a key of one of these actions has another action as well, the key does the other action.
+If the file gives a key to two actions, the key does only one of them:
+
+- **An action of the list above** loses the key to any other action.
+- **A window** wins the key from any action but a quick slot and, in a game of the Collector's Edition, `mouse_page`,
+  `help` and `mouse_y_lock`.
+- **V** is in the file twice, because the file is the same for both versions. It is `mouse_page` in a game of the
+  Collector's Edition and `classes_and_skills` in one of Steam. The window of `classes_and_skills` is a part of Steam's
+  interface. To open it in a game of the Collector's Edition that has this part, give the action a key of its own.
 
 A file that names no quick slot was written before quick slots existed, when F5 and F9 were the keys of `quick_save`
 and `quick_load`. If the file still has exactly these two keys, the engine treats them as left out, so Insert and Home
@@ -424,6 +441,11 @@ mouse](../systems/ui/options.md#what-this-engine-does) of the Collector's Editio
 If there is a `settings.json` in the folder `imported` and none in its proper place yet, the file is moved there.
 `--import-dir` does not change where the file is.
 
+`odl::data::Settings::bind` gives an action a new key, as the pages of the keys do: it replaces the first or the second
+key of the action, takes the new key from every other action, and says which ones have lost it. A third key stays as it
+is. An action that loses its first key has its second one as the first. `Controls::set_keys` then has the game take the
+new keys.
+
 The [game program](../playing.md) takes its keys, fixes, rules, display and skins from the file. Of the options it takes
 those that the window changes, and `random_encounters` and `monster_difficulty` as a game begins or is loaded. It does
 nothing with the other options yet.
@@ -439,4 +461,4 @@ frames. `mouse_y_locked` and `camera_smoothing` do nothing in a game of Steam, a
   Steam (`00477870`, `004778d0`).
 - What three flags of the Steam mouse routine are for: a left press released within 150 ms (`007dac50`), a second press
   within 200 ms (`008b8604`), and a flag that a count up or down clears (`007dab24`).
-- The engine does nothing with some of the options, and has no screen to change the keys.
+- The engine does nothing with some of the options, and its game program opens no screen to change the keys.

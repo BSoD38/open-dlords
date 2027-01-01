@@ -96,3 +96,17 @@ TEST_CASE("a click on a field of the keys of 1.5C opens the box that asks for a 
     press(state, 169, 202);
     CHECK(state.waiting == KeyField{1, 0});
 }
+
+TEST_CASE("a row of the keys of 1.5C that is not available is grey and answers nothing") {
+    const auto shared = made_options_screen();
+    auto state = with_rows(3);
+    state.rows[1].unavailable = true;
+    press(state, 150, 183);
+    CHECK(!state.waiting);
+    CHECK(state.sounds.empty());
+    const auto sprites = sprites_of(state);
+    constexpr ui::Colour grey{0.5F, 0.5F, 0.5F, 1.0F};
+    CHECK(shows(sprites, shared.label_font, "GO 1", 145 - 24, 187, grey));
+    CHECK(shows(sprites, shared.value_font, "A1", 173, 189, grey));
+    CHECK(shows(sprites, shared.label_font, "GO 2", 145 - 24, 209));
+}

@@ -307,9 +307,8 @@ Differences from the game:
 
 - The lines of `setpcdata` do not appear, as the instruction does nothing yet. An `@` does not begin a row.
 - The mouse wheel scrolls the topics.
-- The keys that scroll the page of the Collector's Edition and end the conversation are always W, S, the arrows, Space,
-  0 of the keypad and Shift, also when the player has set others in `settings.json`. They do nothing in the window of
-  Steam, whatever the rules are.
+- The keys of `forward`, `back`, `jump` and `use` work the page of the Collector's Edition as in the game. They do
+  nothing in the window of Steam, whatever the rules are.
 - The pointer is not put on the page when a conversation begins.
 - With a question open, closing picks the last reply under the rules of the Collector's Edition and the first one under
   those of Steam, also after a press on a scroll button.

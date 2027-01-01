@@ -901,7 +901,8 @@ RELEASE_TEST_CASE("game data: the options and the keys of the game read, and mak
         }
         auto taken = unbound;
         odl::importer::take_keys(taken, keys, steam);
-        for (const auto* action : {"forward", "back", "left", "right", "jump", "use", "menu"}) {
+        for (const auto* action : {"forward", "back", "left", "right", "jump", "use", "menu", "quest_log", "inventory",
+                                   "character"}) {
             CAPTURE(action);
             CHECK(!taken.keys[action].empty());
         }

@@ -3,6 +3,7 @@
 #include "engine/data/character.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/image.h"
+#include "engine/formats/text.h"
 
 #include <nlohmann/json.hpp>
 
@@ -55,6 +56,11 @@ std::vector<DefaultKeys> make_default_keys() {
         {"camera", {"Left Ctrl", "Right Ctrl"}},
         {"camera_nearer", {"Delete"}},
         {"camera_farther", {"End"}},
+        {"quest_log", {"L"}},
+        {"inventory", {"I"}},
+        {"spellbook", {"B"}},
+        {"character", {"C"}},
+        {"classes_and_skills", {"V"}},
         {"mouse_page", {"V"}},
         {"help", {"/"}},
         {"mouse_y_lock", {"Z"}},
@@ -118,6 +124,28 @@ Settings::Settings() {
     for (const auto& [action, its_keys] : default_keys()) {
         keys.emplace(action, its_keys);
     }
+}
+
+std::vector<std::string> Settings::bind(std::string_view action, std::size_t place, const std::string& key) {
+    // Each version has only one of these two.
+    const auto can_share = [&](std::string_view other) {
+        return (action == "mouse_page" && other == "classes_and_skills") ||
+               (action == "classes_and_skills" && other == "mouse_page");
+    };
+    const auto is_the_key = [&](const std::string& each) { return formats::same_ignoring_case(each, key); };
+    std::vector<std::string> losers;
+    for (auto& [other, its_keys] : keys) {
+        if (other != action && !can_share(other) && std::erase_if(its_keys, is_the_key) > 0) {
+            losers.push_back(other);
+        }
+    }
+    auto& own = keys[std::string(action)];
+    own.resize(std::max(own.size(), place + 1));
+    own[place].clear();
+    std::erase_if(own, is_the_key);
+    *std::ranges::find(own, std::string()) = key;
+    std::erase(own, std::string());
+    return losers;
 }
 
 Settings Settings::parse(std::span<const std::byte> json) {

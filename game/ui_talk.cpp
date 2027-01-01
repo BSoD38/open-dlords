@@ -190,21 +190,16 @@ bool Ui::use_the_talk(const Pointer& pointer, Play& play) {
 }
 
 // 1.5C `0043e300`.
-// shortcut: these are the default keys of `forward`, `back`, `jump` and `use`; ask the settings once a page can.
-void Ui::press_in_the_talk(SDL_Scancode key, Play& play) {
+void Ui::press_in_the_talk(Controls::Action action, Play& play) {
     if (!stands_in_a_talk_ || !conversation_page_ || shows_text_page() || play.talk() == nullptr) {
         return;
     }
     const auto topics = play.talk()->replies.empty() ? rows_of(play.talk()->topics) : std::vector<ui::TalkTopic>();
-    switch (key) {
-    case SDL_SCANCODE_W:
-    case SDL_SCANCODE_UP: talk_scroll_.up(topics); break;
-    case SDL_SCANCODE_S:
-    case SDL_SCANCODE_DOWN: talk_scroll_.down(topics); break;
-    case SDL_SCANCODE_SPACE:
-    case SDL_SCANCODE_KP_0:
-    case SDL_SCANCODE_LSHIFT:
-    case SDL_SCANCODE_RSHIFT: play.end_talk(); break;
+    switch (action) {
+    case Controls::Action::Forward: talk_scroll_.up(topics); break;
+    case Controls::Action::Back: talk_scroll_.down(topics); break;
+    case Controls::Action::Jump:
+    case Controls::Action::Use: play.end_talk(); break;
     default: break;
     }
 }

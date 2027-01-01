@@ -2,6 +2,7 @@
 
 #include "engine/ui/player_frame.h"
 #include "engine/ui/steam_canvas.h"
+#include "engine/ui/steam_menu_art.h"
 
 #include <algorithm>
 #include <cmath>
@@ -100,7 +101,7 @@ std::optional<Spot> SteamKeysPage::pressed(const State& state, float x, float y,
     const float across = (x - layout.margin) / layout.across;
     const float down = y / layout.down;
     for (std::size_t row = state.first; row < end_of_rows(state); ++row) {
-        for (std::size_t key = 0; key < field_places.size(); ++key) {
+        for (std::size_t key = 0; key < field_places.size() && !state.rows[row].unavailable; ++key) {
             if (contains(field_places[key], across, down - drop_of(state, row))) {
                 return Spot{Kind::Field, {row, key}};
             }
@@ -134,9 +135,11 @@ void SteamKeysPage::add(std::vector<Sprite>& sprites, const State& state, const 
     }
     for (std::size_t row = state.first; row < end_of_rows(state); ++row) {
         const float line = first_line + drop_of(state, row);
-        canvas.write(frame.label_font, worded(state.rows[row].label), label_x, line);
+        const auto& [label, keys, unavailable] = state.rows[row];
+        const auto colour = unavailable ? steam_grey : Colour{1.0F, 1.0F, 1.0F, 1.0F};
+        canvas.write(frame.label_font, worded(label), label_x, line, colour);
         for (std::size_t key = 0; key < key_middles.size(); ++key) {
-            canvas.write_centred(frame.value_font, state.rows[row].keys[key], key_middles[key], line);
+            canvas.write_centred(frame.value_font, keys[key], key_middles[key], line, colour);
         }
     }
 

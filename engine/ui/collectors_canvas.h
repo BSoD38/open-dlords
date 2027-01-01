@@ -101,8 +101,9 @@ public:
             write(font, cursor, x - std::trunc(width / 2.0F) + width + 1.0F, y);
         }
     }
-    void write_ending(const Font& font, std::string_view text, float x, float y) const {
-        write(font, text, x - width_of(font, text), y);
+    void write_ending(const Font& font, std::string_view text, float x, float y,
+                      const Colour& colour = white_text) const {
+        write(font, text, x - width_of(font, text), y, colour);
     }
 
 private:

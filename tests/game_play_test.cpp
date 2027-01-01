@@ -73,6 +73,13 @@ SDL_Event key(SDL_Scancode scancode, bool down, bool repeat = false) {
     return event;
 }
 
+// With the keys that the engine has for a game of Steam, where V is that of a window.
+bool press_in(Ui& ui, SDL_Scancode scancode, Play& play) {
+    static const Controls controls{data::Settings(), true};
+    const auto event = key(scancode, true);
+    return ui.handle(event, play, controls.action_of(event));
+}
+
 SDL_Event mouse(float right, float down) {
     SDL_Event event{};
     event.type = SDL_EVENT_MOUSE_MOTION;
@@ -250,7 +257,7 @@ struct SteamScreen {
         event.motion.windowID = SDL_GetWindowID(window.get());
         return ui.handle(event, *play);
     }
-    bool press_key(SDL_Scancode scancode) { return ui.handle(key(scancode, true), *play); }
+    bool press_key(SDL_Scancode scancode) { return press_in(ui, scancode, *play); }
     void move_to(At at) {
         SDL_Event event{};
         event.type = SDL_EVENT_MOUSE_MOTION;
@@ -327,31 +334,55 @@ TEST_CASE("the keys that turn the player reach their full rate at once in the St
     }
 }
 
-TEST_CASE("the keys that walk, turn and jump are those of the help too, and another action takes the keys of the "
-          "pages") {
-    using Key = Controls::PageKey;
-    const Controls controls{data::Settings()};
-    const auto does = [&](SDL_Scancode scancode) { return controls.page_key_of(key(scancode, true)); };
-    CHECK(does(SDL_SCANCODE_W) == Key::Previous);
-    CHECK(does(SDL_SCANCODE_KP_4) == Key::Previous);
-    CHECK(does(SDL_SCANCODE_S) == Key::Next);
-    CHECK(does(SDL_SCANCODE_KP_6) == Key::Next);
-    CHECK(does(SDL_SCANCODE_SPACE) == Key::Close);
-    CHECK(does(SDL_SCANCODE_V) == Key::MousePage);
-    CHECK(does(SDL_SCANCODE_SLASH) == Key::Help);
-    CHECK(does(SDL_SCANCODE_Z) == Key::MouseYLock);
-    CHECK(!does(SDL_SCANCODE_A));
-    CHECK(!controls.page_key_of(key(SDL_SCANCODE_V, true, true)));
-    CHECK(!controls.page_key_of(key(SDL_SCANCODE_V, false)));
-    CHECK(!controls.page_key_of(mouse(1.0F, 1.0F)));
-
+TEST_CASE("a key has the action of the settings, and where it has two, the version and the action decide") {
+    using Action = Controls::Action;
+    const auto action_in = [](const Controls& controls, SDL_Scancode scancode) {
+        return controls.action_of(key(scancode, true));
+    };
     data::Settings settings;
-    settings.keys["quick_slot_3"] = {"V"};
-    settings.keys["cast"] = {"Z"};
-    Controls others(settings);
-    CHECK(others.quick_slot_of(key(SDL_SCANCODE_V, true)) == 2);
-    CHECK(!others.page_key_of(key(SDL_SCANCODE_Z, true)));
-    CHECK(others.handle(key(SDL_SCANCODE_Z, true)) == Controls::Command::Cast);
+    const Controls controls{settings};
+    CHECK(action_in(controls, SDL_SCANCODE_W) == Action::Forward);
+    CHECK(action_in(controls, SDL_SCANCODE_L) == Action::QuestLog);
+    CHECK(action_in(controls, SDL_SCANCODE_C) == Action::Character);
+    CHECK(action_in(controls, SDL_SCANCODE_Z) == Action::MouseYLock);
+    CHECK(action_in(controls, SDL_SCANCODE_X) == Action::None);
+    CHECK(controls.action_of(key(SDL_SCANCODE_V, true, true)) == Action::None);
+    CHECK(controls.action_of(key(SDL_SCANCODE_V, false)) == Action::None);
+    CHECK(controls.action_of(mouse(1.0F, 1.0F)) == Action::None);
+    CHECK(action_in(controls, SDL_SCANCODE_V) == Action::MousePage);
+    CHECK(action_in(Controls{settings, true}, SDL_SCANCODE_V) == Action::ClassesAndSkills);
+
+    settings.keys["cast"] = {"Z", "B", "V"};
+    settings.keys["quick_slot_3"] = {"C"};
+    settings.keys["help"] = {"L"};
+    const Controls others(settings);
+    CHECK(action_in(others, SDL_SCANCODE_Z) == Action::Cast);
+    CHECK(action_in(others, SDL_SCANCODE_V) == Action::Cast);
+    CHECK(action_in(others, SDL_SCANCODE_B) == Action::Spellbook);
+    CHECK(action_in(others, SDL_SCANCODE_C) == Action::QuickSlot);
+    CHECK(others.quick_slot_of(key(SDL_SCANCODE_C, true)) == 2);
+    CHECK(action_in(others, SDL_SCANCODE_L) == Action::Help);
+    const Controls others_in_steam(settings, true);
+    CHECK(action_in(others_in_steam, SDL_SCANCODE_V) == Action::ClassesAndSkills);
+    CHECK(action_in(others_in_steam, SDL_SCANCODE_C) == Action::QuickSlot);
+    CHECK(action_in(others_in_steam, SDL_SCANCODE_L) == Action::QuestLog);
+}
+
+TEST_CASE("new keys work at once, and a key that is held is let go") {
+    data::Settings settings;
+    Controls controls(settings);
+    controls.handle(key(SDL_SCANCODE_W, true));
+    settings.bind("forward", 0, "X");
+    controls.set_keys(settings);
+    CHECK(!controls.take(frame).steering.forward);
+    controls.handle(key(SDL_SCANCODE_W, true));
+    CHECK(!controls.take(frame).steering.forward);
+    controls.handle(key(SDL_SCANCODE_X, true));
+    CHECK(controls.take(frame).steering.forward);
+
+    settings.keys["jump"] = {"Spacebar"};
+    CHECK_THROWS_AS(controls.set_keys(settings), std::runtime_error);
+    CHECK(controls.take(frame).steering.forward);
 }
 
 TEST_CASE("each quick slot has a key, which any other action of the same key takes from it") {
@@ -3395,7 +3426,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             event.key.windowID = SDL_GetWindowID(window.get());
             event.key.key = SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, false);
             overlay.handle(event);
-            const bool by_a_window = ui.handle(event, *play);
+            const bool by_a_window = ui.handle(event, *play, controls.action_of(event));
             if (!by_a_window) {
                 controls.handle(event);
             }
@@ -3573,10 +3604,21 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             CHECK(!ui.is_open());
             CHECK(shown_after(1) == 0);
         }
+        // The key of the menu closes a window too, and Escape does even as the key of another action.
+        data::Settings other_keys;
+        other_keys.bind("jump", 0, "Escape");
+        other_keys.bind("menu", 0, "M");
+        controls.set_keys(other_keys);
+        for (const auto closes : {SDL_SCANCODE_ESCAPE, SDL_SCANCODE_M}) {
+            CHECK(taken(SDL_SCANCODE_L));
+            CHECK(taken(closes));
+            CHECK(!ui.is_open());
+        }
+        controls.set_keys(data::Settings());
         // The window that V opens is one of Steam's own part alone.
         CHECK(!taken(SDL_SCANCODE_V));
         CHECK(!ui.is_open());
-        for (const auto page_key : {Controls::PageKey::MousePage, Controls::PageKey::Help}) {
+        for (const auto page_key : {Controls::Action::MousePage, Controls::Action::Help}) {
             CHECK(ui.press_page_key(page_key) != game.install.is_steam_version());
             CHECK(taken(SDL_SCANCODE_ESCAPE) != game.install.is_steam_version());
         }
@@ -4056,8 +4098,8 @@ TEST_CASE("game data: the keys of the Collector's Edition open the page of the m
         // As the game program has it.
         const auto takes_the_key = [&](SDL_Scancode scancode) {
             const auto event = key(scancode, true);
-            const auto page_key = controls.page_key_of(event);
-            return (page_key && ui.press_page_key(*page_key)) || ui.handle(event, *play);
+            const auto action = controls.action_of(event);
+            return ui.press_page_key(action) || ui.handle(event, *play, action);
         };
         const auto press_at = [&](float x, float y, std::uint8_t button = SDL_BUTTON_LEFT) {
             for (const bool is_down : {true, false}) {
@@ -4219,7 +4261,7 @@ TEST_CASE("game data: a press on the character page of the Collector's Edition r
         CHECK(light_of_the_left() < 1000);
         CHECK(light_of_the_right() < 1000);
 
-        CHECK(ui.handle(key(SDL_SCANCODE_C, true), *play));
+        CHECK(press_in(ui, SDL_SCANCODE_C, *play));
         CHECK(ui.is_open());
         CHECK(light_of_the_left() > 100000);
         CHECK(light_of_the_right() > 100000);
@@ -4260,11 +4302,11 @@ TEST_CASE("game data: a press on the character page of the Collector's Edition r
         // A dead player raises nothing.
         saved.players.front().character->hit_points = 0;
         play->load(saved);
-        CHECK(ui.handle(key(SDL_SCANCODE_C, true), *play));
+        CHECK(press_in(ui, SDL_SCANCODE_C, *play));
         drawn();
         pressed_at(100.0F, 120.0F);
         CHECK(character.points == 100000);
-        CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
         CHECK(!ui.is_open());
         CHECK(ui.sounds().take().empty());
 
@@ -4273,7 +4315,7 @@ TEST_CASE("game data: a press on the character page of the Collector's Edition r
         saved_character.experience = play->growth().next_level(character).asked;
         play->load(saved);
         const int level = character.level;
-        CHECK(ui.handle(key(SDL_SCANCODE_C, true), *play));
+        CHECK(press_in(ui, SDL_SCANCODE_C, *play));
         CHECK(character.level > level);
         CHECK(ui.sounds().take() == heard_as_it_rises);
         CHECK(graphics->validation_messages() == 0);
@@ -4390,7 +4432,7 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, takes off, 
         const auto& character = play->character();
 
         const auto closed = show().rgba;
-        CHECK(ui.handle(key(SDL_SCANCODE_I, true), *play));
+        CHECK(press_in(ui, SDL_SCANCODE_I, *play));
         CHECK(ui.is_open());
         CHECK(show().rgba != closed);
 
@@ -4441,7 +4483,7 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, takes off, 
         pressed_at(225.0F, 265.0F);
         open_tab(PackTab::Equip);
         pressed_at(445.0F + 320.0F, 60.0F);
-        CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
         CHECK(ui.is_open());
         pressed_at(250.0F, 275.0F);
         CHECK(carried_of(potion).amount == 2);
@@ -4475,7 +4517,7 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, takes off, 
         CHECK(character.hit_points > 1);
         CHECK(!ui.is_open());
 
-        CHECK(ui.handle(key(SDL_SCANCODE_I, true), *play));
+        CHECK(press_in(ui, SDL_SCANCODE_I, *play));
         open_tab(PackTab::Junk);
         press_on(PackTab::Junk, weapon);
         CHECK(rules::listed_in(PackTab::Junk, character, items).empty());
@@ -4484,10 +4526,10 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, takes off, 
         open_tab(PackTab::Letters);
         press_on(PackTab::Letters, letter);
         CHECK(ui.is_open());
-        CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
         CHECK(!ui.is_open());
         CHECK(carried_of(letter).amount == 1);
-        CHECK(ui.handle(key(SDL_SCANCODE_I, true), *play));
+        CHECK(press_in(ui, SDL_SCANCODE_I, *play));
 
         // The reagents that are in the mixture leave the list, and the first that is left moves up.
         open_tab(PackTab::Nether);
@@ -4522,7 +4564,7 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, takes off, 
         pressed_at(445.0F + 320.0F, 60.0F);
         REQUIRE(play->lock() != nullptr);
         CHECK(play->lock()->helper == 0);
-        CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
         CHECK(play->lock() == nullptr);
         CHECK(graphics->validation_messages() == 0);
     }
@@ -5305,7 +5347,7 @@ TEST_CASE("game data: in a game of Steam a press on a skill in the window of the
         };
 
         CHECK(light_of_the_window() == 0);
-        CHECK(ui.handle(key(SDL_SCANCODE_V, true), *play));
+        CHECK(press_in(ui, SDL_SCANCODE_V, *play));
         CHECK(ui.is_open());
         CHECK(light_of_the_window() > 100000);
         CHECK(light_at_the_right() == 0);
@@ -5345,18 +5387,18 @@ TEST_CASE("game data: in a game of Steam a press on a skill in the window of the
         CHECK(!character.skills.contains(general));
 
         // The bags stay while the window closes by its cross.
-        CHECK(ui.handle(key(SDL_SCANCODE_I, true), *play));
+        CHECK(press_in(ui, SDL_SCANCODE_I, *play));
         press(530.0F, 192.0F);
         CHECK(light_of_the_window() == 0);
         CHECK(ui.is_open());
-        CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
         CHECK(!ui.is_open());
 
         // The plain window is there for who asks for it, and V is not.
         data::UiChoice plain;
         plain.parts[data::UiRole::Character] = data::UiSkin::Plain;
         ui.set_skins(game, plain);
-        CHECK(!ui.handle(key(SDL_SCANCODE_V, true), *play));
+        CHECK(!press_in(ui, SDL_SCANCODE_V, *play));
         CHECK(!ui.is_open());
         CHECK(graphics->validation_messages() == 0);
     }
@@ -6475,7 +6517,7 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
             CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
             return sum;
         };
-        const auto takes_the_key = [&](SDL_Scancode scancode) { return ui.handle(key(scancode, true), *play); };
+        const auto takes_the_key = [&](SDL_Scancode scancode) { return press_in(ui, scancode, *play); };
         // The first lines alone: the status bar moves with the time.
         const auto lines_of_the_page = [&] {
             const auto shown = show();
@@ -6700,7 +6742,7 @@ RELEASE_TEST_CASE("game data: the message box over the play scene closes by its 
             }
             return ImGui::GetIO().MetricsRenderWindows;
         };
-        const auto takes_the_key = [&](SDL_Scancode scancode) { return ui.handle(key(scancode, true), *play); };
+        const auto takes_the_key = [&](SDL_Scancode scancode) { return press_in(ui, scancode, *play); };
         const auto move_to = [&](At at) {
             SDL_Event event{};
             event.type = SDL_EVENT_MOUSE_MOTION;
@@ -6873,7 +6915,7 @@ TEST_CASE("game data: the menu of the Collector's Edition saves the game in a sl
             CHECK(ui.handle(event, *play));
             shown();
         };
-        const auto press_key = [&](SDL_Scancode scancode) { return ui.handle(key(scancode, true), *play); };
+        const auto press_key = [&](SDL_Scancode scancode) { return press_in(ui, scancode, *play); };
         const auto type = [&](const char* text) {
             SDL_Event event{};
             event.type = SDL_EVENT_TEXT_INPUT;
@@ -7198,7 +7240,7 @@ RELEASE_TEST_CASE("game data: the program goes from the main menu into a game an
             ui.advance(0.6F, *play);
             pass();
         };
-        const auto escape = [&] { return ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play); };
+        const auto escape = [&] { return press_in(ui, SDL_SCANCODE_ESCAPE, *play); };
         const auto begin = [&] {
             press(new_character, "Play");
             // The help, which a new game of the Collector's Edition begins with.
@@ -7215,7 +7257,7 @@ RELEASE_TEST_CASE("game data: the program goes from the main menu into a game an
         CHECK(ui.stops_play());
         CHECK(ui.cursor_place(*play, {1280, 1024}).has_value() == is_steam_version);
         CHECK(escape());
-        CHECK(ui.handle(key(SDL_SCANCODE_I, true), *play));
+        CHECK(press_in(ui, SDL_SCANCODE_I, *play));
         CHECK(ui.in_the_menu());
         press(main_menu, "Options");
         overlay.begin_frame();
@@ -7250,7 +7292,7 @@ RELEASE_TEST_CASE("game data: the program goes from the main menu into a game an
         const auto slot = data::SaveSlot{play->character().id};
         REQUIRE(data::has_save(folder.path, slot));
         if (is_steam_version) {
-            ui.handle(key(SDL_SCANCODE_I, true), *play);
+            press_in(ui, SDL_SCANCODE_I, *play);
             pass();
         }
 
@@ -7456,7 +7498,7 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
 
         const auto close_the_help = [&] {
             CHECK(!ui.in_the_menu());
-            CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+            CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
         };
 
         ui.create_character();
@@ -7508,7 +7550,7 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
         // A hero has to have a name.
         press(second_button);
         press(first_button);
-        CHECK(ui.handle(key(SDL_SCANCODE_RETURN, true), *play));
+        CHECK(press_in(ui, SDL_SCANCODE_RETURN, *play));
         CHECK(ui.types_a_name());
         SDL_Event typed{};
         typed.type = SDL_EVENT_TEXT_INPUT;
@@ -7518,7 +7560,7 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
         CHECK(!ui.types_a_name());
         press(heraldry(2));
         CHECK(ui.types_a_name());
-        CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
         CHECK(!ui.types_a_name());
         CHECK(ui.in_the_menu());
         press(second_button);

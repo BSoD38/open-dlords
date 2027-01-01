@@ -163,15 +163,16 @@ public:
     void tell_not_saved(const std::filesystem::path& file);
     // The sounds that the interface asks for, which the main loop takes once a frame.
     UiSounds& sounds() { return sounds_; }
-    // Returns true when a window consumes the event, so that the game must ignore it.
-    bool handle(const SDL_Event& event, Play& play);
+    // Returns true when a window consumes the event, so that the game must ignore it. `action` is that of the key that
+    // the event presses, from `Controls::action_of`.
+    bool handle(const SDL_Event& event, Play& play, Controls::Action action = Controls::Action::None);
     // The key of a quick slot was pressed. In the pack of the Collector's Edition it puts the item under the pointer on
     // the slot. Behind any other page of that edition it does nothing, by its rules nothing in a conversation, and in
     // both versions nothing at a lock, in the menu or while the player types.
     void press_quick_slot(std::size_t slot, Play& play);
     // In ui_mouse_help.cpp. Opens, turns or closes the page of the mouse or the help, or locks the Y axis of the mouse.
-    // Returns false when the key does none of it, as always in a game of Steam.
-    bool press_page_key(Controls::PageKey key);
+    // Returns false when the key of `action` does none of it, as always in a game of Steam.
+    bool press_page_key(Controls::Action action);
     // Moves the parts that are animated on by `seconds`. To be called once a frame.
     void advance(float seconds, const Play& play);
     // Lays out the UI for this frame and performs what the player asks for.
@@ -538,7 +539,7 @@ private:
     void add_talk(const Play& play, float width, float height);
     // Returns true for an event that the window takes from what is under it.
     bool use_the_talk(const Pointer& pointer, Play& play);
-    void press_in_the_talk(SDL_Scancode key, Play& play);
+    void press_in_the_talk(Controls::Action action, Play& play);
     // Whether a window does not open because of the conversation, which ends in its place by the rules of Steam.
     bool talk_keeps_shut(Role window, std::size_t page, Play& play) const;
     void load_remark_box(const Game& game);

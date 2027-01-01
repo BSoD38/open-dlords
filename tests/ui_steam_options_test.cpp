@@ -335,3 +335,15 @@ TEST_CASE("a click on a key of Steam's page opens the box that asks for it, and 
     CHECK(shows(sprites, frame.label_font, "Else", 640 - 10, 511));
     CHECK(shows(sprites, frame.label_font, "<Back> To Stop", 640 - 35, 531));
 }
+
+TEST_CASE("a row of Steam's keys that is not available is grey and answers nothing") {
+    auto state = with_rows(3);
+    state.rows[1].unavailable = true;
+    CHECK(pressed(state, 657, 182) == std::nullopt);
+    CHECK(pressed(state, 657, 212) == KeySpot{KeyKind::Field, {2, 0}});
+    const auto frame = made_frame();
+    const auto sprites = sprites_of(state);
+    CHECK(shows(sprites, frame.label_font, "Deed 1", 400, 199, grey));
+    CHECK(shows(sprites, frame.value_font, "K1", 703 - 6, 199, grey));
+    CHECK(shows(sprites, frame.label_font, "Deed 2", 400, 229));
+}

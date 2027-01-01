@@ -104,9 +104,13 @@ TEST_CASE("Settings") {
                                                    {UiRole::MainMenu, UiSkin::Steam}});
         CHECK(parsed(R"({"ui": {"skin": "plain"}})").ui.skin == UiSkin::Plain);
     }
-    SUBCASE("have no key that does two things by default") {
+    SUBCASE("have no key that does two things by default, but V, which does one in each version") {
+        CHECK(Settings().keys["mouse_page"] == Settings().keys["classes_and_skills"]);
         std::set<std::string> taken;
         for (const auto& [action, keys] : Settings().keys) {
+            if (action == "mouse_page") {
+                continue;
+            }
             CAPTURE(action);
             CHECK(std::ranges::all_of(keys, [&](const auto& key) { return taken.insert(key).second; }));
         }
@@ -126,6 +130,41 @@ TEST_CASE("Settings") {
         CHECK(chosen.keys["quick_load"] == Keys{"F9", "Home"});
         chosen.keys["quick_save"] = {"F5"};
         CHECK(parsed(chosen.serialize()) == chosen);
+    }
+    SUBCASE("give the windows their keys when the file is older than these actions") {
+        auto old = parsed(R"({"keys": {"use": ["E"], "cast": ["L"]}})");
+        CHECK(old.keys["quest_log"] == Keys{"L"});
+        CHECK(old.keys["inventory"] == Keys{"I"});
+        CHECK(old.keys["spellbook"] == Keys{"B"});
+        CHECK(old.keys["character"] == Keys{"C"});
+        CHECK(old.keys["classes_and_skills"] == Keys{"V"});
+    }
+    SUBCASE("bind a key in place of one of the first two, and take it from every other action") {
+        Settings settings;
+        auto& keys = settings.keys;
+        CHECK(settings.bind("jump", 1, "X") == Keys{});
+        CHECK(keys["jump"] == Keys{"Space", "X"});
+        CHECK(settings.bind("jump", 0, "W") == Keys{"forward"});
+        CHECK(keys["jump"] == Keys{"W", "X"});
+        CHECK(keys["forward"] == Keys{"Up"});
+        // An action with one key gets a second, and one without any its first.
+        CHECK(settings.bind("cast", 1, "T") == Keys{});
+        CHECK(keys["cast"] == Keys{"R", "T"});
+        keys["cast"].clear();
+        settings.bind("cast", 1, "T");
+        CHECK(keys["cast"] == Keys{"T"});
+        // Its own key moves, and the third one stays.
+        keys["use"] = {"E", "G", "left shift"};
+        CHECK(settings.bind("use", 1, "E") == Keys{});
+        CHECK(keys["use"] == Keys{"E", "left shift"});
+        CHECK(settings.bind("block", 0, "Left Shift") == Keys{"use"});
+        CHECK(keys["use"] == Keys{"E"});
+
+        CHECK(settings.bind("classes_and_skills", 0, "N") == Keys{});
+        CHECK(settings.bind("classes_and_skills", 0, "V") == Keys{});
+        CHECK(keys["mouse_page"] == Keys{"V"});
+        CHECK(settings.bind("menu", 0, "V") == Keys{"classes_and_skills", "mouse_page"});
+        CHECK(keys["mouse_page"].empty());
     }
     SUBCASE("refuse a file that is not theirs") {
         CHECK_THROWS_WITH_AS(parsed(R"({"keys": {"fly": ["F"]}})"), "settings: no action is called fly", FormatError);
@@ -159,8 +198,14 @@ TEST_CASE("the keys of the game become those of the engine's actions") {
                   script("bind e run_toggle\nbind K_NUMPAD8 +forward\nbind K_HOME +cam_swingleft\n"
                          "bind K_INS +cam_zoomin\nbind q quit_game\nbind K_TILDE +safemode_override\n"
                          "bind g +actionbutton\nbind h +blockbutton\nbind x attack_mode\nbind z swap_weapon\n"
-                         "bind j split_party\nbind m cam_toggle\nbind K_QUESTION devstats\nbind y cam_move\n"),
+                         "bind j split_party\nbind m cam_toggle\nbind K_QUESTION devstats\nbind y cam_move\n"
+                         "bind u realtime_turnbase\nbind i group_party\nbind o cam_swinglock\nbind t mouse_menu\n"),
                   false);
+        CHECK(settings.keys["inventory"] == Keys{"U"});
+        CHECK(settings.keys["character"] == Keys{"I"});
+        CHECK(settings.keys["quest_log"] == Keys{"O"});
+        CHECK(settings.keys["spellbook"] == Settings().keys["spellbook"]);
+        CHECK(settings.keys["classes_and_skills"] == Settings().keys["classes_and_skills"]);
         CHECK(settings.keys["mouse_page"] == Keys{"M"});
         CHECK(settings.keys["help"] == Keys{"/"});
         CHECK(settings.keys["mouse_y_lock"] == Keys{"Y"});
@@ -183,8 +228,14 @@ TEST_CASE("the keys of the game become those of the engine's actions") {
                   script("bind e object_action\nbind K_DEL +cam_zoomin\nbind K_ESCAPE game_menu\n"
                          "bind K_LSHIFT run_toggle\nbind K_LCONTROL +safemode_override\nbind K_END +cam_swingright\n"
                          "bind K_NUMPAD1 +actionbutton\nbind K_LSHIFT +blockbutton\nbind z swap_weapon\n"
-                         "bind t target_cycle\nbind m cam_toggle\n"),
+                         "bind t target_cycle\nbind m cam_toggle\nbind u mouse_menu\nbind i equip_page\n"
+                         "bind o quest_log\nbind p magic_display\nbind j pcstat_page\n"),
                   true);
+        CHECK(settings.keys["inventory"] == Keys{"U"});
+        CHECK(settings.keys["character"] == Keys{"I"});
+        CHECK(settings.keys["quest_log"] == Keys{"O"});
+        CHECK(settings.keys["spellbook"] == Keys{"P"});
+        CHECK(settings.keys["classes_and_skills"] == Keys{"J"});
         CHECK(settings.keys["mouse_page"] == Settings().keys["mouse_page"]);
         CHECK(settings.keys["cycle_target"] == Keys{"T"});
         CHECK(settings.keys["swap_weapon"] == Keys{"Z"});

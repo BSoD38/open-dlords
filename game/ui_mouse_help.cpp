@@ -80,23 +80,26 @@ void Ui::turn_the_help(bool forward) {
                          : std::max<std::size_t>(help_page_, 1) - 1;
 }
 
-bool Ui::press_page_key(Controls::PageKey key) {
-    using Key = Controls::PageKey;
+// 1.5C `0043dc20`.
+bool Ui::press_page_key(Controls::Action action) {
+    using Action = Controls::Action;
     using Page = OpenWindows::CollectorsPage;
     if (steam_version_ || windows_.box() != nullptr || in_the_menu() || types_a_name() ||
         ImGui::GetIO().WantTextInput) {
         return false;
     }
     const auto page = windows_.collectors_page();
-    if (key == Key::MouseYLock) {
+    const bool goes_on = action == Action::Back || action == Action::TurnRight;
+    const bool goes_back = action == Action::Forward || action == Action::TurnLeft;
+    if (action == Action::MouseYLock) {
         toggle_mouse_y_lock();
-    } else if (page && (key == Key::Close || key == (page == Page::Mouse ? Key::MousePage : Key::Help))) {
+    } else if (page && (action == Action::Jump || action == (page == Page::Mouse ? Action::MousePage : Action::Help))) {
         windows_.close();
-    } else if (page == Page::Help && (key == Key::Previous || key == Key::Next)) {
-        turn_the_help(key == Key::Next);
-    } else if (key == Key::MousePage && !is_open()) {
+    } else if (page == Page::Help && (goes_on || goes_back)) {
+        turn_the_help(goes_on);
+    } else if (action == Action::MousePage && !is_open()) {
         open_mouse_page();
-    } else if (key == Key::Help && !is_open()) {
+    } else if (action == Action::Help && !is_open()) {
         open_help();
     } else {
         return false;
