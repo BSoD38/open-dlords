@@ -217,6 +217,7 @@ void Ui::choose_a_save() {
 void Ui::open_menu(Play& play) {
     play.end_talk();
     play.end_search();
+    windows_.close_text();
     windows_.escape();
     menu_.screenshot = take_screenshot(play);
     read_saves();
