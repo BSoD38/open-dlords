@@ -33,7 +33,7 @@ struct Target {
     Body body;
     // See `NpcScript::Player`.
     data::Character* character = nullptr;
-    // Whether it is swinging, and the number of the creature ahead that it has as its foe.
+    // Whether it is swinging, and the number of the creature that it attacks: see `PlayerCharacter::target`.
     bool strikes = false;
     std::optional<std::uint32_t> foe{};
     // Whether an NPC talks with it. The game holds the creatures still then (1.5C `00497230`, Steam `004acd20`).
@@ -306,8 +306,9 @@ public:
     std::optional<float> hit_score_from(const Target& player, float heading, float reach, const Paths& paths) const;
     // A score for choosing the foe of a player that faces along `heading`: the lowest score wins (1.5C `00494910`).
     // Empty when the creature is farther than `reach`, is more than `arc` units of angle to either side, sides with
-    // the player, or has a script and has not been provoked.
-    std::optional<float> away_as_a_foe(const Target& player, float heading, float reach, float arc,
+    // the player, or has a script and has not been provoked. Without an `arc` it is the player's target already, which
+    // can be at any angle and can be an ally (Steam `0044b450`).
+    std::optional<float> away_as_a_foe(const Target& player, float heading, float reach, std::optional<float> arc,
                                        const Paths& paths) const;
     // An attack of the creature or player with this number hits it. A hit by a player is reported to its script and
     // turns it hostile to the player, unless it cannot be hit (1.5C `0041cdc0`). False when the hit does no damage.

@@ -835,13 +835,13 @@ std::optional<float> ActingCreature::hit_score_from(const Target& player, float 
     return 2.0F * aside + away;
 }
 
-std::optional<float> ActingCreature::away_as_a_foe(const Target& player, float heading, float reach, float arc,
-                                                   const Paths& paths) const {
+std::optional<float> ActingCreature::away_as_a_foe(const Target& player, float heading, float reach,
+                                                   std::optional<float> arc, const Paths& paths) const {
     const Vec3 feet = position();
     const float aside = std::abs(std::remainder(heading_towards(player.feet, feet) - heading, heading_units_per_turn));
     const float away = walk_.distance_to(player.feet);
-    const bool is_one = !dead() && !gone() && !hidden() && behaviour_.provoked && !behaviour_.ally &&
-                        (!script_ || script_->can_be_struck()) && aside <= arc && away <= reach &&
+    const bool is_one = !dead() && !gone() && !hidden() && behaviour_.provoked && (!arc || !behaviour_.ally) &&
+                        (!script_ || script_->can_be_struck()) && (!arc || aside <= *arc) && away <= reach &&
                         paths.sees(player.feet, player.body.height, feet, body_height_);
     return is_one ? std::optional(away + aside) : std::nullopt;
 }

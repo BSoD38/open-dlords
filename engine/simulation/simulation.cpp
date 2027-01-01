@@ -460,7 +460,14 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
         if (combat_rules_ && player_->character != nullptr) {
             const auto& character = *player_->character;
             const auto* weapon = rules::weapon_in_hand(character, *items_);
-            player_->face(foe_ahead(combat_rules_->combat_range()), weapon != nullptr && weapon->kind == bow);
+            const auto foe = foe_ahead(combat_rules_->combat_range());
+            player_->face(foe, weapon != nullptr && weapon->kind == bow);
+            // Steam `0044b450`: the foe ahead does not take the place of a target that is lost.
+            if (!combat_rules_->is_steam_version()) {
+                player_->target = foe;
+            } else if (player_->target != foe) {
+                player_->target.reset();
+            }
             player_->hold_guard(steering_.blocks, combat_rules_->guard());
             const auto held_combo_state = player_->take_held_combo_state();
             if (steering_.strikes && shoots_magic(character)) {
@@ -472,8 +479,15 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
                 }
             } else if (steering_.strikes && rules::missile_in_hand(character, *items_) != 0) {
                 const bool throws = weapon->kind == thrown_weapon;
-                player_->shoot(rules::shot_of_a_player(throws),
-                               player_attack_delay(combat_rules_->shot_delay(character, *items_, throws), false));
+                const bool shoots = player_->shoot(
+                    rules::shot_of_a_player(throws),
+                    player_attack_delay(combat_rules_->shot_delay(character, *items_, throws), false));
+                // `00437f40`, `004383c0`: with nobody in range the missile still goes at the target.
+                if (shoots && combat_rules_->is_steam_version()) {
+                    if (const auto in_range = foe_ahead(static_cast<float>(weapon->range))) {
+                        player_->target = in_range;
+                    }
+                }
             }
         }
         if (player_->character != nullptr) {
@@ -617,18 +631,49 @@ void Simulation::run_script_commands(Actor& actor, const std::vector<NpcScript::
     }
 }
 
+// 1.5C `00494910`, Steam `004a9e60`.
 std::optional<std::uint32_t> Simulation::foe_ahead(float reach) const {
+    const bool steam = combat_rules_->is_steam_version();
+    if (steam && !player_->can_have_a_target()) {
+        return std::nullopt;
+    }
     std::optional<std::uint32_t> foe;
     float nearest = std::numeric_limits<float>::infinity();
     for (const auto& actor : actors_) {
-        const auto away = actor.life.away_as_a_foe(player_->as_a_target(), player_->movement.heading(), reach,
-                                                   combat_rules_->combat_arc(), paths_);
+        const bool is_target = steam && actor.creature.number == player_->target;
+        const auto away =
+            actor.life.away_as_a_foe(player_->as_a_target(), player_->movement.heading(), reach,
+                                     is_target ? std::nullopt : std::optional(combat_rules_->combat_arc()), paths_);
+        if (away && is_target) {
+            return actor.creature.number;
+        }
         if (away && *away < nearest) {
             nearest = *away;
             foe = actor.creature.number;
         }
     }
     return foe;
+}
+
+const Actor* Simulation::target() const {
+    const auto found = std::ranges::find_if(
+        actors_, [&](const Actor& actor) { return player_ && actor.creature.number == player_->target; });
+    return found != actors_.end() ? &*found : nullptr;
+}
+
+bool Simulation::clear_target() {
+    const bool had_one = combat_rules_ && combat_rules_->is_steam_version() && player_ && player_->target;
+    if (had_one) {
+        player_->target.reset();
+    }
+    return had_one;
+}
+
+// Steam `00427eb0`: also when it was another creature that the player has killed.
+void Simulation::clear_target_after_a_kill(Combatant by, const Actor& struck) {
+    if (by.actor == nullptr && struck.life.dead()) {
+        clear_target();
+    }
 }
 
 void Simulation::fire_missile(std::size_t shooter, const std::optional<Target>& target) {
@@ -715,10 +760,9 @@ void Simulation::fire_player_missile() {
     const bool throws = weapon.kind == thrown_weapon;
     const auto& flying = items_->item(item);
     const auto from = side_of(*player_).chest();
-    // The Steam release looks for a foe within the range of the weapon (`00437f40`), the Collector's Edition within
-    // melee reach (`0042c1e0`).
+    // 1.5C `0042c1e0`, Steam `0045d0a0`.
     const auto foe =
-        foe_ahead(combat_rules_->is_steam_version() ? static_cast<float>(weapon.range) : combat_rules_->combat_range());
+        combat_rules_->is_steam_version() ? player_->target : foe_ahead(combat_rules_->combat_range());
     const auto target = std::ranges::find(actors_, foe, [](const Actor& actor) {
         return std::optional(actor.creature.number);
     });
@@ -1142,6 +1186,7 @@ void Simulation::land(const PlayerLanding& landing) {
     const auto& held = items_->item(in_hand != nullptr ? static_cast<std::size_t>(in_hand->item) : rules::empty_hand);
     const auto weapon = in_hand != nullptr ? combat_rules_->weapon(held, in_hand->make, in_hand->condition)
                                            : combat_rules_->weapon(held);
+    const bool steam = combat_rules_->is_steam_version();
     Actor* met = nullptr;
     if (landing.swept) {
         met = *landing.swept < actors_.size() && !actors_[*landing.swept].life.dead() ? &actors_[*landing.swept]
@@ -1152,6 +1197,11 @@ void Simulation::land(const PlayerLanding& landing) {
         for (auto& actor : actors_) {
             const auto away =
                 actor.life.hit_score_from(player_->as_a_target(), player_->movement.heading(), reach, paths_);
+            // `0041dc40`
+            if (away && steam && actor.creature.number == player_->target) {
+                met = &actor;
+                break;
+            }
             if (away && *away < nearest) {
                 nearest = *away;
                 met = &actor;
@@ -1160,6 +1210,9 @@ void Simulation::land(const PlayerLanding& landing) {
     }
     if (met == nullptr) {
         return;
+    }
+    if (steam) {
+        player_->target = met->creature.number;
     }
     const auto attacker = rules::with_style(
         combat_rules_->attacker(character, *items_, held, landing.style, landing.second), landing.bonus);

@@ -548,6 +548,62 @@ TEST_CASE("a magic weapon shoots its spell in the hand of the player and of a cr
     CHECK(other.comes_true(3.0F, [&] { return other.character.hit_points < 100000; }));
 }
 
+TEST_CASE("a magic weapon of the Steam version shoots at the target only, and that of the Collector's Edition at the foe "
+          "ahead") {
+    for (const bool steam : {false, true}) {
+        for (const bool has_a_target : {false, true}) {
+            CAPTURE(steam);
+            CAPTURE(has_a_target);
+            Battle battle(steam);
+            battle.add(start + Vec3{3000.0F, 0.0F, 4000.0F}, first, monster, {.speed = 0, .strike = 0});
+            battle.character.carried = {{.item = Battle::wand, .worn = true}};
+            battle.character.ranged_in_hand = true;
+            battle.live(frame);
+            REQUIRE(battle.simulation->player()->foe() == first);
+            if (has_a_target) {
+                battle.simulation->player()->target = first;
+            }
+            const auto before = battle.hit_points_of(first);
+            battle.simulation->set_steering({.strikes = true});
+            CHECK(battle.comes_true(3.0F, [&] { return battle.hit_points_of(first) < before; }) ==
+                  (!steam || has_a_target));
+        }
+    }
+}
+
+TEST_CASE("a spell that the player casts at the foe ahead makes it the target of the Steam version") {
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        Battle battle(steam);
+        battle.add(start + ahead, first, monster, {.speed = 0, .strike = 0});
+        battle.character.carried = {{.item = Battle::scroll}};
+        battle.live(0.5F);
+        REQUIRE((battle.simulation->target() != nullptr) == !steam);
+        REQUIRE(battle.simulation->cast(0) == Refusal::None);
+        CHECK(battle.simulation->target() != nullptr);
+        battle.simulation->player()->movement.face(512.0F);
+        battle.live(frame);
+        CHECK((battle.simulation->target() != nullptr) == steam);
+    }
+}
+
+TEST_CASE("the player of the Steam version loses its target when it kills another creature, and not when somebody else "
+          "does") {
+    for (const bool by_the_player : {false, true}) {
+        CAPTURE(by_the_player);
+        Battle battle(true);
+        battle.add(start + ahead, first, monster, {.hit_points = 1, .speed = 0, .strike = 0});
+        battle.add(start - ahead, second, monster, {.speed = 0, .strike = 0});
+        battle.add(start - ahead - ahead, third, monster, {.body_type = 2, .speed = 0, .strike = 0});
+        battle.simulation->player()->target = second;
+        battle.live(frame);
+        REQUIRE(battle.simulation->target() != nullptr);
+        battle.apply_spell(spell::magic_missile, by_the_player ? me : third, first);
+        REQUIRE(battle.actor(first).life.dead());
+        CHECK((battle.simulation->target() == nullptr) == by_the_player);
+    }
+}
+
 TEST_CASE("a magic weapon shoots at the foe of a creature that has just healed another, and in the Steam version keeps "
           "the creature from staggering") {
     for (const bool steam : {false, true}) {

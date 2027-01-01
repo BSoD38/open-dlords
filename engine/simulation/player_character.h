@@ -73,7 +73,7 @@ public:
     level::Creature drawn() const;
     std::optional<std::string_view> holds_on_with() const;
     Target as_a_target() const {
-        return {movement.feet(), movement.body(), character, swings_ && until_ready_ > 0.0F, foe_};
+        return {movement.feet(), movement.body(), character, swings_ && until_ready_ > 0.0F, target};
     }
     // It loses hit points and staggers by the rules of a release, or dies when none are left. A player without a
     // character loses none. `from_a_big_body_type`: the attacker's body type is one of
@@ -103,8 +103,8 @@ public:
     std::optional<std::uint8_t> take_held_combo_state() { return std::exchange(held_combo_state_, std::nullopt); }
     // Swings once to break the prop with this number, if it can attack.
     void strike_at(std::uint32_t prop);
-    // Shoots or throws, if it can attack. `wait` is the minimum delay after the shot, in seconds.
-    void shoot(const rules::Shot& shot, float wait);
+    // Shoots or throws, and returns false if it cannot attack. `wait` is the minimum delay after the shot, in seconds.
+    bool shoot(const rules::Shot& shot, float wait);
     // Whether its missile leaves its hand in this update. Returned once.
     bool take_shot() { return std::exchange(shot_leaves_, false); }
     // Whether it can use an item (1.5C `0048ed70`): it is well, its guard is down and no delay is left.
@@ -145,6 +145,10 @@ public:
         foe_ = foe;
         holds_bow_ = holds_bow;
     }
+    // Its target, or without one the foe ahead.
+    std::optional<std::uint32_t> foe() const { return target ? target : foe_; }
+    // Steam version: whether it is well enough to keep a target.
+    bool can_have_a_target() const { return !dead() && !rules::is_helpless(status_effects()); }
     // The next hit of its attacks that has landed and was not taken yet.
     std::optional<PlayerLanding> take_hit();
     // The weapon stance that its animations and swings belong to.
@@ -153,6 +157,9 @@ public:
 
     PlayerMovement movement;
     Crushing crushing;
+    // The number of the creature that its attacks, shots and spells go at. In the Collector's Edition that is always
+    // the foe ahead. In the Steam version it lasts: see `Simulation::target`.
+    std::optional<std::uint32_t> target;
     // Its character sheet, which has to outlive it. Null for a player that the scripts store nothing about.
     data::Character* character = nullptr;
     // See `rules::CombatRules::natural_healing`. Both versions empty it when a segment is loaded.

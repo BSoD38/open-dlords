@@ -294,6 +294,12 @@ public:
     // The player casts the spell of an item that it carries. When the result is not `None`, no cast begins: see
     // `rules::SpellBook::cast`.
     rules::Refusal cast(std::size_t place);
+    // Whom the player has as its target, or null. Its `life.behaviour()` says whether it is an enemy or an ally. In the
+    // Steam version the target lasts while it is within 32,768 units and in sight, whatever its angle. In the
+    // Collector's Edition it is the foe ahead.
+    const Actor* target() const;
+    // Steam version only. Returns whether there was a target.
+    bool clear_target();
     // Ends the casts and the flying spells, when the player leaves the level.
     void end_casts();
     // The spell with this number works as the player or the creature with the number `caster` cast it, or nobody. It
@@ -506,11 +512,13 @@ private:
     // Whoever killed it.
     void update_kill_quests(const Actor& dead);
     data::Character* character_of_the_player() const { return player_ ? player_->character : nullptr; }
-    // The number of the creature that the player faces as its foe, among those within `reach` world units.
+    // The number of the creature that the player faces as its foe, among those within `reach` world units. In the Steam
+    // version the target goes first, whatever its angle.
     std::optional<std::uint32_t> foe_ahead(float reach) const;
+    void clear_target_after_a_kill(Combatant by, const Actor& struck);
     // The missile of a creature leaves its hand, towards `target` (1.5C `0044ae80`, Steam `0045d0a0`).
     void fire_missile(std::size_t shooter, const std::optional<Target>& target);
-    // The same for the player: at the foe ahead, or without one where the player looks.
+    // The same for the player: at its target or the foe ahead, or without one where the player looks.
     void fire_player_missile();
     // A missile starts at `from`, aimed at `to`. Beyond 2,048 world units the aim strays, less for a higher
     // `steadiness`: twice a player's skill, or a creature's level + 2.

@@ -82,7 +82,8 @@ int usage() {
                  "strikes at what is ahead and its right one raises the guard. F opens and shuts the\n"
                  "doors of a level. F5 saves the game and F9 goes back to where the character was saved, or\n"
                  "shows the saved games of all characters if it has none. L shows the quests and I what the\n"
-                 "player carries. Escape shuts a window or ends a conversation before it leaves.\n\n"
+                 "player carries. Escape shuts a window, ends a conversation or, in the Steam release,\n"
+                 "clears the target before it leaves.\n\n"
                  "settings.json also has the fixes, each off until it is set to true: run_diagonally has\n"
                  "forward and a sideways key together run at 45 degrees, as in the Steam release, and\n"
                  "tilt_under_water has the body lean to where the player looks also while it hovers and\n"
@@ -329,6 +330,10 @@ int play(const Options& options) {
                         ui.choose_a_save(saved_games(saves, report));
                     }
                 });
+                break;
+            case Controls::Command::Menu:
+                // Steam `00453d80`
+                running = play.clear_target() && running;
                 break;
             case Controls::Command::Leave:
                 running = false;

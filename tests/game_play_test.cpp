@@ -384,7 +384,7 @@ TEST_CASE("a jump is asked for once, a player always runs, and a key does what t
     CHECK(controls.handle(key(SDL_SCANCODE_F, true)) == Controls::Command::Doors);
     CHECK(controls.handle(key(SDL_SCANCODE_F, true, true)) == Controls::Command::None);
     CHECK(controls.handle(key(SDL_SCANCODE_Q, true)) == Controls::Command::SwapWeapon);
-    CHECK(controls.handle(key(SDL_SCANCODE_ESCAPE, true)) == Controls::Command::Leave);
+    CHECK(controls.handle(key(SDL_SCANCODE_ESCAPE, true)) == Controls::Command::Menu);
     CHECK(controls.handle(key(SDL_SCANCODE_F5, true)) == Controls::Command::Save);
     CHECK(controls.handle(key(SDL_SCANCODE_F9, true)) == Controls::Command::Load);
     controls.handle(key(SDL_SCANCODE_DELETE, true));
@@ -399,7 +399,7 @@ TEST_CASE("a jump is asked for once, a player always runs, and a key does what t
     settings.keys["menu"] = {"F9"};
     settings.keys["back"] = {"Q"};
     Controls others(settings);
-    CHECK(others.handle(key(SDL_SCANCODE_F9, true)) == Controls::Command::Leave);
+    CHECK(others.handle(key(SDL_SCANCODE_F9, true)) == Controls::Command::Menu);
     CHECK(others.handle(key(SDL_SCANCODE_E, true)) == Controls::Command::Use);
     CHECK(others.handle(key(SDL_SCANCODE_LSHIFT, true)) == Controls::Command::None);
     CHECK(others.handle(key(SDL_SCANCODE_Q, true)) == Controls::Command::None);
@@ -2932,7 +2932,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player with a bow in hand stan
             const auto* base = play->player().playing().find(model::Playback::Role::Base);
             stood = base != nullptr && base->number == simulation::creature_stance::fighting_with_bow;
         }
-        CHECK(play->player().as_a_target().foe.has_value());
+        CHECK(play->player().foe().has_value());
     }
 }
 

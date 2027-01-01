@@ -408,6 +408,8 @@ void Play::teleport_player(const SceneEvents::Teleport& teleport) {
             }
         }
         leave_statuses_behind();
+        // A level that the player has been on before keeps the target that it had there.
+        simulation().clear_target();
     }
     stand({teleport.position, heading}, teleport.onto_the_ground);
 }
@@ -616,7 +618,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
             face_the_view();
         }
     }
-    // 1.5C `00443af0`: with no enemy ahead, the attack goes to a breakable prop there.
+    // With no enemy ahead (1.5C `00443af0`) or no target (Steam `0044bf70`), the attack goes to a breakable prop there.
     if (steering.strikes && !player().as_a_target().foe) {
         const auto prop = simulation().what_is_ahead(player().movement.heading()).prop;
         if (prop && simulation().can_break(*prop)) {

@@ -389,7 +389,7 @@ block button `block`, and the change of weapons `swap_weapon`. It has these besi
 | L, I, B | Open and shut the list of quests, of what the character carries, and of [its spells](#the-windows) |
 | R | Casts the spell that it cast last (`cast` in the settings) |
 | F1 | Opens and shuts [the window of the settings](#the-windows) |
-| Escape | Shuts a window or ends a conversation, and leaves when there is none |
+| Escape | Shuts a window or ends a conversation, clears [the target](ui-hud.md#who-is-the-target) in Steam, and leaves when there is none |
 
 ### The windows
 

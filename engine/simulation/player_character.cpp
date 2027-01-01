@@ -444,15 +444,16 @@ void PlayerCharacter::strike_at(std::uint32_t prop) {
 }
 
 // A stagger does not stop a missile that is about to leave, as for a creature.
-void PlayerCharacter::shoot(const rules::Shot& shot, float wait) {
+bool PlayerCharacter::shoot(const rules::Shot& shot, float wait) {
     if (!gets_ready_to_strike()) {
-        return;
+        return false;
     }
     starts_action_ = Start{shot.action};
     swings_ = false;
     combo_state_ = 0;
     until_ready_ = std::max(wait, shot.leaves);
     until_shot_ = shot.leaves;
+    return true;
 }
 
 void PlayerCharacter::use_item(float seconds) {

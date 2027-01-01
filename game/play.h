@@ -111,6 +111,8 @@ public:
     // Makes the player use that: it works a prop, picks up an item, speaks to an NPC or searches a corpse. Using the
     // corpse again while searching it takes everything.
     void use_what_is_ahead();
+    // See `Simulation::clear_target`.
+    bool clear_target() { return simulation().clear_target(); }
     // Opens or closes every door of the level.
     void move_doors();
     const Talk* talk() const { return talk_ ? &*talk_ : nullptr; }

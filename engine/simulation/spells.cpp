@@ -55,8 +55,8 @@ rules::CasterState Simulation::state_of_the_caster() const {
     }
     const auto& on = player_->character->status_effects;
     const auto player = player_->as_a_target();
-    const auto target =
-        std::ranges::find(actors_, player.foe, [](const Actor& actor) { return std::optional(actor.creature.number); });
+    const auto target = std::ranges::find_if(
+        actors_, [&](const Actor& actor) { return actor.creature.number == player_->foe(); });
     const bool has_a_target = target != actors_.end();
     return {.held = rules::is_helpless(on),
             .silenced = on.has(Condition::Silenced),
@@ -84,6 +84,8 @@ rules::Refusal Simulation::cast(std::size_t place) {
     if (const auto refusal = spell_book_->cast(character, place, now, random_); refusal != rules::Refusal::None) {
         return refusal;
     }
+    // Steam `004b3ab0`. In the Collector's Edition the two are always the same.
+    player_->target = player_->foe();
     const auto& on = character.status_effects;
     const bool steam = combat_rules_->is_steam_version();
     const auto& effect = spell_rules_->effect(spell->number);

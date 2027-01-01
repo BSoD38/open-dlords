@@ -102,6 +102,9 @@ std::optional<rules::AttackResult> Simulation::resolve(const Attack& attack, con
                                    side(attack.by).number);
     if (result) {
         result->lost = before - target.hit_points();
+        if (result->lost > 0) {
+            clear_target_after_a_kill(attack.by, target);
+        }
     }
     return result;
 }
@@ -222,6 +225,9 @@ int Simulation::hurt(Combatant on, std::int32_t damage, std::optional<Combatant>
     int lost = 0;
     if (on.actor != nullptr) {
         lost = on.actor->be_hurt(damage, by && by->actor == nullptr, felt, bleeds);
+        if (by && lost > 0) {
+            clear_target_after_a_kill(*by, *on.actor);
+        }
     } else if (damage > 0) {
         lost = player_->lose(damage, *combat_rules_, felt);
         if (lost > 0 && bleeds) {

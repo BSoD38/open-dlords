@@ -164,7 +164,7 @@ Controls::Command Controls::handle(const SDL_Event& event) {
         next_.zoom -= 1.0F;
         return Command::None;
     case Action::Menu:
-        return Command::Leave;
+        return Command::Menu;
     case Action::QuickSave:
         return Command::Save;
     case Action::QuickLoad:

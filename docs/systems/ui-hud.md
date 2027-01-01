@@ -130,12 +130,14 @@ The target (`03412cbc`) is a creature by its number, −1 for none.
 | | How | Where |
 |---|---|---|
 | Set | An attack in melee reaches a creature, before the roll of the hit | `0042b0d0` |
-| | A shot or a throw, at the foe ahead | `004383c0` at `004384fb`, bow at `00438066` |
-| | The use key on a living creature | `00453920` |
+| | A shot or a throw starts with a foe ahead in the range of the weapon | `004383c0` at `004384fb`, bow at `00438066` |
+| | The player casts from the bar with a foe ahead and no target | `00453d80` at `00455fe3`, `004b3ab0` |
 | | A click on a creature while the pointer is free | `00453d80` |
-| | The key `target_cycle`: the next foe of a list | `0044b340`, list by `004aa280` |
-| Kept | In every frame while it is still a foe: alive, not hidden, hostile, not an ally summoned by the player, within 32,768 and in sight. Its angle does not matter | `0044b450`, `004a9e60`, `004a9480` |
-| Cleared | It is no foe any more. So an NPC that is not provoked is let go of in the next frame, and has its frame through the conversation | `0044b450` |
+| | The key [`target_cycle`](../formats/configuration.md): the next foe of a list | `0044b340`, list by `004aa280` |
+| Kept | In every frame while it is alive, not hidden, hostile, within 32,768 and in sight. Its angle does not matter, and an ally of the player stays one | `0044b450`, `004a9e60`, `004a9480` |
+| Cleared | It is no foe any more. The foe ahead does not take its place | `0044b450` |
+| | The player is dead, held, of stone or charmed | `004a9e60` |
+| | The player kills a creature, whichever it is | `00427eb0` |
 | | Escape, which then opens no menu | `00453d80`, by `007d1904` |
 | | A click on the frame of the player | `00453d80` |
 | | The creature is gone, or the player changes segment | `0044b950`, `00452730` |
@@ -143,7 +145,23 @@ The target (`03412cbc`) is a creature by its number, −1 for none.
 - **Hostile** is a creature that has no NPC record, or one that is provoked.
 - **The foe ahead**, when there is no target, is the one with the smallest sum of distance and
   angle, no more than 192 to either side of where the player looks.
-- **A target serves the attacks too**: the player aims at it, and a click on an action needs it.
+- **What goes at the target**:
+  - an attack in melee, if the target is in reach of the weapon and ahead, else at whom it meets
+    (`0041dc40`);
+  - a shot and a throw, however far away it is when the missile leaves (`0045d0a0`), or without a
+    target where the player looks;
+  - a weapon that shoots magic, which without a target shoots where the player looks even with a
+    foe ahead (`00437a40`);
+  - a spell, or without a target at the foe ahead.
+- **A breakable prop** is struck at while there is no target, even with a foe ahead (`0044bf70`).
+- **The list of the key** has the 12 nearest foes, by the distance alone, of those within 192 to
+  either side, 32,768 away and in sight. The key goes from the target to the next, from the last
+  to the first, and without a target in the list to the first. With an empty list nothing changes.
+- **The use key** on a living creature sets it too (`00453920`), but an NPC that is not provoked is
+  let go of in the same frame, before anything is drawn. Its frame in a conversation or a shop is
+  drawn by those screens, and it is not the target.
+- **Escape** closes a searched corpse, a shop, a conversation and a window first, each with a press
+  of its own. Then it clears the target, and only then it opens the menu.
 - **Saved games**: nothing was seen that saves it, and it would be checked anew in the first
   frame.
 
@@ -318,7 +336,7 @@ arrow of the player and the dots of the others on the minimap (steam `00477930`,
 [The compass](ui.md#the-compass) shows in a game of the Collector's Edition, and in one of Steam for
 who asks. The names of the passages are
 [imported](../formats/scene-tables.md#the-names-of-passages). Of the rest of this page only [the
-pointer](#the-pointer-here) is built.
+pointer](#the-pointer-here) and the rules of [the target](#the-target-here) are built.
 
 `Play::what_is_ahead` says what the use key takes now, for the heading that the use gives the
 player. `Simulation::what_is_ahead` chooses it by [the rules of the
@@ -329,6 +347,17 @@ game](scene-logic.md#using-a-prop). Three things are not as there:
 - The line to an item with an emitter goes to its usual height, not by its bounding sphere.
 - Whether a corpse is there to search goes by the [rules of the loot](treasure.md), which a
   player can choose apart from the version.
+
+### The target here
+
+`Simulation::target` is the creature that the player has as its target, or null. Its `life` says
+whether it is an ally, and its state has its hit points. In a game of the Collector's Edition it is
+the foe ahead. Nothing draws it yet, and no click sets or clears it.
+
+Escape leaves the game when there is no target to clear, as there is no menu yet.
+
+Not as in the game: it picks whom a swing may meet as the swing starts, and prefers that one as the
+attack lands (`004389d0`, `0042b0d0`). Here only the target is preferred.
 
 ### The pointer here
 

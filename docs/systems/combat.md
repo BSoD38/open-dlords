@@ -276,7 +276,9 @@ When it lands the game looks anew for whom it meets (`00417e90`). Its reach is 0
 item, and what the attacker's radius is above 512, up to the edge of the target, in a cone of
 51 degrees to each side of where the attacker faces: 144 units of angle. The two must be no
 farther apart in height than the reach, with nothing between them. Of several it meets the
-one with the least distance and twice the angle.
+one with the least distance and twice the angle. In the Steam release [the
+target](ui-hud.md#who-is-the-target) of a player goes first (`0041dc40`), and whom the attack
+meets becomes its target.
 
 An NPC with a script [is told of the attack](npc-scripts.md#who-is-told-of-an-attack)
 before anything is rolled, and one with `bflag` 2 is not struck at all. One that cannot be
@@ -741,10 +743,11 @@ pack. A bow shoots the arrow that its record names for as long as it is held. A 
 throw is in the hand again after 1.0 s, and the one that flew lies where the world stopped it.
 
 **The target** is the foe ahead. The Collector's Edition takes the one that [the stance of a
-fight](#an-attack) goes by, within 24,576 units (`00494910`); the Steam release looks as far
-as the weapon in the hand carries (`004a9e60`). With nobody there the missile flies in the
-direction the player faces, 32 units of angle above where it looks, and nothing throws its
-aim off.
+fight](#an-attack) goes by, within 24,576 units (`00494910`), as the missile leaves. In the Steam
+release it is [the target that the player has](ui-hud.md#who-is-the-target). When a shot starts
+without a target within the range of the weapon in the hand, the foe ahead within that range
+becomes the target (`004a9e60`). With nobody there the missile flies in the direction the player
+faces, 32 units of angle above where it looks, and nothing throws its aim off.
 
 A player needs no clear line. Its k for [the aim](#a-missile) is twice its skill with the item
 that flies.
@@ -1336,8 +1339,8 @@ What counts so far:
   air.
 - **The bow and the weapon to throw of the player character.** An attack with either in the
   hand shoots or throws in the times above (`odl::rules::shot_of_a_player`,
-  `odl::rules::CombatRules::shot_delay`), at the foe ahead by the rule of each release or
-  where the player looks, and uses nothing up (`odl::rules::missile_in_hand`). The missile
+  `odl::rules::CombatRules::shot_delay`), at the foe ahead or the target by the rule of each release
+  or where the player looks, and uses nothing up (`odl::rules::missile_in_hand`). The missile
   lands on the first creature in its way by the roll of a missile, with the range and the aim
   of the player's skill, and one that misses flies on past that creature and sinks. The
   missile of a creature lands the same way on another creature. A weapon that was thrown lies

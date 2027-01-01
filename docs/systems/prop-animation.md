@@ -142,8 +142,9 @@ An attack does not look for props. The game takes what the player could
 the player strike at it:
 
 - the key that uses what is ahead (`00443640`, Steam `00453920`);
-- the action button, while the player has nobody to fight ahead (`00443af0`, `00443aa0`,
-  Steam `0044bf70`, `0044bde0`). With a foe ahead it strikes at that one as ever.
+- the action button, while the player has nobody to fight ahead (`00443af0`, `00443aa0`), in
+  Steam while it has no [target](ui-hud.md#who-is-the-target) (`0044bf70`, `0044bde0`). Else it
+  strikes at that one as ever.
 
 A trap on the prop would come first, but no prop that breaks has one in either release. The
 player then plays action 10 over what it does and cannot act again for 0.5 seconds
