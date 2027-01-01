@@ -377,6 +377,10 @@ void to_json(Json& json, const Character& character) {
         }
     }
     json["ranged_in_hand"] = character.ranged_in_hand;
+    if (character.ready_spell != 0) {
+        json["ready_spell"] = character.ready_spell;
+        json["spell_is_ready"] = character.spell_is_ready;
+    }
     auto& quests = json["quests"] = Json::array();
     for (std::size_t quest = 0; quest < character.quests.size(); ++quest) {
         if (character.quests[quest] != 0) {
@@ -430,6 +434,8 @@ void from_json(const Json& json, Character& character) {
             number_in(slot, "item");
     }
     character.ranged_in_hand = json.value("ranged_in_hand", false);
+    character.ready_spell = number_in(json, "ready_spell");
+    character.spell_is_ready = json.value("spell_is_ready", false);
     for (const auto& quest : json.at("quests")) {
         quest.at("value").get_to(character.quests[one_of(quest.at("quest"), Character::quest_count, "quest")]);
     }

@@ -390,7 +390,7 @@ rules::Refusal Play::use_or_cast(std::size_t place) {
                                                    back_to_the_weapon.end();
         const auto refusal = cast(place);
         if (refusal == rules::Refusal::None && puts_the_ready_spell_away) {
-            spell_is_ready_ = false;
+            character_.spell_is_ready = false;
         }
         return refusal;
     }
@@ -423,13 +423,13 @@ rules::Refusal Play::make_ready(std::size_t place) {
     if (now.silenced && rules::school_of(game_.tables.items.item(static_cast<std::size_t>(number)))) {
         return rules::Refusal::Silenced;
     }
-    ready_spell_ = number;
-    spell_is_ready_ = true;
+    character_.ready_spell = number;
+    character_.spell_is_ready = true;
     return rules::Refusal::None;
 }
 
 std::optional<std::size_t> Play::place_of_ready_spell() const {
-    return rules::place_of_quick_item(character_, ready_spell_, game_.tables.items, steam_version_);
+    return rules::place_of_quick_item(character_, character_.ready_spell, game_.tables.items, steam_version_);
 }
 
 // 1.5C `00443e00`.
@@ -437,7 +437,7 @@ void Play::toggle_ready_spell() {
     if (steam_version_) {
         return;
     }
-    if (spell_is_ready_) {
+    if (character_.spell_is_ready) {
         swaps_weapons_ = true;
         return;
     }
@@ -668,8 +668,6 @@ void Play::load(const data::Save& save) {
     hour_ = save.hour;
     swaps_weapons_ = false;
     pressed_item_ = 0;
-    ready_spell_ = 0;
-    spell_is_ready_ = false;
     casts_ready_spell_ = false;
     spoken_lines_.silence();
     said_.clear();
@@ -761,13 +759,13 @@ void Play::advance(float seconds, const Controls::Input& input) {
             steering.strikes = false;
         }
     }
-    if (steering.strikes && spell_is_ready_) {
+    if (steering.strikes && character_.spell_is_ready) {
         casts_ready_spell_ = true;
         steering.strikes = false;
     }
     // 1.5C `00419060`.
     if (swaps_weapons_ && player().can_use_items()) {
-        if (!std::exchange(spell_is_ready_, false)) {
+        if (!std::exchange(character_.spell_is_ready, false)) {
             inventory_.swap_weapons(character_);
         }
         swaps_weapons_ = false;

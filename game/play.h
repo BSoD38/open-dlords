@@ -236,7 +236,7 @@ public:
     // Casts the spell of an item, or uses an item without one. In the Collector's Edition a spell that attacks becomes
     // ready instead, and the strikes of the player cast it until `toggle_ready_spell` or `swap_weapons` puts it away.
     odl::rules::Refusal use_or_cast(std::size_t place);
-    bool has_a_ready_spell() const { return spell_is_ready_; }
+    bool has_a_ready_spell() const { return character_.spell_is_ready; }
     // The place in `Character::carried` of the spell that is ready or was ready last.
     std::optional<std::size_t> place_of_ready_spell() const;
     // Puts the spell that is ready away, or makes one ready: the last one, or else the first on a quick slot.
@@ -402,11 +402,8 @@ private:
     void set_up(odl::simulation::Simulation& simulation);
     bool swaps_weapons_ = false;
     odl::rules::Refusal make_ready(std::size_t place);
-    // By the numbers of their items, 0 for none: what the pressed quick slot holds, and the spell that is ready or was
-    // ready last.
+    // The number of the item that the pressed quick slot holds, 0 for none.
     std::int32_t pressed_item_ = 0;
-    std::int32_t ready_spell_ = 0;
-    bool spell_is_ready_ = false;
     bool casts_ready_spell_ = false;
     bool behind_a_page_ = false;
     // The item whose spell was cast last. 0 for none.

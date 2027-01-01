@@ -98,6 +98,8 @@ Character some_character() {
     character.repair_fatigue = {30, 1.25F};
     character.mana_clock = 0.25F;
     character.ranged_in_hand = true;
+    character.ready_spell = 237;
+    character.spell_is_ready = true;
     character.quests[82] = 2;
     character.quests[255] = -1;
     character.dialogue_states[37] = {0x80000002, {{"Letter", true}, {"Fargrove", false}}};

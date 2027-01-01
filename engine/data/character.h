@@ -158,6 +158,9 @@ struct Character {
     std::array<std::int32_t, quick_slot_count> quick_slots{};
     // Whether the worn ranged weapon is in hand instead of the melee weapon.
     bool ranged_in_hand = false;
+    // Collector's Edition only: the number of the item whose spell is ready, or was ready last. 0 for none.
+    std::int32_t ready_spell = 0;
+    bool spell_is_ready = false;
     std::array<std::int8_t, quest_count> quests{};
     // By script number.
     std::map<std::int32_t, DialogueState> dialogue_states;

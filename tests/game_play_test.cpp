@@ -5280,6 +5280,11 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
             CHECK(play->player().can_use_items());
             CHECK(spent.carried.front().spent == 0);
             CHECK(light_of_the_panel() > light_in_play);
+            const auto with_a_ready_spell = play->save();
+            play->load(ready);
+            CHECK(!play->has_a_ready_spell());
+            play->load(with_a_ready_spell);
+            CHECK(play->has_a_ready_spell());
             strike();
         }
         CHECK(!play->player().can_use_items());

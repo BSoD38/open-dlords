@@ -385,8 +385,9 @@ attack button in the meantime is lost.
 
 What differs from the game:
 
-- A saved game of this engine does not keep which spell was ready, and that of the original is not read. After loading,
-  no spell is ready.
+- The spell that is ready comes back with [a saved game of this
+  engine](../../formats/engine-saves.md#the-character-of-a-player), as in the game. It is not read from a saved game of
+  the original: then no spell is ready.
 - R casts the last spell again, at once, and the plain window of the spells casts at once too. Neither is in the game.
 - The plain window of what is carried cannot put an item on a key.
 - There is no page of the camp yet, which shows the panel too.
