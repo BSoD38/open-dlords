@@ -10,7 +10,7 @@ and which action plays which track.
 
 Each body type has 12 **tracks**, and a track has up to 8 **cues**. A cue is a sound, the frame of the
 animation at which it plays, at 30 frames to the second, and whether it raises dust: not at all (0), a
-puff (1) or a large one (2). The sound is a number in [`MONSOUND.DAT`](data-tables.md#monsounddat).
+puff (1) or a large one (2). The sound is a number in [`MONSOUND.DAT`](data-tables.md#sound-list-monsounddat).
 
 The two versions have the same table. 46 body types have sounds, and the others are silent.
 

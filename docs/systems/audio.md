@@ -373,7 +373,7 @@ sound stays with it (category 1). "At" a place means category 4.
 
 | What happens | Cue | Where | 1.5C | Steam |
 |---|---|---|---|---|
-| An [emitter](effects/carried-emitters.md#asking-for-one) appears on a hand or along a weapon: a cast, lit claws, a strike effect, or status 21 or 22 | 17 | On the creature | `004213aa`, `004321b5`, `0043237a` | `00424608`, `0043eb6b`, `0043ed4c` |
+| An [emitter](effects/carried-emitters.md#asking-for-an-emitter) appears on a hand or along a weapon: a cast, lit claws, a strike effect, or status 21 or 22 | 17 | On the creature | `004213aa`, `004321b5`, `0043237a` | `00424608`, `0043eb6b`, `0043ed4c` |
 | The missile of a spell leaves | see below | At ¾ of the caster's height | `00421310` | `00424440` |
 | A spell works without a missile | see below | | `00423dff`, `00424a7a` | `00424440` |
 | A [magic weapon](effects/launching.md) shoots | see below | At ¾ of the shooter's height | `0042bd10` | `00437a40` |
