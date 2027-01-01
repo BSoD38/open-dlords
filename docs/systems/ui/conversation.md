@@ -276,17 +276,22 @@ have the art of the Collector's Edition, but the Collector's Edition does not ha
 ## What this engine does
 
 `odl::simulation::NpcScript` has the topics, in the order of the game and with the kind of each, the replies, and the
-lines with who said them. `Play::Talk` has what the window shows, and `SpokenLines` which remark is shown and for how
-long. The window is a plain one with the text, the topics and the replies, and a remark is a plain text over the head of
-its speaker. Differences from the game:
+lines with who said them. `Play::Talk` has the topics and the replies of the window, `Play::said` what was said, and
+`SpokenLines` which remark is shown and for how long. The window is a plain one with the text, the topics and the
+replies, and a remark is a plain text over the head of its speaker.
+
+[The group of rules `conversation`](../rulesets.md) decides whether the player can walk during a conversation, what
+walking away or using somebody does, and which reply is picked when the conversation is closed at a question. Either
+window works with the rules of either version. Under the rules of Steam the keys still control the player, the
+conversation ends [as it does there](#walking-away-in-steam), and using the same NPC again ends it without beginning
+another.
+
+Differences from the game:
 
 - The lines of `setpcdata` do not appear, as the instruction does nothing yet. An `@` does not begin a row.
 - The topics are buttons side by side, with no empty row among them, and the topics on offer look like the new ones.
-- A `msg` outside a conversation opens the window and waits for the player.
-- A remark disappears at the end of its recording or its time, without the extra 2,000 ms. A remark that is due during a
-  conversation is only heard.
-- The player stands still during a conversation under the rules of both versions, and closing at a question picks the
-  last reply.
+- Under the rules of Steam, opening a window does not end a conversation.
+- What was said is kept as 128 lines, not rows.
 
 ## Open points
 

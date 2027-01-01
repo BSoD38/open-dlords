@@ -34,13 +34,16 @@ public:
     // The recordings that begin with the last `advance`.
     std::span<const std::filesystem::path> started() const { return started_; }
 
-    // The line that is shown now. Null when there is none.
+    // The line that is shown now, for 2 seconds more than it takes unless another follows. Null when there is none.
     const Line* overhead() const;
     // How many lines over the head of a speaker are not over yet.
     std::size_t overhead_of(std::size_t speaker) const;
     // Takes back all but the last `count` of them. One that is being spoken is still heard to its end.
     void keep_overhead(std::size_t speaker, std::size_t count);
-    void clear_overhead() { overhead_.clear(); }
+    void clear_overhead() {
+        overhead_.clear();
+        over_.reset();
+    }
 
     // Cuts everybody off.
     void silence();
@@ -68,6 +71,8 @@ private:
 
     std::vector<Spoken> spoken_;
     std::deque<Shown> overhead_;
+    // The last line that is over, while it is still shown.
+    std::optional<Shown> over_;
     std::vector<std::filesystem::path> started_;
     std::size_t times_silenced_ = 0;
 };

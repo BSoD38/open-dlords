@@ -591,6 +591,7 @@ void Play::load(const data::Save& save) {
     swaps_weapons_ = false;
     pressed_quick_slot_.reset();
     spoken_lines_.silence();
+    said_.clear();
     character_ = std::move(character);
     bonus_points_.reset();
     if (stays) {
@@ -688,7 +689,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
     simulation().set_damage_stops_healing(input.damage_stops_healing);
     // The conversations of the Collector's Edition and the locks of both versions run as pages do (1.5C `0043e300`,
     // `0043f9c0`, Steam `004530d0`), but leave the random encounters alone.
-    simulation().hold_creatures(behind_a_page_ || lock_ || (talk_ && !steam_version_));
+    simulation().hold_creatures(behind_a_page_ || lock_ || (talk_ && !goes_by_steam(data::RuleGroup::Conversation)));
     simulation().pause_encounters(no_random_encounters_ || behind_a_page_);
     if (level_ != nullptr) {
         level_->advance(seconds, camera_position(), std::nullopt);
@@ -730,30 +731,27 @@ void Play::advance(float seconds, const Controls::Input& input) {
 }
 
 void Play::listen(float seconds) {
-    const auto was_talking = std::exchange(talking_, std::nullopt);
+    constexpr std::size_t max_said = 128;
+    talking_.reset();
+    talk_.reset();
     const auto actors = simulation().actors();
     for (std::size_t i = 0; i < actors.size(); ++i) {
         auto* script = actors[i].life.script();
         if (script == nullptr) {
             continue;
         }
+        const auto kind = actors[i].creature.kind;
         if (const auto quest = script->take_shown_quest()) {
             shown_quest_ = quest;
-        }
-        const bool talks = !talking_ && (script->talks() || script->waits_to_be_read());
-        if (talks && was_talking != i) {
-            talk_ = Talk{actors[i].creature.kind, {}, {}, {}, false};
         }
         for (auto& line : script->take_lines()) {
             using Kind = simulation::NpcScript::Line::Kind;
             if (line.kind == Kind::Cleared) {
-                if (talk_) {
-                    talk_->said.clear();
-                }
+                said_.clear();
                 continue;
             }
-            if (!line.overhead && talks) {
-                talk_->said.push_back(line);
+            if (!line.overhead) {
+                said_.push_back({line, kind});
             }
             if (line.kind != Kind::Npc) {
                 continue;
@@ -766,32 +764,30 @@ void Play::listen(float seconds) {
         while (script->overhead_lines() > spoken_lines_.overhead_of(i)) {
             script->end_overhead_line();
         }
-        if (talks) {
+        // 1.5C `0044d5c0`: the script goes on from a message at once, and waits at a question.
+        script->read_on();
+        if (!talking_ && script->in_a_talk()) {
             talking_ = i;
-            // 1.5C `0044d5c0`: in a conversation the script goes on from a message at once, and waits at a question.
-            const bool goes_on = script->talks() && script->replies().empty();
-            if (goes_on) {
-                script->read_on();
-            }
-            talk_->more_to_read = script->waits_to_be_read() && !goes_on;
-            talk_->replies.assign(script->replies().begin(), script->replies().end());
-            talk_->topics =
-                talk_->more_to_read ? std::vector<simulation::NpcScript::Topic>() : script->topics(character_);
+            talk_ = Talk{kind, script->topics(character_), {script->replies().begin(), script->replies().end()}};
         }
     }
-    if (!talking_) {
-        talk_.reset();
+    while (said_.size() > max_said) {
+        said_.pop_front();
     }
     spoken_lines_.advance(seconds, talking_.has_value());
+    // Steam `00453d80`.
+    if (talks_by_steam() &&
+        length(actors[*talking_].creature.position - player().movement.feet()) > talking()->talks_within()) {
+        end_talk();
+    }
+}
+
+bool Play::talks_by_steam() {
+    const auto* script = talking();
+    return script != nullptr && script->talks() && goes_by_steam(data::RuleGroup::Conversation);
 }
 
 simulation::NpcScript* Play::talking() { return talking_ ? simulation().actors()[*talking_].life.script() : nullptr; }
-
-void Play::read_on() {
-    if (auto* script = talking()) {
-        script->read_on();
-    }
-}
 
 void Play::ask(const std::string& topic) {
     if (auto* script = talking()) {
@@ -807,7 +803,7 @@ void Play::answer(std::size_t reply) {
 
 void Play::end_talk() {
     if (auto* script = talking()) {
-        script->leave();
+        script->leave(goes_by_steam(data::RuleGroup::Conversation));
     }
 }
 
@@ -901,7 +897,14 @@ void Play::use_what_is_ahead() {
     } else if (!creature) {
         return;
     } else if (auto& actor = simulation().actors()[*creature]; !actor.life.dead()) {
-        actor.life.script()->speak({.distance = 0.0F, .in_sight = true});
+        // Steam `00453920`: to use somebody ends the conversation, and begins no new one with the same character.
+        const bool ends_a_talk = talks_by_steam();
+        if (ends_a_talk) {
+            end_talk();
+        }
+        if (!ends_a_talk || talking_ != creature) {
+            actor.life.script()->speak({.distance = 0.0F, .in_sight = true});
+        }
     } else if (std::exchange(searched_, creature) == creature) {
         for (auto left = actor.holds.size(); left > 0; --left) {
             take_from_the_body(0);

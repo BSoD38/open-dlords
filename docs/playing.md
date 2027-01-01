@@ -64,7 +64,7 @@ Pause opens a window with the settings, while the game goes on. Every change app
 
 - fullscreen, the resolution and the volumes;
 - the fixes for [faults of the original](original-faults.md#fixed-with-a-setting), which are all off at first;
-- which version's [rules](systems/rulesets.md) to use for movement, encounters, locks and loot;
+- which version's [rules](systems/rulesets.md) to use for movement, encounters, locks, loot and conversations;
 - which look each [part of the interface](systems/ui/README.md#how-a-part-is-chosen) has, and whether the
   [compass](systems/ui/hud.md#the-compass-here) is shown.
 
@@ -81,7 +81,8 @@ list says otherwise. Behind some of them [the creatures stand still](systems/ui/
 - **Saved games** of all characters, with their level and when they were saved. Home opens it when your character has no quick
   save.
 - **Conversation.** Shows what was said, and your replies or the topics you can ask about. Topics you have asked
-  about are grey. Space or Enter continues.
+  about are grey. By the [rules](systems/rulesets.md) of Steam you can still move, and walking away ends the
+  conversation.
 - **Quests**, as [the version you play lists them](systems/ui/quests.md#which-quests-are-listed), with Steam's texts.
 - **What you carry.** The game shows [the pack or the bags](systems/ui/pages.md) of its version. The plain window lists everything with
   buttons to [use it or put it on](systems/inventory.md). At a lock or a trap you can also choose a lockpick there.

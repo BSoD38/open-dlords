@@ -8,6 +8,8 @@ namespace odl::simulation {
 namespace {
 
 constexpr std::size_t max_spoken = 32;
+// 1.5C `0044d5c0`, Steam `00460a00`.
+constexpr float shown_when_over = 2.0F;
 
 // 1.5C `004c6a50`, which counts the code of the text's colour as a letter.
 float reading_seconds(const std::string& text) {
@@ -52,15 +54,24 @@ void SpokenLines::advance(float seconds, bool in_a_conversation) {
     if (!overhead_.empty() && overhead_.front().seconds_left) {
         *overhead_.front().seconds_left -= seconds;
     }
+    if (over_ && (*over_->seconds_left -= seconds) <= 0.0F) {
+        over_.reset();
+    }
     while (!overhead_.empty()) {
         auto& [line, seconds_left] = overhead_.front();
         if (!seconds_left) {
             seconds_left = speak(line);
+            over_.reset();
         }
         if (*seconds_left > 0.0F && !in_a_conversation) {
             break;
         }
+        *seconds_left += shown_when_over;
+        over_ = std::move(overhead_.front());
         overhead_.pop_front();
+    }
+    if (in_a_conversation || (over_ && *over_->seconds_left <= 0.0F)) {
+        over_.reset();
     }
     started_.clear();
     for (auto& spoken : spoken_) {
@@ -72,7 +83,9 @@ void SpokenLines::advance(float seconds, bool in_a_conversation) {
 }
 
 const SpokenLines::Line* SpokenLines::overhead() const {
-    return !overhead_.empty() && overhead_.front().seconds_left ? &overhead_.front().line : nullptr;
+    return !overhead_.empty() && overhead_.front().seconds_left ? &overhead_.front().line
+           : over_                                              ? &over_->line
+                                                                : nullptr;
 }
 
 std::size_t SpokenLines::overhead_of(std::size_t speaker) const {
@@ -89,7 +102,7 @@ void SpokenLines::keep_overhead(std::size_t speaker, std::size_t count) {
 void SpokenLines::silence() {
     spoken_.clear();
     started_.clear();
-    overhead_.clear();
+    clear_overhead();
     ++times_silenced_;
 }
 

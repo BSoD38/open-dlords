@@ -345,12 +345,11 @@ belongs to a character: the items, the quest values, and for each NPC number the
 player without a `Character` has none of these, and nothing is kept of them.
 
 - `msg` and `outmsg` hand over a line and suspend until they are told that the line has been read. The game does that at
-  once in a conversation. Outside `talkmode` the script waits for the player, because the window of this engine does not
-  stay open as the window of the original does.
-- `blurbmsg` hands over a line to show over the head and suspends until it is told that the line is over.
+  once. Outside `talkmode` the line is heard and not seen, unless a question follows.
+- `blurbmsg` hands over a remark and suspends until it is told that the remark is over.
 - The text is in UTF-8 and has no `~` marks. Each word between two marks becomes a topic that the player knows for this
   NPC.
-- `cleardialog` empties the conversation.
+- `cleardialog` empties the conversation, and so does `talkmode` when it begins one.
 - While `talkmode` is on and `interrupt` is 0, the player is offered topics, in [the order of the
   game](ui/conversation.md#what-the-window-lists) and each with its kind: ready-made, new, or asked about. Asking about
   a topic runs `act-talk`, and ending the conversation runs `act-donetalk`. `clearlexiop` forgets the ready-made topics.
@@ -369,7 +368,8 @@ player without a `Character` has none of these, and nothing is kept of them.
 
 - `qa` and `priorityqa` hand over the question as a line, together with its replies. The script is suspended until the
   player has picked a reply; reading on is not an answer. The picked reply becomes a line of the player's, as a topic
-  that the player asks about does, and `onreply` goes by it. Leaving the conversation picks the last reply first.
+  that the player asks about does, and `onreply` goes by it. Leaving the conversation picks the last reply first, or [by
+  the rules of Steam](rulesets.md) the first one.
 - `givegold` and `takegold` move gold between the player's sheet and the NPC, which starts with the gold of its
   [record](../formats/tables/data-tables.md#npcs-d6npcdat). `gold` reads either of the two. Gold and items that are given or
   taken make [lines of the conversation](ui/conversation.md#what-a-line-says). The player is also told of an item that

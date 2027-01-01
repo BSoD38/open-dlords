@@ -602,8 +602,9 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
         } else if (key == SDL_SCANCODE_ESCAPE && searches_ && !talks_) {
             play.end_search();
             return true;
-        } else if (key == SDL_SCANCODE_ESCAPE) {
+        } else if (key == SDL_SCANCODE_ESCAPE && talks_) {
             play.end_talk();
+            return true;
         } else if (asked_for && windows_.toggle(asked_for->window, asked_for->page)) {
             if (asked_for->window == Role::Character && windows_.window() == Role::Character) {
                 sounds_.raised(play.open_character_page());
@@ -632,8 +633,7 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
 
 // 1.5C `00443e00`, Steam `00453d80`.
 void Ui::press_quick_slot(std::size_t slot, Play& play) const {
-    const bool talks = talks_ && !steam_version_;
-    if (!shows_a_page() && !at_a_lock_ && !talks && !ImGui::GetIO().WantTextInput) {
+    if (!shows_a_page() && !at_a_lock_ && !stands_in_a_talk_ && !ImGui::GetIO().WantTextInput) {
         play.press_quick_slot(slot);
     }
 }
@@ -664,6 +664,7 @@ void Ui::show(Play& play) {
     }
     const auto* talk = play.talk();
     talks_ = talk != nullptr;
+    stands_in_a_talk_ = talks_ && !play.goes_by_steam(data::RuleGroup::Conversation);
     if (plain(Role::OverheadTexts)) {
         show_overhead_texts(play);
     }
@@ -755,7 +756,8 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
     ImGui::SeparatorText("rules");
     const auto in_play = steam_version_ ? data::GameVersion::Steam : data::GameVersion::Collectors;
     constexpr std::array<const char*, data::rule_group_count> covered{
-        "speeds, jumps and rolls", "random encounters", "picking and bashing locks and traps", "what the dead leave"};
+        "speeds, jumps and rolls", "random encounters", "picking and bashing locks and traps", "what the dead leave",
+        "walking during one, and what ends it"};
     for (std::size_t i = 0; i < covered.size(); ++i) {
         choose_rules(static_cast<data::RuleGroup>(i), covered[i], edited.rules, in_play, has_both_versions_);
     }
@@ -935,17 +937,18 @@ void Ui::show_talk(const Play::Talk& talk, Play& play) {
 
     const auto rows_below = static_cast<float>(std::max<std::size_t>(talk.replies.size() + 1, 3));
     ImGui::BeginChild("said", {0.0F, -rows_below * ImGui::GetFrameHeightWithSpacing()}, ImGuiChildFlags_Borders);
-    for (const auto& line : talk.said) {
+    for (const auto& line : play.said()) {
         using Kind = simulation::NpcScript::Line::Kind;
         const auto text = text_of(line, name_of(items_, static_cast<std::uint32_t>(line.number)), strings_with_places_);
         if (line.kind == Kind::Npc || line.kind == Kind::Player) {
-            ImGui::TextWrapped("%s: %s", (line.kind == Kind::Npc ? name : play.character().name).c_str(), text.c_str());
+            const auto by = line.kind == Kind::Npc ? name_of(monsters_, line.npc_kind) : play.character().name;
+            ImGui::TextWrapped("%s: %s", by.c_str(), text.c_str());
         } else {
             ImGui::TextWrapped("^ %s ^", text.c_str());
         }
         ImGui::Spacing();
     }
-    if (std::exchange(lines_shown_, talk.said.size()) != talk.said.size()) {
+    if (std::exchange(lines_shown_, play.said().size()) != play.said().size()) {
         ImGui::SetScrollHereY(1.0F);
     }
     ImGui::EndChild();
@@ -957,11 +960,6 @@ void Ui::show_talk(const Play::Talk& talk, Play& play) {
                 play.answer(i);
             }
             ImGui::PopID();
-        }
-    } else if (talk.more_to_read) {
-        if (ImGui::Button("Continue") || ImGui::IsKeyPressed(ImGuiKey_Space, false) ||
-            ImGui::IsKeyPressed(ImGuiKey_Enter, false)) {
-            play.read_on();
         }
     } else {
         const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;

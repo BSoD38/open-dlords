@@ -94,7 +94,13 @@ TEST_CASE("speech: the lines over heads take turns, for as long as they are spok
     CHECK(lines.overhead_of(1) == 1);
     CHECK(started_after(lines, 2.9F).empty());
     CHECK(started_after(lines, 0.2F) == Files{"three"});
+    // The last one is over, and is shown for 2 seconds more.
     CHECK(started_after(lines, 1.0F).empty());
+    CHECK(lines.overhead_of(1) == 0);
+    CHECK(started_after(lines, 1.9F).empty());
+    REQUIRE(lines.overhead() != nullptr);
+    CHECK(lines.overhead()->speaker == 1);
+    CHECK(started_after(lines, 0.2F).empty());
     CHECK(lines.overhead() == nullptr);
 
     SUBCASE("a line that is taken back is still heard to its end") {

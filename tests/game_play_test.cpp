@@ -960,8 +960,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         go_near(start);
         speak_to(37);
         REQUIRE(play->talk() != nullptr);
-        CHECK(play->talk()->said.size() == 1);
-        CHECK(!play->talk()->more_to_read);
+        CHECK(play->said().size() == 1);
         // In Steam those go about whom the player has not spoken to.
         CHECK(anybody_moves(*play) == steam);
         CHECK(std::ranges::find(heard, "ec000200_037.wav") != heard.end());
@@ -979,12 +978,12 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         // The topic that the player asked about, the letter, and the answer.
         const auto kinds = [&] {
             std::vector<simulation::NpcScript::Line::Kind> said;
-            std::ranges::transform(play->talk()->said, std::back_inserter(said), &simulation::NpcScript::Line::kind);
+            std::ranges::transform(play->said(), std::back_inserter(said), &simulation::NpcScript::Line::kind);
             return said;
         };
         using enum simulation::NpcScript::Line::Kind;
         CHECK(kinds() == std::vector{Npc, Player, ItemGiven, Npc});
-        CHECK(play->talk()->said[2].number == 120);
+        CHECK(play->said()[2].number == 120);
         CHECK(play->character().quests[82] == (steam ? 2 : 0));
         CHECK(play->character().quests[83] == (steam ? 1 : 0));
         CHECK(play->take_shown_quest() == (steam ? std::optional(83) : std::nullopt));
@@ -1007,7 +1006,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         go_near(by_the_gate);
         speak_to(87);
         REQUIRE(play->talk() != nullptr);
-        CHECK(play->talk()->said.size() == 1);
+        CHECK(play->said().size() == 1);
         CHECK(!sent_away());
         play->end_talk();
         wait();
@@ -1165,7 +1164,18 @@ RELEASE_TEST_CASE("game data: the opening of the play scene goes from the messen
         wait(0.1F);
         play->ask("Letter");
         wait(0.1F);
-        play->end_talk();
+        const bool steam = game.install.is_steam_version();
+        if (steam) {
+            for (int i = 0; i < 1200 && play->talk() != nullptr; ++i) {
+                run_towards(with_script(87)->life.position());
+            }
+            const float away = away_from(with_script(37)->life.position());
+            CHECK(play->talk() == nullptr);
+            CHECK(away > 4096.0F);
+            CHECK(away < 5120.0F);
+        } else {
+            play->end_talk();
+        }
         CHECK(play->character().carries(120));
 
         // The guard stands behind the gate of the town, and speaks through it.
@@ -1173,11 +1183,7 @@ RELEASE_TEST_CASE("game data: the opening of the play scene goes from the messen
         play->use_what_is_ahead();
         wait(0.1F);
         for (int i = 0; i < 10 && play->talk() != nullptr; ++i) {
-            if (play->talk()->more_to_read) {
-                play->read_on();
-            } else {
-                play->end_talk();
-            }
+            play->end_talk();
             wait(0.1F);
         }
         wait(0.5F);
@@ -3309,12 +3315,13 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(shown_after(3) > 0);
         CHECK(ui.is_open());
         REQUIRE(play->talk() != nullptr);
-        CHECK(!play->talk()->more_to_read);
-        CHECK(taken(SDL_SCANCODE_SPACE));
-        CHECK(taken(SDL_SCANCODE_SPACE, false));
+        // By the rules of Steam the keys still control the player.
+        const bool stands = !play->goes_by_steam(data::RuleGroup::Conversation);
+        CHECK(taken(SDL_SCANCODE_SPACE) == stands);
+        CHECK(taken(SDL_SCANCODE_SPACE, false) == stands);
         shown_after(4);
         REQUIRE(play->talk() != nullptr);
-        CHECK(!play->player().movement.in_the_air());
+        CHECK(play->player().movement.in_the_air() != stands);
         CHECK(taken(SDL_SCANCODE_ESCAPE));
         CHECK(shown_after(4) == 0);
         CHECK(play->talk() == nullptr);

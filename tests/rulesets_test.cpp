@@ -10,7 +10,8 @@ TEST_CASE("a group of rules goes by the version that the player asks for, if the
     constexpr auto collectors = GameVersion::Collectors;
     constexpr auto steam = GameVersion::Steam;
     for (const auto in_play : {collectors, steam}) {
-        for (const auto group : {RuleGroup::Movement, RuleGroup::Encounters, RuleGroup::Locks, RuleGroup::Loot}) {
+        for (const auto group : {RuleGroup::Movement, RuleGroup::Encounters, RuleGroup::Locks, RuleGroup::Loot,
+                                 RuleGroup::Conversation}) {
             CAPTURE(name_of(in_play));
             CAPTURE(name_of(group));
             CHECK(rules_of(group, {}, in_play, false) == in_play);

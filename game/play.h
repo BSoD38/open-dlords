@@ -27,6 +27,7 @@
 #include "engine/simulation/world_flags.h"
 
 #include <cstddef>
+#include <deque>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -82,13 +83,14 @@ public:
     struct Talk {
         // The character's creature kind.
         std::uint16_t kind = 0;
-        // What the two have said, and the lines of the game among it, oldest first.
-        std::vector<odl::simulation::NpcScript::Line> said;
-        // Topics that the player can ask about. Empty while there is more to read.
+        // Topics that the player can ask about. Empty for a question outside a conversation.
         std::vector<odl::simulation::NpcScript::Topic> topics;
-        // The replies to pick from, when what was said last is a question.
+        // The replies to pick from, when what was said last is a question. They take the place of the topics.
         std::vector<std::string> replies;
-        bool more_to_read = false;
+    };
+    struct Said : odl::simulation::NpcScript::Line {
+        // The creature kind of the character that said it or was spoken to.
+        std::uint16_t npc_kind = 0;
     };
     // Text shown over an NPC's head for a while, and the head position in world units.
     struct OverheadText {
@@ -117,9 +119,11 @@ public:
     // Opens or closes every door of the level.
     void move_doors();
     const Talk* talk() const { return talk_ ? &*talk_ : nullptr; }
-    // `read_on`: the player has read what was said. `ask`: asks about a topic. `answer`: picks one of `Talk::replies`.
-    // `end_talk`: ends the conversation.
-    void read_on();
+    // What was said since the last conversation began, by anybody, and the lines of the game among it, oldest first.
+    // To be shown while `talk` is there.
+    const std::deque<Said>& said() const { return said_; }
+    // `ask`: asks about a topic. `answer`: picks one of `Talk::replies`. `end_talk`: ends the conversation, and picks
+    // a reply when a question is open.
     void ask(const std::string& topic);
     void answer(std::size_t reply);
     void end_talk();
@@ -325,6 +329,8 @@ private:
     void listen(float seconds);
     // Null when the player is not in a conversation.
     odl::simulation::NpcScript* talking();
+    // Whether it is in one that goes by the rules of Steam. A question outside a conversation is none.
+    bool talks_by_steam();
     void use(std::uint32_t prop);
     // Does to the lock or the trap what an outcome of the attempt says, and closes an attempt that is over.
     // `by_the_player` is false for what a Bash or the attempt that the player makes by itself comes to.
@@ -375,6 +381,7 @@ private:
     // The simulation actor index of the NPC that the player is talking with.
     std::optional<std::size_t> talking_;
     std::optional<Talk> talk_;
+    std::deque<Said> said_;
     odl::assets::SpeechFiles speech_files_;
     odl::simulation::SpokenLines spoken_lines_;
     // The simulation actor index of the corpse that the player is searching.

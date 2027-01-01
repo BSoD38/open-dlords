@@ -127,6 +127,8 @@ public:
     bool listens() const;
     float hears_within() const;
     bool hears_unseen() const;
+    // How far the player can go from it before a conversation ends by the rules of Steam, in world units.
+    float talks_within() const;
     // Whether attacks can hit it. The script of one that cannot be hit is still told of each attack (1.5C `00418600`).
     bool can_be_struck() const;
     void be_attacked() { state_.attacked = true; }
@@ -146,11 +148,11 @@ public:
         state_.asked = std::move(topic);
     }
     // The player ends the conversation, having read what was said. Leaving a question picks its last reply (1.5C
-    // `0043e300`).
-    void leave() {
+    // `0043e300`), or by the rules of Steam its first (`0044c820`).
+    void leave(bool by_steam) {
         read_on();
         if (!state_.replies.empty()) {
-            answer(state_.replies.size() - 1);
+            answer(by_steam ? 0 : state_.replies.size() - 1);
         }
         state_.done = true;
     }
@@ -158,6 +160,8 @@ public:
     // Whether it is in a conversation with the player, and whether it waits for them to read before it continues.
     bool talks() const { return state_.talks; }
     bool waits_to_be_read() const { return state_.awaits.has_value(); }
+    // Whether the player has its window open: in a conversation, or at a question outside one.
+    bool in_a_talk() const { return state_.talks || !state_.replies.empty(); }
     // The replies to the question that it waits for an answer to. Empty when what it said last is no question.
     std::span<const std::string> replies() const { return state_.replies; }
     // The topics that the player can ask about now, in the order of `Topic::Kind`: the offered ones as the script has

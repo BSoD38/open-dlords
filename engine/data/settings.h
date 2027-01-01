@@ -47,8 +47,8 @@ struct Display {
 enum class GameVersion : std::uint8_t { Collectors, Steam };
 
 // A part of the rules that can be of either version, whichever is played: docs/systems/rulesets.md.
-enum class RuleGroup : std::uint8_t { Movement, Encounters, Locks, Loot };
-inline constexpr std::size_t rule_group_count = 4;
+enum class RuleGroup : std::uint8_t { Movement, Encounters, Locks, Loot, Conversation };
+inline constexpr std::size_t rule_group_count = 5;
 
 // The version whose rules the player asks for. A group that is left out goes by the rules of the version in play.
 using RuleChoice = std::map<RuleGroup, GameVersion>;

@@ -626,6 +626,7 @@ TEST_CASE("an NPC's script says a message, and goes on once the player has read 
     running.meet();
     CHECK(running.mode_after(0.0F) == Behaviour::goes_about);
     CHECK(running.script.waits_to_be_read());
+    CHECK(!running.script.in_a_talk());
     CHECK(running.script.take_lines() == Lines{{"I carry a Letter for Fargrove, and no more", false, 0}});
     CHECK(running.script.take_lines().empty());
     CHECK(running.mode_after(100.0F) == Behaviour::goes_about);
@@ -802,7 +803,8 @@ TEST_CASE("a player asks an NPC about what it has spoken of, and ends the conver
     CHECK(running.script.topics(running.sheet) ==
           Topics{{"RUMOURS", Kind::Offered}, {"FARGROVE", Kind::New}, {"Letter", Kind::New}});
 
-    running.script.take_lines();
+    CHECK(running.script.take_lines() ==
+          Lines{{.kind = Line::Kind::Cleared}, {"I carry a letter for Fargrove, and nothing else.", false, 0}});
     running.script.ask("fargrove");
     running.after(0.0F);
     CHECK(running.script.take_lines() == Lines{{.text = "Fargrove", .kind = Line::Kind::Player}, {"A town.", false, 1}});
@@ -822,7 +824,7 @@ TEST_CASE("a player asks an NPC about what it has spoken of, and ends the conver
     CHECK(running.script.talks());
     CHECK(running.behaviour.mode == Behaviour::goes_about);
 
-    running.script.leave();
+    running.script.leave(false);
     running.after(0.0F);
     CHECK(running.behaviour.mode == 7);
     CHECK(!running.script.talks());
@@ -1056,6 +1058,7 @@ TEST_CASE("an NPC's script asks a question, and goes on by the reply that the pl
     CHECK(running.script.waits_to_be_read());
     CHECK(running.script.take_lines() == Lines{{"Do you vow it?", false, 0}});
     CHECK(running.sheet.dialogue_states[17].topics.size() == 1);
+    CHECK(running.script.in_a_talk());
     REQUIRE(running.script.replies().size() == 3);
     CHECK(running.script.replies()[2] == "NOT NOW");
 
@@ -1082,9 +1085,19 @@ TEST_CASE("an NPC's script asks a question, and goes on by the reply that the pl
         CHECK(resumed.mode_after(0.0F) == -1);
     }
     SUBCASE("leaving picks the last") {
-        running.script.leave();
+        running.script.leave(false);
         CHECK(running.mode_after(0.0F) == 9);
     }
+    SUBCASE("leaving picks the first by the rules of Steam") {
+        running.script.leave(true);
+        CHECK(running.mode_after(0.0F) == -1);
+    }
+}
+
+TEST_CASE("how far the player can go in a conversation of Steam depends on the script") {
+    CHECK(NpcScript({}, 0, 37).talks_within() == 4352.0F);
+    CHECK(NpcScript({}, 0, 96).talks_within() == 8448.0F);
+    CHECK(NpcScript({}, 0, 147).talks_within() == 20736.0F);
 }
 
 TEST_CASE("a question without replies is a message, and one that is taken back has no replies left") {

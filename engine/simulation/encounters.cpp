@@ -37,7 +37,7 @@ std::optional<std::uint8_t> Simulation::level_of_the_place() const {
 bool Simulation::in_a_talk() const {
     return std::ranges::any_of(actors_, [](const Actor& actor) {
         const auto* script = actor.life.script();
-        return script != nullptr && (script->talks() || script->waits_to_be_read());
+        return script != nullptr && script->in_a_talk();
     });
 }
 

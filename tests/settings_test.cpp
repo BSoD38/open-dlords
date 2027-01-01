@@ -90,9 +90,9 @@ TEST_CASE("Settings") {
         CHECK(parsed(R"({"fixes": {}})") == Settings());
         CHECK(parsed(R"({"ui": {}})") == Settings());
         CHECK(parsed(R"({"rules": {}})") == Settings());
-        CHECK(parsed(R"({"rules": {"encounters": "collectors", "locks": "steam"}})").rules ==
+        CHECK(parsed(R"({"rules": {"encounters": "collectors", "conversation": "steam"}})").rules ==
               odl::data::RuleChoice{{RuleGroup::Encounters, GameVersion::Collectors},
-                                    {RuleGroup::Locks, GameVersion::Steam}});
+                                    {RuleGroup::Conversation, GameVersion::Steam}});
         CHECK(parsed(R"({"display": {"fullscreen": true}})").display.width == Settings().display.width);
         const auto ui = parsed(R"({"ui": {"parts": {"new_character": "collectors"}}})").ui;
         CHECK(!ui.skin);

@@ -306,6 +306,15 @@ float NpcScript::hears_within() const { return number_ == 139 ? 2048.0F : 4096.0
 
 bool NpcScript::hears_unseen() const { return number_ != 8 && greets_unseen(number_); }
 
+// Steam `0044b3c0`, `00453d80`.
+float NpcScript::talks_within() const {
+    constexpr std::array far{55, 90, 96};
+    constexpr std::array farthest{59, 101, 102, 103, 121, 122, 132, 134, 137, 147};
+    const auto is_one_of = [this](const auto& scripts) { return std::ranges::find(scripts, number_) != scripts.end(); };
+    const float reach = is_one_of(far) ? 8192.0F : is_one_of(farthest) ? 20480.0F : 4096.0F;
+    return reach + 256.0F;
+}
+
 bool NpcScript::speak(const Player& player) {
     state_.spoken_to = listens() && player.distance <= hears_within() && (player.in_sight || hears_unseen());
     return state_.spoken_to;
@@ -538,7 +547,13 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
             next_ = *next_ + 1;
         }
         break;
-    case Talk: state_.talks = operand(0) != 0 && situation.player.has_value(); break;
+    // 1.5C `004ab750`.
+    case Talk:
+        state_.talks = operand(0) != 0 && situation.player.has_value();
+        if (state_.talks) {
+            add({.kind = Line::Kind::Cleared});
+        }
+        break;
     case HoldTopics: state_.holds_topics = operand(0) != 0; break;
     case TakeBackMessages: take_back(); break;
     case ClearConversation: add({.kind = Line::Kind::Cleared}); break;

@@ -118,8 +118,8 @@ public:
     UiSounds& sounds() { return sounds_; }
     // Returns true when a window consumes the event, so that the game must ignore it.
     bool handle(const SDL_Event& event, Play& play);
-    // The key of a quick slot was pressed. With the Collector's Edition it does nothing behind a window or in a
-    // conversation, and with both nothing at a lock, in the menu or while the player types.
+    // The key of a quick slot was pressed. With the Collector's Edition it does nothing behind a window, by its rules
+    // nothing in a conversation, and with both nothing at a lock, in the menu or while the player types.
     void press_quick_slot(std::size_t slot, Play& play) const;
     // Moves the parts that are animated on by `seconds`. To be called once a frame.
     void advance(float seconds, const Play& play);
@@ -140,9 +140,9 @@ public:
     // Returns the settings that the player has changed, if any. `window` is on the display whose modes it lists.
     // shortcut: a stand-in until the game has a screen for its settings.
     std::optional<odl::data::Settings> show_settings(const odl::data::Settings& settings, SDL_Window* window);
-    // Whether a window has the mouse. It also has the keyboard, unless it is the window of a corpse's loot or the
-    // debug window of the settings.
-    bool is_open() const { return takes_keys() || searches_ || settings_open_; }
+    // Whether a window has the mouse. It also has the keyboard, unless it is the window of a corpse's loot, that of a
+    // conversation by the rules of Steam or the debug window of the settings.
+    bool is_open() const { return takes_keys() || talks_ || searches_ || settings_open_; }
     // For `Play::set_behind_a_page`. A conversation and a lock are not among them.
     bool shows_a_page() const { return windows_.has_a_page(steam_version_); }
     // Whether the message box stops the whole play, with its clock: 1.5C `0049eed0`, `0049f2d0`, steam `004b76e0`.
@@ -153,7 +153,7 @@ private:
     using Role = odl::data::UiRole;
     using Names = std::map<std::uint32_t, std::string>;
 
-    bool takes_keys() const { return windows_.any() || talks_ || at_a_lock_ || windows_.box() != nullptr; }
+    bool takes_keys() const { return windows_.any() || stands_in_a_talk_ || at_a_lock_ || windows_.box() != nullptr; }
     bool is_steam_question() const { return steam_version_ && windows_.box() != nullptr && windows_.box()->asks; }
     bool plain(Role role) const { return ui_skin_of(role, skins_, steam_version_) == odl::data::UiSkin::Plain; }
     // Reads the bitmap font that the game has in `slot`, in the colours that the game draws it in, and gives its
@@ -342,6 +342,8 @@ private:
     std::minstd_rand random_{std::random_device{}()};
     std::int32_t offered_sound_ = 25;
     bool talks_ = false;
+    // By the rules of the Collector's Edition the player stands still in a conversation.
+    bool stands_in_a_talk_ = false;
     bool searches_ = false;
     bool at_a_lock_ = false;
     bool settings_open_ = false;
