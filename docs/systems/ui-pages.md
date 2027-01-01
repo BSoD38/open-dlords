@@ -611,7 +611,7 @@ From the corner of a bag:
 |---|---|---|
 | The title | 31 | Centred on 152, on the line at 19 |
 | The slots, 5 in a row and 4 rows | | 23 and 55 more, 33 and 55 more, 52 × 52 |
-| How many, for potions and scrolls (8, 9), `***` from 1,000 on | 43 | Ends 42 right of the left edge of the slot, on the line 14 below its top |
+| How many, for potions and scrolls (8, 9), `***` from 1,000 on | 20, white (`004feee7`) | Ends 42 right of the left edge of the slot, on the line 14 below its top |
 | GOLD (5120) and how much | 31, 34 | 28, and ends at 284, on the line at 279 |
 | The cross, lit | | Record 8: 17 × 17 at 278, 8, from 5, 315 |
 

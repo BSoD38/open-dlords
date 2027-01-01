@@ -36,6 +36,8 @@
 #include "engine/ui/player_frame.h"
 #include "engine/ui/pointer_file.h"
 #include "engine/ui/status_bar.h"
+#include "engine/ui/steam_action_bar.h"
+#include "engine/ui/steam_bag.h"
 #include "engine/ui/text.h"
 
 #include <doctest/doctest.h>
@@ -705,6 +707,27 @@ RELEASE_TEST_CASE("game data: the import has the slot, the palette and the colou
                 odl::ui::font_of(AtlasFont::parse(read_file(*file)), 0, font.spacing, font.space_width, font.filtered);
             CHECK(odl::ui::width_of(laid_out, "Dungeon Lords") > 20.0F);
         }
+    }
+}
+
+TEST_CASE("game data: Steam counts items in white, and has a red font for the key of a quick slot") {
+    for (const auto& root : install_dirs<SteamEdition>()) {
+        CAPTURE(root.string());
+        // How much green all texels of the font have for their red.
+        const auto green = [&](std::size_t number) {
+            const auto file = "dlii_font" + std::to_string(number) + R"(\.fnt)";
+            const auto texels = AtlasFont::parse(read_file(game_file(root, file))).atlas.rgba;
+            double red = 0;
+            double green_of_all = 0;
+            for (std::size_t i = 0; i < texels.size(); i += 4) {
+                red += std::to_integer<int>(texels[i]);
+                green_of_all += std::to_integer<int>(texels[i + 1]);
+            }
+            return green_of_all / red;
+        };
+        CHECK(green(odl::ui::SteamBags::count_font_number) > 0.95);
+        CHECK(green(odl::ui::SteamActionBar::font_number) > 0.95);
+        CHECK(green(odl::ui::SteamActionBar::red_font_number) < 0.5);
     }
 }
 

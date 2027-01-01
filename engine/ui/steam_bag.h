@@ -27,7 +27,7 @@ struct SteamBags {
     // The numbers of the atlas fonts.
     static constexpr std::size_t title_font_number = 31;
     static constexpr std::size_t gold_font_number = 34;
-    static constexpr std::size_t count_font_number = 43;
+    static constexpr std::size_t count_font_number = 20;
     // The numbers in D6STRING.DAT.
     static constexpr std::uint32_t first_title_string = 5195;
     static constexpr std::uint32_t gold_string = 5120;
