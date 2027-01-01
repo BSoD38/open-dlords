@@ -446,6 +446,7 @@ own, which neither game has, made of the art of the install.
 - [the bags of Steam](ui-pages.md#what-the-code-here-does) for the pack, in a game of Steam;
 - the two windows of Steam for the character, in a game of Steam: [the equipment, and the classes and
   the skills](ui-pages.md#what-the-code-here-does);
+- [the notices of Steam](#the-notices-of-steam), in a game of Steam;
 - [the custom breath meter](#the-custom-breath-meter), in a game of either version.
 
 ### Which part shows a role
@@ -677,8 +678,9 @@ slot or button a point is on (steam `004f9f90`). It is not plugged into the game
 ### The notices of Steam
 
 `ui::SteamNotices` (`engine/ui/steam_notices.h`) shows the short texts that tell the player what
-happened, as the game does (steam `0056ab10`). It is not plugged into the game yet. It takes
-finished texts, each of a kind, and `advance` passes the time of a frame. The lines are those of [the
+happened, as the game does (steam `0056ab10`). It is the part of Steam for the notices, and what a
+game of Steam has unless the settings ask for the plain lines. It takes finished texts, each of a
+kind, and `advance` passes the time of a frame. The lines are those of [the
 layout](#how-large-it-is-on-the-screen).
 
 | Kind | Atlas font | The text stands on | Shows for | Then nothing for |
@@ -692,6 +694,11 @@ time, in the order in which they came, and holds ten: what comes while it is ful
 (`0056a750`, `0056a7b0`). A text is centred on the middle of the layout and comes and goes at once,
 without a fade. A frame ends one text of a queue at the most, however long it is, so after a long
 one the texts that wait still show.
+
+`Great` are a new level, its two lines of points and a new spell. `Failure` is the line for a skill
+that cannot go above the level of the player. Everything else that [the player is told
+of](inventory.md#what-the-code-here-does) is `Everyday`. `Ui::draw` adds the notices first, under every
+other part, as the game draws them at the end of its scene.
 
 ### The combat text of Steam
 
@@ -1050,7 +1057,8 @@ its sprites.
 
 - The widgets, and every part that is not a plain one, but for the status bar, the player
   frame, the two lock screens, the pack and the character page of the Collector's Edition, the
-  bags, the two windows of the character and the cast bar of Steam, and the custom breath meter.
+  bags, the two windows of the character, the cast bar and the notices of Steam, and the custom
+  breath meter.
 - The rest of the player frame of Steam: the frame of another creature and the entries of
   the other players.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the

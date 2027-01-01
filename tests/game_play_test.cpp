@@ -3946,14 +3946,15 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
         CHECK(screen.light_on_the_pointer() == 0);
 
         // A spell goes to the book, and a line says so.
+        const auto light_of_the_line = [&] { return screen.light_in(440.0F, 240.0F, 600.0F, 264.0F); };
         CHECK(screen.shown() == 0);
-        const int without_a_line = ImGui::GetIO().MetricsRenderVertices;
+        CHECK(light_of_the_line() == 0);
         screen.press(Button::Right, screen.middle_of(first_potion + 2));
         CHECK(screen.in_slot(first_potion + 2).item == 0);
         CHECK(std::ranges::any_of(play->character().carried,
                                   [&](const auto& carried) { return carried.item == page && carried.learned; }));
-        screen.shown();
-        CHECK(ImGui::GetIO().MetricsRenderVertices > without_a_line);
+        CHECK(screen.shown() == 0);
+        CHECK(light_of_the_line() > 0);
 
         // A letter opens its text and closes it again.
         screen.press(Button::Right, screen.middle_of(PackSlot::Keys));
@@ -3986,6 +3987,7 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
             screen.press(Button::Left, {corner.x + 263.0F, corner.y - 17.0F});
         }
         CHECK(screen.shown() == 0);
+        ui.advance(4.0F, *play);
         const auto light_beside_the_bags = [&] { return screen.light_in(700.0F, 75.0F, 940.0F, 1024.0F); };
         screen.move_to(screen.beside);
         CHECK(light_beside_the_bags() == 0);
@@ -4310,6 +4312,7 @@ TEST_CASE("game data: in a game of Steam a press on a skill in the window of the
         const auto light_of_the_window = [&] { return light_in(drawn(), 16.0F, 152.0F, 562.0F, 635.0F); };
         // Of the text under the pointer.
         const auto light_at_the_right = [&] { return light_in(drawn(), 900.0F, 700.0F, 360.0F, 199.0F); };
+        const auto light_of_the_notice = [&] { return light_in(drawn(), 500.0F, 866.0F, 280.0F, 30.0F); };
         const auto send = [&](SDL_EventType type, float x, float y) {
             SDL_Event event{};
             event.type = type;
@@ -4343,15 +4346,13 @@ TEST_CASE("game data: in a game of Steam a press on a skill in the window of the
         CHECK(character.skills.at(weapon) == 2);
         CHECK(character.points == 3);
         CHECK(light_at_the_right() > 1000);
-        CHECK(ImGui::GetIO().MetricsRenderVertices == 0);
+        CHECK(light_of_the_notice() == 0);
         press(175.0F, 440.0F);
         CHECK(character.skills.at(weapon) == 2);
         CHECK(character.points == 3);
-        drawn();
-        CHECK(ImGui::GetIO().MetricsRenderVertices > 0);
+        CHECK(light_of_the_notice() > 1000);
         ui.advance(2.5F, *play);
-        drawn();
-        CHECK(ImGui::GetIO().MetricsRenderVertices == 0);
+        CHECK(light_of_the_notice() == 0);
 
         // A general skill, which no class has to give, has no level yet.
         press(175.0F, 640.0F);
@@ -4740,6 +4741,91 @@ RELEASE_TEST_CASE("game data: in the play scene the cast bar of Steam fills whil
             play->advance(frame, {});
         }
         CHECK(light_of_the_halves() == nothing);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notices one at a time in two places, and one "
+                  "of the Collector's Edition has plain lines") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        const auto window = hidden_window(640, 512);
+        const LoadedGame game(root);
+        render::OffscreenTarget target(*graphics, {640, 512});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        platform::Overlay overlay(window.get(), *graphics, target.render_pass());
+        Ui ui(game, *graphics, target.render_pass());
+
+        struct Shown {
+            bool low = false;
+            bool high = false;
+            bool plain = false;
+            bool operator==(const Shown&) const = default;
+        };
+        const auto shown = [&] {
+            overlay.begin_frame();
+            ui.show(*play);
+            ImGui::Render();
+            const auto sprites = target.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                {0.0F, 0.0F, 0.0F, 1.0F});
+            return Shown{.low = light_of(sprites, 220, 432, 200, 16) > 0,
+                         .high = light_of(sprites, 220, 118, 200, 16) > 0,
+                         .plain = ImGui::GetIO().MetricsRenderVertices > 0};
+        };
+        auto by_a_body = play->save();
+        const auto& player = by_a_body.players.front();
+        const float faces = player.heading * 6.2831853F / 1024.0F;
+        auto& body = by_a_body.segments.front().levels.front().creatures.front();
+        body.position = player.position + formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 800.0F;
+        body.lies_for = 60.0F;
+        body.holds = {228};
+        const auto search_the_body = [&] {
+            play->load(by_a_body);
+            play->use_what_is_ahead();
+            play->use_what_is_ahead();
+            play->advance(frame, {});
+        };
+        const Shown nothing;
+        const Shown low{.low = true};
+        const Shown high{.high = true};
+        const Shown plain{.plain = true};
+
+        CHECK(shown() == nothing);
+        search_the_body();
+        if (game.install.is_steam_version()) {
+            CHECK(shown() == low);
+            ui.advance(2.0F, *play);
+            CHECK(shown() == nothing);
+            ui.advance(1.0F, *play);
+
+            auto save = play->save();
+            auto& character = *save.players.front().character;
+            character.experience = play->growth().next_level(character).asked;
+            play->load(save);
+            play->advance(frame, {});
+            REQUIRE(play->character().level == character.level + 1);
+            CHECK(shown().high);
+            // The level, the points for the attributes and those for the skills.
+            for (int line = 0; line < 2; ++line) {
+                ui.advance(3.5F, *play);
+                CHECK(shown() == nothing);
+                ui.advance(0.5F, *play);
+                CHECK(shown() == high);
+            }
+
+            ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Notices, data::UiSkin::Plain}}});
+            CHECK(shown() == nothing);
+            search_the_body();
+        }
+        CHECK(shown() == plain);
+        ui.advance(6.0F, *play);
+        CHECK(shown() == nothing);
         CHECK(graphics->validation_messages() == 0);
     }
 }

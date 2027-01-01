@@ -232,6 +232,12 @@ std::optional<WindowKey> window_of(SDL_Scancode key) {
     }
 }
 
+ui::SteamNotices::Kind steam_kind_of(simulation::Notice::Kind kind) {
+    using enum simulation::Notice::Kind;
+    const bool is_great = kind == Level || kind == BonusPoints || kind == SkillPoints || kind == NewSpell;
+    return is_great ? ui::SteamNotices::Kind::Great : ui::SteamNotices::Kind::Everyday;
+}
+
 bool has_female(std::uint8_t race) { return data::player_body_type(race, true) != data::player_body_type(race, false); }
 
 } // namespace
@@ -286,6 +292,7 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
     status_bar_.reset();
     player_frame_.reset();
     breath_meter_.reset();
+    steam_notices_.reset();
     portrait_ = {};
     figure_ = {};
     textures_ = 0;
@@ -328,6 +335,12 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
         breath_meter_ = BreathMeter::loaded(game.install.read(BreathMeter::plate_file),
                                             game.install.read(BreathMeter::bubble_file),
                                             [&](const formats::Image& image) { return texture(image); });
+    }
+    if (ui_skin_of(Role::Notices, skins_, steam_version_) == data::UiSkin::Steam) {
+        using ui::SteamNotices;
+        steam_notices_.emplace();
+        std::ranges::transform(SteamNotices::font_numbers, steam_notices_->fonts.begin(),
+                               [&](std::size_t number) { return atlas_font(game, number, true); });
     }
     if (steam_version_) {
         using ui::SteamCastBar;
@@ -383,6 +396,9 @@ ui::Texture Ui::texture(const formats::Image& image) {
 
 void Ui::advance(float seconds, const Play& play) {
     std::erase_if(notices_, [seconds](Notice& notice) { return (notice.seconds_left -= seconds) <= 0.0F; });
+    if (steam_notices_) {
+        steam_notices_->advance(seconds);
+    }
     pack_.scroll.advance(seconds);
     pack_.slider.advance(seconds);
     if (breath_meter_) {
@@ -453,6 +469,9 @@ void Ui::show_image(ui::Texture& shown, const formats::Image& image) {
 
 void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     sprites_.clear();
+    if (steam_notices_) {
+        steam_notices_->add(sprites_, static_cast<float>(extent.width), static_cast<float>(extent.height));
+    }
     if (status_bar_) {
         const auto& character = play.character();
         // Of what Steam asks for and what it shows, the bar goes by what it asks for: it is full when the player rises.
@@ -573,7 +592,7 @@ void Ui::show(Play& play) {
     for (const auto& notice : play.take_notices()) {
         const auto name = notice.kind == simulation::Notice::Kind::Stolen ? name_of(monsters_, notice.thief)
                                                                           : descriptions_.name(notice.item);
-        notices_.push_back({text_of(notice, name, play.character().gold, strings_with_places_), notice_seconds});
+        tell(steam_kind_of(notice.kind), text_of(notice, name, play.character().gold, strings_with_places_));
     }
     if (plain(Role::Notices)) {
         show_notices();
@@ -1160,6 +1179,14 @@ void Ui::show_body(const simulation::Actor& body, Play& play) {
     }
     if (!open) {
         play.end_search();
+    }
+}
+
+void Ui::tell(ui::SteamNotices::Kind kind, std::string text) {
+    if (steam_notices_) {
+        steam_notices_->push(kind, std::move(text));
+    } else {
+        notices_.push_back({std::move(text), notice_seconds});
     }
 }
 

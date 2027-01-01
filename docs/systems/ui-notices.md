@@ -240,11 +240,11 @@ An item from an NPC shows there and as a notice, and experience as well.
 
 ## What the code here does
 
-The plain part lists [what the player is told of](inventory.md#what-the-code-here-does), for 5
-seconds each, at the top left of the screen. [`ui::MessageBar`](ui.md#the-message-bar) draws the bar
-of the Collector's Edition, [`ui::SteamNotices`](ui.md#the-notices-of-steam) the notices of Steam,
-and [`ui::SteamCombatText`](ui.md#the-combat-text-of-steam) the combat text. The game program shows
-none of them yet.
+A game of Steam shows [what the player is told of](inventory.md#what-the-code-here-does) with [the part
+of Steam](ui.md#the-notices-of-steam). The plain part lists it for 5 seconds each at the top left of the
+screen, in a game of the Collector's Edition and for who asks. [`ui::MessageBar`](ui.md#the-message-bar)
+draws the bar of the Collector's Edition and [`ui::SteamCombatText`](ui.md#the-combat-text-of-steam) the
+combat text. The game program shows neither yet.
 
 `Simulation::take_hit_reports` gives what the game would show of the hits, by the rules of its version
 on this page: an `odl::simulation::HitReport` (`engine/simulation/hit_report.h`) says who hit whom,

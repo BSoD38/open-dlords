@@ -612,7 +612,6 @@ void Ui::describe_steam_classes(const Play& play, float width, float height) {
 void Ui::press_the_steam_classes(float x, float y, Play& play) {
     using Kind = ui::SteamClasses::Spot::Kind;
     constexpr std::uint32_t at_its_highest_string = 5278;
-    constexpr float notice_seconds = 2.0F;
     const auto press = ui::SteamClasses::pressed(shown_classes(play), x, y, static_cast<float>(drawn_on_.width),
                                                  static_cast<float>(drawn_on_.height));
     if (press && press->kind == Kind::Cross) {
@@ -621,7 +620,7 @@ void Ui::press_the_steam_classes(float x, float y, Play& play) {
         const auto& character = play.character();
         if (character.points > 0 &&
             rules::skill_of(character, static_cast<int>(press->number)) >= character.level) {
-            notices_.push_back({name_of(strings_, at_its_highest_string), notice_seconds});
+            tell(ui::SteamNotices::Kind::Failure, name_of(strings_, at_its_highest_string));
         } else {
             sounds_.raised(play.raise_skill(press->number));
         }

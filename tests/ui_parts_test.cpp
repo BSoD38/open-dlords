@@ -135,6 +135,14 @@ TEST_CASE("of the parts that are built, the character has the part of the versio
     CHECK(ui_skin_of(Role::Character, asking(Skin::Collectors), true) == Skin::Steam);
 }
 
+TEST_CASE("of the parts that are built, the notices have Steam's in a game of Steam alone, and the plain lines for who "
+          "asks") {
+    CHECK(ui_skin_of(Role::Notices, {}, true) == Skin::Steam);
+    CHECK(ui_skin_of(Role::Notices, asking(Skin::Plain), true) == Skin::Plain);
+    CHECK(ui_skin_of(Role::Notices, {}, false) == Skin::Plain);
+    CHECK(ui_skin_of(Role::Notices, asking(Skin::Steam), false) == Skin::Plain);
+}
+
 TEST_CASE("every role of the UI has a part that shows it in both versions, whatever the player asks for") {
     for (std::size_t i = 0; i < odl::data::ui_role_count; ++i) {
         CAPTURE(i);

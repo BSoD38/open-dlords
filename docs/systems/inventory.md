@@ -281,8 +281,8 @@ window.
 what it received, INVENTORY FULL for what fell beside it, a duplicate that was thrown away, and what
 [switches](scene-logic.md#what-the-code-here-does), [thieves](creature-behaviour.md#stealing) and
 [experience](character-growth.md#what-the-code-here-does) add. `Play::take_notices` adds new levels
-and spells. `text_of` in `game/ui.cpp` gives the line of each from the texts of the game, and
-[the plain window](player-movement.md#the-windows) shows it.
+and spells. `text_of` in `game/ui.cpp` gives the line of each from the texts of the game, and [the
+part for the notices](ui-notices.md#what-the-code-here-does) shows it.
 
 `Simulation::use_item` has the player use an item, and `LevelScene::dress_player` and
 `OverworldScene::dress_player` show what it wears and holds now, and have the player [stand

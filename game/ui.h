@@ -25,6 +25,7 @@
 #include "engine/ui/steam_classes.h"
 #include "engine/ui/steam_equipment.h"
 #include "engine/ui/steam_lock_screen.h"
+#include "engine/ui/steam_notices.h"
 
 #include <SDL3/SDL.h>
 
@@ -276,6 +277,8 @@ private:
     void press_the_box(std::size_t place, Play& play);
     void press_the_mixture(Play& play);
 
+    // Has the part for the notices show `text`, which is of `kind` in Steam.
+    void tell(odl::ui::SteamNotices::Kind kind, std::string text);
     void show_notices() const;
     void show_overhead_texts(const Play& play) const;
     // The plain line of the vitals and of the breath, with what is plain of the two.
@@ -359,12 +362,14 @@ private:
     HeldItem held_item_;
     // The number of the text of the letter that is open, 0 for none.
     std::uint32_t letter_ = 0;
-    // What the player has been told, oldest first.
+    // What the plain part tells the player, oldest first.
     struct Notice {
         std::string text;
         float seconds_left = 0;
     };
     std::vector<Notice> notices_;
+    // There when Steam's part shows the notices.
+    std::optional<odl::ui::SteamNotices> steam_notices_;
     // There when the Collector's Edition's part shows the pack.
     std::optional<PackPages> pack_pages_;
     PackInUse pack_;
