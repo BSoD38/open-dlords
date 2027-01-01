@@ -3,6 +3,7 @@
 #include "engine/data/character.h"
 #include "engine/data/character_rules.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -62,6 +63,27 @@ public:
 private:
     bool steam_version_;
     const data::CharacterRules* rules_;
+};
+
+// Steam version: the attribute points that a player puts in, and can take back, for as long as its equipment window is
+// open (`004ff860`, `004ff8a0`). Until `spend` the character has them all unspent, and so has a saved game.
+class BonusPoints {
+public:
+    explicit BonusPoints(const data::Character& character) : offered_(character.attribute_points > 0) {}
+
+    // Whether the character had points when the window opened, which decides what the window shows until it closes.
+    bool offered() const { return offered_; }
+    int put_in(data::Attribute attribute) const { return put_in_[attribute]; }
+    int left(const data::Character& character) const;
+    // Both do nothing when there is no point to move.
+    void put_in_one(const data::Character& character, data::Attribute attribute);
+    void take_back_one(data::Attribute attribute);
+    // Raises the attributes for good, also those of the dead.
+    void spend(data::Character& character) const;
+
+private:
+    bool offered_;
+    std::array<int, data::attribute_count> put_in_{};
 };
 
 } // namespace odl::rules

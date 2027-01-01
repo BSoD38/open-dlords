@@ -7,6 +7,7 @@
 #include "engine/rules/steam_rules.h"
 
 #include <algorithm>
+#include <numeric>
 #include <vector>
 
 namespace odl::rules {
@@ -204,6 +205,29 @@ void Growth::add_attack_experience(data::Character& character, std::size_t skill
         add_skill_experience(character, skill, 1 + below(random, 5), target_level + 2);
     } else if (character.level - target_level < levels_too_far_below) {
         add_skill_experience(character, skill, 1 + below(random, 4), character.level + 1);
+    }
+}
+
+int BonusPoints::left(const data::Character& character) const {
+    return character.attribute_points - std::accumulate(put_in_.begin(), put_in_.end(), 0);
+}
+
+void BonusPoints::put_in_one(const data::Character& character, data::Attribute attribute) {
+    if (left(character) > 0) {
+        ++put_in_[attribute];
+    }
+}
+
+void BonusPoints::take_back_one(data::Attribute attribute) {
+    if (put_in_[attribute] > 0) {
+        --put_in_[attribute];
+    }
+}
+
+void BonusPoints::spend(data::Character& character) const {
+    for (std::size_t i = 0; i < put_in_.size(); ++i) {
+        character.attributes[i] = static_cast<std::int16_t>(character.attributes[i] + put_in_[i]);
+        character.attribute_points -= put_in_[i];
     }
 }
 

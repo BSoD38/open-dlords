@@ -1173,6 +1173,38 @@ TEST_CASE("a player of the Collector's Edition spends what it earns on attribute
     }());
 }
 
+TEST_CASE("the points that a player of Steam puts into its attributes are its own until it spends them") {
+    odl::data::Character character;
+    character.attributes = {10, 11, 12, 13, 14, 15};
+    character.attribute_points = 2;
+    odl::rules::BonusPoints points(character);
+    CHECK(points.offered());
+    points.take_back_one(Attribute::Agility);
+    CHECK(points.left(character) == 2);
+    points.put_in_one(character, Attribute::Agility);
+    points.put_in_one(character, Attribute::Honor);
+    CHECK(points.left(character) == 0);
+    // There is no third one.
+    points.put_in_one(character, Attribute::Honor);
+    CHECK(points.put_in(Attribute::Honor) == 1);
+    points.take_back_one(Attribute::Agility);
+    CHECK(points.put_in(Attribute::Agility) == 0);
+    CHECK(points.left(character) == 1);
+    CHECK(character.attributes == std::array<std::int16_t, 6>{10, 11, 12, 13, 14, 15});
+    CHECK(character.attribute_points == 2);
+
+    // A level brings more while the window is open. The player is dead, and has not put in all.
+    character.attribute_points += 3;
+    CHECK(points.left(character) == 4);
+    points.put_in_one(character, Attribute::Strength);
+    character.hit_points = 0;
+    points.spend(character);
+    CHECK(character.attributes == std::array<std::int16_t, 6>{11, 11, 12, 13, 14, 16});
+    CHECK(character.attribute_points == 3);
+
+    CHECK(!odl::rules::BonusPoints(odl::data::Character{}).offered());
+}
+
 TEST_CASE("a player of the Steam release gains levels, which bring points, and banks experience for more") {
     const auto rules = test_character_rules(true);
     const odl::rules::Growth growth(true, rules);

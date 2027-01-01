@@ -513,6 +513,7 @@ void Play::load(const data::Save& save) {
     hour_ = save.hour;
     swaps_weapons_ = false;
     character_ = std::move(character);
+    bonus_points_.reset();
     if (stays) {
         restart();
     } else {

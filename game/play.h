@@ -196,6 +196,26 @@ public:
             dress_player();
         }
     }
+    // Steam version: what the player puts into its attributes, from when its equipment window opens to when it closes,
+    // which raises them. Nothing while it is closed.
+    const std::optional<odl::rules::BonusPoints>& bonus_points() const { return bonus_points_; }
+    void open_equipment_window() { bonus_points_.emplace(character_); }
+    void close_equipment_window() {
+        if (bonus_points_) {
+            bonus_points_->spend(character_);
+            bonus_points_.reset();
+        }
+    }
+    void put_in_bonus_point(odl::data::Attribute attribute) {
+        if (bonus_points_) {
+            bonus_points_->put_in_one(character_, attribute);
+        }
+    }
+    void take_back_bonus_point(odl::data::Attribute attribute) {
+        if (bonus_points_) {
+            bonus_points_->take_back_one(attribute);
+        }
+    }
     // Replaces the player with `character` at the same position. Every segment is reset.
     void play_as(odl::data::Character character);
     // The same, with a character created as for a new game. Throws std::out_of_range for a race that does not exist.
@@ -295,6 +315,7 @@ private:
     const bool steam_version_;
     const odl::rules::Inventory inventory_;
     const odl::rules::Growth growth_;
+    std::optional<odl::rules::BonusPoints> bonus_points_;
     const odl::rules::SpellBook spell_book_;
     const int random_encounters_;
     const int monster_difficulty_;
