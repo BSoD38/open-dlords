@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <initializer_list>
 #include <optional>
 #include <utility>
 
@@ -102,6 +103,40 @@ data::Look first_look(std::uint8_t race, bool is_female) {
         look.hair_colour = 2;
     }
     return look;
+}
+
+std::vector<std::uint8_t> offered_heraldries(const data::Character& character, int rank) {
+    std::uint64_t offered = 0;
+    const auto offer = [&](bool open, std::initializer_list<int> heraldries) {
+        for (const int heraldry : heraldries) {
+            offered |= open ? std::uint64_t{1} << heraldry : 0;
+        }
+    };
+    if (rank == 0) {
+        offer(true, {0, 1, 2, 3, 4});
+    } else {
+        const auto& quests = character.quests;
+        offer(true, {11});
+        offer(quests[22] != 0, {0, 6, 9});
+        offer(quests[2] != 0, {1, 7, 10});
+        offer(quests[9] != 0, {2, 7, 8});
+        offer(quests[39] != 0, {3, 4, 9});
+        offer(quests[60] > 0, {13});
+        offer(quests[57] > 0 && quests[46] > 1, {5});
+        offer(quests[57] > 0 && quests[18] > 3, {12});
+        offer(rank > 1 && quests[23] > 1, {14});
+        offer(rank > 1 && quests[28] > 1, {15});
+        offer(rank > 1 && quests[33] > 1, {16});
+        offer(rank > 1 && quests[40] > 1, {17});
+    }
+    offered &= ~character.heraldries;
+    std::vector<std::uint8_t> numbers;
+    for (std::uint8_t heraldry = 0; heraldry < data::Character::heraldry_count; ++heraldry) {
+        if ((offered >> heraldry & 1) != 0) {
+            numbers.push_back(heraldry);
+        }
+    }
+    return numbers;
 }
 
 data::Character new_character(const data::CharacterRules& rules, const data::ItemTable& items, bool steam_version,

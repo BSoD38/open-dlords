@@ -41,10 +41,9 @@ constexpr std::uint32_t first_skill = 1800;
 constexpr std::uint32_t first_heraldry = 2400;
 constexpr std::uint32_t first_spell = 9000;
 constexpr const char* steam_text_pak = "QUESTTEXT.PAK";
-// How many of each a new character can choose from: docs/systems/character-growth.md.
-constexpr std::uint8_t races_offered = 7;
-constexpr std::uint8_t classes_offered = 4;
-constexpr std::uint8_t heraldries_offered = 5;
+// What a new character can choose from: docs/systems/character-growth.md.
+constexpr std::array<std::uint8_t, 7> races_offered{0, 1, 2, 3, 4, 5, 6};
+constexpr std::array<std::uint8_t, 4> classes_offered{1, 2, 3, 4};
 
 constexpr float overhead_text_width = 360.0F;
 constexpr float text_padding = 6.0F;
@@ -82,13 +81,13 @@ std::map<std::uint32_t, std::string> names_in(const assets::Install& install, st
     return names;
 }
 
-// A combo box for `count` choices whose names have consecutive string ids.
-void choose(const char* label, std::uint8_t& chosen, std::uint8_t first, std::uint8_t count,
+// A combo box for choices whose names have the string ids from `first_name` on.
+void choose(const char* label, std::uint8_t& chosen, std::span<const std::uint8_t> offered,
             const std::map<std::uint32_t, std::string>& names, std::uint32_t first_name) {
     if (!ImGui::BeginCombo(label, name_of(names, first_name + chosen).c_str())) {
         return;
     }
-    for (auto one = first; one < first + count; ++one) {
+    for (const auto one : offered) {
         if (ImGui::Selectable(name_of(names, first_name + one).c_str(), one == chosen)) {
             chosen = one;
         }
@@ -880,7 +879,7 @@ void Ui::show_character_creation(Play& play) {
     ImGui::Begin("A new character", nullptr, in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
     ImGui::PushItemWidth(240.0F);
     ImGui::InputText("Name", name_.data(), name_.size());
-    choose("Race", choice_.race, 0, races_offered, strings_, first_race);
+    choose("Race", choice_.race, races_offered, strings_, first_race);
     ImGui::BeginDisabled(!has_female(choice_.race));
     if (ImGui::RadioButton(name_of(strings_, first_sex).c_str(), !choice_.is_female)) {
         choice_.is_female = false;
@@ -899,8 +898,8 @@ void Ui::show_character_creation(Play& play) {
         choose_look("Hair style", choice_.look.hair_style, styles);
         choose_look("Hair colour", choice_.look.hair_colour, data::Look::hair_colours);
     }
-    choose("Class", choice_.first_class, 1, classes_offered, strings_, first_class);
-    choose("Heraldry", choice_.heraldry, 0, heraldries_offered, strings_, first_heraldry);
+    choose("Class", choice_.first_class, classes_offered, strings_, first_class);
+    choose("Heraldry", choice_.heraldry, rules::offered_heraldries({}, 0), strings_, first_heraldry);
     sounds_.chose(choice_ != chosen_before);
     ImGui::PopItemWidth();
     ImGui::Spacing();

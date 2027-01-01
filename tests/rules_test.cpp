@@ -2007,6 +2007,25 @@ TEST_CASE("the hair that a new character can choose, and the look it starts with
     CHECK(first_look(2, false) == Look{0, 0, 2});
 }
 
+TEST_CASE("the quests and the rank decide which heraldries a character can choose from, without those it has") {
+    using Numbers = std::vector<std::uint8_t>;
+    using odl::rules::offered_heraldries;
+    odl::data::Character character;
+    character.quests[22] = 1;
+    CHECK(offered_heraldries(character, 0) == Numbers{0, 1, 2, 3, 4});
+    CHECK(offered_heraldries(character, 1) == Numbers{0, 6, 9, 11});
+    character.quests[9] = -1;
+    character.quests[23] = 2;
+    character.quests[57] = 1;
+    character.quests[46] = 1;
+    character.quests[18] = 4;
+    CHECK(offered_heraldries(character, 1) == Numbers{0, 2, 6, 7, 8, 9, 11, 12});
+    CHECK(offered_heraldries(character, 2) == Numbers{0, 2, 6, 7, 8, 9, 11, 12, 14});
+    character.heraldries = 1 << 0 | 1 << 11;
+    CHECK(offered_heraldries(character, 0) == Numbers{1, 2, 3, 4});
+    CHECK(offered_heraldries(character, 2) == Numbers{2, 6, 7, 8, 9, 12, 14});
+}
+
 TEST_CASE("a new character is given the kit of everyone and that of its class, and wears what can be worn") {
     using odl::data::Character;
     using odl::data::ItemRecord;

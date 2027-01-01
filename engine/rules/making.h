@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <random>
 #include <string>
+#include <vector>
 
 namespace odl::rules {
 
@@ -32,6 +33,10 @@ std::uint8_t hair_styles_of(std::uint8_t race, bool is_female);
 // What a new character of this race and sex looks like until the player picks something else (1.5C `004d7f10`, Steam
 // `004f3db0`).
 data::Look first_look(std::uint8_t race, bool is_female);
+
+// The heraldries that a character can choose from, in increasing order, without those it has (1.5C `004d8840`, Steam
+// `004f4a10`). Rank 0 is the offer for a new character, 1 and 2 are the offers of the quests.
+std::vector<std::uint8_t> offered_heraldries(const data::Character& character, int rank);
 
 // Creates a player as either release does, with no points spent. The player gets the common kit and the class kit, and
 // equips what can be worn (1.5C `004d7f10` and `0050a0c0`, Steam `004f3db0` and `0052d040`). The Steam version also

@@ -374,10 +374,12 @@ heraldries. The screen itself keeps nothing else. A window of a heraldry that is
 A plain window stands in for the screen: `Ui::show_character_creation` (`game/ui.cpp`) asks for the name, the race, the sex,
 the hand, the skin, the hair style, the hair colour, the class and the heraldry, and `rules::new_character` makes the hero.
 Its points are spent in play. There is no hero to see and no file of heroes; the saved games are listed in the same
-window. The instruction `heraldry` does nothing yet.
+window.
 
 - `rules::hair_styles_of` gives the number of hair styles of a race and sex, 0 for a race without hair, and
   `rules::first_look` the look that a new hero starts with.
+- `rules::offered_heraldries` gives [the offer](#the-choice-of-a-heraldry-in-play) of a rank, and the window shows that of
+  rank 0. The instruction `heraldry` does nothing yet.
 
 ## Open points
 
