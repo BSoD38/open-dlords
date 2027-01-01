@@ -177,12 +177,12 @@ gone after about a second and a half.
 | | |
 |---|---|
 | Anchor | The feet + three quarters of the height of the collision cylinder. It follows the creature |
-| Across | Centred on the anchor. It does not move sideways |
+| Across | Centred on the anchor, on all of a wide screen. It does not move sideways |
 | Height | It stands on a line 100 × t² above the anchor, in pixels of the layout, t being its age in seconds |
 | End | 200 pixels above the anchor, so after √2 seconds, or when the creature is no longer there |
 | Size | Always 1, however far the creature is |
 | Behind a wall | It is drawn all the same |
-| Behind the camera | It is not drawn, and its age goes on |
+| Anchor behind the camera or off the screen | It is not drawn, and its age goes on (`00445d50`) |
 | Several over one creature | Each on its own. Two of the same moment lie on each other |
 
 The program adds age / 5 pixels a second to the height in each frame, with the age in
@@ -242,13 +242,14 @@ An item from an NPC shows there and as a notice, and experience as well.
 
 The plain part lists [what the player is told of](inventory.md#what-the-code-here-does), for 5
 seconds each, at the top left of the screen. [`ui::MessageBar`](ui.md#the-message-bar) draws the bar
-of the Collector's Edition and [`ui::SteamNotices`](ui.md#the-notices-of-steam) the notices of Steam,
-but the game program shows neither yet, and there is no combat text.
+of the Collector's Edition, [`ui::SteamNotices`](ui.md#the-notices-of-steam) the notices of Steam,
+and [`ui::SteamCombatText`](ui.md#the-combat-text-of-steam) the combat text. The game program shows
+none of them yet.
 
 `Simulation::take_hit_reports` gives what the game would show of the hits, by the rules of its version
 on this page: an `odl::simulation::HitReport` (`engine/simulation/hit_report.h`) says who hit whom,
 the damage, the miss, the block or the healing, what the target has left, and whether the number is
-marked. `Play::take_hit_reports` passes on those of the last frame. Nothing draws them yet.
+marked. `Play::take_hit_reports` passes on those of the last frame. Nothing takes them yet.
 
 Not as in the game:
 

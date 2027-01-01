@@ -691,6 +691,20 @@ time, in the order in which they came, and holds ten: what comes while it is ful
 without a fade. A frame ends one text of a queue at the most, however long it is, so after a long
 one the texts that wait still show.
 
+### The combat text of Steam
+
+`ui::SteamCombatText` (`engine/ui/steam_combat_text.h`) draws [the numbers and the
+words](ui-notices.md#the-combat-text-of-steam) that rise over whom an attack hit (steam `0056ab10`). It
+is not plugged into the game yet.
+
+- `push` takes what happened, the number of the creature or the player that the text is over, and the
+  damage or the healing. The kind gives the text and its atlas font: 28, gold, over a creature; 29, red,
+  over the player; 27, white, for a critical hit; 30, pale blue, for healing.
+- `add` asks its caller where each creature is on the screen, in each frame: three quarters of the
+  height of its cylinder above its feet. A text without a place is not drawn.
+- A text goes by its own age, and is gone after the square root of 2 seconds. 32 are held, and what
+  comes while there are as many is dropped.
+
 ### The lock screen
 
 `ui::LockScreen` (`engine/ui/lock_screen.h`) draws
