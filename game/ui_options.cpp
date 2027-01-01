@@ -393,20 +393,25 @@ bool Ui::take_the_key_to_bind(const SDL_Event& event) {
 
 void Ui::bind(const ui::KeyField& field, const std::string& key) {
     const auto commands = key_commands(steam_version_);
+    const std::string menu = "menu";
     data::Settings changed;
-    changed.keys = std::move(keys_);
+    changed.keys = keys_;
     const auto losers = changed.bind(commands.at(field.row).action, field.key, key);
-    keys_ = std::move(changed.keys);
-    fill_the_keys_page();
+    // Nothing but its key opens the menu in play.
+    const bool is_refused = std::ranges::find(losers, menu) != losers.end() && changed.keys[menu].empty();
+    if (!is_refused) {
+        keys_ = std::move(changed.keys);
+        fill_the_keys_page();
+    }
     const auto loser = std::ranges::find_if(commands, [&](const KeyCommand& command) {
-        return std::ranges::find(losers, command.action) != losers.end();
+        return is_refused ? command.action == menu : std::ranges::find(losers, command.action) != losers.end();
     });
     if (loser != commands.end()) {
-        const auto has_lost = shown_command(*loser) + " HAS LOST ";
+        const auto said = shown_command(*loser) + (is_refused ? " NEEDS " : " HAS LOST ");
         std::visit(
             [&](auto& shown) {
                 shown.keys_state.note =
-                    (steam_version_ ? ui::PlayerFrame::shown_name(has_lost) : has_lost) + short_key_name(key);
+                    (steam_version_ ? ui::PlayerFrame::shown_name(said) : said) + short_key_name(key);
             },
             *settings_page_);
     }

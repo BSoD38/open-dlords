@@ -7422,14 +7422,26 @@ RELEASE_TEST_CASE("game data: the page of the settings changes an option at once
         CHECK(light_of_the_note() != note_before);
         CHECK(!pass());
 
-        // Escape can be the key of a command, and leads back all the same.
+        // The menu keeps its last key.
         click(key_of_jump);
         CHECK(!pass());
         CHECK(light_of_the_note() == note_before);
         CHECK(press(SDL_SCANCODE_ESCAPE));
+        CHECK(!press(SDL_SCANCODE_ESCAPE));
+        CHECK(!pass());
+        CHECK(settings.keys["menu"] == Keys{"Escape"});
+        CHECK(light_of_the_note() != note_before);
+
+        // With another one it can lose Escape, which leads back all the same.
+        click(at({773, 237}, {800, 735}));
+        CHECK(press(SDL_SCANCODE_N));
+        CHECK(pass());
+        CHECK(settings.keys["menu"] == Keys{"Escape", "N"});
+        click(key_of_jump);
+        CHECK(press(SDL_SCANCODE_ESCAPE));
         CHECK(pass());
         CHECK(settings.keys["jump"] == Keys{"Space", "Escape"});
-        CHECK(settings.keys["menu"].empty());
+        CHECK(settings.keys["menu"] == Keys{"N"});
         CHECK(!shows_window(main_menu));
         escape();
         pass();

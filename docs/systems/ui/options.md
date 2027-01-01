@@ -387,16 +387,17 @@ On the page of the keys:
 
 - **A click on a field opens the box** that asks for a key. The next key that goes down is the new key, and it does
   nothing else, whatever it is the key of.
-- **Only Backspace and Pause close the box** without a change. Escape can be given to a command. A key that cannot be
-  taken leaves the box open.
+- **Backspace and Pause close the box** without a change. Escape can be given to a command. A key that no command can
+  have leaves the box open.
 - **Another command that had the key loses it.** The page then names that command and the key, until the next click: in
   Steam below the title, and in the Collector's Edition in place of the last line below the buttons. It names only a
   command that has a row. The original says nothing.
 - **A change applies at once** and is written to the file.
 - **DEFAULTS** sets the keys that the version ships with, also for the actions without a row. The options stay.
 - **Escape leads back** when no box is open, also when it is the key of a command.
-- **The command of the menu can be left without a key.** Then no key opens the menu in play. The main menu that the
-  program starts with still leads to this page.
+- **The command of the menu keeps its last key**, which the original lets go. Nothing else opens the menu in play. So
+  when another command is to take that key, the box closes without a change, and the page says that the menu needs the
+  key. Once the menu has a second key, it can lose the first.
 
 `game/ui_options.cpp` opens both pages, keeps their values the same as `Ui::options_` and `Ui::keys_`, and takes their
 changes. They go the same way as those of the page of the mouse, below. `Ui::holds_a_slider` holds the file back, and

@@ -69,8 +69,8 @@ with the difficulty, the random encounters, the mouse, the resolution and the vo
 yet. A new difficulty holds from the next game that you begin or load. Its button MORE opens the window below.
 
 Its button KEYBOARD opens the page of the keys. Click on a field and press the new key, or Backspace to leave it as it
-was. If another command had that key, it loses it, and the page says which one. DEFAULTS brings back the keys that the
-game comes with.
+was. If another command had that key, it loses it, and the page says which one. Only the menu keeps its last key. DEFAULTS
+brings back the keys that the game comes with.
 
 Pause opens a window with the settings, while the game goes on. Every change applies at once and is saved in
 `settings.json`:
