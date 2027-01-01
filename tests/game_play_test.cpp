@@ -7107,6 +7107,7 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
         const data::SaveSlot autosave{play.character().id, data::SaveSlot::Kind::Autosave};
         const auto in_the_way = folder.path / play.character().id / "autosave.json.new";
         std::filesystem::create_directory(in_the_way);
+        ui.sounds().take();
         press(quit_button);
         press(yes);
         CHECK(ui.in_the_menu());
