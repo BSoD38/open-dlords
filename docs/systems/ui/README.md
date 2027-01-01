@@ -135,10 +135,11 @@ A game of the Collector's Edition shows the parts of Steam only when the program
 versions](../rulesets.md#giving-the-game-both-folders). The art, the fonts, the words and the names of the quests in
 these parts come from the folder of Steam, because the Collector's Edition has none of them.
 
-Four parts are built that have no role, because nothing else can take their place: [the action
+Six parts are built that have no role, because nothing else can take their place: [the action
 bar](quick-slots.md#the-action-bar-of-steam-here), [the cast bar](quick-slots.md#the-cast-bar-of-steam-here) and [the
 target frame](hud.md#the-target-frame-here) in a game of Steam, and [the panel of the quick
-keys](quick-slots.md#the-quick-keys-of-the-collectors-edition-here) in a game of the Collector's Edition.
+keys](quick-slots.md#the-quick-keys-of-the-collectors-edition-here), [the page of the mouse and the
+help](options.md#what-this-engine-does) in a game of the Collector's Edition.
 
 ### How a part is chosen
 

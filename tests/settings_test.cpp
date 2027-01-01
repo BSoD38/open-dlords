@@ -157,8 +157,11 @@ TEST_CASE("the keys of the game become those of the engine's actions") {
                   script("bind e run_toggle\nbind K_NUMPAD8 +forward\nbind K_HOME +cam_swingleft\n"
                          "bind K_INS +cam_zoomin\nbind q quit_game\nbind K_TILDE +safemode_override\n"
                          "bind g +actionbutton\nbind h +blockbutton\nbind x attack_mode\nbind z swap_weapon\n"
-                         "bind j split_party\n"),
+                         "bind j split_party\nbind m cam_toggle\nbind K_QUESTION devstats\nbind y cam_move\n"),
                   false);
+        CHECK(settings.keys["mouse_page"] == Keys{"M"});
+        CHECK(settings.keys["help"] == Keys{"/"});
+        CHECK(settings.keys["mouse_y_lock"] == Keys{"Y"});
         CHECK(settings.keys["swap_weapon"] == Keys{"X"});
         CHECK(settings.keys["ready_spell"] == Keys{"J"});
         CHECK(settings.keys["use"] == Keys{"E"});
@@ -178,8 +181,9 @@ TEST_CASE("the keys of the game become those of the engine's actions") {
                   script("bind e object_action\nbind K_DEL +cam_zoomin\nbind K_ESCAPE game_menu\n"
                          "bind K_LSHIFT run_toggle\nbind K_LCONTROL +safemode_override\nbind K_END +cam_swingright\n"
                          "bind K_NUMPAD1 +actionbutton\nbind K_LSHIFT +blockbutton\nbind z swap_weapon\n"
-                         "bind t target_cycle\n"),
+                         "bind t target_cycle\nbind m cam_toggle\n"),
                   true);
+        CHECK(settings.keys["mouse_page"] == Settings().keys["mouse_page"]);
         CHECK(settings.keys["cycle_target"] == Keys{"T"});
         CHECK(settings.keys["swap_weapon"] == Keys{"Z"});
         CHECK(settings.keys["use"] == Keys{"E"});

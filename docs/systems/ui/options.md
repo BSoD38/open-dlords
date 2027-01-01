@@ -236,37 +236,56 @@ command in font 34 on line 445, and texts 4015, 4016 and 4017 in font 33 on line
 
 ## The page of the mouse
 
-Only the Collector's Edition has it. It opens in play with the command MOUSE MENU (V) and closes with the same key, with
-Escape or with the button at its corner. Like any page it holds [the
+Only the Collector's Edition has it. It opens in play with the command MOUSE MENU (V). The same key closes it, and so do
+Escape, the keys of JUMP and the button at its corner. Like any page it holds [the
 creatures](message-box.md#what-pauses-while-a-box-or-page-is-open). What it sets applies and is written when it closes.
 
-The page is `interface/MOUSEPAGE_V2.BMP`, 350 × 221, in the middle of the screen. Positions are from its corner.
+The page is `interface/MOUSEPAGE_V2.BMP`, 350 × 221, in the middle of the screen. Positions are from its corner. Behind
+it is a black rectangle of 308 × 146 at 24, 65, half transparent (alpha 128 of 255).
 
 | What | Text | At |
 |---|---|---|
-| The title | 5059 | Centred, 36, in the font of slot 13 |
+| The title, in capitals | 5059 | Centred, 36 |
 | MOUSE X SENSITIVITY with its number | 5060 | 56, 74 |
 | Its slider: left arrow, thumb, right arrow | | 41, 87; from 56 over 233 pixels, 93; 301, 87 |
 | MOUSE Y SENSITIVITY with its number | 5061 | 56, 117 |
 | Its slider | | The same places, at 130 and 136 |
 | MOUSE Y LOCK: ON or OFF | 5062, 5064, 5065 | 42, 165 |
 | MOUSE INVERSE Y-AXIS: ON or OFF | 5063 | 42, 182 |
-| The button that closes the page, 26 × 22. Under the pointer `REDXGLOW` lies over it | | 314, 20 |
+| The button that closes the page, 26 × 22 | | 314, 20 |
+| `REDXGLOW`, 20 × 20, while the pointer is on that button | | 316, 21 |
 
-An arrow changes its slider by 1, and is lit for 200 ms after the click. A click on one of the last two lines turns it on
-or off, and the line has another font while the pointer is on it. These are four of the options of the main screen. X
-invert and the camera smoothing are not on this page.
+- **The sliders.** An arrow changes its slider by 1, and is lit for 200 ms after the click. The thumb follows the
+  pointer as long as the button is held.
+- **The last two lines.** A click turns the line on or off. It answers over the width of its text, 12 pixels high.
+- **The font** of all texts is that of slot 13. A line has the font of slot 11 while the pointer is on it. The line over
+  a slider has it while the pointer is on the thumb or on an arrow, and while the thumb is dragged.
+- **The page is silent**, and it puts the pointer [at a place of its own](hud.md#where-the-pointer-appears).
 
-The command Y-AXIS LOCK (Z) turns the lock on and off without the page.
+These are four of the options of the main screen. X invert and the camera smoothing are not on this page.
+
+The command Y-AXIS LOCK (Z) turns the lock on and off without the page, and [the message
+bar](notices.md#the-message-bar) shows "CAMERA Y LOCK ON" or "CAMERA Y LOCK OFF" (3021 with 3022 or 3023). The command
+does not write the options file, and does not change the stored option either. So the lock is back at its old value when
+the page of the mouse opens next, and when the game starts again. While the page is open, Z changes its line.
 
 ## The help page
 
-The command HELP DISPLAY (?) opens it, and closes it again, as Escape does. It is a plain box of 600 × 290 with text, 316
-left of the middle of the screen, at 64. **It also opens by itself when a new game begins.**
+The command HELP DISPLAY (?) opens it. **It also opens by itself when a new game begins.** It has ten pages of text:
 
-A left click goes back a page and a right click goes on, and so do the keys that go up and down. The text is in the font
-of slot 13, 300 left of the middle, from 80 down, 15 pixels to a line. Each page begins with text 6000, which says how to
-turn the pages, and an empty line.
+| What | Does |
+|---|---|
+| A left click, the keys of FORWARD and of LOOK LEFT | Goes back a page, and stops at the first |
+| A right click, the keys of BACKSTEP and of LOOK RIGHT | Goes on a page, and stops at the last |
+| ? again, Escape, the keys of JUMP | Closes the help |
+
+The pointer is hidden while the help is open. The text says PageUp and PageDown, but the keys of LOOK UP and LOOK DOWN
+do nothing here.
+
+The help has [the frame of a description](item-description.md#the-frame-in-the-collectors-edition) without its title,
+black behind the text. The frame is 600 × 290 and begins 316 left of the middle of the screen, at 64. The text is in the
+font of slot 13, 300 left of the middle, from 80 down, 15 pixels to a line. Each page begins with text 6000, which says
+how to turn the pages, and an empty line.
 
 | Page | Texts | About |
 |---|---|---|
@@ -299,15 +318,31 @@ So nobody sees this text. It may be left from a demo: *a guess*.
 
 ## What this engine does
 
-There is no screen for the options or the keys, no page of the mouse and no help. The key Pause opens [a plain
-window](../../playing.md#settings) in play. Its changes apply at once and are written to
-[`settings.json`](../../formats/configuration.md#what-this-engine-does). The keys can be changed only in that file.
+A game of the Collector's Edition has the page of the mouse and the help, with their three keys. There is no screen for
+the options or the keys yet. The key Pause opens [a plain window](../../playing.md#settings) in play. Its changes apply
+at once and are written to [`settings.json`](../../formats/configuration.md#what-this-engine-does). The keys can be
+changed only in that file.
+
+**The page of the mouse** is `ui::MousePage` (`engine/ui/mouse_page.h`): what it looks like, what the pointer is on, and
+the values until it closes. **The help** is `ui::HelpPage` (`engine/ui/help_page.h`), with the table of its pages.
+`game/ui_mouse_help.cpp` opens and closes both. They have no [role](README.md): the art is in every install of the
+Collector's Edition, so they look the same with every skin.
+
+- **The keys.** `Controls::page_key_of` says which key of the two pages an event is, and `Ui::press_page_key` does what
+  it asks. V and ? open nothing while another window is open, while in the game ? opens the help once that window has
+  closed. In a game of Steam the three keys do nothing of this.
+- **A change of the page** goes the same way as one of the plain window. `Ui` has the options as the settings have them
+  (`Ui::set_options`). Once the page has closed, `Ui::show_settings` returns the settings with its values, and the game
+  program applies and writes them. A screen for the options can change `Ui::options_` in the same way.
+- **Z writes the lock to the file**, unlike the game, so the lock stays as the player left it.
+- **The help of a new game** opens as soon as the window of the new character has closed, whatever screen that was. It
+  does not open when the player loads a saved game there (`Ui::close_window`).
 
 | Option of the original | In this engine |
 |---|---|
 | The five volumes, the compass and the target cone | Work, and are in the window |
-| Mouse sensitivity, both inverts | Work as in the version that is played, and are in the window |
-| Y axis lock, camera smoothing | Work in a game of the Collector's Edition, and are in the window there. In a game of Steam they do nothing, as in the original |
+| Mouse sensitivity, both inverts | Work as in the version that is played, and are in the window. All but the X invert are on the page of the mouse too |
+| Y axis lock, camera smoothing | Work in a game of the Collector's Edition, and are in the window there. The lock is on the page of the mouse too. In a game of Steam they do nothing, as in the original |
 | Monster difficulty, random encounters | Are read from the file when the program starts |
 | Screen resolution | Is not used. `display` has the size of the window, or the display mode with `fullscreen`, and changes at once without a restart |
 | View distance, tree & grass detail | Do nothing, as in the original |
@@ -324,12 +359,8 @@ These settings of this engine have no place on the pages of either version:
 | `ui` | The skin of all parts, and of each of the 15 roles |
 | The keys of `cast`, `quick_save`, `quick_load` and the quick slots | Actions that [no command of the original](../../formats/configuration.md#what-this-engine-does) has |
 
-The command Y-AXIS LOCK has no key here. Only the window turns the lock on and off.
-
 ## Open points
 
-- What the keys of the help that go up and down are called is not known: the page takes codes of the routine that reads
-  the keys.
 - What SHIELD BLOCK MODE does besides the right button was not read, and neither was when AUTO-SWAP takes the ranged
   weapon.
 
@@ -355,6 +386,8 @@ The command Y-AXIS LOCK has no key here. Only the window turns the lock on and o
 | The cone over whoever is ahead | `00442700`, `005253d0` | |
 | Auto-swap | | `004389d0`, `0041f410` |
 | The page of the mouse; draws it; reads and applies its values | `004e9d70`, `004e9860`, `00434a50`, `00434a90` | – |
+| The keys as a page reads them: 1 and 11 back, 2 and 12 on, 15 and 16 the buttons of the mouse, 5 Escape, 7 JUMP | `0043dc20` | `004480a0` |
+| The command Y-AXIS LOCK | `00415910` | – |
 | The help; draws it; the first text and the number of texts of each page | `004e8750`, `004e85a0`, `00658f10`, `00658f38` | `0050a6c0`, `004fd180`, `00789918`, `00789940` |
 | Opens the help at a new game | `00444a8c` | – |
 | The text for segment 35 | `004e86c0`, `00658f60` | `0050a630` |

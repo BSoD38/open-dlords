@@ -51,9 +51,11 @@ start, and you can change most of them there. All commands for moving are in [pl
 | Tab | In Steam, goes to [the next target](systems/ui/hud.md#who-is-the-target) |
 | I | What the character carries |
 | C | The character page; in Steam the equipment |
-| V | In Steam, classes and skills |
+| V | In Steam, classes and skills. In the Collector's Edition, the settings of the mouse |
 | B | Spells |
 | L | Quests |
+| ?, the key with the / | In the Collector's Edition, the help |
+| Z | In the Collector's Edition, keeps the mouse from looking up and down, or allows it again |
 | O | Opens or closes all doors of the level (for testing) |
 | Insert, Home | [Saves, and loads](formats/engine-saves.md#what-the-game-program-does) the quick save |
 | Pause | Opens the settings |
@@ -97,6 +99,11 @@ list says otherwise. Behind some of them [the creatures stand still](systems/ui/
   quick save. Quitting ends the program. In Steam the game also [saves by
   itself](systems/ui/menus.md#the-autosave-here) when you go into a town or a dungeon, when you leave it and when you
   quit. Each character has one autosave.
+- **The mouse**, in the Collector's Edition. V opens a page for how far the mouse turns you and looks up and down, for
+  its Y axis reversed, and for the Y lock, which Z sets too. The changes apply when you close the page, and are saved.
+- **The help**, in the Collector's Edition, is the game's own. It opens when a new game begins and with ?. A left click
+  or W goes back a page, a right click or S goes on, and ?, Space or Escape closes it. It always names the keys that the
+  game comes with, also after you have changed some.
 - **Saved games** of all characters, with their level and when they were saved. Home opens the list when your character
   has no quick save, and it is in the plain menu too.
 - **Conversation.** Shows what was said, and your replies or the topics you can ask about. Topics you have asked

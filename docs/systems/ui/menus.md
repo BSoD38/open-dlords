@@ -458,7 +458,5 @@ game](#naming-a-saved-game-in-steam-the-tag) (steam `004f4700`). The field aroun
 
 ## Open points
 
-- Whether key code 7 is the key that jumps, as it seems to be. The page loops of both versions also close at this key
-  code of the routine that gives them their keys (1.5C `0043dc20`). *Inferred.*
 - What the picture of a saved game shows of the interface. It is a copy of the screen, taken before the menu is drawn,
   so the bars should be on it. *Inferred.*

@@ -39,6 +39,9 @@ public:
     Input take(float seconds);
     // The slot of `Character::quick_slots` whose key the event presses.
     std::optional<std::size_t> quick_slot_of(const SDL_Event& event) const;
+    // What a key does on the page of the mouse and on the help of the Collector's Edition, and the keys that open them.
+    enum class PageKey : std::uint8_t { Previous, Next, Close, MousePage, Help, MouseYLock };
+    std::optional<PageKey> page_key_of(const SDL_Event& event) const;
     void set_options(const odl::formats::GameOptions& options) { options_ = options; }
     void set_fixes(const odl::data::Fixes& fixes) { fixes_ = fixes; }
     // Has the keys, but not the mouse, turn the player as in that version. At first it is the one that is played.
@@ -73,6 +76,9 @@ private:
         Camera,
         CameraNearer,
         CameraFarther,
+        MousePage,
+        Help,
+        MouseYLock,
         Menu,
         QuickSave,
         QuickLoad,

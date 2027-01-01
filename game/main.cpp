@@ -258,7 +258,7 @@ int play(const Options& options) {
         overlay.leave_the_cursor();
     }
     Ui ui(game, device, target.render_pass(), settings.ui, target.colour_format());
-    ui.set_compass(settings.options.compass);
+    ui.set_options(settings.options);
     play.show_target_cone(settings.options.target_cone);
     ui.keep_saves_in(saves, report);
     ui.set_before_a_new_game(show_hourglass);
@@ -291,6 +291,9 @@ int play(const Options& options) {
             overlay.handle(event);
             if (const auto slot = controls.quick_slot_of(event)) {
                 ui.press_quick_slot(*slot, play);
+                continue;
+            }
+            if (const auto key = controls.page_key_of(event); key && ui.press_page_key(*key)) {
                 continue;
             }
             if (ui.handle(event, play)) {
@@ -365,7 +368,7 @@ int play(const Options& options) {
                 if (changed->ui != settings.ui) {
                     ui.set_skins(game, changed->ui);
                 }
-                ui.set_compass(changed->options.compass);
+                ui.set_options(changed->options);
                 play.show_target_cone(changed->options.target_cone);
                 controls.set_options(changed->options);
                 controls.set_fixes(changed->fixes);

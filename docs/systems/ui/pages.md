@@ -62,6 +62,8 @@ The pages are built on these parts of `game/`:
   the item that the quantity box is open for, and the bags in the order in which they were opened. The pages of the pack
   are the tabs of the Collector's Edition, and the pages of the character are the two windows of Steam. The keys and Esc
   do what is described above. V and the bags only work while Steam's own part shows the character and the pack.
+  [The page of the mouse and the help](options.md#what-this-engine-does) open in place of a window, and no key opens a
+  window over them.
 - **`ui_pages.cpp`** reads the art of the pages, adds their sprites and does what a press asks. So far it has the
   character page, the equipment window, the window of the classes, the bags and
   [the two lock screens](lock-screen.md#the-lock-screen). `ui_pack.cpp` has the pack and the worn gear. The button

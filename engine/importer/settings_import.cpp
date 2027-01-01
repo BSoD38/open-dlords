@@ -40,6 +40,9 @@ constexpr std::array commands{
     Command{"camera", "+safemode_override", ""},
     Command{"camera_nearer", "+cam_swingleft", "+cam_zoomin"},
     Command{"camera_farther", "+cam_swingright", "+cam_zoomout"},
+    Command{"mouse_page", "cam_toggle", ""},
+    Command{"help", "devstats", ""},
+    Command{"mouse_y_lock", "cam_move", ""},
     Command{"menu", "quit_game", "game_menu"},
 };
 

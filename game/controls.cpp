@@ -47,8 +47,11 @@ Controls::Controls(const odl::data::Settings& settings, bool steam_version)
             quick_slot_of_[scancode] = quick_slot;
         }
     };
-    // The actions without a command in the originals come first, so that any other action wins a key that is bound to
-    // both: an action that the settings file leaves out keeps its default key.
+    // The actions without a command in one of the originals come first, so that any other action wins a key that is
+    // bound to both: an action that the settings file leaves out keeps its default key.
+    bind("mouse_page", Action::MousePage);
+    bind("help", Action::Help);
+    bind("mouse_y_lock", Action::MouseYLock);
     for (std::size_t slot = 0; slot < odl::data::Character::quick_slot_count; ++slot) {
         bind(odl::data::Settings::quick_slot_action(slot), Action::QuickSlot, slot);
     }
@@ -87,6 +90,24 @@ std::optional<std::size_t> Controls::quick_slot_of(const SDL_Event& event) const
         return std::nullopt;
     }
     return quick_slot_of_[event.key.scancode];
+}
+
+// 1.5C `0043dc20`.
+std::optional<Controls::PageKey> Controls::page_key_of(const SDL_Event& event) const {
+    if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat || event.key.scancode >= SDL_SCANCODE_COUNT) {
+        return std::nullopt;
+    }
+    switch (action_of_[event.key.scancode]) {
+    case Action::Forward:
+    case Action::TurnLeft: return PageKey::Previous;
+    case Action::Back:
+    case Action::TurnRight: return PageKey::Next;
+    case Action::Jump: return PageKey::Close;
+    case Action::MousePage: return PageKey::MousePage;
+    case Action::Help: return PageKey::Help;
+    case Action::MouseYLock: return PageKey::MouseYLock;
+    default: return std::nullopt;
+    }
 }
 
 bool Controls::held(Action action) const {

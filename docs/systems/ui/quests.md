@@ -126,8 +126,7 @@ The quest log is page 10 of `004ecf40` (the page `004e8100`, its drawing `004e79
 |---|---|
 | The command `cam_swinglock`, L by default (`004158f0`) | Opens it with every quest, in play and in a conversation (`0043ebaa`) |
 | `showquest` in the script of an NPC (`004aa7f0`) | Opens it with title 10002 and that quest alone, whatever its value. Only a quest that is never listed, or 68 below 2, gives text 10005 |
-| L again, Escape, or a left click on the cross | Closes it |
-| Key code 7, which seems to be the key that jumps | Closes it. *Inferred*, as [for the other pages](menus.md#open-points) |
+| L again, Escape, the keys of JUMP, or a left click on the cross | Closes it |
 | The player leaves play, or the segment changes (`004dbbe0`) | Closes it |
 
 The scripts use `showquest` for 21 quests, all of them below 82.
@@ -286,7 +285,7 @@ The text is on page 9 of `004ecf40` (the page `004e7750`, its drawing `004e7260`
 | A left click on the item in the pack (`00443fbf`) | Closes the pack and opens it. The item is not used |
 | Its quick slot (`00443f69`) | Opens it |
 | [Event 28](../event-instructions.md#showing-a-text-and-ending-the-game) (`004abd70`) | Opens it. No event of the game does |
-| Escape, key code 7, a left click on the cross, leaving play | Closes it, as the quest log. L does not |
+| Escape, the keys of JUMP, a left click on the cross, leaving play | Closes it, as the quest log. L does not |
 
 An item that an NPC gives does not open the page: this is *inferred*, as none of the code that writes the number of the
 text runs when an NPC gives an item. There is one text at a time.
@@ -418,6 +417,5 @@ The plain windows of the quests and of a text (`Ui::show_quests` and `Ui::show_t
 
 ## Open points
 
-- Whether key code 7 is the key that jumps, as [for the other pages](menus.md#open-points).
 - How the full log of the Collector's Edition looks on a screen of 600 lines.
 - Whether an item that an NPC gives shows its text. No way to the text is known in either executable.

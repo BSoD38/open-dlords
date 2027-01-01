@@ -150,6 +150,7 @@ void Ui::load_pages(const Game& game) {
     load_menu(game);
     load_remark_box(game);
     load_item_frames(game);
+    load_mouse_page(game);
     load_new_character(game);
     load_talk(game);
     load_heraldries(game);
@@ -212,6 +213,9 @@ void Ui::add_pages(const Play& play, float width, float height) {
     if (shows_text_page()) {
         add_text_page(width, height);
     }
+    if (windows_.collectors_page()) {
+        add_collectors_page(width, height);
+    }
     if (shows_steam_text_panel()) {
         add_steam_text_panel(width, height);
     }
@@ -244,6 +248,10 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
     }
     if (shows_text_page()) {
         use_the_text_page(pointer);
+        return;
+    }
+    if (windows_.collectors_page()) {
+        use_the_collectors_page(pointer);
         return;
     }
     if (press_the_steam_text_panel(pointer)) {
@@ -838,9 +846,9 @@ std::optional<ui::Region> Ui::grey_item_icon(std::int32_t item) const {
 void Ui::load_item_frames(const Game& game) {
     item_frame_.reset();
     steam_item_frame_.reset();
-    constexpr std::array roles{Role::Inventory, Role::Character,    Role::OverheadTexts,
-                               Role::Quests,    Role::Conversation, Role::NewCharacter};
-    if (std::ranges::any_of(roles, [this](Role role) { return skin_of(role) == data::UiSkin::Collectors; })) {
+    constexpr std::array roles{Role::Inventory, Role::Character, Role::OverheadTexts, Role::Quests, Role::Conversation};
+    if (!steam_version_ ||
+        std::ranges::any_of(roles, [this](Role role) { return skin_of(role) == data::UiSkin::Collectors; })) {
         using ui::ItemFrame;
         ItemFrame frame;
         for (std::size_t piece = 0; piece < ItemFrame::piece_count; ++piece) {

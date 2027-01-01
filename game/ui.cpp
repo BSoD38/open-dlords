@@ -525,6 +525,9 @@ void Ui::advance(float seconds, const Play& play) {
     if (character_page_) {
         character_page_->advance(seconds);
     }
+    if (mouse_settings_) {
+        mouse_settings_->advance(seconds);
+    }
     if (menu_.typed) {
         menu_.typed->advance(seconds);
     }
@@ -632,7 +635,7 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
                            static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
     add_target_frame(play, static_cast<float>(extent.width), static_cast<float>(extent.height));
-    if (compass_ && compass_shown_) {
+    if (compass_ && options_.compass) {
         compass_->add(sprites_, play.player().movement.heading(), static_cast<float>(extent.width),
                       static_cast<float>(extent.height));
     }
@@ -748,6 +751,12 @@ void Ui::show(Play& play) {
     if (menu_.steam && shows_menu()) {
         show_preview();
     }
+    if (makes_a_character_ && !in_the_menu()) {
+        makes_a_character_ = false;
+        if (!steam_version_) {
+            open_help();
+        }
+    }
     const auto refusal = play.use_pressed_quick_slot();
     sounds_.cast(refusal);
     tell_why_not(refusal);
@@ -837,10 +846,15 @@ void Ui::show(Play& play) {
 }
 
 std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, SDL_Window* window) {
-    if (!settings_open_) {
+    take_mouse_settings();
+    if (!settings_open_ && options_ == settings.options) {
         return std::nullopt;
     }
     auto edited = settings;
+    edited.options = options_;
+    if (!settings_open_) {
+        return edited;
+    }
     ImGui::SetNextWindowPos({ImGui::GetIO().DisplaySize.x - 16.0F, 16.0F}, ImGuiCond_Always, {1.0F, 0.0F});
     ImGui::Begin("Settings (settings.json)", &settings_open_, in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
     ImGui::PushItemWidth(160.0F);

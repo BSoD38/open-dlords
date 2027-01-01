@@ -34,6 +34,9 @@ std::optional<SDL_FPoint> Ui::cursor_place(const Play& play, VkExtent2D screen) 
         const auto cross = text_page_->cross_place({.texts = texts, .of_item = shows_item_text()}, width, height);
         return SDL_FPoint{cross.x + 7.0F * collectors.scale, cross.y + 26.0F * collectors.scale};
     }
+    if (windows_.collectors_page() == OpenWindows::CollectorsPage::Mouse) {
+        return on_collectors(right * 0.75F - 100.0F, halfway);
+    }
     if (shows_pack()) {
         return shows_gear(play) ? on_collectors(right * 0.75F - 100.0F, halfway)
                                 : on_collectors(right - 48.0F, halfway);
@@ -51,5 +54,6 @@ std::optional<SDL_FPoint> Ui::cursor_place(const Play& play, VkExtent2D screen) 
 }
 
 bool Ui::hides_the_cursor(const Play& play) const {
-    return held_icon(play) && !shows_menu() && windows_.box() == nullptr && !ImGui::GetIO().WantCaptureMouse;
+    return (held_icon(play) || windows_.collectors_page() == OpenWindows::CollectorsPage::Help) && !shows_menu() &&
+           windows_.box() == nullptr && !ImGui::GetIO().WantCaptureMouse;
 }

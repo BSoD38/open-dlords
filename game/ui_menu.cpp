@@ -204,6 +204,7 @@ void Ui::read_saves() {
 }
 
 void Ui::create_character() {
+    makes_a_character_ = true;
     read_saves();
     windows_.open(Role::NewCharacter);
     load_new_character(*game_);

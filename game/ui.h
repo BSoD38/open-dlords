@@ -1,5 +1,6 @@
 #pragma once
 
+#include "controls.h"
 #include "play.h"
 #include "ui_held_item.h"
 #include "ui_menu.h"
@@ -26,6 +27,7 @@
 #include "engine/ui/message_bar.h"
 #include "engine/ui/message_box.h"
 #include "engine/ui/mixture_panel.h"
+#include "engine/ui/mouse_page.h"
 #include "engine/ui/pack_page.h"
 #include "engine/ui/player_frame.h"
 #include "engine/ui/quantity_box.h"
@@ -147,6 +149,7 @@ public:
     std::optional<std::filesystem::path> take_chosen_save() { return std::exchange(chosen_save_, std::nullopt); }
     // To be called once a saved game is loaded: the window that it was chosen in stays open until then.
     void close_window() {
+        makes_a_character_ = false;
         windows_.close();
         windows_.close_text();
     }
@@ -164,6 +167,9 @@ public:
     // the slot. Behind any other page of that edition it does nothing, by its rules nothing in a conversation, and in
     // both versions nothing at a lock, in the menu or while the player types.
     void press_quick_slot(std::size_t slot, Play& play);
+    // In ui_mouse_help.cpp. Opens, turns or closes the page of the mouse or the help, or locks the Y axis of the mouse.
+    // Returns false when the key does none of it, as always in a game of Steam.
+    bool press_page_key(Controls::PageKey key);
     // Moves the parts that are animated on by `seconds`. To be called once a frame.
     void advance(float seconds, const Play& play);
     // Lays out the UI for this frame and performs what the player asks for.
@@ -176,18 +182,19 @@ public:
     void draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play);
     // Reads the art of the parts that `skins` asks for, in place of those shown now.
     void set_skins(const Game& game, odl::data::UiChoice skins);
-    // Whether the compass is there, in the skin that has one: the option `compass` of the settings.
-    void set_compass(bool shown) { compass_shown_ = shown; }
+    // To be called with the options of the settings at the start and after each change.
+    void set_options(const odl::formats::GameOptions& options) { options_ = options; }
     // `loading` is called before the window for a new character starts its game, which takes a while.
     void set_before_a_new_game(std::function<void()> loading) { before_a_new_game_ = std::move(loading); }
     // In ui_cursor.cpp. Where the game puts the cursor as it frees the mouse for what is open, in pixels of a screen of
     // `screen`. Nothing where it leaves the cursor alone.
     std::optional<SDL_FPoint> cursor_place(const Play& play, VkExtent2D screen) const;
-    // Whether the icon of what the pointer holds is in the place of the cursor.
+    // Whether the icon of what the pointer holds is in the place of the cursor, or the help is open, which has none.
     bool hides_the_cursor(const Play& play) const;
     // Lays out the debug window that Pause opens, which offers the display, the volumes, the fixes, the rules and the
     // skins of `settings`, the compass, and the cone over the target.
-    // Returns the settings that the player has changed, if any. `window` is on the display whose modes it lists.
+    // Returns the settings that the player has changed there or on a page of the game, if any. The options of
+    // `settings` are those of the last `set_options`. `window` is on the display whose modes it lists.
     // shortcut: a stand-in until the game has a screen for its settings.
     std::optional<odl::data::Settings> show_settings(const odl::data::Settings& settings, SDL_Window* window);
     // Whether a window has the mouse. It also has the keyboard, unless it is the window of a corpse's loot, that of a
@@ -434,6 +441,18 @@ private:
     void show_saves(Play& play);
     void list_saves();
 
+    // In ui_mouse_help.cpp: the two pages of the Collector's Edition without skins, the settings of the mouse and the
+    // help.
+    void load_mouse_page(const Game& game);
+    void open_mouse_page();
+    // Once the page of the mouse has closed, has its values in `options_`.
+    void take_mouse_settings();
+    void toggle_mouse_y_lock();
+    void open_help();
+    void turn_the_help(bool forward);
+    void use_the_collectors_page(const Pointer& pointer);
+    void add_collectors_page(float width, float height);
+
     // In ui_new_character.cpp: the screen where the player makes a new character. Its art is read as it opens.
     void load_new_character(const Game& game);
     NewCharacter::Steam read_steam_new_character(const Game& game);
@@ -668,6 +687,8 @@ private:
     bool quits_ = false;
     std::optional<std::filesystem::path> chosen_save_;
     std::function<void()> before_a_new_game_ = [] {};
+    // From `create_character` until the new game begins or a saved one is loaded.
+    bool makes_a_character_ = false;
     UiSounds sounds_{steam_version_};
     std::minstd_rand random_{std::random_device{}()};
     std::int32_t offered_sound_ = 25;
@@ -699,7 +720,8 @@ private:
     std::optional<odl::ui::PlayerFrame> player_frame_;
     // There when the Collector's Edition's part shows the compass.
     std::optional<odl::ui::Compass> compass_;
-    bool compass_shown_ = true;
+    // What the settings have, with what the player has changed on a page of the game since.
+    odl::formats::GameOptions options_;
     // What an image of the player was last taken of, and for which screen.
     struct ImageOfThePlayer {
         std::optional<odl::level::PlayerOutfit> dress;
@@ -740,7 +762,13 @@ private:
     // The icon of an item for each icon number: in one texture in a game of the Collector's Edition, on the three
     // atlases of the game in one of Steam. Empty when no part shows them.
     std::vector<odl::ui::Region> item_icons_;
-    // There when the version's own part shows the pack or the character.
+    // There in every game of the Collector's Edition.
+    std::optional<odl::ui::MousePage> mouse_page_;
+    // What the page of the mouse shows. There from its opening until `take_mouse_settings`.
+    std::optional<odl::ui::MousePage::State> mouse_settings_;
+    // An index into `ui::HelpPage::pages`.
+    std::size_t help_page_ = 0;
+    // There when the version's own part shows the pack or the character, and in every game of the Collector's Edition.
     std::optional<odl::ui::ItemFrame> item_frame_;
     std::optional<odl::ui::SteamItemFrame> steam_item_frame_;
     // There when Steam's part shows the pack.

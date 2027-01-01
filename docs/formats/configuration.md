@@ -381,9 +381,9 @@ and `saves`. `odl::data::Settings` reads and writes it:
   does not have is an error, and so is a key that SDL has no name for.
 
 The actions are `forward`, `back`, `left`, `right`, `turn_left`, `turn_right`, `look_up`, `look_down`, `jump`,
-`attack`, `block`, `use`, `camera`, `camera_nearer`, `camera_farther`, `menu`, `swap_weapon`, `ready_spell`,
-`cycle_target`, `cast`, `quick_save`, `quick_load`, and `quick_slot_1` to `quick_slot_24`. `attack` is the action button
-and `block` the block button.
+`attack`, `block`, `use`, `camera`, `camera_nearer`, `camera_farther`, `mouse_page`, `help`, `mouse_y_lock`, `menu`,
+`swap_weapon`, `ready_spell`, `cycle_target`, `cast`, `quick_save`, `quick_load`, and `quick_slot_1` to
+`quick_slot_24`. `attack` is the action button and `block` the block button.
 
 Some actions have no command in the original game:
 
@@ -393,6 +393,9 @@ Some actions have no command in the original game:
 - The Collector's Edition has no command for `cycle_target`, which is Tab and does nothing in its games.
 - Steam has no command for `ready_spell`, which is F and does nothing in its games. The command of the Collector's
   Edition is `split_party`.
+- Steam has none for `mouse_page`, `help` and `mouse_y_lock` either. They are V, / and Z, and do nothing in its games,
+  where V opens the classes and skills. The commands of the Collector's Edition are `cam_toggle`, `devstats` and
+  `cam_move`.
 
 If a key of one of these actions has another action as well, the key does the other action.
 
@@ -414,7 +417,9 @@ These are not taken over from `default.kbd`:
 In the game, Pause opens a plain [window of the settings](../playing.md#settings). It changes `display`, `fixes`,
 `rules`, `ui` and, among the `options`, `compass`, `target_cone`, the five volumes, the four of the mouse, and in a game
 of the Collector's Edition `mouse_y_locked` and `camera_smoothing`. The changes apply at once and are written to the
-file. The rest of what the engine reads from the file is kept as it is there.
+file. The rest of what the engine reads from the file is kept as it is there. In the same way [the page of the
+mouse](../systems/ui/options.md#what-this-engine-does) of the Collector's Edition changes both sensitivities,
+`mouse_y_inverted` and `mouse_y_locked` when it closes, and the key of `mouse_y_lock` changes `mouse_y_locked`.
 
 If there is a `settings.json` in the folder `imported` and none in its proper place yet, the file is moved there.
 `--import-dir` does not change where the file is.

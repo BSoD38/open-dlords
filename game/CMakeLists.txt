@@ -10,6 +10,7 @@ add_library(odl_game
     ui_hits.cpp
     ui_loot.cpp
     ui_menu.cpp
+    ui_mouse_help.cpp
     ui_new_character.cpp
     ui_pack.cpp
     ui_pages.cpp

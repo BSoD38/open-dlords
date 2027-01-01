@@ -325,6 +325,33 @@ TEST_CASE("the keys that turn the player reach their full rate at once in the St
     }
 }
 
+TEST_CASE("the keys that walk, turn and jump are those of the help too, and another action takes the keys of the "
+          "pages") {
+    using Key = Controls::PageKey;
+    const Controls controls{data::Settings()};
+    const auto does = [&](SDL_Scancode scancode) { return controls.page_key_of(key(scancode, true)); };
+    CHECK(does(SDL_SCANCODE_W) == Key::Previous);
+    CHECK(does(SDL_SCANCODE_KP_4) == Key::Previous);
+    CHECK(does(SDL_SCANCODE_S) == Key::Next);
+    CHECK(does(SDL_SCANCODE_KP_6) == Key::Next);
+    CHECK(does(SDL_SCANCODE_SPACE) == Key::Close);
+    CHECK(does(SDL_SCANCODE_V) == Key::MousePage);
+    CHECK(does(SDL_SCANCODE_SLASH) == Key::Help);
+    CHECK(does(SDL_SCANCODE_Z) == Key::MouseYLock);
+    CHECK(!does(SDL_SCANCODE_A));
+    CHECK(!controls.page_key_of(key(SDL_SCANCODE_V, true, true)));
+    CHECK(!controls.page_key_of(key(SDL_SCANCODE_V, false)));
+    CHECK(!controls.page_key_of(mouse(1.0F, 1.0F)));
+
+    data::Settings settings;
+    settings.keys["quick_slot_3"] = {"V"};
+    settings.keys["cast"] = {"Z"};
+    Controls others(settings);
+    CHECK(others.quick_slot_of(key(SDL_SCANCODE_V, true)) == 2);
+    CHECK(!others.page_key_of(key(SDL_SCANCODE_Z, true)));
+    CHECK(others.handle(key(SDL_SCANCODE_Z, true)) == Controls::Command::Cast);
+}
+
 TEST_CASE("each quick slot has a key, which any other action of the same key takes from it") {
     const Controls controls{data::Settings()};
     CHECK(controls.quick_slot_of(key(SDL_SCANCODE_1, true)) == 0);
@@ -3422,6 +3449,8 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(taken(SDL_SCANCODE_ESCAPE));
         CHECK(!ui.is_open());
         CHECK(shown_after(1) == 0);
+        // The help, which a new game of the Collector's Edition begins with.
+        CHECK(taken(SDL_SCANCODE_ESCAPE) != game.install.is_steam_version());
         CHECK(!taken(SDL_SCANCODE_W));
         CHECK(controls.take(frame).steering.forward);
         CHECK(!taken(SDL_SCANCODE_W, false));
@@ -3446,6 +3475,10 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         // The window that V opens is one of Steam's own part alone.
         CHECK(!taken(SDL_SCANCODE_V));
         CHECK(!ui.is_open());
+        for (const auto page_key : {Controls::PageKey::MousePage, Controls::PageKey::Help}) {
+            CHECK(ui.press_page_key(page_key) != game.install.is_steam_version());
+            CHECK(taken(SDL_SCANCODE_ESCAPE) != game.install.is_steam_version());
+        }
         ui.set_skins(game, {});
 
         // The window of the settings takes the mouse, and the keys still control the player. Escape shuts it.
@@ -3550,7 +3583,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 event.button.down = true;
                 event.button.x = x;
                 event.button.y = y;
-                CHECK(ui.handle(event, *play));
+                ui.handle(event, *play);
                 shown_after(4);
             };
             speak();
@@ -3885,6 +3918,146 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             CHECK(shown_after(2) == 0);
             CHECK(!ui.is_open());
         }
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+TEST_CASE("game data: the keys of the Collector's Edition open the page of the mouse and the help, which a new game "
+          "begins with") {
+    for (const auto& root : install_dirs<CollectorsEdition>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        const std::unique_ptr<SDL_Window, void (*)(SDL_Window*)> window(
+            SDL_CreateWindow("", 800, 600, SDL_WINDOW_HIDDEN), SDL_DestroyWindow);
+        REQUIRE(window != nullptr);
+        const LoadedGame game(root);
+        // As large as the layout of the pages.
+        render::OffscreenTarget target(*graphics, {800, 600}, VK_FORMAT_B8G8R8A8_UNORM);
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        platform::Overlay overlay(window.get(), *graphics, target.render_pass());
+        // No skin changes these pages.
+        Ui ui(game, *graphics, target.render_pass(), {.skin = data::UiSkin::Plain, .parts = {}},
+              VK_FORMAT_B8G8R8A8_UNORM);
+        data::Settings settings;
+        const Controls controls{settings};
+        const auto drawn = [&] {
+            overlay.begin_frame();
+            ui.advance(frame, *play);
+            ui.show(*play);
+            ImGui::Render();
+            return target.render([&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                                 {0.0F, 0.0F, 0.0F, 1.0F});
+        };
+        // As the game program has it.
+        const auto takes_the_key = [&](SDL_Scancode scancode) {
+            const auto event = key(scancode, true);
+            const auto page_key = controls.page_key_of(event);
+            return (page_key && ui.press_page_key(*page_key)) || ui.handle(event, *play);
+        };
+        const auto press_at = [&](float x, float y, std::uint8_t button = SDL_BUTTON_LEFT) {
+            for (const bool is_down : {true, false}) {
+                SDL_Event event{};
+                event.type = is_down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+                event.button.windowID = SDL_GetWindowID(window.get());
+                event.button.button = button;
+                event.button.down = is_down;
+                event.button.x = x;
+                event.button.y = y;
+                ui.handle(event, *play);
+            }
+        };
+        // Has the settings as the player leaves them, and returns whether that changes them.
+        const auto changes = [&] {
+            const auto changed = ui.show_settings(settings, window.get());
+            if (changed) {
+                settings = *changed;
+                ui.set_options(settings.options);
+            }
+            return changed.has_value();
+        };
+        const auto shows_the_page = [&] { return light_of(drawn(), 281, 264, 280, 12) > 1000; };
+        drawn();
+
+        CHECK(!takes_the_key(SDL_SCANCODE_W));
+        CHECK(takes_the_key(SDL_SCANCODE_V));
+        CHECK(ui.shows_a_page());
+        const auto place = ui.cursor_place(*play, target.extent());
+        REQUIRE(place);
+        CHECK(place->x == 500.0F);
+        CHECK(place->y == 300.0F);
+        CHECK(shows_the_page());
+        // The right arrow of X, and the two lines.
+        press_at(532, 285);
+        press_at(270, 358);
+        press_at(270, 376);
+        CHECK(!changes());
+        CHECK(takes_the_key(SDL_SCANCODE_V));
+        CHECK(!ui.is_open());
+        auto expected = settings.options;
+        expected.mouse_x_sensitivity = 51;
+        expected.mouse_y_locked = true;
+        expected.mouse_y_inverted = true;
+        CHECK(changes());
+        CHECK(settings.options == expected);
+        CHECK(!changes());
+        CHECK(!shows_the_page());
+
+        // Z locks the axis without the page and on it, where the change waits as any other.
+        CHECK(takes_the_key(SDL_SCANCODE_Z));
+        CHECK(changes());
+        CHECK(!settings.options.mouse_y_locked);
+        CHECK(takes_the_key(SDL_SCANCODE_V));
+        CHECK(takes_the_key(SDL_SCANCODE_Z));
+        CHECK(!changes());
+        press_at(550, 220);
+        CHECK(!ui.is_open());
+        CHECK(changes());
+        CHECK(settings.options.mouse_y_locked);
+        CHECK(takes_the_key(SDL_SCANCODE_V));
+        CHECK(takes_the_key(SDL_SCANCODE_SPACE));
+        CHECK(!ui.is_open());
+        CHECK(!changes());
+
+        CHECK(!ui.hides_the_cursor(*play));
+        CHECK(takes_the_key(SDL_SCANCODE_SLASH));
+        CHECK(ui.shows_a_page());
+        CHECK(ui.hides_the_cursor(*play));
+        const auto first = drawn();
+        CHECK(light_of(first, 100, 80, 400, 200) > 10000);
+        press_at(700, 500);
+        CHECK(drawn() == first);
+        press_at(700, 500, SDL_BUTTON_RIGHT);
+        const auto second = drawn();
+        CHECK(second != first);
+        CHECK(takes_the_key(SDL_SCANCODE_S));
+        CHECK(drawn() != second);
+        press_at(700, 500);
+        CHECK(takes_the_key(SDL_SCANCODE_W));
+        CHECK(drawn() == first);
+        CHECK(takes_the_key(SDL_SCANCODE_V));
+        CHECK(drawn() == first);
+        CHECK(takes_the_key(SDL_SCANCODE_SLASH));
+        CHECK(!ui.is_open());
+
+        ui.create_character();
+        drawn();
+        CHECK(takes_the_key(SDL_SCANCODE_SLASH));
+        CHECK(!ui.hides_the_cursor(*play));
+        CHECK(takes_the_key(SDL_SCANCODE_ESCAPE));
+        CHECK(drawn() == first);
+        CHECK(takes_the_key(SDL_SCANCODE_ESCAPE));
+        drawn();
+        CHECK(!ui.is_open());
+        // A saved game is loaded in place of the new one.
+        ui.create_character();
+        drawn();
+        ui.close_window();
+        drawn();
+        CHECK(!ui.is_open());
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -5370,6 +5543,9 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
         CHECK(!drinks([&] { ui.create_character(); }));
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
+        screen.shown();
+        // The help of a new game.
+        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE) != is_steam_version);
         const bool drinks_in_a_conversation = drinks([&] {
             stand_before(*play, 37);
             screen.shown();
@@ -6152,9 +6328,9 @@ RELEASE_TEST_CASE("game data: in the play scene the compass of the Collector's E
         CHECK(to_the_east.second != to_the_north.second);
         // The dial round the needle stays as it is.
         CHECK(to_the_east.first - to_the_east.second == to_the_north.first - to_the_north.second);
-        ui.set_compass(false);
+        ui.set_options({.compass = false});
         CHECK(light() == nothing);
-        ui.set_compass(true);
+        ui.set_options({});
         CHECK(light() == to_the_east);
         CHECK(graphics->validation_messages() == 0);
     }

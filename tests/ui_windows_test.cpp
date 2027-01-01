@@ -70,6 +70,23 @@ TEST_CASE("no key opens a window over the creation of a character or over the me
     }
 }
 
+TEST_CASE("the page of the mouse and the help take the place of a window, and no key opens one over them") {
+    using Page = OpenWindows::CollectorsPage;
+    for (const auto page : {Page::Mouse, Page::Help}) {
+        OpenWindows windows;
+        windows.open(Role::Quests);
+        windows.open(page);
+        CHECK(windows.collectors_page() == page);
+        CHECK(!windows.window());
+        CHECK(windows.any());
+        CHECK(windows.has_a_page(false));
+        CHECK(!windows.toggle(Role::Inventory));
+        CHECK(windows.collectors_page() == page);
+        CHECK(windows.escape());
+        CHECK(!windows.any());
+    }
+}
+
 TEST_CASE("the saved games that are listed before a game lead back to the new character") {
     OpenWindows windows;
     windows.open(Role::SavedGames, OpenWindows::list_before_a_game);

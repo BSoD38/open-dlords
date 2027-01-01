@@ -40,7 +40,11 @@ public:
         bool operator==(const Text&) const = default;
     };
 
+    // The two pages of the Collector's Edition that have no skins. They open like a window, in place of any other.
+    enum class CollectorsPage : std::uint8_t { Mouse, Help };
+
     std::optional<Role> window() const { return window_; }
+    std::optional<CollectorsPage> collectors_page() const { return collectors_page_; }
     std::size_t page() const { return page_; }
     // The place in `Character::carried` of the item that the quantity box is open for.
     std::optional<std::size_t> quantity_of() const { return quantity_of_; }
@@ -49,13 +53,13 @@ public:
     // A page in place of the window. With Steam's part it lies over the windows instead, and leaves the keys and the
     // pointer to the game.
     const std::optional<Text>& text() const { return text_; }
-    bool any() const { return window_ || (text_ && !steam_texts_) || !bags_.empty(); }
+    bool any() const { return window_ || collectors_page_ || (text_ && !steam_texts_) || !bags_.empty(); }
     // Whether the window is a full page of the game or stands in for one, or a message box is open. Of a game of Steam
     // only the menu is a page, which the saved games and the new character stand in for. A text in Steam's part is none
     // in either version.
     bool has_a_page(bool steam_version) const { return box() != nullptr || has_a_page_below_the_box(steam_version); }
     bool has_a_page_below_the_box(bool steam_version) const {
-        return (text_ && !steam_version && !steam_texts_) ||
+        return collectors_page_ || (text_ && !steam_version && !steam_texts_) ||
                (window_ && (!steam_version || window_ == Role::SavedGames || window_ == Role::NewCharacter));
     }
 
@@ -125,6 +129,10 @@ public:
         window_ = window;
         page_ = page;
     }
+    void open(CollectorsPage page) {
+        close();
+        collectors_page_ = page;
+    }
     void open_text(Text text) {
         if (!steam_texts_) {
             close();
@@ -134,9 +142,10 @@ public:
     void close_text() { text_.reset(); }
     void open_quantity_box(std::size_t carried) { quantity_of_ = carried; }
     void close_quantity_box() { quantity_of_.reset(); }
-    // Closes the window or the page of a text, and leaves the bags.
+    // Closes the window or the page, and leaves the bags.
     void close() {
         window_.reset();
+        collectors_page_.reset();
         if (!steam_texts_) {
             text_.reset();
         }
@@ -174,7 +183,7 @@ public:
             close_text();
         }
         const bool in_a_menu = window_ == Role::NewCharacter || window_ == Role::SavedGames;
-        if (in_a_menu || !has(window, page)) {
+        if (in_a_menu || collectors_page_ || !has(window, page)) {
             return false;
         }
         if (window == Role::Inventory && !bags_.empty()) {
@@ -215,6 +224,7 @@ private:
 
     std::optional<Role> window_;
     std::size_t page_ = 0;
+    std::optional<CollectorsPage> collectors_page_;
     std::optional<std::size_t> quantity_of_;
     std::optional<Text> text_;
     std::vector<std::size_t> bags_;

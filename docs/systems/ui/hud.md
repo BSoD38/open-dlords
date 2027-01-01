@@ -330,6 +330,7 @@ character do that (`006a3628`), and the other pages put it in its place each tim
 | Quest log (`004e8100`) | W / 2 + 232, 64 below its height |
 | Heraldry (`004e8380`) | 140 from the left edge of the page, 55 below its top |
 | Moon bridge (`004ea740`) | 3 × W / 4 − 100, H / 2 |
+| Page of the mouse (`004e9d70`) | 3 × W / 4 − 100, H / 2 |
 | Menu in play (`004e9590`) | W / 2 + 64, H / 2 |
 | New character, camp (`004da510`, `004e8bd0`) | The middle of the screen |
 
