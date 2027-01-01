@@ -1,5 +1,7 @@
 #include "engine/simulation/casting.h"
 
+#include <algorithm>
+
 namespace odl::simulation {
 
 void Casting::begin(const rules::Cast& cast) {
@@ -10,6 +12,8 @@ void Casting::begin(const rules::Cast& cast) {
     if (cast.held_for > 0.0F) {
         held_for_ = duration_ = cast.held_for;
         times_put_off_ = 0;
+        // No spell that damage can delay launches another one.
+        held_spell_ = cast.launches.front().spell;
     }
 }
 
@@ -30,6 +34,11 @@ void Casting::update(float seconds) {
 void Casting::stop() {
     coming_.clear();
     held_for_ = 0.0F;
+}
+
+std::optional<Casting::Progress> Casting::progress() const {
+    return is_held() ? std::optional(Progress{held_spell_, std::max(1.0F - held_for_ / duration_, 0.0F)})
+                     : std::nullopt;
 }
 
 bool Casting::bears(int damage, int max_hit_points) {

@@ -628,6 +628,16 @@ two textures and the two atlas fonts from the install at its start, the fonts wi
 past U+00FF counts as a letter of its word and keeps its case. So do ß and ÿ, of which the
 game makes one the capital of the other: its fonts show ß for both.
 
+### The cast bar of Steam
+
+`ui::SteamCastBar` (`engine/ui/steam_cast_bar.h`) draws the bar that fills while the player
+casts (steam `004f8230`): its frame, the part that is over, and the name of the spell in
+small letters in the middle. It is in the middle area of a wide screen, and its pieces and
+its text are scaled as those of the player frame. `simulation::Casting::progress` gives the
+spell and the part, for a cast with [a countdown](spells.md#a-cast-that-is-struck) alone, as
+in the game. Damage puts the cast off, and so sets the bar back. No part of the UI shows it
+yet.
+
 ### The lock screen
 
 `ui::LockScreen` (`engine/ui/lock_screen.h`) draws

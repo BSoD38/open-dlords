@@ -60,3 +60,36 @@ TEST_CASE("damage delays what waits for the cast") {
     CHECK_FALSE(casting.is_held());
     CHECK_FALSE(casting.bears(10, 100));
 }
+
+TEST_CASE("a cast that damage can delay says how far it is, and of which spell") {
+    Casting casting;
+    CHECK_FALSE(casting.progress());
+    casting.begin({.launches = {launch(7, 2.0F, true)}, .held_for = 2.0F, .steady_for = 1.0F});
+    CHECK(casting.progress() == Casting::Progress{7, 0.0F});
+    casting.update(0.5F);
+    CHECK(casting.progress() == Casting::Progress{7, 0.25F});
+    // The shot of a magic weapon is no cast of its own.
+    casting.begin({.launches = {launch(3, 0.0F)}});
+    CHECK(casting.progress() == Casting::Progress{7, 0.25F});
+    casting.update(1.25F);
+    CHECK(casting.progress() == Casting::Progress{7, 0.875F});
+    casting.update(0.25F);
+    CHECK_FALSE(casting.progress());
+
+    casting.begin({.launches = {launch(8, 1.0F)}, .steady_for = 1.0F});
+    CHECK_FALSE(casting.progress());
+}
+
+TEST_CASE("damage sets the progress of a cast back, and what stops the cast ends it") {
+    Casting casting;
+    casting.begin({.launches = {launch(7, 2.0F, true)}, .held_for = 2.0F});
+    // 30 % of the time of the cast, then 20 %.
+    CHECK(casting.bears(100, 100));
+    CHECK(casting.progress() == Casting::Progress{7, 0.0F});
+    casting.update(1.6F);
+    CHECK(casting.progress()->done == doctest::Approx(0.5F));
+    CHECK(casting.bears(100, 100));
+    CHECK(casting.progress()->done == doctest::Approx(0.3F));
+    casting.stop();
+    CHECK_FALSE(casting.progress());
+}
