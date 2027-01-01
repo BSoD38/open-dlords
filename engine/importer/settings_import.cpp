@@ -111,6 +111,7 @@ data::Settings import_settings(const std::filesystem::path& game_dir, bool steam
     if (steam) {
         settings.options.target_cone = true;
         settings.options.mouse_y_sensitivity = 50;
+        settings.options.music_volume = 50;
     }
     if (const auto options = formats::find_file_ignoring_case(game_dir, steam ? "config.dat" : "gameopt.dat")) {
         settings.options = formats::GameOptions::parse(formats::read_file(*options));

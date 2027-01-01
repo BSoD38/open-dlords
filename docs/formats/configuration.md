@@ -402,9 +402,9 @@ take their place. Any other keys stay as they are written.
 
 If there is no file, the game program writes one (`odl::importer::settings_in`). It takes the options from
 `gameopt.dat` or `config.dat`, and for each action the keys that `default.kbd` binds to the command of that version.
-Without an options file each option has its default, and `target_cone` and `mouse_y_sensitivity` have those of the
-version that is played. After that the file is the player's, and it is the same file for both versions. These are not
-taken over from `default.kbd`:
+Without an options file each option has its default, and `target_cone`, `mouse_y_sensitivity` and `music_volume` have
+those of the version that is played. After that the file is the player's, and it is the same file for both versions.
+These are not taken over from `default.kbd`:
 
 - an action that `default.kbd` gives no key keeps the engine's key;
 - Steam has no command for `camera`, which keeps Control, and no command that holds the block up, so `block` keeps
