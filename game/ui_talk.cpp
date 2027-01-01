@@ -40,7 +40,7 @@ void Ui::load_talk(const Game& game) {
     using ui::SteamConversation;
     conversation_page_.reset();
     steam_conversation_.reset();
-    const auto skin = ui_skin_of(Role::Conversation, skins_, steam_version_);
+    const auto skin = skin_of(Role::Conversation);
     if (skin == data::UiSkin::Steam) {
         // The names of the player and of a topic can have letters that the font has not.
         steam_conversation_ =
@@ -228,7 +228,7 @@ bool Ui::talk_keeps_shut(Role window, std::size_t page, Play& play) const {
 void Ui::load_remark_box(const Game& game) {
     remark_box_.reset();
     steam_remark_box_.reset();
-    const auto skin = ui_skin_of(Role::OverheadTexts, skins_, steam_version_);
+    const auto skin = skin_of(Role::OverheadTexts);
     if (skin == data::UiSkin::Collectors) {
         remark_box_ = ui::RemarkBox{.text_font = bitmap_font(game, ui::RemarkBox::text_font_slot)};
     } else if (skin == data::UiSkin::Steam) {

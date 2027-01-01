@@ -12,7 +12,8 @@ open-dlords "/path/to/Dungeon Lords" "/path/to/the other version"
 ```
 
 The game starts on the overworld unless you name a level. The second folder is only needed for [the rules that use
-files of both versions](systems/rulesets.md#giving-the-game-both-folders). The first start takes longer, because it
+files of both versions](systems/rulesets.md#giving-the-game-both-folders), and for [the look of
+Steam](systems/ui/README.md#what-this-engine-does) in a game of the Collector's Edition. The first start takes longer, because it
 [imports](viewer/README.md#data-imported-from-the-game) the data inside the game's executable.
 
 | Option | What it does |

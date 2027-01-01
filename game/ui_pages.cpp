@@ -130,7 +130,7 @@ std::array<std::string, 2> steam_heading(const data::Character& character,
 
 void Ui::load_pages(const Game& game) {
     const auto by_steam = [this](Role role) {
-        return ui_skin_of(role, skins_, steam_version_) == data::UiSkin::Steam;
+        return skin_of(role) == data::UiSkin::Steam;
     };
     windows_.set_steam_parts(by_steam(Role::Inventory), by_steam(Role::Character));
     item_icons_.clear();
@@ -141,7 +141,7 @@ void Ui::load_pages(const Game& game) {
     load_steam_classes(game);
     load_pack(game);
     load_steam_equipment(game);
-    if (steam_version_ || lock_screen_ || pack_pages_) {
+    if (steam_version_ || lock_screen_ || steam_lock_screen_ || pack_pages_) {
         load_item_icons(game);
     }
     load_menu(game);
@@ -160,6 +160,9 @@ void Ui::add_pages(const Play& play, float width, float height) {
     // The pack that is open for a lock hides the screen of the lock.
     if (shows_pack()) {
         add_pack(play, width, height);
+        if (shows_steam_text_panel()) {
+            add_steam_text_panel(width, height);
+        }
         return;
     }
     pack_ = {};
@@ -246,7 +249,7 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
 void Ui::load_message_box(const Game& game) {
     message_box_.reset();
     steam_message_box_.reset();
-    const auto skin = ui_skin_of(Role::MessageBox, skins_, steam_version_);
+    const auto skin = skin_of(Role::MessageBox);
     if (skin == data::UiSkin::Plain) {
         return;
     }
@@ -264,9 +267,9 @@ void Ui::load_message_box(const Game& game) {
                             .text_font = atlas_font(game, SteamMessageBox::text_font_number, true),
                             .word_font = atlas_font(game, SteamMessageBox::word_font_number, true),
                             .lit_word_font = atlas_font(game, SteamMessageBox::lit_word_font_number, true),
-                            .yes_word = name_of(strings_, SteamMessageBox::yes_string),
-                            .no_word = name_of(strings_, SteamMessageBox::no_string),
-                            .ok_word = name_of(strings_, SteamMessageBox::ok_string)};
+                            .yes_word = name_of(steam_strings_, SteamMessageBox::yes_string),
+                            .no_word = name_of(steam_strings_, SteamMessageBox::no_string),
+                            .ok_word = name_of(steam_strings_, SteamMessageBox::ok_string)};
     }
 }
 
@@ -302,7 +305,7 @@ void Ui::press_the_message_box(float x, float y) {
 void Ui::load_lock_screen(const Game& game) {
     lock_screen_.reset();
     steam_lock_screen_.reset();
-    if (ui_skin_of(Role::Lock, skins_, steam_version_) == data::UiSkin::Collectors) {
+    if (skin_of(Role::Lock) == data::UiSkin::Collectors) {
         using ui::LockScreen;
         using ui::Transparency;
         LockScreen screen;
@@ -331,7 +334,7 @@ void Ui::load_lock_screen(const Game& game) {
         }
         lock_screen_ = std::move(screen);
     }
-    if (ui_skin_of(Role::Lock, skins_, steam_version_) == data::UiSkin::Steam) {
+    if (skin_of(Role::Lock) == data::UiSkin::Steam) {
         using ui::SteamLockScreen;
         SteamLockScreen screen;
         screen.texture = art(game, SteamLockScreen::texture_file, ui::Transparency::Alpha);
@@ -343,7 +346,7 @@ void Ui::load_lock_screen(const Game& game) {
         screen.caption_font = atlas_font(game, SteamLockScreen::caption_font_number, false);
         screen.countdown_font = atlas_font(game, SteamLockScreen::countdown_font_number, false);
         for (std::size_t word = 0; word < SteamLockScreen::word_count; ++word) {
-            screen.words[word] = name_of(strings_, SteamLockScreen::word_strings[word]);
+            screen.words[word] = name_of(steam_strings_, SteamLockScreen::word_strings[word]);
         }
         for (std::size_t effect = 0; effect < ui::LockScreen::effect_count; ++effect) {
             screen.effects[effect] =
@@ -404,7 +407,7 @@ void Ui::load_character_page(const Game& game) {
     using ui::CharacterPage;
     using ui::Transparency;
     character_page_.reset();
-    if (ui_skin_of(Role::Character, skins_, steam_version_) != data::UiSkin::Collectors) {
+    if (skin_of(Role::Character) != data::UiSkin::Collectors) {
         return;
     }
     CharacterPage page;
@@ -604,7 +607,7 @@ void Ui::press_the_character_page(float x, float y, Play& play) {
 void Ui::load_steam_classes(const Game& game) {
     using ui::SteamClasses;
     steam_classes_.reset();
-    if (ui_skin_of(Role::Character, skins_, steam_version_) != data::UiSkin::Steam) {
+    if (skin_of(Role::Character) != data::UiSkin::Steam) {
         return;
     }
     SteamClasses window;
@@ -791,9 +794,7 @@ void Ui::load_item_frames(const Game& game) {
     item_frame_.reset();
     steam_item_frame_.reset();
     constexpr std::array roles{Role::Inventory, Role::Character, Role::OverheadTexts, Role::Quests, Role::Conversation};
-    if (std::ranges::any_of(roles, [this](Role role) {
-            return ui_skin_of(role, skins_, steam_version_) == data::UiSkin::Collectors;
-        })) {
+    if (std::ranges::any_of(roles, [this](Role role) { return skin_of(role) == data::UiSkin::Collectors; })) {
         using ui::ItemFrame;
         ItemFrame frame;
         for (std::size_t piece = 0; piece < ItemFrame::piece_count; ++piece) {
@@ -805,7 +806,8 @@ void Ui::load_item_frames(const Game& game) {
         frame.cost_word = name_of(strings_, ItemFrame::cost_string);
         item_frame_ = std::move(frame);
     }
-    if (steam_version_) {
+    if (steam_version_ || skin_of(Role::OverheadTexts) == data::UiSkin::Steam ||
+        skin_of(Role::Conversation) == data::UiSkin::Steam) {
         using ui::SteamItemFrame;
         SteamItemFrame frame;
         frame.texture = art(game, SteamItemFrame::texture_file, ui::Transparency::Alpha);
@@ -820,7 +822,7 @@ void Ui::load_item_frames(const Game& game) {
 void Ui::add_description(const data::Character& character, const data::Character::Carried& carried, float x, float y,
                          float width, float height) {
     const auto lines = descriptions_.lines(character, carried);
-    if (steam_item_frame_) {
+    if (steam_version_ && steam_item_frame_) {
         steam_item_frame_->add(sprites_, frame_lines(lines), x, y, width, height);
     } else if (item_frame_) {
         item_frame_->add(sprites_, frame_lines(lines), x, y, width, height);
@@ -829,7 +831,7 @@ void Ui::add_description(const data::Character& character, const data::Character
 
 void Ui::load_steam_bags(const Game& game) {
     steam_bags_.reset();
-    if (ui_skin_of(Role::Inventory, skins_, steam_version_) != data::UiSkin::Steam) {
+    if (skin_of(Role::Inventory) != data::UiSkin::Steam) {
         return;
     }
     using ui::SteamBags;
@@ -890,7 +892,7 @@ void Ui::describe_steam_bag(const Play& play, float width, float height) {
 void Ui::load_steam_equipment(const Game& game) {
     using ui::SteamEquipment;
     steam_equipment_.reset();
-    if (ui_skin_of(Role::Character, skins_, steam_version_) != data::UiSkin::Steam) {
+    if (skin_of(Role::Character) != data::UiSkin::Steam) {
         return;
     }
     SteamEquipment window;

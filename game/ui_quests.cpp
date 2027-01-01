@@ -27,8 +27,9 @@ constexpr std::uint32_t task_of_a_quest = 2;
 
 Ui::QuestTexts Ui::texts_of_quest(std::uint32_t quest) const {
     const auto number = first_quest_text + texts_of_a_quest * quest;
-    const auto task = quests_.find(number + task_of_a_quest);
-    return {name_of(quests_, number), task != quests_.end() ? task->second : std::string()};
+    const auto& texts = steam_quest_log_ ? steam_quests_ : quests_;
+    const auto task = texts.find(number + task_of_a_quest);
+    return {name_of(texts, number), task != texts.end() ? task->second : std::string()};
 }
 
 // Steam `00452ff0`, `0044e0b0`; 1.5C `004dbbe0` for another segment.
@@ -63,7 +64,7 @@ void Ui::open_text(Text text) {
 void Ui::load_text_page(const Game& game) {
     using ui::TextPage;
     text_page_.reset();
-    if (ui_skin_of(Role::Quests, skins_, steam_version_) != data::UiSkin::Collectors) {
+    if (skin_of(Role::Quests) != data::UiSkin::Collectors) {
         return;
     }
     text_page_ = TextPage{.cross = art(game, TextPage::cross_file, ui::Transparency::GreenKey),
@@ -118,7 +119,7 @@ void Ui::load_steam_quests(const Game& game) {
     using ui::SteamTextPanel;
     steam_text_panel_.reset();
     steam_quest_log_.reset();
-    const bool is_shown = ui_skin_of(Role::Quests, skins_, steam_version_) == data::UiSkin::Steam;
+    const bool is_shown = skin_of(Role::Quests) == data::UiSkin::Steam;
     windows_.set_steam_texts(is_shown);
     if (!is_shown) {
         return;
@@ -129,7 +130,7 @@ void Ui::load_steam_quests(const Game& game) {
                        .name_font = atlas_font(game, SteamTextPanel::name_font_number, false),
                        .task_font = atlas_font(game, SteamTextPanel::task_font_number, false),
                        .text_font = atlas_font(game, SteamTextPanel::text_font_number, false),
-                       .new_quest_title = name_of(strings_, SteamTextPanel::new_quest_string)};
+                       .new_quest_title = name_of(steam_strings_, SteamTextPanel::new_quest_string)};
     steam_quest_log_ =
         SteamQuestLog{.texture = art(game, SteamQuestLog::texture_file, ui::Transparency::Alpha),
                       .white = texture({1, 1, false, std::vector(4, std::byte{255})}),
@@ -138,8 +139,8 @@ void Ui::load_steam_quests(const Game& game) {
                       .lit_name_font = atlas_font(game, SteamQuestLog::lit_name_font_number, false),
                       .chosen_name_font = steam_text_panel_->name_font,
                       .task_font = steam_text_panel_->task_font,
-                      .title = name_of(strings_, SteamQuestLog::title_string),
-                      .page_word = name_of(strings_, SteamQuestLog::page_string)};
+                      .title = name_of(steam_strings_, SteamQuestLog::title_string),
+                      .page_word = name_of(steam_strings_, SteamQuestLog::page_string)};
 }
 
 void Ui::add_steam_text_panel(float width, float height) {

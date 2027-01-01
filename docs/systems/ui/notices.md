@@ -226,7 +226,8 @@ heals.
 | Art | `HitDamage*.bmp`, which a Steam install has as well | None |
 
 So the bar can show a game of either version: it needs only the name, the damage and the hit points of the target. The
-lines and the numbers of Steam cannot show a game of the Collector's Edition.
+lines and the numbers of Steam can show a game of the Collector's Edition only with the fonts and the strings of a Steam
+install.
 
 **A line of a conversation is no notice.** `givegold`, `takeitem` and similar commands write what the player gets into
 the conversation (1.5C `004c7a60`, steam `004e3670`; 5086 to 5100 and 5191). An item from an NPC shows there and also as
@@ -239,7 +240,9 @@ The role `notices` shows [what the player is told of](../inventory.md#what-this-
 - A game of the Collector's Edition has [the bar](#the-message-bar). A game of Steam can have it too, when the settings
   ask for the skin `collectors` for this role.
 - A game of Steam has [the part of Steam](#the-notices-of-steam-here) with [the combat
-  text](#the-combat-text-of-steam-here).
+  text](#the-combat-text-of-steam-here). With [the folders of both versions](../rulesets.md#giving-the-game-both-folders),
+  a game of the Collector's Edition can have it too. It then shows only the damage that the player does, as the bar
+  does.
 - The plain part lists each text at the top left of the screen for 5 seconds, when the player asks for it. It shows
   nothing of the hits.
 

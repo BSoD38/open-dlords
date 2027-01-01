@@ -274,7 +274,9 @@ empty after loading.
 | The speaker's portrait | None | By the target frame | Part, another one |
 
 Both windows show the same state, so each window can be used in a game of the other version. The files of Steam also
-have the art of the Collector's Edition, but the Collector's Edition does not have the art of Steam.
+have the art of the Collector's Edition, but the Collector's Edition does not have the art of Steam. So a game of the
+Collector's Edition can have the window of Steam only with [the folders of both
+versions](../rulesets.md#giving-the-game-both-folders).
 
 ## What this engine does
 
@@ -288,7 +290,8 @@ panel of what was said. A game of Steam can also have those of the Collector's E
 text, and the topics or the replies as buttons.
 
 A remark is in the box of the version in play, `ui::RemarkBox` or `ui::SteamRemarkBox`. A game of Steam can also have
-the box of the Collector's Edition. The plain part shows a remark over the head of its speaker, and not at all while the
+the box of the Collector's Edition, and a game of the Collector's Edition that of Steam with [the folders of both
+versions](../rulesets.md#giving-the-game-both-folders). The plain part shows a remark over the head of its speaker, and not at all while the
 speaker is out of view.
 
 [The group of rules `conversation`](../rulesets.md) decides whether the player can walk during a conversation, what

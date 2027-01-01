@@ -34,6 +34,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -60,6 +61,12 @@ struct Game {
     odl::assets::LevelLibrary levels;
     // Empty when the player has not given its folder.
     std::optional<OtherVersion> other_version;
+
+    // Reads a file of the version in play, or of the other one when only that has it.
+    std::vector<std::byte> read(std::string_view path) const {
+        const bool is_of_the_other = other_version && !install.find(path) && other_version->install.find(path);
+        return (is_of_the_other ? other_version->install : install).read(path);
+    }
 
     odl::data::GameVersion version() const {
         return install.is_steam_version() ? odl::data::GameVersion::Steam : odl::data::GameVersion::Collectors;

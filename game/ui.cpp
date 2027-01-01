@@ -40,6 +40,7 @@ constexpr std::uint32_t first_sex = 1500;
 constexpr std::uint32_t first_skill = 1800;
 constexpr std::uint32_t first_heraldry = 2400;
 constexpr std::uint32_t first_spell = 9000;
+constexpr const char* steam_text_pak = "QUESTTEXT.PAK";
 // How many of each a new character can choose from: docs/systems/character-growth.md.
 constexpr std::uint8_t races_offered = 7;
 constexpr std::uint8_t classes_offered = 4;
@@ -67,15 +68,16 @@ std::string unmarked(std::string_view text) {
 }
 
 template <typename Table>
-std::map<std::uint32_t, std::string> names_in(const Game& game, std::string_view file, bool with_marks = false) {
+std::map<std::uint32_t, std::string> names_in(const assets::Install& install, std::string_view file,
+                                              bool with_marks = false) {
     std::map<std::uint32_t, std::string> names;
     try {
-        for (const auto& entry : Table::parse(game.install.read(file)).entries) {
+        for (const auto& entry : Table::parse(install.read(file)).entries) {
             auto text = formats::utf8_of(entry.text);
             names[entry.id] = with_marks ? std::move(text) : unmarked(text);
         }
     } catch (const std::exception& error) {
-        game.install.report("the windows have numbers for names: " + std::string(error.what()));
+        install.report("the windows have numbers for names: " + std::string(error.what()));
     }
     return names;
 }
@@ -308,12 +310,17 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
     : item_table_(&game.tables.items), character_rules_(&game.tables.character_rules),
       spells_(&game.tables.spells), tables_(&game.tables), steam_version_(game.install.is_steam_version()),
       has_both_versions_(game.other_version.has_value()),
-      strings_(names_in<formats::StringTable>(game, "D6STRING.DAT")),
-      strings_with_places_(names_in<formats::StringTable>(game, "D6STRING.DAT", true)),
-      items_(names_in<formats::StringTable>(game, "iname.dat")),
-      monsters_(names_in<formats::StringTable>(game, "mname.dat")),
-      quests_(names_in<formats::TextPak>(game, game.install.is_steam_version() ? "QUESTTEXT.PAK" : "TEXTPAK.000",
-                                         true)),
+      strings_(names_in<formats::StringTable>(game.install, "D6STRING.DAT")),
+      strings_with_places_(names_in<formats::StringTable>(game.install, "D6STRING.DAT", true)),
+      items_(names_in<formats::StringTable>(game.install, "iname.dat")),
+      monsters_(names_in<formats::StringTable>(game.install, "mname.dat")),
+      quests_(names_in<formats::TextPak>(game.install, steam_version_ ? steam_text_pak : "TEXTPAK.000", true)),
+      steam_strings_(steam_version_ || !has_both_versions_
+                         ? strings_
+                         : names_in<formats::StringTable>(game.other_version->install, "D6STRING.DAT")),
+      steam_quests_(steam_version_ || !has_both_versions_
+                        ? quests_
+                        : names_in<formats::TextPak>(game.other_version->install, steam_text_pak, true)),
       descriptions_(steam_version_, *item_table_, *spells_, strings_with_places_, items_),
       renderer_(device, render_pass), device_(&device), colour_format_(colour_format),
       portrait_target_(device, VkExtent2D{scene::portrait_size, scene::portrait_size}, colour_format),
@@ -331,7 +338,7 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
     portrait_ = {};
     figure_ = {};
     textures_ = 0;
-    if (ui_skin_of(Role::Vitals, skins_, steam_version_) == data::UiSkin::Collectors) {
+    if (skin_of(Role::Vitals) == data::UiSkin::Collectors) {
         using ui::StatusBar;
         using ui::Transparency;
         StatusBar bar;
@@ -354,9 +361,9 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
         }
         status_bar_ = std::move(bar);
     }
-    if (ui_skin_of(Role::Vitals, skins_, steam_version_) == data::UiSkin::Steam) {
+    if (skin_of(Role::Vitals) == data::UiSkin::Steam) {
         using ui::PlayerFrame;
-        frame_art_ = ui::read_art(game.install.read(PlayerFrame::texture_file), ui::Transparency::Alpha);
+        frame_art_ = ui::read_art(game.read(PlayerFrame::texture_file), ui::Transparency::Alpha);
         player_frame_ = PlayerFrame{.texture = texture(frame_art_),
                                     .portrait = {},
                                     .class_icons = art(game, PlayerFrame::class_icons_file, ui::Transparency::Alpha),
@@ -364,7 +371,7 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
                                     .name_font = atlas_font(game, PlayerFrame::name_font_number, true),
                                     .level_font = atlas_font(game, PlayerFrame::level_font_number, false)};
     }
-    if (ui_skin_of(Role::Compass, skins_, steam_version_) == data::UiSkin::Collectors) {
+    if (skin_of(Role::Compass) == data::UiSkin::Collectors) {
         ui::Compass compass;
         compass.dial = art(game, ui::Compass::dial_file, ui::Transparency::GreenKey);
         for (std::size_t needle = 0; needle < compass.needles.size(); ++needle) {
@@ -373,13 +380,13 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
         compass_ = std::move(compass);
     }
     load_pages(game);
-    if (ui_skin_of(Role::Breath, skins_, steam_version_) == data::UiSkin::Custom) {
+    if (skin_of(Role::Breath) == data::UiSkin::Custom) {
         using ui::custom::BreathMeter;
         breath_meter_ = BreathMeter::loaded(game.install.read(BreathMeter::plate_file),
                                             game.install.read(BreathMeter::bubble_file),
                                             [&](const formats::Image& image) { return texture(image); });
     }
-    if (ui_skin_of(Role::Notices, skins_, steam_version_) == data::UiSkin::Steam) {
+    if (skin_of(Role::Notices) == data::UiSkin::Steam) {
         using ui::SteamNotices;
         steam_notices_.emplace();
         std::ranges::transform(SteamNotices::font_numbers, steam_notices_->fonts.begin(),
@@ -414,11 +421,13 @@ ui::Font Ui::bitmap_font(const Game& game, std::size_t slot) {
 }
 
 ui::Font Ui::atlas_font(const Game& game, std::size_t number, bool with_fallback) {
-    const auto* imported = game.tables.fonts.atlas_font(number);
+    // Only Steam has atlas fonts.
+    const auto& tables = steam_version_ || !has_both_versions_ ? game.tables : game.other_version->tables;
+    const auto* imported = tables.fonts.atlas_font(number);
     if (imported == nullptr) {
         throw std::runtime_error("the game has no atlas font of number " + std::to_string(number));
     }
-    auto font = formats::AtlasFont::parse(game.install.read(imported->file));
+    auto font = formats::AtlasFont::parse(game.read(imported->file));
     ui::premultiply(font.atlas);
     auto made = ui::font_of(font, texture(font.atlas).number, imported->spacing, imported->space_width,
                             imported->filtered);
@@ -431,7 +440,7 @@ ui::Font Ui::atlas_font(const Game& game, std::size_t number, bool with_fallback
 }
 
 ui::Texture Ui::art(const Game& game, std::string_view file, ui::Transparency transparency) {
-    return texture(ui::read_art(game.install.read(file), transparency));
+    return texture(ui::read_art(game.read(file), transparency));
 }
 
 ui::Texture Ui::texture(const formats::Image& image) {
@@ -563,7 +572,7 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     if (player_frame_) {
         const auto& character = play.character();
         // Steam's part for the breath is on the frame.
-        const bool with_breath = ui_skin_of(Role::Breath, skins_, steam_version_) == data::UiSkin::Steam;
+        const bool with_breath = skin_of(Role::Breath) == data::UiSkin::Steam;
         player_frame_->add(sprites_,
                            {.name = character.name,
                             .level = character.level,
@@ -821,7 +830,7 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
         std::ranges::copy_if(all_skins, std::back_inserter(offered), [&](data::UiSkin wanted) {
             auto asked = edited.ui;
             asked.parts[role] = wanted;
-            return ui_skin_of(role, asked, steam_version_) == wanted;
+            return ui_skin_of(role, asked, steam_version_, has_both_versions_) == wanted;
         });
         if (offered.size() < 2) {
             continue;
@@ -835,7 +844,7 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
             parts.erase(role);
         }
     }
-    if (ui_skin_of(Role::Compass, edited.ui, steam_version_) == data::UiSkin::Collectors) {
+    if (ui_skin_of(Role::Compass, edited.ui, steam_version_, has_both_versions_) == data::UiSkin::Collectors) {
         ImGui::Checkbox("compass: show the dial", &edited.options.compass);
     }
     ImGui::PopItemWidth();

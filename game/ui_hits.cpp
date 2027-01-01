@@ -41,7 +41,7 @@ ui::SteamCombatText::Kind text_kind_of(const simulation::HitReport& report) {
 
 void Ui::load_hits(const Game& game) {
     message_bar_.reset();
-    if (ui_skin_of(Role::Notices, skins_, steam_version_) == data::UiSkin::Collectors) {
+    if (skin_of(Role::Notices) == data::UiSkin::Collectors) {
         using ui::MessageBar;
         using ui::Transparency;
         MessageBar bar;
@@ -56,13 +56,13 @@ void Ui::load_hits(const Game& game) {
         message_bar_ = std::move(bar);
     }
     steam_combat_text_.reset();
-    if (ui_skin_of(Role::Notices, skins_, steam_version_) == data::UiSkin::Steam) {
+    if (skin_of(Role::Notices) == data::UiSkin::Steam) {
         using ui::SteamCombatText;
         steam_combat_text_.emplace();
         std::ranges::transform(SteamCombatText::font_numbers, steam_combat_text_->fonts.begin(),
                                [&](std::size_t number) { return atlas_font(game, number, false); });
         std::ranges::transform(SteamCombatText::word_strings, steam_combat_text_->words.begin(),
-                               [this](std::uint32_t number) { return name_of(strings_, number); });
+                               [this](std::uint32_t number) { return name_of(steam_strings_, number); });
     }
 }
 

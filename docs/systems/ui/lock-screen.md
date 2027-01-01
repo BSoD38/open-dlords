@@ -196,7 +196,8 @@ the frame has for it. A word that is too wide for that place is drawn as narrow 
 ### The lock screen of Steam
 
 `ui::SteamLockScreen` (`engine/ui/steam_lock_screen.h`) draws [the screen of Steam](#in-steam) from the same account of
-an attempt. A game of Steam has this screen unless the settings ask for another. It has every piece of the table, in the
+an attempt. A game of Steam has this screen unless the settings ask for another. A game of the Collector's Edition can
+have it with [the folders of both versions](../rulesets.md#giving-the-game-both-folders). It has every piece of the table, in the
 order of the game, and lights what the mouse is over.
 
 `ui::SteamLayout` (`engine/ui/steam_layout.h`) has

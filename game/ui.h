@@ -183,7 +183,10 @@ private:
 
     bool takes_keys() const { return windows_.any() || stands_in_a_talk_ || at_a_lock_ || windows_.box() != nullptr; }
     bool is_steam_question() const { return steam_version_ && windows_.box() != nullptr && windows_.box()->asks; }
-    bool plain(Role role) const { return ui_skin_of(role, skins_, steam_version_) == odl::data::UiSkin::Plain; }
+    std::optional<odl::data::UiSkin> skin_of(Role role) const {
+        return ui_skin_of(role, skins_, steam_version_, has_both_versions_);
+    }
+    bool plain(Role role) const { return skin_of(role) == odl::data::UiSkin::Plain; }
     // Reads the bitmap font that the game has in `slot`, in the colours that the game draws it in, and gives its
     // sheet to the renderer, with the glyphs of the fallback font.
     odl::ui::Font bitmap_font(const Game& game, std::size_t slot);
@@ -486,6 +489,10 @@ private:
     Names monsters_;
     // The text pak, with its markers.
     Names quests_;
+    // The same of Steam, for its parts: the Collector's Edition lacks words of theirs and the names of the quests. They
+    // are those of the version in play when the player has not given Steam's folder.
+    Names steam_strings_;
+    Names steam_quests_;
     odl::rules::ItemDescriptions descriptions_;
     OpenWindows windows_;
     std::filesystem::path saves_folder_;

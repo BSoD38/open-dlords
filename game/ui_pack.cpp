@@ -37,7 +37,7 @@ void Ui::load_pack(const Game& game) {
     using ui::QuantityBox;
     using ui::Transparency;
     pack_pages_.reset();
-    if (ui_skin_of(Role::Inventory, skins_, steam_version_) != data::UiSkin::Collectors) {
+    if (skin_of(Role::Inventory) != data::UiSkin::Collectors) {
         return;
     }
     const auto keyed = [&](const char* file) { return art(game, file, Transparency::GreenKey); };

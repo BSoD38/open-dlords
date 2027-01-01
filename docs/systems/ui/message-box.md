@@ -146,8 +146,9 @@ does any NPC whose script has [`bflag`](../npc-scripts.md) 1 set. Only the NPCs 
   `Play` calls the first at a lock and in a conversation of the Collector's Edition, and both while
   `Play::set_behind_a_page` says so.
 - The game program tells `Play` this by `OpenWindows::has_a_page`. In a game of the Collector's Edition each of these
-  windows counts, whatever its skin: the quests, the pack, the spells, the character. In a game of Steam none of these
-  does. In both versions the menu, the list of saved games and the new character count, and so does a message box.
+  windows counts, whatever its skin: the quests, the pack, the spells, the character. Steam's panel for a new quest and
+  the text of an item does not count, because the player walks on behind it. In a game of Steam none of these does. In
+  both versions the menu, the list of saved games and the new character count, and so does a message box.
 - While `Ui::stops_play` says so, the game program does not move the play on at all, nor its clock. That is the case at
   any message box except a question of Steam, and on [the screen of Steam that loads a
   game](menus.md#the-menu-in-play-here).

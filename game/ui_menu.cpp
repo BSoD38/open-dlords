@@ -139,7 +139,7 @@ void Ui::load_menu(const Game& game) {
     menu_ = {};
     using ui::NameBox;
     using ui::Transparency;
-    const auto skin = ui_skin_of(Role::SavedGames, skins_, steam_version_);
+    const auto skin = skin_of(Role::SavedGames);
     if (skin == data::UiSkin::Collectors) {
         using ui::GameMenu;
         GameMenu menu;

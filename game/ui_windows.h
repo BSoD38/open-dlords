@@ -50,9 +50,10 @@ public:
     const std::optional<Text>& text() const { return text_; }
     bool any() const { return window_ || (text_ && !steam_texts_) || !bags_.empty(); }
     // Whether the window is a full page of the game or stands in for one, or a message box is open. Of a game of Steam
-    // only the menu is a page, which the saved games and the new character stand in for.
+    // only the menu is a page, which the saved games and the new character stand in for. A text in Steam's part is none
+    // in either version.
     bool has_a_page(bool steam_version) const {
-        return box() != nullptr || (text_ && !steam_version) ||
+        return box() != nullptr || (text_ && !steam_version && !steam_texts_) ||
                (window_ && (!steam_version || window_ == Role::SavedGames || window_ == Role::NewCharacter));
     }
 

@@ -177,6 +177,8 @@ TEST_CASE("with Steam's part a text lies over the windows and takes no key but E
     windows.set_steam_texts(true);
     windows.open_text(letter);
     CHECK(!windows.any());
+    CHECK(!windows.has_a_page(true));
+    CHECK(!windows.has_a_page(false));
     CHECK(windows.toggle(Role::Character));
     CHECK(windows.toggle(Role::Inventory));
     CHECK(windows.text() == letter);

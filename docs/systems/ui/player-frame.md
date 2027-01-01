@@ -167,7 +167,8 @@ when the player levels up.
 ### The player frame
 
 `ui::PlayerFrame` (`engine/ui/player_frame.h`) is the part of Steam for the vitals. A game of Steam has it unless the
-settings ask for another part. Of [the game's player frame](#the-player-frame-of-steam) it has the frame, [the
+settings ask for another part. With [the folders of both versions](../rulesets.md#giving-the-game-both-folders), a game
+of the Collector's Edition can have it too, and the bar of the mana is then empty. Of [the game's player frame](#the-player-frame-of-steam) it has the frame, [the
 portrait](#the-portrait), the bars of the hit points, of the mana and of the experience, the two icons, the name, the
 level, the icon of the class and [the breath](#the-breath-meter-of-steam). The breath is the part of Steam for the role
 `Breath`.

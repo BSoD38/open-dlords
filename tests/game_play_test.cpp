@@ -50,9 +50,12 @@ using namespace odl;
 namespace {
 
 struct LoadedGame : Game {
-    explicit LoadedGame(const std::filesystem::path& root)
+    explicit LoadedGame(const std::filesystem::path& root, const std::filesystem::path& other = {})
         : Game(root, imported_from(root), [](const std::string&) {}) {
         models.keep_all_files();
+        if (!other.empty()) {
+            other_version.emplace(other, imported_from(other), assets::Install::Report{});
+        }
     }
 };
 
@@ -184,8 +187,9 @@ struct SteamScreen {
     // Beside the bags and the equipment window.
     static constexpr At beside{200.0F, 800.0F};
 
-    SteamScreen(const render::Device& graphics, const std::filesystem::path& root)
-        : game(root), target(graphics, {640, 512}),
+    SteamScreen(const render::Device& graphics, const std::filesystem::path& root,
+                const std::filesystem::path& other = {})
+        : game(root, other), target(graphics, {640, 512}),
           play(std::make_unique<Play>(graphics, target.render_pass(), game, quiet())),
           overlay(window.get(), graphics, target.render_pass()), ui(game, graphics, target.render_pass()) {}
 
@@ -5363,6 +5367,116 @@ RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notice
         CHECK(shown() == plain);
         ui.advance(6.0F, *play);
         CHECK(shown() == nothing);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+TEST_CASE("game data: in the play scene a game of the Collector's Edition shows the parts of Steam with the folders of "
+          "both versions") {
+    const auto others = install_dirs<SteamEdition>();
+    for (const auto& root : install_dirs<CollectorsEdition>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr || others.empty()) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        SteamScreen screen(*graphics, root, others.front());
+        const auto& play = screen.play;
+        auto& ui = screen.ui;
+        // All in pixels of Steam's layout.
+        const auto light_of_the_class = [&] { return screen.light_in(92.0F, 100.0F, 108.0F, 126.0F); };
+        const auto light_of_the_log = [&] { return screen.light_in(40.0F, 230.0F, 600.0F, 320.0F); };
+        const auto light_of_the_panel = [&] { return screen.light_in(460.0F, 300.0F, 800.0F, 390.0F); };
+        const auto light_of_the_lock = [&] { return screen.light_in(790.0F, 400.0F, 1100.0F, 700.0F); };
+        const auto light_of_the_talk = [&] { return screen.light_in(910.0F, 620.0F, 1240.0F, 900.0F); };
+        const auto light_of_the_remark = [&] { return screen.light_in(590.0F, 120.0F, 730.0F, 160.0F); };
+        CHECK(screen.shown() == 0);
+        CHECK(light_of_the_class() == 0);
+        const auto at_the_start = play->save();
+
+        ui.set_skins(screen.game, {.skin = data::UiSkin::Steam, .parts = {}});
+        ui.prepare(*play, screen.target.extent());
+        CHECK(screen.shown() == 0);
+        CHECK(light_of_the_class() > 0);
+
+        auto save = at_the_start;
+        auto& player = save.players.front();
+        player.character->quests = {};
+        player.character->quests[1] = 1;
+        play->load(save);
+        CHECK(screen.shown() == 0);
+        const int without_the_log = light_of_the_log();
+        CHECK(screen.press_key(SDL_SCANCODE_L));
+        CHECK(screen.shown() == 0);
+        CHECK(light_of_the_log() > without_the_log);
+        CHECK(screen.press_key(SDL_SCANCODE_L));
+
+        // A new quest leaves the play going, and lies over the pack.
+        auto& creatures = save.segments.front().levels.front().creatures;
+        const auto npc = std::ranges::find_if(creatures, [](const auto& each) { return each.script.has_value(); });
+        REQUIRE(npc != creatures.end());
+        const int without_the_panel = light_of_the_panel();
+        npc->script->shown_quest = 5;
+        play->load(save);
+        CHECK(screen.shown() == 0);
+        CHECK(light_of_the_panel() > without_the_panel);
+        CHECK(!ui.shows_a_page());
+        CHECK(screen.press_key(SDL_SCANCODE_I));
+        CHECK(screen.shown() == 0);
+        const int over_the_pack = light_of_the_panel();
+        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
+        CHECK(screen.shown() == 0);
+        CHECK(light_of_the_panel() != over_the_pack);
+        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
+
+        play->load(before_a_trapped_chest(screen.game, at_the_start));
+        CHECK(screen.shown() == 0);
+        CHECK(light_of_the_lock() == 0);
+        play->use_what_is_ahead();
+        REQUIRE(play->lock() != nullptr);
+        CHECK(screen.shown() == 0);
+        CHECK(light_of_the_lock() > 0);
+        play->leave_lock();
+
+        const auto show_a_few = [&] {
+            for (int i = 0; i < 4; ++i) {
+                screen.shown();
+            }
+        };
+        stand_before(*play, 37);
+        show_a_few();
+        CHECK(light_of_the_remark() == 0);
+        play->use_what_is_ahead();
+        show_a_few();
+        REQUIRE(play->talk() != nullptr);
+        CHECK(screen.shown() == 0);
+        CHECK(light_of_the_talk() > 0);
+        play->end_talk();
+        show_a_few();
+        CHECK(light_of_the_remark() > 0);
+
+        // The goblins at the sewer gate, which attack.
+        auto before_the_gate = at_the_start;
+        before_the_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        before_the_gate.players.front().character->hit_points = 30000;
+        before_the_gate.flags.push_back({0, 7, 1});
+        play->load(before_the_gate);
+        CHECK(screen.shown() == 0);
+        CHECK(screen.light_over_the_heads() == 0);
+        const auto is_hurt = [](const auto& actor) { return actor.hit_points() < actor.max_hit_points(); };
+        const auto actors = std::as_const(*play).simulation().actors();
+        for (int i = 0; i < 3600 && std::ranges::none_of(actors, is_hurt); ++i) {
+            strike_at_the_nearest(*play, 20);
+        }
+        screen.overlay.begin_frame();
+        ui.show(*play);
+        ImGui::Render();
+        CHECK(screen.light_over_the_heads() > 0);
+
+        ui.ask({.text = "Eat it?", .asks = true});
+        CHECK(screen.shown() == 0);
+        CHECK(ui.stops_play());
         CHECK(graphics->validation_messages() == 0);
     }
 }

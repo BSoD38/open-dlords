@@ -35,7 +35,7 @@ TEST_CASE("the skin of a part of the UI") {
         {Role::Loot, Skin::Collectors, true},
     }};
     const auto skin = [&](Role role, const UiChoice& asked, bool is_steam_version) {
-        return ui_skin_of(role, asked, is_steam_version, built);
+        return ui_skin_of(role, asked, is_steam_version, false, built);
     };
     SUBCASE("is that of the version in play while the player asks for no other") {
         CHECK(skin(Role::Vitals, {}, false) == Skin::Collectors);
@@ -189,6 +189,26 @@ TEST_CASE("of the parts that are built, the saved games have that of the version
     CHECK(ui_skin_of(Role::SavedGames, asking(Skin::Collectors), true) == Skin::Steam);
     CHECK(ui_skin_of(Role::SavedGames, asking(Skin::Plain), false) == Skin::Plain);
     CHECK(ui_skin_of(Role::SavedGames, asking(Skin::Plain), true) == Skin::Plain);
+}
+
+TEST_CASE("with the folders of both versions, a game of the Collector's Edition has the parts of Steam that can show it, "
+          "for who asks") {
+    const auto skin = [](Role role, const UiChoice& asked) { return ui_skin_of(role, asked, false, true); };
+    for (const auto role : {Role::Vitals, Role::Breath, Role::Lock, Role::Notices, Role::OverheadTexts,
+                            Role::Conversation, Role::Quests, Role::MessageBox}) {
+        CAPTURE(static_cast<int>(role));
+        CHECK(skin(role, {}) == Skin::Collectors);
+        CHECK(skin(role, asking(Skin::Steam)) == Skin::Steam);
+        CHECK(ui_skin_of(role, asking(Skin::Steam), false, false) == Skin::Collectors);
+    }
+    CHECK(skin(Role::Vitals, asking({}, {{Role::Vitals, Skin::Steam}})) == Skin::Steam);
+    // Without the frame that it is drawn on.
+    CHECK(skin(Role::Breath, asking({}, {{Role::Breath, Skin::Steam}})) == Skin::Collectors);
+    // These go by rules that the Collector's Edition does not have, and the compass of Steam shows nothing.
+    for (const auto role : {Role::Inventory, Role::Character, Role::SavedGames, Role::Compass}) {
+        CAPTURE(static_cast<int>(role));
+        CHECK(skin(role, asking(Skin::Steam)) == Skin::Collectors);
+    }
 }
 
 TEST_CASE("every role of the UI has a part that shows it in both versions, whatever the player asks for") {

@@ -348,9 +348,9 @@ The panel, its place and its cross are the same as [those of the popup](#the-pop
 | Part | In a game of the other version |
 |---|---|
 | The page of the quest log of the Collector's Edition | Yes: a Steam install has the art. The text has to be put together, as `@`, name, colon, task. The result is not longer than the Collector's Edition's texts: three lines at most, two on average |
-| The quest log and the popup of Steam | Not in a game of the Collector's Edition: the art is not there, and its texts have no names |
+| The quest log and the popup of Steam | Only with a Steam install beside that of the Collector's Edition, which has neither the art nor names for the quests. A quest has the same number in both versions |
 | The text of an item of the Collector's Edition | Yes: the texts are the same |
-| The text of an item of Steam | Not in a game of the Collector's Edition: the art is not there |
+| The text of an item of Steam | Only with a Steam install beside it, for the art. The texts are the same |
 
 ## What a saved game must keep
 
@@ -409,6 +409,9 @@ a press counts on it only while a window or a bag is open. Not as in the game:
 
 - Escape closes it before any window.
 - A press on it does not reach the window under it.
+
+With [the folders of both versions](../rulesets.md#giving-the-game-both-folders), a game of the Collector's Edition can
+have the log and the panel of Steam too. The names and the tasks of the quests are then those of Steam.
 
 The plain windows of the quests and of a text (`Ui::show_quests` and `Ui::show_text` in
 `game/ui.cpp`) are for who asks for them. Event 28 is not done, as no event of the game has it.

@@ -27,7 +27,8 @@ The order of the folders says which version is played: the first folder gives th
 and characters. The program tells the versions apart by their executables, and refuses two folders of the same version.
 
 The program [imports](../viewer/README.md#data-imported-from-the-game) the other folder as it does the first, into a folder of its own,
-and reads only its tables and its music. If a rule needs the other folder and the program does not have it, the rule of the version in
+and reads only its tables, its music, and for a game of the Collector's Edition the art and the texts of [the parts of
+Steam's UI](ui/README.md#what-this-engine-does). If a rule needs the other folder and the program does not have it, the rule of the version in
 play is used instead. The setting stays as it is, and the window of the settings says that it is not in use.
 
 **Monsters have other numbers in the two versions.** Steam put new monsters in the place of old ones. For example, 391

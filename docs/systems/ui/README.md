@@ -92,15 +92,15 @@ The skins are `plain`, `collectors`, `steam` and `custom`:
 - a plain part for every role but the compass;
 - [the status bar](player-frame.md#the-status-bar) of the Collector's Edition for the vitals, in a game of
   either version;
-- [the player frame](player-frame.md#the-player-frame) of Steam for the vitals, in a game of Steam;
+- [the player frame](player-frame.md#the-player-frame) of Steam for the vitals, in a game of either version;
 - the part of the Collector's Edition for the breath, which shows nothing, like that game. It is used in a game of the
   Collector's Edition alone;
-- the breath meter of Steam, in a game of Steam, and only on the player frame;
+- the breath meter of Steam, in a game of either version, and only on the player frame;
 - [the compass](hud.md#the-compass-here) of the Collector's Edition, in a game of either version;
 - the part of Steam for the compass, which shows nothing, like that game. It is used in a game of Steam alone;
 - [the lock screen](lock-screen.md#the-lock-screen) of the Collector's Edition for a lock or a trap, in a
   game of either version;
-- [the lock screen of Steam](lock-screen.md#the-lock-screen-of-steam), in a game of Steam;
+- [the lock screen of Steam](lock-screen.md#the-lock-screen-of-steam), in a game of either version;
 - [the character page](pages-collectors.md#what-this-engine-does) of the Collector's Edition, in a game
   of the Collector's Edition alone;
 - [the pack](pages-collectors.md#what-this-engine-does) of the Collector's Edition, in a game of the
@@ -110,22 +110,25 @@ The skins are `plain`, `collectors`, `steam` and `custom`:
   the skills](pages-steam.md#what-this-engine-does);
 - [the message bar](notices.md#the-message-bar) of the Collector's Edition for the notices, in a game of either version;
 - [the notices of Steam](notices.md#the-notices-of-steam-here) with [the combat
-  text](notices.md#the-combat-text-of-steam-here), in a game of Steam;
-- [the box of a remark](conversation.md#the-box-of-a-remark) of the Collector's Edition, in a game of either
-  version, and that of Steam, in a game of Steam;
-- [the page of the Collector's Edition](conversation.md#the-window-of-the-collectors-edition) for a conversation, with
-  what was said, in a game of either version;
-- [the window of Steam](conversation.md#the-window-of-steam) for a conversation, with what was said, in a game of Steam;
+  text](notices.md#the-combat-text-of-steam-here), in a game of either version;
+- [the box of a remark](conversation.md#the-box-of-a-remark) of the Collector's Edition and that of Steam, each in a
+  game of either version;
+- [the page of the Collector's Edition](conversation.md#the-window-of-the-collectors-edition) and [the window of
+  Steam](conversation.md#the-window-of-steam) for a conversation, with what was said, each in a game of either version;
 - [the page of the Collector's Edition](quests.md#what-this-engine-does) for the quests and the text of an item, in a game
   of either version;
-- [the quest log and the panel of Steam](quests.md#what-this-engine-does), in a game of Steam;
+- [the quest log and the panel of Steam](quests.md#what-this-engine-does), in a game of either version;
 - [the menu in play](menus.md#the-menu-in-play-here) of the Collector's Edition for the saved games, in a game of the
   Collector's Edition alone. The list that loads a game is plain there;
 - [the menu in play](menus.md#the-menu-in-play-here) of Steam and its screen that loads a game, in a game of Steam;
 - [the message box](message-box.md#the-box-of-the-collectors-edition-here) of the Collector's Edition, in a game of either version;
-- [the message box of Steam](message-box.md#the-box-of-steam-here), in a game of Steam. It shows the questions. A
-  message has the box of the Collector's Edition there too, as in the game;
+- [the message box of Steam](message-box.md#the-box-of-steam-here), in a game of either version. It shows the
+  questions. A message has the box of the Collector's Edition there too, as in the game;
 - [the custom breath meter](player-frame.md#the-custom-breath-meter), in a game of either version.
+
+A game of the Collector's Edition shows the parts of Steam only when the program has [the folders of both
+versions](../rulesets.md#giving-the-game-both-folders). The art, the fonts, the words and the names of the quests in
+these parts come from the folder of Steam, because the Collector's Edition has none of them.
 
 ### How a part is chosen
 
@@ -142,8 +145,8 @@ game in play:
 A part can show the game in play when one of these holds:
 
 - it has the skin of the version in play;
-- it is marked as showing the rules of either version (`UiPart::either_rules`), and its skin
-  is not Steam's. The Steam skin is drawn with art that only a Steam install has.
+- it is marked as showing the rules of either version (`UiPart::either_rules`). If its skin is Steam's, the program
+  must also have the folders of both versions, because the Steam skin is drawn with art that only a Steam install has.
 
 A custom part is shown only when the player asks for it, by 1 or 2, because the custom skin belongs to no version.
 
@@ -255,7 +258,6 @@ part shows in the game. The code here already differs between the versions for t
   game of Steam can show it, and nothing else can take its place there.
 - `Inventory` is one role for what is carried and what is worn, and `Character` one role for
   the attributes and the skills. Both versions have a page for each.
-- Taking the art of the Steam skin from a second install, for a game of the Collector's Edition.
 
 ## Open points
 
