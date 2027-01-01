@@ -66,6 +66,7 @@ enum class UiRole : std::uint8_t {
     OverheadTexts,
     Conversation,
     Loot,
+    MainMenu,
     NewCharacter,
     SavedGames,
     Quests,
@@ -77,7 +78,7 @@ enum class UiRole : std::uint8_t {
     Compass,
     MessageBox,
 };
-inline constexpr std::size_t ui_role_count = 15;
+inline constexpr std::size_t ui_role_count = 16;
 
 // The names that the settings file has for them.
 std::string_view name_of(GameVersion version);

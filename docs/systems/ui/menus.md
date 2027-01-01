@@ -310,7 +310,7 @@ searched, and in Steam no target. `Ui::open_menu` (`game/ui_menu.cpp`) is what o
 | Enter in the naming box | Writes the file and closes the menu. An empty name keeps the name that the slot has |
 | Escape in the naming box | Closes the box and the menu, and nothing is saved |
 | RESUME PLAY, Escape | Closes the menu |
-| QUIT PLAYING | Asks with string 3017, then ends the program without saving |
+| QUIT PLAYING | Asks with string 3017, then goes to the main menu without saving |
 
 - **Each character has ten slots of its own.** The game has ten for all characters. The slots are the files `0.json` to
   `9.json` of [the folder of the character](../../formats/engine-saves.md#the-files-of-the-saved-games).
@@ -321,9 +321,8 @@ searched, and in Steam no target. `Ui::open_menu` (`game/ui_menu.cpp`) is what o
 - The picture of the new saved game is taken when the menu opens, from the scene without the interface.
 - A dead player can open the menu. Saving is then refused, with a message. In the game it is not refused.
 - The menu and the naming box are silent, as in the game (`004e9590`).
-- There is no main menu yet, so quitting ends the program. The menu cannot load a game, as in the game itself. The
-  player loads one from the list that EXIT opens on [the screen of a new character](new-character.md#what-this-engine-does),
-  or the quick save with Home.
+- The menu cannot load a game, as in the game itself. The player loads one from [the main
+  menu](main-menu.md#what-this-engine-does), which opens a plain list, or the quick save with Home.
 
 | In Steam | Does |
 |---|---|
@@ -331,9 +330,9 @@ searched, and in Steam no target. `Ui::open_menu` (`game/ui_menu.cpp`) is what o
 | A left press on a row | Chooses it, and on the chosen row no row is chosen any more |
 | A right press on a row | Chooses it and asks with string 5279, then deletes that saved game |
 | SAVE GAME | Writes a new saved game and closes. With a chosen row, string 5280 asks first, and the new game takes the place of the old one |
-| LOAD GAME | Asks with string 5281, then opens the screen that loads |
+| LOAD GAME | Asks with string 5281, then ends the game and opens the screen that loads |
 | RESUME, Escape | Closes the menu |
-| QUIT GAME | Asks with string 5282, then writes [the autosave](#the-autosave-here) and ends the program |
+| QUIT GAME | Asks with string 5282, then writes [the autosave](#the-autosave-here) and goes to the main menu |
 | The button at the right of the preview | Opens the box for the tag, which shows in place of the menu until Enter or Escape |
 | The wheel, the arrows, the keys up and down, the thumb | Move the list |
 
@@ -348,9 +347,9 @@ searched, and in Steam no target. `Ui::open_menu` (`game/ui_menu.cpp`) is what o
   strings of [the texts of a row and of the preview](#the-texts-of-a-row-and-of-the-preview). So the hour has its `:` in
   the rows too.
 - **The screen that loads** begins with the first row chosen. A press on the chosen row loads that game, and a right
-  press asks whether to delete it. The play stands still meanwhile. MAIN MENU and Escape go back to the play, or to
-  [the screen of a new character](new-character.md#what-this-engine-does) when that opened it, as there is no main menu
-  yet. Home opens this screen too when the character has no quick save.
+  press asks whether to delete it. MAIN MENU and Escape lead to [the main menu](main-menu.md#what-this-engine-does).
+- Home opens this screen too, when the character has no quick save. Then the game has not ended: it stands still, and
+  MAIN MENU and Escape lead back to it.
 - After saving, also with Insert, text 3042 or 3043 shows among [the notices](notices.md#the-notices-of-steam-here).
   When the saving has failed, the message box says so as well.
 - The title of the box for the tag is string 3009 of the install, as in the Collector's Edition. In the game it is in
@@ -359,7 +358,7 @@ searched, and in Steam no target. `Ui::open_menu` (`game/ui_menu.cpp`) is what o
 
 Each version has its own menu alone. The ten slots of the Collector's Edition have no room for the numbers of Steam, and
 the art of Steam is only in a Steam install. The plain window has three buttons, to go on, to save the quick save and to
-quit, and the list of all saved games, where a click loads one.
+go to the main menu, and the list of all saved games, where a click loads one.
 
 ### The autosave here
 
@@ -373,8 +372,8 @@ time. Here each character has **one autosave**, which the next one replaces.
 - The old autosave stays until the new one is complete.
 - The menu lists the autosave, loads it, deletes it and writes over it like any other saved game. Home does not load it.
 - Text 3042 or 3043 shows among [the notices](notices.md#the-notices-of-steam-here), as in the game. When the file
-  cannot be created, the game shows the message box too (`0053c540`). Here there is no box, so the play and the quitting
-  go on.
+  cannot be created, the game shows the message box too (`0053c540`). Here the box shows only over the main menu, after
+  the player has quit, so that nothing holds the play up on the way to another segment.
 - A dead player gets no autosave. In the game it does.
 - LOAD GAME writes no autosave, as in the game (`0050b8a0`). Closing the window of the program writes none either.
 

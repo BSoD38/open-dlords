@@ -66,6 +66,20 @@ TEST_CASE("the notices of Steam show one at a time in the order in which they ca
     CHECK(shown(notices) == nothing);
 }
 
+TEST_CASE("the notices of Steam can be cleared, and the next one shows at once for its whole time") {
+    auto notices = notices_with_fonts();
+    notices.push(Everyday, "hat");
+    notices.push(Everyday, "key");
+    notices.push(Great, "level");
+    notices.advance(1.5F);
+    notices.clear();
+    CHECK(shown(notices) == nothing);
+    notices.push(Everyday, "rope");
+    CHECK(shown(notices) == Lines{"rope"});
+    notices.advance(1.75F);
+    CHECK(shown(notices) == Lines{"rope"});
+}
+
 TEST_CASE("a notice of Steam shows for 2 seconds and a great one for 3.5, and after it nothing for 0.2 and 0.5") {
     auto notices = notices_with_fonts();
     const auto check = [&](SteamNotices::Kind kind, float seconds, float pause) {

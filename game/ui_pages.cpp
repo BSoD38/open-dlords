@@ -246,6 +246,9 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
         }
         return;
     }
+    if (in_the_menu()) {
+        return;
+    }
     if (shows_text_page()) {
         use_the_text_page(pointer);
         return;

@@ -253,6 +253,14 @@ void Mixer::stop(VoiceId id, float fade_seconds) {
     }
 }
 
+void Mixer::stop(Bus bus) {
+    for (std::size_t slot = 0; slot < max_voices; ++slot) {
+        if (const auto& voice = state_->voices[slot]; voice.bus == bus) {
+            stop(VoiceId{slot, voice.generation});
+        }
+    }
+}
+
 void Mixer::pause(VoiceId id, float fade_seconds) {
     if (auto* voice = state_->find(id); voice != nullptr && voice->is_playing()) {
         ma_sound_stop_with_fade_in_milliseconds(&voice->handle, milliseconds_of(fade_seconds));

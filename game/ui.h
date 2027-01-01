@@ -102,8 +102,9 @@ std::string text_of(const odl::simulation::NpcScript::Line& line, std::string_vi
 std::string text_of(const std::exception& error, const std::filesystem::path& file,
                     const std::map<std::uint32_t, std::string>& strings);
 
-// The player-facing UI: character creation, saved games, conversations, quests, the inventory, the spells, notices,
-// a corpse's loot, a lock or a trap, hit points, the character page, the message box, and the text over NPCs' heads.
+// The player-facing UI: the main menu, character creation, saved games, conversations, quests, the inventory, the
+// spells, notices, a corpse's loot, a lock or a trap, hit points, the character page, the message box, and the text
+// over NPCs' heads.
 // Each is a role of docs/systems/ui/README.md, shown by the part that `ui_skin_of` picks for it. The plain parts are
 // drawn with Dear ImGui between `begin_frame` and `draw` of an `odl::platform::Overlay`, the others as sprites
 // by `draw`.
@@ -125,34 +126,33 @@ public:
         saves_folder_ = std::move(folder);
         report_save_ = std::move(report);
     }
-    // Opens the window where the player creates the character of a new game, or goes on with a saved one.
+    // Opens the main menu, and keeps nothing of the game that was played.
+    void open_main_menu();
+    // Whether the main menu is open, or a screen that leads back to it. `Play` is then neither advanced nor drawn nor
+    // heard, and the next game has not begun yet.
+    bool in_the_menu() const { return windows_.in_the_menu(); }
+    // What the entries of the main menu do. New Game: opens the window where the player creates a character.
     void create_character();
-    // shortcut: the window for a new character stands in for the main menu; ask the menu once there is one.
-    bool in_the_menu() const {
-        return windows_.window() == Role::NewCharacter ||
-               (windows_.window() == Role::SavedGames && windows_.page() == OpenWindows::list_before_a_game);
-    }
-    // Opens the list of the saved games of all characters, to load one: in Steam a screen of its own.
+    // Load Game, with the page `OpenWindows::list_before_a_game`. Opens the list of the saved games of all characters,
+    // to load one: in Steam a screen of its own.
     void choose_a_save(std::size_t page = OpenWindows::list_to_load);
+    void open_options() { settings_open_ = true; }
+    void quit() { quits_ = true; }
     // Opens the menu in play. What else is open closes, and a conversation ends.
     void open_menu(Play& play);
     // Writes the quick save of the player. Tells the player when that fails.
     void save_quickly(Play& play) { save(play, {}, {}, take_screenshot(play)); }
     // Writes the one autosave of the character over the last one. Does nothing in the Collector's Edition or for a dead
-    // player. A failure is a notice, which holds nothing up.
-    void autosave(Play& play);
-    // Whether the player has asked to end the game.
+    // player. Returns false when it fails, which is a notice and holds nothing up.
+    bool autosave(Play& play);
+    // Whether the player has asked to end the program.
     bool quits() const { return quits_; }
     // Whether the player types a name into a naming box, which needs the text input of SDL.
     bool types_a_name() const { return menu_.typed || (shows_new_character() && new_character_->typed); }
     // The file of the saved game that the player has chosen since the last call.
     std::optional<std::filesystem::path> take_chosen_save() { return std::exchange(chosen_save_, std::nullopt); }
     // To be called once a saved game is loaded: the window that it was chosen in stays open until then.
-    void close_window() {
-        makes_a_character_ = false;
-        windows_.close();
-        windows_.close_text();
-    }
+    void close_window() { forget_the_game(); }
     // Opens the message box. Once it has closed, `answered` gets the answer.
     void ask(OpenWindows::Message message, std::function<void(OpenWindows::Answer)> answered = {});
     void tell_not_loaded(const std::filesystem::path& file, const std::exception& error) {
@@ -207,10 +207,10 @@ public:
         return windows_.has_a_page(steam_version_) || (!steam_version_ && shows_heraldry_page());
     }
     // Whether the message box stops the whole play, with its clock: 1.5C `0049eed0`, `0049f2d0`, steam `004b76e0`.
-    // Behind a question of Steam it goes on as behind a page. Steam's screens that load a game and make a character
-    // stop it too.
+    // Behind a question of Steam it goes on as behind a page. The main menu and Steam's screen that loads a game stop
+    // it too.
     bool stops_play() const {
-        return (windows_.box() != nullptr && !is_steam_question()) || shows_new_character() ||
+        return (windows_.box() != nullptr && !is_steam_question()) || in_the_menu() ||
                (menu_.steam && shows_menu() && !menu_.steam->state.in_play);
     }
 
@@ -235,6 +235,8 @@ private:
     // Reads a bitmap of the game's interface and gives it to the renderer.
     odl::ui::Texture art(const Game& game, std::string_view file, odl::ui::Transparency transparency);
     odl::ui::Texture texture(const odl::formats::Image& image);
+    // The window that is open, when a plain part shows it.
+    void show_plain_window(Play& play);
     void show_character_creation(Play& play);
     void show_talk(const Play::Talk& talk, Play& play);
     void show_quest(std::uint32_t quest) const;
@@ -405,6 +407,13 @@ private:
     void describe_quick_key(const Play& play, float width, float height);
     void put_on_a_quick_key(std::size_t key, Play& play);
 
+    // In ui_main_menu.cpp: the main menu, and where one game ends and another begins.
+    void show_main_menu();
+    // The window for a new character begins its game with this, in every skin.
+    void begin_the_game(const odl::rules::Choice& choice, Play& play);
+    // Closes every window and clears what the parts keep of a game: to be called as one ends, begins or is loaded.
+    void forget_the_game();
+
     // In ui_menu.cpp: the menu in play, and Steam's screen that loads a game.
     void load_menu(const Game& game);
     bool shows_menu() const {
@@ -453,7 +462,7 @@ private:
     void use_the_collectors_page(const Pointer& pointer);
     void add_collectors_page(float width, float height);
 
-    // In ui_new_character.cpp: the screen where the player makes a new character. Its art is read as it opens.
+    // In ui_new_character.cpp: the screen where the player makes a new character. Its art is read as it first opens.
     void load_new_character(const Game& game);
     NewCharacter::Steam read_steam_new_character(const Game& game);
     odl::ui::NewCharacterPages read_new_character_pages(const Game& game);
@@ -487,7 +496,6 @@ private:
     // Returns true for an event of the keyboard that the screen takes.
     bool use_a_key_for_the_new_character(const SDL_Event& event);
     void play_the_new_hero(Play& play);
-    void leave_the_new_character();
 
     // In ui_action_bar.cpp: the action bar of Steam.
     void load_action_bar(const Game& game);
@@ -688,7 +696,6 @@ private:
     std::optional<std::filesystem::path> chosen_save_;
     std::function<void()> before_a_new_game_ = [] {};
     // From `create_character` until the new game begins or a saved one is loaded.
-    bool makes_a_character_ = false;
     UiSounds sounds_{steam_version_};
     std::minstd_rand random_{std::random_device{}()};
     std::int32_t offered_sound_ = 25;

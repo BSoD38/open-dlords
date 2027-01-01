@@ -485,8 +485,8 @@ player. Not as in the game:
   so in the game a raised shield stops the damage for a player who happens to look one certain way.
 - A gift of type 1 gives nothing, because the code works out the maximum hit points of a player from the player's sheet.
   No trigger has this type.
-- The end of the game closes the program, without the film and the credits, and without state flag 7 of segment 14,
-  which nothing reads after that.
+- The end of the game leads to [the main menu](ui/main-menu.md#what-this-engine-does), without the film and the credits,
+  and without state flag 7 of segment 14, which nothing reads after that.
 - A blast pushes only along the ground, and equally far at any frame rate.
 
 `SceneEvents` keeps what the slots hold, as `data::SegmentState::PlacedItem`: the item itself and the prop that the item

@@ -676,10 +676,11 @@ this table (`0052e0b0`). A new segment or another game does not reset the last t
 `rules::Music` makes these choices. Each frame, `GameAudio` tells it about the game (`Simulation::fighting`,
 `Play::loads`) and about the mixer. Differences from the game:
 
-- The window for a new character stands in for the main menu, so the theme begins with that window. There are no films
-  yet to stop the music.
+- There are no films yet to stop the music.
 - A game loaded during play stops the music and starts a track of its segment. The original can
   only load from the main menu, with the theme in between.
+- The combat timer starts anew with each game. In Steam nothing resets it, so the music of a victory can play in the
+  game after a fight that the player has quit from.
 - A track that a fight interrupts fades out over 10 milliseconds, against clicks.
 - The player can choose [the music of the other version](rulesets.md). A change stops the music, and the other version's
   starts as it does in a new segment. Only the folder of Steam has its tracks.

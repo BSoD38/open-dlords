@@ -271,14 +271,14 @@ While an NPC talks with the player, or has a line for the player to read, no enc
 the rest carries on. Behind [a page](ui/message-box.md#what-pauses-while-a-box-or-page-is-open) no encounter starts either, and no
 time passes, also not for the rest.
 
-The wait, the rest and the distance carry over from one scene to the next and when a game is loaded, as in the game,
-which has one set of them for as long as it runs and saves none of them. `open-dlords` keeps them, and gives them to
-each simulation with `set_encounter_clock`.
+The wait, the rest and the distance carry over from one scene to the next. `open-dlords` keeps them, and gives them to
+each simulation with `set_encounter_clock`. They start anew with each game that begins or is loaded. In the game they
+carry over there too: it has one set of them for as long as it runs, and saves none of them.
 
 A scene spawns nothing at random until its caller allows it, with `pause_encounters` of the simulation. `open-dlords`
-allows it while no page is open. It reads the options `random_encounters` and `monster_difficulty` of
-[`settings.json`](../formats/configuration.md#what-this-engine-does), and spawns nothing at random with
-[`--no-encounters`](player-movement.md#what-this-engine-does).
+allows it while no page is open. As a game begins or is loaded, it takes the options `random_encounters` and
+`monster_difficulty` of [`settings.json`](../formats/configuration.md#what-this-engine-does). It spawns nothing at
+random with [`--no-encounters`](player-movement.md#what-this-engine-does).
 
 Not as in the game:
 

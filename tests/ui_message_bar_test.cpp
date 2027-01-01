@@ -105,6 +105,14 @@ TEST_CASE("a notice on the bar takes the place of any other text, and one that w
         bar.advance(1.0F);
         CHECK(shown(bar) == "5 EXP");
     }
+    SUBCASE("it can be cleared of both") {
+        bar.push("hat");
+        bar.push("5 exp", true);
+        bar.clear();
+        CHECK(shown(bar) == "DOOR");
+        bar.advance(60.0F);
+        CHECK(shown(bar) == "DOOR");
+    }
 }
 
 TEST_CASE("the plate of a notice is as wide as its text asks for, and the longest text goes past its ends") {

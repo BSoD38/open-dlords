@@ -65,6 +65,10 @@ public:
     // of any other that waits.
     void push(std::string notice, bool waits = false);
     void push(Damage damage);
+    void clear() {
+        shown_.reset();
+        waiting_.reset();
+    }
     // To be called once a frame, with the seconds since the last call.
     void advance(float seconds);
     // Adds its sprites for a screen of `screen_width` by `screen_height` pixels.

@@ -62,6 +62,8 @@ public:
     // Starts the current level again from `state`, with every door shut that it does not mention. The walls and the
     // models stay loaded. `logic` is as for `load`. The previous logic is not used any more.
     void restart(SegmentLogic* logic, const data::LevelState* state);
+    // The monster difficulty from the next `load` or `restart` on.
+    void set_difficulty(int difficulty) { difficulty_ = difficulty; }
     // Adds the player character. `feet` is in world units, `style` is its weapon stance and `dress` is what it is
     // dressed by: see `simulation::Simulation::set_player`. To be called once per level, and only with tables and
     // models.
@@ -261,7 +263,7 @@ private:
     const assets::Tables* tables_;
     const assets::ModelLibrary* models_;
     const bool steam_version_;
-    const int difficulty_;
+    int difficulty_;
     const level::PlayerLight player_light_;
     render::LevelRenderer renderer_;
     render::ModelRenderer object_renderer_;

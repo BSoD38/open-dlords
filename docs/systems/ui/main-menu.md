@@ -178,19 +178,50 @@ In Steam the button Load Game of the menu in play ends the game too, but it open
 
 ## What this engine does
 
-There is no main menu yet.
+The program opens with the main menu and comes back to it, so the player can play one game after the other. The menu is
+a plain window in both versions so far (`game/ui_main_menu.cpp`):
 
-- The program opens [the screen or the window for a new character](new-character.md#what-this-engine-does) instead
-  (`Ui::create_character`). It is over a world that is loaded already, and leads to the saved games too. The theme plays
-  while it is open (`Ui::in_the_menu`).
-- Quitting from the menu in play and the end of the game end the program.
-- Load Game of Steam's menu in play goes back to the game when the player chooses nothing.
-- No film is played. The engine has no decoder for Bink videos.
+| Entry | Leads to | Function of `Ui` |
+|---|---|---|
+| New Game | [The screen or the window for a new character](new-character.md#what-this-engine-does) | `create_character` |
+| Load Game | The saved games of all characters: Steam's screen, or a plain list in the Collector's Edition | `choose_a_save` with the page `OpenWindows::list_before_a_game` |
+| Options | The window of the settings, which Pause opens too | `open_options` |
+| Exit | The end of the program, without a question | `quit` |
 
-What a main menu needs besides its own part:
+With `--load` or `--level` the program goes straight into play.
 
-- The world must be loaded after the choice. Today `Play` is made when the program starts and holds a game all the time.
-- Quitting must end the game and not the program, and the program must be able to start one game after the other.
+**These lead back to the menu:**
+
+- quitting from [the menu in play](menus.md#the-menu-in-play-here);
+- [the end of the game](../event-instructions.md#what-this-engine-does);
+- EXIT, the cross and Escape of the new character;
+- MAIN MENU and Escape in the saved games that the menu has opened.
+
+Load Game of Steam's menu in play ends the game and opens the screen that loads, as in the game. Only Exit and closing
+the window of the program end the program.
+
+**The world stays in memory behind the menu.** `Play` is made once, when the program starts. While the menu or a screen
+that leads back to it is open, `Ui::in_the_menu` is true. The program then neither moves the play on nor draws it, and
+only the theme is heard.
+
+**A new game begins as the first one did.** `Play::begin_a_game` puts the new hero at the place where the game begins,
+on day 1, at 12 o'clock or at the hour of `--hour`. It does so by loading a saved game with nothing else in it, and a
+loaded game keeps nothing of the one before. Besides the place, the time, the flags and the segments these start anew:
+
+- in `Play`: the notices, the sounds and the hits that were still to be told, the spell that was cast last, the distance
+  of the camera, and [the clock of the random encounters](../random-encounters.md#what-this-engine-does);
+- in `Ui`, by `forget_the_game`: the open windows and bags, what the pointer holds, the notices on the screen, and the
+  pages that the spellbook and the quest log were open on;
+- in `GameAudio`: every sound but the music, and the fight that the music of Steam goes by.
+
+The difficulty of the monsters and the option for the random encounters are those of the settings when the game begins
+or is loaded.
+
+**Not there yet:**
+
+- the looks of the two games;
+- the films and the credits, as the engine has no decoder for Bink videos;
+- the entries for a network game and the tutorial.
 
 ## Open points
 

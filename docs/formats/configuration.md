@@ -369,8 +369,8 @@ and `saves`. `odl::data::Settings` reads and writes it:
 - `ui` says which skins the player wants for the [parts of the UI](../systems/ui/README.md): `skin` for all of them,
   and under `parts` a skin for a single role.
   - A skin is `plain`, `collectors`, `steam` or `custom`. `custom` is for a part of this engine's own.
-  - The roles are `vitals`, `notices`, `overhead_texts`, `conversation`, `loot`, `new_character`, `saved_games`,
-    `quests`, `inventory`, `spells`, `character`, `breath`, `lock`, `compass` and `message_box`.
+  - The roles are `vitals`, `notices`, `overhead_texts`, `conversation`, `loot`, `main_menu`, `new_character`,
+    `saved_games`, `quests`, `inventory`, `spells`, `character`, `breath`, `lock`, `compass` and `message_box`.
   - Without `skin`, the parts have the skin of the version in play.
   - A skin can have no part for a role, or none that can show the game in play. Then [the next
     skin](../systems/ui/README.md#how-a-part-is-chosen) is used instead.
@@ -425,8 +425,8 @@ If there is a `settings.json` in the folder `imported` and none in its proper pl
 `--import-dir` does not change where the file is.
 
 The [game program](../playing.md) takes its keys, fixes, rules, display and skins from the file. Of the options it takes
-those that the window changes, and `random_encounters` and `monster_difficulty` when it starts. It does nothing with the
-other options yet.
+those that the window changes, and `random_encounters` and `monster_difficulty` as a game begins or is loaded. It does
+nothing with the other options yet.
 
 `mouse_x_sensitivity`, `mouse_y_sensitivity`, `mouse_x_inverted` and `mouse_y_inverted` work by [the
 numbers](#the-mouse) of the version that is played, whatever the `rules` of the movement say. So the same value turns

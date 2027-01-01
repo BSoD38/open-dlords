@@ -59,8 +59,9 @@ Steam](#the-two-versions) moves at other speeds.
 
 The camera goes round a **focus**, a point 1580 above the player's feet:
 
-- The camera is at the distance that the player has set. The distance is 2432 at first and can be from 1024 to 8192. A
-  press of Delete or End, or a notch of the mouse wheel, changes it by 256 (`0049c910`).
+- The camera is at the distance that the player has set. The distance is 2432 each time a segment has loaded
+  (`0043a630`), and can be from 1024 to 8192. A press of Delete or End, or a notch of the mouse wheel, changes it by 256
+  (`0049c910`).
 - The camera is behind the player, as given by the player's heading.
 - The camera is above the focus, as given by the player's pitch. When the player looks up, the camera goes down by only
   half of that angle, so that it does not end up in the ground.
@@ -136,7 +137,8 @@ screen and shows more at the sides is for [later](../roadmap.md#phase-4-beyond-t
 
 `odl::camera::FollowCamera` follows a player character. It is the camera of the Collector's Edition, in a game of Steam
 too. The follow camera works by elapsed time, where parts of the game's camera work by frames. It therefore moves the
-same at any frame rate. It does not yet know that a player is on a lift.
+same at any frame rate. It does not yet know that a player is on a lift. The distance that the player has set goes back
+to 2432 when a game begins or is loaded, but not when the player goes to another segment.
 
 `odl::camera::Handling` has the camera smoothing and the two settings below. A change applies from the next frame on. A
 game of Steam always has the speeds of a smoothing of 50.

@@ -65,6 +65,8 @@ public:
     // Starts the overworld again from `state`, or as the game begins. The blocks and the models stay loaded. Requires a
     // simulation.
     void restart(const data::SegmentState* state);
+    // The monster difficulty from the next `restart` on.
+    void set_difficulty(int difficulty) { difficulty_ = difficulty; }
 
     // Requests the unloaded blocks within the view distance, the nearest first, unloads those out of range, and takes
     // at most `max_count` of those that are ready.
@@ -252,7 +254,7 @@ private:
     const assets::Tables& tables_;
     const assets::ModelLibrary* models_;
     const bool steam_version_;
-    const int difficulty_;
+    int difficulty_;
     const terrain::Rules rules_;
     const terrain::PlayerLight player_light_;
     const data::SegmentSettings settings_;

@@ -536,6 +536,8 @@ void Ui::advance(float seconds, const Play& play) {
 void Ui::prepare(Play& play, VkExtent2D screen) {
     if (shows_new_character()) {
         new_character_->hero.show(choice_.race, choice_.is_female, choice_.look);
+    }
+    if (in_the_menu()) {
         return;
     }
     take_portrait_of_the_target(play);
@@ -595,8 +597,12 @@ void Ui::show_image(ui::Texture& shown, const formats::Image& image) {
 
 void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     sprites_.clear();
-    if (shows_new_character()) {
-        draw_new_character(commands, extent);
+    if (in_the_menu()) {
+        if (shows_new_character()) {
+            draw_new_character(commands, extent);
+        } else if (shows_menu()) {
+            add_menu(static_cast<float>(extent.width), static_cast<float>(extent.height));
+        }
         add_message_box(static_cast<float>(extent.width), static_cast<float>(extent.height));
         drawn_on_ = extent;
         renderer_.draw(commands, extent, sprites_);
@@ -690,6 +696,12 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
             }
             return true;
         }
+        if (in_the_menu()) {
+            if (key == SDL_SCANCODE_ESCAPE) {
+                windows_.escape();
+            }
+            return true;
+        }
         // 1.5C `004e8380`: no key closes the page, which asks for a choice.
         if (shows_heraldry_page()) {
             return true;
@@ -740,6 +752,10 @@ void Ui::press_quick_slot(std::size_t slot, Play& play) {
 }
 
 void Ui::show(Play& play) {
+    // shortcut: the film of the end and the credits are left out; play them once the engine plays films.
+    if (play.is_over() && !in_the_menu()) {
+        open_main_menu();
+    }
     tell_hits(play);
     // The plain windows are drawn over the sprites, so they wait for the box to close.
     if (windows_.box() != nullptr) {
@@ -751,11 +767,9 @@ void Ui::show(Play& play) {
     if (menu_.steam && shows_menu()) {
         show_preview();
     }
-    if (makes_a_character_ && !in_the_menu()) {
-        makes_a_character_ = false;
-        if (!steam_version_) {
-            open_help();
-        }
+    if (in_the_menu()) {
+        show_plain_window(play);
+        return;
     }
     const auto refusal = play.use_pressed_quick_slot();
     sounds_.cast(refusal);
@@ -830,11 +844,17 @@ void Ui::show(Play& play) {
         text_scroll_ = 0;
         chosen_quest_.reset();
     }
+    show_plain_window(play);
+}
+
+void Ui::show_plain_window(Play& play) {
+    const auto window = windows_.window();
     // The list to load a game from is plain in the Collector's Edition too.
     if (!window || (window == Role::SavedGames ? shows_menu() : !plain(*window))) {
         return;
     }
     switch (*window) {
+    case Role::MainMenu: show_main_menu(); break;
     case Role::NewCharacter: show_character_creation(play); break;
     case Role::SavedGames: show_saves(play); break;
     case Role::Quests: show_quests(); break;
@@ -970,21 +990,17 @@ void Ui::show_character_creation(Play& play) {
     sounds_.chose(choice_ != chosen_before);
     ImGui::PopItemWidth();
     ImGui::Spacing();
+    ImGui::BeginDisabled(name_.front() == '\0');
     if (ImGui::Button("Play")) {
         auto choice = choice_;
-        choice.name = name_.front() != '\0' ? name_.data() : play.character().name;
+        choice.name = name_.data();
         choice.is_female = choice.is_female && has_female(choice.race);
-        before_a_new_game_();
-        play.play_as(choice);
-        windows_.close();
+        begin_the_game(choice, play);
     }
+    ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Play as a human Fighter")) {
-        windows_.close();
-    }
-    if (!saves_.empty()) {
-        ImGui::SeparatorText("Or go on with");
-        list_saves();
+    if (ImGui::Button("Main menu")) {
+        windows_.go_back();
     }
     ImGui::End();
 }

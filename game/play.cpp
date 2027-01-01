@@ -97,7 +97,8 @@ level::PlayerOutfit dress_of(const data::Character& character, const data::ItemT
 
 Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& game, const Start& start)
     : device_(device), render_pass_(render_pass), game_(game),
-      blocked_doors_try_again_(start.blocked_doors_try_again), hour_(start.hour), steam_version_(game.install.is_steam_version()),
+      blocked_doors_try_again_(start.blocked_doors_try_again), first_hour_(start.hour), hour_(start.hour),
+      steam_version_(game.install.is_steam_version()),
       inventory_(steam_version_, game.tables.items), growth_(steam_version_, game.tables.character_rules),
       spell_book_(steam_version_, game.tables.items, game.tables.spells),
       random_encounters_(start.random_encounters), monster_difficulty_(start.monster_difficulty), rules_(start.rules),
@@ -555,6 +556,7 @@ void Play::change_segment(std::optional<assets::Level> level) {
 
 void Play::restart() {
     if (level_ == nullptr) {
+        overworld_->set_difficulty(monster_difficulty_);
         overworld_->restart(state_of(scene::OverworldScene::segment));
         overworld_->hour = hour_;
         set_up(*overworld_->simulation());
@@ -563,6 +565,7 @@ void Play::restart() {
     const auto place = *level_->level().place;
     std::erase_if(levels_, [&](const auto& level) { return level.second.get() != level_; });
     auto logic = std::make_unique<scene::SegmentLogic>(game_.install, place.segment, &flags_, state_of(place.segment));
+    level_->set_difficulty(monster_difficulty_);
     level_->restart(logic.get(), state_of(place));
     logic_ = std::move(logic);
     level_->hour = hour_;
@@ -669,6 +672,14 @@ void Play::load(const data::Save& save) {
     swaps_weapons_ = false;
     pressed_item_ = 0;
     casts_ready_spell_ = false;
+    last_cast_ = 0;
+    encounter_clock_ = {};
+    camera_ = {};
+    notices_.clear();
+    hit_reports_.clear();
+    sounds_.clear();
+    shown_quest_.reset();
+    shown_text_.reset();
     spoken_lines_.silence();
     said_.clear();
     character_ = std::move(character);
@@ -689,7 +700,14 @@ void Play::play_as(data::Character character) {
     load(here);
 }
 
-void Play::play_as(const rules::Choice& choice) { play_as(new_character(choice)); }
+void Play::begin_a_game(const rules::Choice& choice) {
+    const auto [feet, heading] = arrival_on_the_overworld(game_.tables.segments);
+    data::Save first;
+    first.steam_version = steam_version_;
+    first.hour = first_hour_;
+    first.players = {{feet, heading, new_character(choice)}};
+    load(first);
+}
 
 std::vector<std::uint8_t> Play::offered_heraldries() const {
     const auto rank = character_.heraldry_offer;

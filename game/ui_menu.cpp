@@ -204,13 +204,15 @@ void Ui::read_saves() {
 }
 
 void Ui::create_character() {
-    makes_a_character_ = true;
-    read_saves();
     windows_.open(Role::NewCharacter);
-    load_new_character(*game_);
+    if (!new_character_) {
+        load_new_character(*game_);
+    }
     if (new_character_) {
         begin_a_new_hero();
         show_the_last_hero();
+    } else {
+        choice_ = {};
     }
 }
 
@@ -318,11 +320,10 @@ bool Ui::save(Play& play, data::SaveSlot slot, std::string name, const std::opti
 }
 
 // Steam `0050b690`.
-void Ui::autosave(Play& play) {
-    if (steam_version_ && !play.player().dead()) {
-        save(play, {.character_id = {}, .kind = data::SaveSlot::Kind::Autosave}, name_of(strings_, autosave_string),
-             take_screenshot(play));
-    }
+bool Ui::autosave(Play& play) {
+    return !steam_version_ || play.player().dead() ||
+           save(play, {.character_id = {}, .kind = data::SaveSlot::Kind::Autosave},
+                name_of(strings_, autosave_string), take_screenshot(play));
 }
 
 void Ui::list_slots(std::string_view character_id) {
@@ -386,12 +387,15 @@ void Ui::ask_in_the_menu(std::string text, std::function<void()> does) {
     });
 }
 
-// shortcut: the game goes back to its main menu; open that once there is one.
 void Ui::ask_to_quit(Play& play) {
     ask_in_the_menu(name_of(strings_with_places_, steam_version_ ? steam_quit_string : quit_string),
                     [this, &play] {
-                        autosave(play);
-                        quits_ = true;
+                        const bool saved = autosave(play);
+                        open_main_menu();
+                        if (!saved) {
+                            tell_not_saved(data::save_file(
+                                saves_folder_, {play.character().id, data::SaveSlot::Kind::Autosave}));
+                        }
                     });
 }
 
@@ -458,9 +462,12 @@ void Ui::use_the_steam_menu(const Pointer& pointer, Play& play) {
         }
         break;
     case On::Load:
-        ask_in_the_menu(name_of(strings_with_places_, steam_leave_string), [this] { choose_a_save(); });
+        ask_in_the_menu(name_of(strings_with_places_, steam_leave_string), [this] {
+            forget_the_game();
+            choose_a_save(OpenWindows::list_before_a_game);
+        });
         break;
-    // shortcut: MAIN MENU on the screen that loads goes back to what opened it; open the main menu once there is one.
+    // MAIN MENU, which goes back to the game when the key for the quick save has opened the screen over it.
     case On::Close: windows_.go_back(); break;
     case On::Quit: ask_to_quit(play); break;
     case On::Tag: menu_.typed = ui::TypedName{.name = menu_.steam->next.name}; break;
@@ -574,7 +581,7 @@ void Ui::show_saves(Play& play) {
             save(play, {}, {}, menu_.screenshot);
         }
         ImGui::SameLine();
-        if (ImGui::Button("Quit")) {
+        if (ImGui::Button("Main menu")) {
             ask_to_quit(play);
         }
         ImGui::Separator();

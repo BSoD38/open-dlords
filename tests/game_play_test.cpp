@@ -7,6 +7,7 @@
 #include "engine/data/character_id.h"
 #include "engine/data/save_files.h"
 #include "engine/formats/io.h"
+#include "engine/formats/string_table.h"
 #include "engine/formats/text.h"
 #include "engine/importer/settings_import.h"
 #include "engine/platform/overlay.h"
@@ -25,6 +26,7 @@
 
 #include <doctest/doctest.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <array>
@@ -997,7 +999,7 @@ RELEASE_TEST_CASE("game data: the play scene starts with a player character, and
         elf.quests[83] = 1;
         elf.dialogue_states[37].flags = 2;
         const auto feet = play->player().movement.feet();
-        play->play_as(rules::Choice{"Brom", 2, false, 4, 3, {1, 2, 3}, true});
+        play->begin_a_game(rules::Choice{"Brom", 2, false, 4, 3, {1, 2, 3}, true});
         CHECK(play->character().look == data::Look{1, 2, 3});
         CHECK(play->character().is_right_handed);
         CHECK(play->character().name == "Brom");
@@ -1005,7 +1007,7 @@ RELEASE_TEST_CASE("game data: the play scene starts with a player character, and
         CHECK(play->character().classes.front() == 4);
         CHECK(play->character().heraldries == 8);
         CHECK(play->player().body_type() == 49);
-        CHECK_THROWS_AS(play->play_as(rules::Choice{"Nobody", 8}), std::out_of_range);
+        CHECK_THROWS_AS(play->begin_a_game(rules::Choice{"Nobody", 8}), std::out_of_range);
         CHECK(play->character().name == "Brom");
         play->play_as(elf);
         CHECK(play->character() == elf);
@@ -1050,6 +1052,105 @@ RELEASE_TEST_CASE("game data: the play scene starts with a player character, and
         play->load(saved);
         CHECK(play->character().name == "Adventurer");
         CHECK(play->player().body_type() == 30);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene a new game begins as the first one did, whatever the one before came "
+                  "to") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const LoadedGame game(root);
+        render::OffscreenTarget target(*graphics, {320, 180});
+        Start start = quiet();
+        start.hour = 9.0F;
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
+        const auto feet = play->player().movement.feet();
+        const auto heading = play->player().movement.heading();
+        const auto camera = play->camera().position();
+        const auto at_the_start = play->save();
+
+        const rules::Choice mage{.name = "Brom", .first_class = 2};
+        const auto check_the_start = [&] {
+            CHECK(play->day() == 1);
+            CHECK(play->hour() == 9.0F);
+            CHECK(play->level() == nullptr);
+            CHECK(play->player().movement.feet() == feet);
+            CHECK(play->player().movement.heading() == heading);
+            CHECK(length(play->camera().position() - camera) < 1.0F);
+            CHECK(!play->is_over());
+            CHECK(!play->player().dead());
+            CHECK(play->talk() == nullptr);
+            CHECK(play->said().empty());
+            CHECK(play->spoken_lines().overhead() == nullptr);
+            CHECK(play->searched() == nullptr);
+            CHECK(play->lock() == nullptr);
+            CHECK(!play->has_a_ready_spell());
+            CHECK(!play->player().as_a_target().foe);
+            CHECK(play->take_notices().empty());
+            CHECK(play->take_hit_reports().empty());
+            CHECK(play->take_sounds().empty());
+            CHECK(!play->take_shown_quest());
+            CHECK(!play->take_shown_text());
+            CHECK(play->cast_again() == rules::Refusal::None);
+            CHECK(!play->player().casting().progress());
+            const auto now = play->save();
+            CHECK(now.flags == at_the_start.flags);
+            CHECK(now.segments == at_the_start.segments);
+            CHECK(now.players.front().character->name == "Brom");
+        };
+        play->begin_a_game(mage);
+        check_the_start();
+
+        // On the overworld, by the goblins that attack, and once the player has died of them.
+        auto later = play->save();
+        later.day = 3;
+        later.hour = 20.0F;
+        later.flags.push_back({0, 7, 1});
+        later.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        play->load(later);
+        const auto spells = play->spells();
+        REQUIRE(!spells.empty());
+        play->cast(spells.front().place);
+        Controls::Input input;
+        input.zoom = 5.0F;
+        for (int i = 0; i < 60 * 60 && !play->player().dead(); ++i) {
+            play->advance(frame, input);
+        }
+        REQUIRE(play->player().dead());
+        play->begin_a_game(mage);
+        check_the_start();
+
+        // The difficulty of the monsters is that of the settings as the game begins.
+        constexpr int hard = 3;
+        play->set_encounters(start.random_encounters, hard);
+        CHECK(play->save().segments == at_the_start.segments);
+        play->begin_a_game(mage);
+        CHECK(play->save().segments != at_the_start.segments);
+        play->set_encounters(start.random_encounters, start.monster_difficulty);
+
+        // In a level of another segment, whose event ends the game.
+        constexpr std::size_t last_segment = 14;
+        constexpr std::int32_t farewell = 6;
+        const auto level = game.levels.load(assets::LevelPlace{last_segment, 1});
+        later.segment = last_segment;
+        later.level = 1;
+        later.flags.push_back({last_segment, farewell, 1});
+        later.players.front().position =
+            level.navigation.nodes.front().position * level::world_units_per_level_unit;
+        play->load(later);
+        CHECK(play->level() != nullptr);
+        for (int i = 0; i < 180 && !play->is_over(); ++i) {
+            play->advance(frame, {});
+        }
+        REQUIRE(play->is_over());
+        play->begin_a_game(mage);
+        check_the_start();
+        play->advance(frame, {});
+        CHECK(!play->is_over());
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -3111,7 +3212,7 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait has the head of a p
                 rules::Choice choice;
                 choice.race = race;
                 choice.is_female = is_female;
-                play.play_as(choice);
+                play.begin_a_game(choice);
                 // Without the helm, which reaches past the head.
                 auto bare = play.save();
                 for (auto& carried : bare.players.front().character->carried) {
@@ -3447,10 +3548,10 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(!controls.take(frame).steering.forward);
         CHECK(taken(SDL_SCANCODE_L));
         CHECK(taken(SDL_SCANCODE_ESCAPE));
+        CHECK(ui.in_the_menu());
+        ui.close_window();
         CHECK(!ui.is_open());
         CHECK(shown_after(1) == 0);
-        // The help, which a new game of the Collector's Edition begins with.
-        CHECK(taken(SDL_SCANCODE_ESCAPE) != game.install.is_steam_version());
         CHECK(!taken(SDL_SCANCODE_W));
         CHECK(controls.take(frame).steering.forward);
         CHECK(!taken(SDL_SCANCODE_W, false));
@@ -4047,7 +4148,12 @@ TEST_CASE("game data: the keys of the Collector's Edition open the page of the m
         drawn();
         CHECK(takes_the_key(SDL_SCANCODE_SLASH));
         CHECK(!ui.hides_the_cursor(*play));
-        CHECK(takes_the_key(SDL_SCANCODE_ESCAPE));
+        drawn();
+        auto* new_character = ImGui::FindWindowByName("A new character");
+        REQUIRE(new_character != nullptr);
+        ImGui::ActivateItemByID(new_character->GetID("Play"));
+        drawn();
+        drawn();
         CHECK(drawn() == first);
         CHECK(takes_the_key(SDL_SCANCODE_ESCAPE));
         drawn();
@@ -5542,10 +5648,7 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
         CHECK(drinks([&] { screen.press_key(SDL_SCANCODE_L); }) == is_steam_version);
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
         CHECK(!drinks([&] { ui.create_character(); }));
-        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
-        screen.shown();
-        // The help of a new game.
-        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE) != is_steam_version);
+        ui.close_window();
         const bool drinks_in_a_conversation = drinks([&] {
             stand_before(*play, 37);
             screen.shown();
@@ -5751,6 +5854,9 @@ RELEASE_TEST_CASE("game data: in the play scene a player casts every spell that 
         auto dead = play->save();
         dead.players.front().character->hit_points = 0;
         play->load(dead);
+        CHECK(play->cast_again() == rules::Refusal::None);
+        REQUIRE(!play->spells().empty());
+        CHECK(play->cast(play->spells().front().place) == rules::Refusal::Dead);
         CHECK(play->cast_again() == rules::Refusal::Dead);
         CHECK(graphics->validation_messages() == 0);
     }
@@ -6629,8 +6735,8 @@ RELEASE_TEST_CASE("game data: the message box over the play scene closes by its 
         CHECK(!ui.stops_play());
 
         // A message has the box of the Collector's Edition in both versions, over a window that waits under it.
-        ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::NewCharacter, data::UiSkin::Plain}}});
-        ui.create_character();
+        ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::SavedGames, data::UiSkin::Plain}}});
+        ui.choose_a_save();
         CHECK(plain_windows() > 0);
         ui.tell_not_loaded("quick.json", data::SaveVersionError("version 9"));
         CHECK(ui.sounds().take() == Sounds{25});
@@ -6840,13 +6946,12 @@ TEST_CASE("game data: the menu of the Collector's Edition saves the game in a sl
         ui.open_menu(*play);
         press(quit_button);
         press(no);
-        CHECK(!ui.quits());
+        CHECK(!ui.in_the_menu());
         press(quit_button);
         press(yes);
-        CHECK(ui.quits());
+        CHECK(ui.in_the_menu());
+        CHECK(!ui.quits());
         CHECK(!data::has_save(folder.path, {play->character().id, data::SaveSlot::Kind::Autosave}));
-        CHECK(press_key(SDL_SCANCODE_ESCAPE));
-        CHECK(!ui.is_open());
 
         ui.set_skins(game, {.skin = data::UiSkin::Plain, .parts = {}});
         ui.open_menu(*play);
@@ -6980,17 +7085,21 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
         press(load_button);
         press(yes);
         CHECK(ui.stops_play());
+        CHECK(ui.in_the_menu());
         CHECK(!ui.take_chosen_save());
         press(upper_row);
         CHECK(ui.take_chosen_save() == data::save_file(folder.path, left[0].slot));
-        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
-        CHECK(!ui.is_open());
+        CHECK(screen.light_in(0.0F, 0.0F, 1280.0F, 1024.0F) > 0);
+        // MAIN MENU is in its place there.
+        press(save_button);
+        CHECK(ui.in_the_menu());
+        CHECK(screen.light_in(0.0F, 0.0F, 1280.0F, 1024.0F) == 0);
 
         ui.open_menu(play);
         press(quit_button);
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
         screen.shown();
-        CHECK(!ui.quits());
+        CHECK(!ui.in_the_menu());
 
         // An autosave that cannot be written holds nothing up.
         int reports = 0;
@@ -7000,10 +7109,14 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
         std::filesystem::create_directory(in_the_way);
         press(quit_button);
         press(yes);
-        CHECK(ui.quits());
-        CHECK(!ui.stops_play());
+        CHECK(ui.in_the_menu());
+        CHECK(!ui.quits());
         CHECK(reports == 1);
         CHECK(!data::has_save(folder.path, autosave));
+        // The player is told.
+        CHECK(ui.sounds().take() == std::vector<std::int32_t>{25});
+        press(ok);
+        ui.advance(0.6F, play);
         std::filesystem::remove(in_the_way);
         ui.autosave(play);
         CHECK(data::screenshot_of(folder.path, autosave).has_value());
@@ -7020,6 +7133,174 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
         play.load(dead);
         ui.autosave(play);
         CHECK(!data::has_save(folder.path, autosave));
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: the program goes from the main menu into a game and back, by quitting and at the end of "
+                  "the game, and the windows keep nothing of the game before") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        const auto window = hidden_window(800, 600);
+        const LoadedGame game(root);
+        const bool is_steam_version = game.install.is_steam_version();
+        render::OffscreenTarget target(*graphics, {800, 600});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        platform::Overlay overlay(window.get(), *graphics, target.render_pass());
+        Ui ui(game, *graphics, target.render_pass(), {.skin = data::UiSkin::Plain, .parts = {}});
+        const TemporaryDirectory folder;
+        ui.keep_saves_in(folder.path, [](const std::string& message) { FAIL_CHECK(message); });
+        int begun = 0;
+        ui.set_before_a_new_game([&] {
+            CHECK(ui.in_the_menu());
+            ++begun;
+        });
+
+        // Like a frame of the program.
+        const auto pass = [&] {
+            if (!ui.stops_play()) {
+                play->set_behind_a_page(ui.shows_a_page());
+                play->advance(frame, {});
+            }
+            ui.advance(frame, *play);
+            overlay.begin_frame();
+            ui.show(*play);
+            ImGui::Render();
+        };
+        const auto press = [&](const char* title, const std::string& button) {
+            CAPTURE(title);
+            CAPTURE(button);
+            pass();
+            auto* shown = ImGui::FindWindowByName(title);
+            REQUIRE(shown != nullptr);
+            REQUIRE(shown->Active);
+            ImGui::ActivateItemByID(shown->GetID(button.c_str()));
+            pass();
+            pass();
+        };
+        const auto* main_menu = "Dungeon Lords";
+        const auto* new_character = "A new character";
+        const auto* saved_games = "Saved games";
+        constexpr auto yes_string = ui::SteamMessageBox::yes_string;
+        const auto strings = formats::StringTable::parse(game.install.read("D6STRING.DAT"));
+        const auto* yes = strings.find(yes_string);
+        const auto quit_to_the_menu = [&] {
+            ui.open_menu(*play);
+            CHECK(!ui.in_the_menu());
+            press(saved_games, "Main menu");
+            press("###message box", yes != nullptr ? formats::utf8_of(*yes) : "#" + std::to_string(yes_string));
+            ui.advance(0.6F, *play);
+            pass();
+        };
+        const auto escape = [&] { return ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play); };
+        const auto begin = [&] {
+            press(new_character, "Play");
+            // The help, which a new game of the Collector's Edition begins with.
+            CHECK(ui.is_open() != is_steam_version);
+            if (!is_steam_version) {
+                CHECK(escape());
+            }
+        };
+
+        ui.open_main_menu();
+        CHECK(ui.in_the_menu());
+        CHECK(ui.is_open());
+        CHECK(ui.shows_a_page());
+        CHECK(ui.stops_play());
+        CHECK(ui.cursor_place(*play, {1280, 1024}).has_value() == is_steam_version);
+        CHECK(escape());
+        CHECK(ui.handle(key(SDL_SCANCODE_I, true), *play));
+        CHECK(ui.in_the_menu());
+        press(main_menu, "Options");
+        overlay.begin_frame();
+        ui.show_settings(data::Settings(), window.get());
+        ImGui::Render();
+        CHECK(ImGui::FindWindowByName("Settings (settings.json)")->Active);
+        CHECK(escape());
+        CHECK(ui.in_the_menu());
+        press(main_menu, "New Game");
+        press(new_character, "Main menu");
+        press(main_menu, "Load Game");
+        CHECK(ui.in_the_menu());
+        CHECK(ImGui::FindWindowByName(saved_games)->Active);
+        CHECK(escape());
+        CHECK(begun == 0);
+
+        press(main_menu, "New Game");
+        begin();
+        CHECK(begun == 1);
+        CHECK(!ui.in_the_menu());
+        CHECK(!ui.is_open());
+        CHECK(!ui.stops_play());
+        const int windows_at_the_start = ImGui::GetIO().MetricsRenderWindows;
+
+        auto later = play->save();
+        later.day = 3;
+        play->load(later);
+        ui.close_window();
+        pass();
+        // In Steam with a notice, which is still there when the player quits.
+        ui.save_quickly(*play);
+        const auto slot = data::SaveSlot{play->character().id};
+        REQUIRE(data::has_save(folder.path, slot));
+        if (is_steam_version) {
+            ui.handle(key(SDL_SCANCODE_I, true), *play);
+            pass();
+        }
+
+        quit_to_the_menu();
+        CHECK(ui.in_the_menu());
+        CHECK(!ui.quits());
+        CHECK(data::has_save(folder.path, {slot.character_id, data::SaveSlot::Kind::Autosave}) == is_steam_version);
+
+        press(main_menu, "New Game");
+        begin();
+        CHECK(begun == 2);
+        CHECK(!ui.is_open());
+        CHECK(play->day() == 1);
+        CHECK(play->character().id.empty());
+        CHECK(ImGui::GetIO().MetricsRenderWindows == windows_at_the_start);
+
+        quit_to_the_menu();
+        press(main_menu, "Load Game");
+        CHECK(ui.in_the_menu());
+        auto saved = data::Save::parse(formats::read_file(data::save_file(folder.path, slot)));
+        play->load(saved);
+        ui.close_window();
+        CHECK(!ui.is_open());
+        CHECK(play->day() == 3);
+        pass();
+
+        // An event of this segment ends the game.
+        constexpr std::size_t last_segment = 14;
+        constexpr std::int32_t farewell = 6;
+        saved.segment = last_segment;
+        saved.level = 1;
+        saved.flags.push_back({last_segment, farewell, 1});
+        saved.players.front().position =
+            game.levels.load(assets::LevelPlace{last_segment, 1}).navigation.nodes.front().position *
+            level::world_units_per_level_unit;
+        play->load(saved);
+        for (int i = 0; i < 180 && !ui.in_the_menu(); ++i) {
+            pass();
+        }
+        CHECK(play->is_over());
+        CHECK(ui.in_the_menu());
+        press(main_menu, "New Game");
+        begin();
+        CHECK(begun == 3);
+        CHECK(!ui.in_the_menu());
+        CHECK(play->level() == nullptr);
+
+        ui.open_main_menu();
+        CHECK(!ui.quits());
+        press(main_menu, "Exit");
+        CHECK(ui.quits());
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -7097,10 +7378,10 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
         CHECK(ui.sounds().take().empty());
         press(first_button);
         CHECK(light_of_an_arrow() != without_an_arrow);
-        // Without a saved game the play goes on behind the screen.
         press(cross);
-        close_the_help();
-        CHECK(!ui.is_open());
+        CHECK(ui.in_the_menu());
+        drawn();
+        CHECK(ImGui::GetIO().MetricsRenderWindows > 0);
 
         ui.create_character();
         drawn();
@@ -7181,11 +7462,8 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
         CHECK(made.hit_points == expected.hit_points);
         CHECK(made.carried.size() == expected.carried.size());
 
-        // The screen opens with that hero, and comes back to it from the saved games.
-        data::Save saved;
-        saved.players.front().character.emplace().id = data::new_character_id();
-        data::write_save(folder.path, {saved.players.front().character->id}, saved, std::nullopt);
-        play->play_as(rules::Choice{.name = "Other"});
+        // The screen opens with that hero, also after another game.
+        play->begin_a_game(rules::Choice{.name = "Other"});
         ui.create_character();
         drawn();
         press(third_button);
@@ -7193,10 +7471,9 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
         drawn();
         CHECK(ImGui::GetIO().MetricsRenderWindows > 0);
         CHECK(ui.in_the_menu());
-        CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        ui.create_character();
         drawn();
         CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
-        CHECK(ui.in_the_menu());
         press(first_button);
         close_the_help();
         CHECK(!ui.is_open());
@@ -7207,7 +7484,7 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
 }
 
 TEST_CASE("game data: in the play scene of Steam the player makes a hero with the mouse and starts the game with it, "
-          "and EXIT leads to the saved games and back") {
+          "and EXIT leads to the main menu") {
     for (const auto& root : install_dirs<SteamEdition>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {
@@ -7231,8 +7508,6 @@ TEST_CASE("game data: in the play scene of Steam the player makes a hero with th
         constexpr At start{990.0F, 974.0F};
         constexpr At mage{194.0F, 139.0F};
         constexpr At dwarf{400.0F, 490.0F};
-        const TemporaryDirectory folder;
-        ui.keep_saves_in(folder.path, [](const std::string& message) { FAIL_CHECK(message); });
 
         ui.create_character();
         ui.prepare(*play, screen.target.extent());
@@ -7246,14 +7521,14 @@ TEST_CASE("game data: in the play scene of Steam the player makes a hero with th
         press(dwarf);
         CHECK(light_of_the_hero() != light_of_the_human);
 
-        data::Save saved;
-        saved.players.front().character.emplace().id = data::new_character_id();
-        data::write_save(folder.path, {saved.players.front().character->id}, saved, std::nullopt);
         press(exit);
         CHECK(ui.in_the_menu());
         CHECK(ui.stops_play());
-        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
-        CHECK(ui.in_the_menu());
+        CHECK(screen.shown() > 0);
+        ui.create_character();
+        CHECK(screen.shown() == 0);
+        press(mage);
+        press(dwarf);
 
         const At up{324.0F, 243.0F};
         const At down{260.0F, 243.0F};
@@ -7293,11 +7568,5 @@ TEST_CASE("game data: in the play scene of Steam the player makes a hero with th
         CHECK(hero.attribute_points >= 5);
         CHECK(hero.attribute_points < 18);
 
-        // Without a saved game the play goes on behind the screen.
-        data::delete_save(folder.path, {saved.players.front().character->id});
-        ui.create_character();
-        press(exit);
-        CHECK(!ui.is_open());
-        CHECK(play->character().name == "Durin");
     }
 }

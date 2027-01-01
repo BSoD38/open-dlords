@@ -335,8 +335,7 @@ Collector's Edition, so they look the same with every skin.
   (`Ui::set_options`). Once the page has closed, `Ui::show_settings` returns the settings with its values, and the game
   program applies and writes them. A screen for the options can change `Ui::options_` in the same way.
 - **Z writes the lock to the file**, unlike the game, so the lock stays as the player left it.
-- **The help of a new game** opens as soon as the window of the new character has closed, whatever screen that was. It
-  does not open when the player loads a saved game there (`Ui::close_window`).
+- **The help of a new game** opens as the game begins (`Ui::begin_the_game`), whatever screen the character was made on.
 
 | Option of the original | In this engine |
 |---|---|

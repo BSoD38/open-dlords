@@ -89,6 +89,8 @@ public:
     void stop(VoiceId id, float fade_seconds = 0);
     void pause(VoiceId id, float fade_seconds = 0);
     void resume(VoiceId id, float fade_seconds = 0);
+    // Stops every sound of `bus`.
+    void stop(Bus bus);
     bool is_playing(VoiceId id) const;
 
     // A sound that starts again each time it ends.

@@ -166,6 +166,23 @@ TEST_CASE("music: a new segment and a loaded game stop the music and start the n
     listener.fight();
     listener.now.loads = 2;
     CHECK(listener.after() == Orders{{What::Silence}, {What::Play, "Dephts.mp3"}});
+    CHECK(!listener.music.in_a_fight());
+}
+
+TEST_CASE("music: a fight that the menu ends has no victory in the next game") {
+    Listener listener(true);
+    listener.after();
+    listener.fight();
+    listener.now.kill = true;
+    listener.after();
+    listener.now.kill = false;
+    listener.now.in_the_menu = true;
+    CHECK(listener.after() == Orders{{What::Silence}, {What::Play, theme}});
+    listener.now.in_the_menu = false;
+    listener.now.loads = 1;
+    CHECK(listener.after() == Orders{{What::FadeOut}});
+    CHECK(listener.ends() == play("Tension.mp3"));
+    CHECK(listener.after(10).empty());
 }
 
 TEST_CASE("music: four of ten attacks start the music of a fight, each of four tracks as often") {

@@ -1,7 +1,7 @@
 # How to play
 
-`open-dlords` plays the game that is installed in a folder. For now you play one character, without a main menu: a new
-game starts by asking who your character is.
+`open-dlords` plays the game that is installed in a folder. It opens with a main menu, where you begin a new game or
+load one. For now you play one character.
 
 ## Starting the game
 
@@ -11,16 +11,16 @@ open-dlords "/path/to/Dungeon Lords" --level Inn21
 open-dlords "/path/to/Dungeon Lords" "/path/to/the other version"
 ```
 
-The game starts on the overworld unless you name a level. The second folder is only needed for [the rules that use
+A new game starts on the overworld. The second folder is only needed for [the rules that use
 files of both versions](systems/rulesets.md#giving-the-game-both-folders), and for [the look of
 Steam](systems/ui/README.md#what-this-engine-does) in a game of the Collector's Edition. The first start takes longer, because it
 [imports](viewer/README.md#data-imported-from-the-game) the data inside the game's executable.
 
 | Option | What it does |
 |---|---|
-| `--load <file>` | Continues [a saved game](formats/engine-saves.md), from this program or from the original. `--level` and `--hour` are then ignored |
-| `--level <name>` | Starts in a level. The name is that of its file, without `.bsp` |
-| `--hour <0-24>` | Sets the time of day; 12 if you leave it out |
+| `--load <file>` | Continues [a saved game](formats/engine-saves.md), from this program or from the original, without the main menu. `--level` and `--hour` are then ignored |
+| `--level <name>` | Starts in a level, without the main menu, as a ready-made human fighter. The name is that of its file, without `.bsp` |
+| `--hour <0-24>` | Sets the time of day that each new game starts at; 12 if you leave it out |
 | `--doors-give-up` | A blocked door goes back and stays there, instead of trying again and again |
 | `--no-encounters` | Turns off [random encounters](systems/random-encounters.md#what-this-engine-does) |
 | `--size <W>x<H>` | Plays in a window of this size, whatever the settings say |
@@ -84,6 +84,8 @@ Not all of the game's interface is built yet. Until it is, plain windows in Engl
 you can choose them in the settings for the others too. An open window takes the mouse and the keys, except where the
 list says otherwise. Behind some of them [the creatures stand still](systems/ui/message-box.md#what-pauses-while-a-box-or-page-is-open).
 
+- **Main menu**, with New Game, Load Game, Options and Exit. Options opens [the settings](#settings). You come back to
+  the menu when you quit a game and at the end of the story.
 - **New character.** Each version has [its own screen](systems/ui/new-character.md), where you see the hero, and choose its
   race, its class, its looks and one of five heraldries.
   - In the Collector's Edition, MAKE NEW CHARACTER leads through the steps: the looks, 10,000 points for attributes and
@@ -91,12 +93,12 @@ list says otherwise. Behind some of them [the creatures stand still](systems/ui/
     PLAY THIS CHARACTER starts the game.
   - In Steam everything is on one screen, with a few points for the attributes. DONE asks for the name, and then PLAY
     starts the game.
-  - EXIT lists the saved games. Without one it starts the game as a ready-made human fighter.
-  - The plain window asks for the same but the points, which you spend in play. It also lists the saved games.
+  - EXIT and Escape lead back to the main menu.
+  - The plain window asks for the same but the points, which you spend in play.
 - **The menu**, which Escape opens. In the Collector's Edition it has [ten
   slots](systems/ui/menus.md#the-menu-in-play-here) for each character, where you save under a name. In Steam it has a
   list, where you save as often as you like, load, and delete a game with a right click. The plain window saves the
-  quick save. Quitting ends the program. In Steam the game also [saves by
+  quick save. Quitting leads to the main menu. In Steam the game also [saves by
   itself](systems/ui/menus.md#the-autosave-here) when you go into a town or a dungeon, when you leave it and when you
   quit. Each character has one autosave.
 - **The mouse**, in the Collector's Edition. V opens a page for how far the mouse turns you and looks up and down, for
@@ -104,8 +106,8 @@ list says otherwise. Behind some of them [the creatures stand still](systems/ui/
 - **The help**, in the Collector's Edition, is the game's own. It opens when a new game begins and with ?. A left click
   or W goes back a page, a right click or S goes on, and ?, Space or Escape closes it. It always names the keys that the
   game comes with, also after you have changed some.
-- **Saved games** of all characters, with their level and when they were saved. Home opens the list when your character
-  has no quick save, and it is in the plain menu too.
+- **Saved games** of all characters, with their level and when they were saved. Load Game of the main menu opens the
+  list, and so does Home when your character has no quick save. It is in the plain menu in play too.
 - **Conversation.** Shows what was said, and your replies or the topics you can ask about. Topics you have asked
   about are darker, and the mouse wheel scrolls a long list. By the [rules](systems/rulesets.md) of the Collector's
   Edition you stand still, W and S scroll too, Space or Shift ends the conversation, and L alone opens a window. By those

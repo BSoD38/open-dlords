@@ -79,7 +79,7 @@ struct Start {
     std::optional<odl::data::Save> save;
     // A level name. Without one, the game starts on the overworld.
     std::optional<std::string> level;
-    // Time of day, from 0 to 24.
+    // Time of day, from 0 to 24. Each new game begins at it.
     float hour = 12.0F;
     // See `odl::level::MovingDoors::blocked_try_again`.
     bool blocked_doors_try_again = true;
@@ -210,7 +210,15 @@ public:
     // Throws for a save from the other release, or in a level that cannot be read, and leaves the game unchanged. A
     // saved player without a character gets a new game's starting character.
     void load(const odl::data::Save& save);
-    // How many times `load` or `play_as` has succeeded.
+    // Begins a new game on the overworld, with nothing of the one before. Throws std::out_of_range for a race that
+    // does not exist.
+    void begin_a_game(const odl::rules::Choice& choice);
+    // As in `Start`. They hold from the next game that is begun or loaded.
+    void set_encounters(int random_encounters, int monster_difficulty) {
+        random_encounters_ = random_encounters;
+        monster_difficulty_ = monster_difficulty;
+    }
+    // How many times `load`, `begin_a_game` or `play_as` has succeeded.
     std::uint32_t loads() const { return loads_; }
     // The player character, and its maximum hit points and mana.
     const odl::data::Character& character() const { return character_; }
@@ -300,10 +308,9 @@ public:
             bonus_points_->take_back_one(attribute);
         }
     }
-    // Replaces the player with `character` at the same position. Every segment is reset.
+    // Replaces the player with `character` at the same position, on the same day and with the same flags. Every segment
+    // is reset.
     void play_as(odl::data::Character character);
-    // The same, with a character created as for a new game. Throws std::out_of_range for a race that does not exist.
-    void play_as(const odl::rules::Choice& choice);
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent);
     // Whether the scene draws the creature with this number: see `scene::LevelScene::draws`.
@@ -399,6 +406,7 @@ private:
     const VkRenderPass render_pass_;
     const Game& game_;
     const bool blocked_doors_try_again_;
+    const float first_hour_;
     std::int32_t day_ = 1;
     float hour_;
     const bool steam_version_;
@@ -406,8 +414,8 @@ private:
     const odl::rules::Growth growth_;
     std::optional<odl::rules::BonusPoints> bonus_points_;
     const odl::rules::SpellBook spell_book_;
-    const int random_encounters_;
-    const int monster_difficulty_;
+    int random_encounters_;
+    int monster_difficulty_;
     odl::data::RuleChoice rules_;
     const bool no_random_encounters_;
     // One for all the scenes. No saved game has it.

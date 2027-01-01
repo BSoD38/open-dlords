@@ -31,7 +31,12 @@ constexpr float max_seconds_after_a_fight = 3;
 std::vector<Music::Order> Music::advance(float seconds, const Moment& now, std::minstd_rand& random) {
     orders_.clear();
     playing_ = now.playing;
-    const bool arrives = now.segment != segment_ || now.loads != loads_;
+    const bool is_another_game = now.loads != loads_;
+    const bool arrives = now.segment != segment_ || is_another_game;
+    if (is_another_game) {
+        fight_left_ = 0;
+        victory_follows_ = false;
+    }
     segment_ = now.segment;
     loads_ = now.loads;
     const bool was_in_the_menu = std::exchange(in_the_menu_, now.in_the_menu);

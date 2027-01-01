@@ -38,14 +38,31 @@ void GameAudio::set_volumes(const formats::GameOptions& options) {
 }
 
 void GameAudio::advance(float seconds, Play& play, bool in_the_menu) {
-    mixer_->set_listener({play.camera().position(), play.camera().ahead()});
-    for (const auto& started : play.take_sounds()) {
-        start(started);
+    const bool enters_the_menu = !std::exchange(in_the_menu_, in_the_menu) && in_the_menu;
+    const bool is_another_game = std::exchange(loads_, play.loads()) != play.loads();
+    if (enters_the_menu || is_another_game) {
+        silence_the_play();
     }
-    follow(play);
-    speak(play.spoken_lines());
-    surrounding_sounds_.advance(seconds, play, [this](std::int32_t number) { return sound(number); }, *mixer_);
+    if (!in_the_menu) {
+        mixer_->set_listener({play.camera().position(), play.camera().ahead()});
+        for (const auto& started : play.take_sounds()) {
+            start(started);
+        }
+        follow(play);
+        speak(play.spoken_lines());
+        surrounding_sounds_.advance(seconds, play, [this](std::int32_t number) { return sound(number); }, *mixer_);
+    }
     play_music(seconds, play, in_the_menu);
+}
+
+void GameAudio::silence_the_play() {
+    for (const auto bus : {audio::Bus::Speech, audio::Bus::Effects, audio::Bus::Ambient}) {
+        mixer_->stop(bus);
+    }
+    followers_.clear();
+    door_voices_.clear();
+    speech_.clear();
+    surrounding_sounds_ = {};
 }
 
 void GameAudio::start(const simulation::Simulation::SoundStart& started) {

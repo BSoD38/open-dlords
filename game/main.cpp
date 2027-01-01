@@ -50,16 +50,16 @@ struct Options {
 int usage() {
     std::cerr << "usage: open-dlords <game-dir> [<other-game-dir>] [options]\n\n"
                  "Plays the game that is installed in <game-dir>: so far, one player character walks\n"
-                 "about on the overworld or in a level, and talks with the characters there. A new game\n"
-                 "asks who the character is.\n\n"
+                 "about on the overworld or in a level, and talks with the characters there. It opens with\n"
+                 "a main menu, but for --load and --level, which go straight into play.\n\n"
                  "The game has two versions, the Collector's Edition and Steam's. <other-game-dir> is the\n"
                  "folder of the one that is not played, for the rules that need it.\n\n"
                  "  --load <file>         Go on from a saved game: one of this program, or one of the game's\n"
                  "                        own, of which it takes the character that is played, the place, the\n"
                  "                        hour and the state flags.\n"
                  "                        --level and --hour then change nothing\n"
-                 "  --level <name>        Start in the level of that name, not on the overworld\n"
-                 "  --hour <0-24>         The hour of the day, 12 if not given\n"
+                 "  --level <name>        Start in the level of that name, as a human Fighter\n"
+                 "  --hour <0-24>         The hour of the day that a new game begins at, 12 if not given\n"
                  "  --doors-give-up       Have a door that somebody blocks go back and stay there. In the\n"
                  "                        game it tries again and again, and may crush somebody to death\n"
                  "  --no-encounters       Have no creatures appear around the player at random\n"
@@ -79,7 +79,8 @@ int usage() {
                  "doors of a level. Insert saves the game and Home goes back to where the character was\n"
                  "saved, or shows the saved games of all characters if it has none. L shows the quests and\n"
                  "I what the player carries. Escape shuts a window, ends a conversation or, in the Steam\n"
-                 "release, clears the target before it opens the menu, which saves the game and ends it.\n"
+                 "release, clears the target before it opens the menu, which saves the game and leads\n"
+                 "back to the main menu.\n"
                  "Tab makes the next foe the target there.\n"
                  "1 to 8 use what is on the quick slots, and with Steam's 1 to = and F1 to F12 do.\n\n"
                  "settings.json also has the fixes, each off until it is set to true: run_diagonally has\n"
@@ -261,13 +262,18 @@ int play(const Options& options) {
     ui.set_options(settings.options);
     play.show_target_cone(settings.options.target_cone);
     ui.keep_saves_in(saves, report);
-    ui.set_before_a_new_game(show_hourglass);
+    const auto before_a_game = [&] {
+        show_hourglass();
+        play.set_encounters(static_cast<int>(settings.options.random_encounters),
+                            static_cast<int>(settings.options.monster_difficulty));
+    };
+    ui.set_before_a_new_game(before_a_game);
     play.set_on_leaving_a_segment([&] { ui.autosave(play); });
-    if (!start.save) {
-        ui.create_character();
+    if (!start.save && !start.level) {
+        ui.open_main_menu();
     }
     const auto load = [&](const std::filesystem::path& file) {
-        show_hourglass();
+        before_a_game();
         or_say_why_not(
             [&] {
                 play.load(saved_in(file, game));
@@ -353,13 +359,11 @@ int play(const Options& options) {
             play.set_behind_a_page(ui.shows_a_page());
             play.advance(passed, controls.take(passed));
         }
-        // shortcut: the film and the credits are left out; play them once the engine plays films, and go back to a
-        // main menu once there is one.
-        running = running && !play.is_over() && !ui.quits();
         game_audio.advance(passed, play, ui.in_the_menu());
         ui.advance(passed, play);
         overlay.begin_frame();
         ui.show(play);
+        running = running && !ui.quits();
         if (const auto changed = ui.show_settings(settings, window.handle)) {
             or_say_why_not([&] {
                 if (changed->display != settings.display) {
@@ -422,13 +426,16 @@ int play(const Options& options) {
             types ? SDL_StartTextInput(window.handle) : SDL_StopTextInput(window.handle);
         }
         ui.prepare(play, target.extent());
+        const bool in_play = !ui.in_the_menu();
         const bool drawn = target.render(
             [&](VkCommandBuffer commands, VkExtent2D extent) {
-                play.draw(commands, extent);
+                if (in_play) {
+                    play.draw(commands, extent);
+                }
                 ui.draw(commands, extent, play);
                 overlay.draw(commands);
             },
-            play.clear_colour());
+            in_play ? play.clear_colour() : render::Colour{0.0F, 0.0F, 0.0F, 1.0F});
         if (!drawn) {
             SDL_Delay(20);
         }

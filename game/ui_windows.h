@@ -45,6 +45,11 @@ public:
 
     std::optional<Role> window() const { return window_; }
     std::optional<CollectorsPage> collectors_page() const { return collectors_page_; }
+    // Whether the main menu is open, or a screen that leads back to it.
+    bool in_the_menu() const {
+        return window_ == Role::MainMenu || window_ == Role::NewCharacter ||
+               (window_ == Role::SavedGames && page_ == list_before_a_game);
+    }
     std::size_t page() const { return page_; }
     // The place in `Character::carried` of the item that the quantity box is open for.
     std::optional<std::size_t> quantity_of() const { return quantity_of_; }
@@ -55,12 +60,12 @@ public:
     const std::optional<Text>& text() const { return text_; }
     bool any() const { return window_ || collectors_page_ || (text_ && !steam_texts_) || !bags_.empty(); }
     // Whether the window is a full page of the game or stands in for one, or a message box is open. Of a game of Steam
-    // only the menu is a page, which the saved games and the new character stand in for. A text in Steam's part is none
-    // in either version.
+    // only the menus, the saved games and the new character are pages. A text in Steam's part is none in either
+    // version.
     bool has_a_page(bool steam_version) const { return box() != nullptr || has_a_page_below_the_box(steam_version); }
     bool has_a_page_below_the_box(bool steam_version) const {
         return collectors_page_ || (text_ && !steam_version && !steam_texts_) ||
-               (window_ && (!steam_version || window_ == Role::SavedGames || window_ == Role::NewCharacter));
+               (window_ && (!steam_version || window_ == Role::SavedGames || in_the_menu()));
     }
 
     // Opens the message box, after any that is open. Once it has closed, `answered` gets the answer.
@@ -151,12 +156,12 @@ public:
         }
         quantity_of_.reset();
     }
-    // The same as the player closes it: the list before a game leads back to the new character.
+    // The same as the player closes it: what belongs to the main menu leads back to it, and nothing closes that.
     void go_back() {
-        const bool is_before_a_game = window_ == Role::SavedGames && page_ == list_before_a_game;
+        const bool leads_to_the_menu = in_the_menu();
         close();
-        if (is_before_a_game) {
-            open(Role::NewCharacter);
+        if (leads_to_the_menu) {
+            open(Role::MainMenu);
         }
     }
     void close_bags() { bags_.clear(); }
@@ -182,7 +187,7 @@ public:
         if (window == Role::Quests) {
             close_text();
         }
-        const bool in_a_menu = window_ == Role::NewCharacter || window_ == Role::SavedGames;
+        const bool in_a_menu = in_the_menu() || window_ == Role::SavedGames;
         if (in_a_menu || collectors_page_ || !has(window, page)) {
             return false;
         }

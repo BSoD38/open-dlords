@@ -159,6 +159,27 @@ TEST_CASE("audio: a loop goes on for as long as it is stated, at the place it is
     CHECK(heard(mixer).left == 0.0F);
 }
 
+TEST_CASE("audio: all sounds of a bus stop together, and a loop that is still stated starts again") {
+    const auto sound = constant(1000);
+    Mixer mixer(Output::Null);
+    const std::vector<Mixer::Loop> loops{{1, &sound, Bus::Ambient, at({0, 0, 1000})}};
+    mixer.set_loops(loops);
+    const auto effect = mixer.play(sound, Bus::Effects, at({0, 0, 1000}));
+    const auto other = mixer.play(sound, Bus::Effects, at({0, 0, 1000}));
+    REQUIRE(effect);
+    REQUIRE(other);
+    mixer.stop(Bus::Effects);
+    CHECK(!mixer.is_playing(*effect));
+    CHECK(!mixer.is_playing(*other));
+    heard(mixer);
+    CHECK(heard(mixer).left == Approx(0.5F).epsilon(0.001));
+    mixer.stop(Bus::Ambient);
+    heard(mixer);
+    CHECK(heard(mixer).left == 0.0F);
+    mixer.set_loops(loops);
+    CHECK(heard(mixer).left == Approx(0.5F).epsilon(0.001));
+}
+
 TEST_CASE("audio: of a sound with many loops the eight loudest are heard, wherever the listener goes") {
     const auto sound = constant(1000);
     Mixer mixer(Output::Null);

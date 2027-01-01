@@ -28,7 +28,7 @@ public:
 
     void set_volumes(const odl::formats::GameOptions& options);
     // Plays what `play` has come to since the last call, `seconds` ago, as heard from its camera. To be called once a
-    // frame. `in_the_menu` is for the music of the main menu.
+    // frame. `in_the_menu`: nothing of `play` is heard, and the music is that of the main menu.
     void advance(float seconds, Play& play, bool in_the_menu);
     // Plays a sound effect without a place, by its number in MONSOUND.DAT.
     void play_sound(std::int32_t number, odl::audio::Bus bus);
@@ -40,6 +40,8 @@ private:
         std::uint32_t creature = 0;
     };
 
+    // Stops what is heard of the play, but for the music.
+    void silence_the_play();
     void start(const odl::simulation::Simulation::SoundStart& started);
     void follow(const Play& play);
     void speak(const odl::simulation::SpokenLines& lines);
@@ -73,6 +75,9 @@ private:
     // The lines that NPCs are speaking.
     std::vector<odl::audio::Mixer::VoiceId> speech_;
     std::size_t times_silenced_ = 0;
+    // Of the last call of `advance`. `loads_` is that of `Play::loads`.
+    bool in_the_menu_ = false;
+    std::uint32_t loads_ = 0;
     MusicPlayer music_;
     SurroundingSounds surrounding_sounds_;
 };

@@ -72,6 +72,7 @@ is whose look it has.
 | `OverheadTexts` | `overhead_texts` | What a character says in passing. The plain part shows it over the character's head, and the games show it in [a box](conversation.md#the-box-of-a-remark) |
 | `Conversation` | `conversation` | A talk with a character |
 | `Loot` | `loot` | What is on a body that the player searches |
+| `MainMenu` | `main_menu` | [The menu](main-menu.md#what-this-engine-does) that the program opens with and comes back to |
 | `NewCharacter` | `new_character` | The making of a new character |
 | `SavedGames` | `saved_games` | The menu in play, which saves the game and ends it, and the list of saved games |
 | `Quests` | `quests` | The quests |
@@ -168,9 +169,9 @@ as the plain line.
 A role that no part can show is not shown. A test keeps every role shown in both versions.
 
 `Ui` in `game/ui.cpp` asks for the skin of each role and shows the plain window where that is the skin. Some windows
-open one at a time: a new character, the saved games, the quests, what is carried, the spells and the character. The
-code keeps them by their role, whatever skin shows them. `OpenWindows` (`game/ui_windows.h`) records which one is open:
-[what the pages are built on](pages.md#what-this-engine-does). It also has [the message
+open one at a time: the main menu, a new character, the saved games, the quests, what is carried, the spells and the
+character. The code keeps them by their role, whatever skin shows them. `OpenWindows` (`game/ui_windows.h`) records
+which one is open: [what the pages are built on](pages.md#what-this-engine-does). It also has [the message
 box](message-box.md#what-this-engine-does-with-a-box), which opens over them.
 
 ### Which parts can be exchanged
@@ -261,8 +262,7 @@ part shows in the game. The code here already differs between the versions for t
   for each of its two styles, whatever the weight of the font of the game.
 - The plain windows are drawn by Dear ImGui in a font of its own, without the fallback font. So the box where a name is
   typed does not show the letters that this font lacks. The name itself keeps them.
-- Roles that are still to come: the minimap, the map, the shop, [the main menu](main-menu.md), [the options and the
-  keys](options.md).
+- Roles that are still to come: the minimap, the map, the shop, [the options and the keys](options.md).
 - `Inventory` is one role for what is carried and what is worn, and `Character` one role for
   the attributes and the skills. Both versions have a page for each.
 

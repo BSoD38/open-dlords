@@ -38,7 +38,7 @@ TEST_CASE("each key opens its window in place of the one that is open, and close
     CHECK(windows.window() == Role::Character);
 }
 
-TEST_CASE("every window of the Collector's Edition is a page, and of those of Steam only what stands in for the menu") {
+TEST_CASE("every window of the Collector's Edition is a page, and of those of Steam only the menus") {
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         OpenWindows windows;
@@ -51,22 +51,20 @@ TEST_CASE("every window of the Collector's Edition is a page, and of those of St
             CHECK(windows.has_a_page(steam) != steam);
             windows.escape();
         }
-        for (const auto window : {Role::SavedGames, Role::NewCharacter}) {
+        for (const auto window : {Role::SavedGames, Role::NewCharacter, Role::MainMenu}) {
             windows.open(window);
             CHECK(windows.has_a_page(steam));
-            windows.escape();
+            windows.close();
         }
     }
 }
 
-TEST_CASE("no key opens a window over the creation of a character or over the menu, and Esc closes them") {
-    for (const auto window : {Role::NewCharacter, Role::SavedGames}) {
+TEST_CASE("no key opens a window over the menus, the saved games and the new character") {
+    for (const auto window : {Role::MainMenu, Role::NewCharacter, Role::SavedGames}) {
         OpenWindows windows;
         windows.open(window);
         CHECK(!windows.toggle(Role::Inventory));
         CHECK(windows.window() == window);
-        CHECK(windows.escape());
-        CHECK(!windows.any());
     }
 }
 
@@ -87,14 +85,22 @@ TEST_CASE("the page of the mouse and the help take the place of a window, and no
     }
 }
 
-TEST_CASE("the saved games that are listed before a game lead back to the new character") {
+TEST_CASE("Esc leads from the new character and the saved games before a game to the main menu, which it does not "
+          "close") {
     OpenWindows windows;
-    windows.open(Role::SavedGames, OpenWindows::list_before_a_game);
-    CHECK(windows.escape());
-    CHECK(windows.window() == Role::NewCharacter);
-    windows.open(Role::SavedGames, OpenWindows::list_to_load);
-    windows.go_back();
-    CHECK(!windows.any());
+    CHECK(!windows.in_the_menu());
+    for (const auto window : {Role::MainMenu, Role::NewCharacter, Role::SavedGames}) {
+        windows.open(window, window == Role::SavedGames ? OpenWindows::list_before_a_game : 0);
+        CHECK(windows.in_the_menu());
+        CHECK(windows.escape());
+        CHECK(windows.window() == Role::MainMenu);
+    }
+    for (const auto page : {OpenWindows::list_to_load, OpenWindows::menu_in_play}) {
+        windows.open(Role::SavedGames, page);
+        CHECK(!windows.in_the_menu());
+        CHECK(windows.escape());
+        CHECK(!windows.any());
+    }
 }
 
 TEST_CASE("the pack of the Collector's Edition opens on a tab, and its key closes it on any") {

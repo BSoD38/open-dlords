@@ -401,16 +401,10 @@ heraldries. The screen itself keeps nothing else. A window of a heraldry that is
 for is done in `game/ui_new_character.cpp`, for both by the same functions where the versions agree. The screens are as in
 the games, but for these:
 
-- There is no main menu, no film and no file of heroes yet. So the program opens the screen first of all. In Steam that is
-  with a new hero to make and its points drawn. In the Collector's Edition it is step 0, where a hero that was made is
-  there until the program ends.
-- EXIT, Escape and the cross open the saved games. In Steam that is [the screen that loads
-  one](menus.md#the-menu-in-play-here), and MAIN MENU there leads back, with the choices as they were. In the Collector's
-  Edition it is a plain list, and Escape leads back to step 0. Without any saved game the screen closes, and the play goes
-  on as the human Fighter that it began with.
-- The play stands still meanwhile.
-- The screen reads its art when it opens, and the models are in memory from the start. Another race is there in the next
-  frame: loading it takes 1 to 3 ms.
+- There is no film and no file of heroes yet. So the game begins right after PLAY, and a hero that was made in the
+  Collector's Edition is there on step 0 only until the program ends.
+- The screen reads its art when it opens for the first time, and the models are in memory from the start. Another race
+  is there in the next frame: loading it takes 1 to 3 ms.
 - Each press on the arrow of the hand gives the other hand, also after another race.
 
 `rules::rolled_attribute_points` draws the points of Steam. What the player chooses and buys is in `rules::Choice`, and
@@ -421,8 +415,7 @@ The Collector's Edition draws its two halves with `ui::CharacterPage` and the ba
 play.
 
 **The skin `plain` has a plain window.** `Ui::show_character_creation` (`game/ui.cpp`) asks for the name, the race, the
-sex, the hand, the skin, the hair style, the hair colour, the class and the heraldry. The points are spent in play. The
-saved games are listed in the same window.
+sex, the hand, the skin, the hair style, the hair colour, the class and the heraldry. The points are spent in play.
 
 - `rules::hair_styles_of` gives the number of hair styles of a race and sex, 0 for a race without hair, and
   `rules::first_look` the look that a new hero starts with.

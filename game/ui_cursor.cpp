@@ -29,6 +29,12 @@ std::optional<SDL_FPoint> Ui::cursor_place(const Play& play, VkExtent2D screen) 
         return menu_.steam ? SDL_FPoint{621.0F * steam.across + steam.margin, 373.0F * steam.down}
                            : on_collectors(middle + 64.0F, halfway);
     }
+    if (windows_.window() == Role::MainMenu && steam_version_) {
+        return SDL_FPoint{width / 2.0F, height / 2.0F + 200.0F * steam.down};
+    }
+    if (in_the_menu()) {
+        return std::nullopt;
+    }
     if (shows_text_page()) {
         const auto texts = texts_of_the_page();
         const auto cross = text_page_->cross_place({.texts = texts, .of_item = shows_item_text()}, width, height);

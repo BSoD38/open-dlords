@@ -148,10 +148,10 @@ does any NPC whose script has [`bflag`](../npc-scripts.md) 1 set. Only the NPCs 
 - The game program tells `Play` this by `OpenWindows::has_a_page`. In a game of the Collector's Edition each of these
   windows counts, whatever its skin: the quests, the pack, the spells, the character. Steam's panel for a new quest and
   the text of an item does not count, because the player walks on behind it. In a game of Steam none of these does. In
-  both versions the menu, the list of saved games and the new character count, and so does a message box.
+  both versions the menus, the list of saved games and the new character count, and so does a message box.
 - While `Ui::stops_play` says so, the game program does not move the play on at all, nor its clock. That is the case at
-  any message box except a question of Steam, and on [the screen of Steam that loads a
-  game](menus.md#the-menu-in-play-here).
+  any message box except a question of Steam, in [the main menu](main-menu.md#what-this-engine-does) and the screens
+  that lead back to it, and on [the screen of Steam that loads a game](menus.md#the-menu-in-play-here).
 - The settings window that Pause opens does not hold the creatures or the player, as the keys stay with the player.
 
 ## What this engine does with a box

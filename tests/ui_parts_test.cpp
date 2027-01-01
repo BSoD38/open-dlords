@@ -131,6 +131,14 @@ TEST_CASE("of the parts that are built, a lock or a trap has the screen of the v
     }
 }
 
+TEST_CASE("of the parts that are built, the main menu has the plain window alone") {
+    for (const bool is_steam_version : {false, true}) {
+        for (const auto& asked : {UiChoice(), asking(Skin::Collectors), asking(Skin::Steam)}) {
+            CHECK(ui_skin_of(Role::MainMenu, asked, is_steam_version, true) == Skin::Plain);
+        }
+    }
+}
+
 TEST_CASE("of the parts that are built, a new character has the part of the version in play alone, and the plain "
           "window for who asks") {
     for (const bool is_steam_version : {false, true}) {

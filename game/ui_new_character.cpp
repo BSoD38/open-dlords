@@ -44,7 +44,7 @@ std::uint8_t gone_round(std::size_t choice, int step, std::size_t count) {
 void Ui::load_new_character(const Game& game) {
     new_character_.reset();
     const auto skin = skin_of(Role::NewCharacter);
-    if (!in_the_menu() || skin == data::UiSkin::Plain) {
+    if (windows_.window() != Role::NewCharacter || skin == data::UiSkin::Plain) {
         return;
     }
     auto& making = new_character_.emplace(game, *device_, render_pass_);
@@ -288,7 +288,7 @@ void Ui::press_the_new_character(float x, float y, Play& play) {
     }
     case Kind::Page:
         if (spot->on_page.kind == ui::CharacterPage::Spot::Kind::Cross) {
-            leave_the_new_character();
+            windows_.go_back();
         } else {
             raise_for_the_new_hero(spot->on_page);
             collectors->throw_sparks(*spot, shown, width, height);
@@ -319,7 +319,7 @@ void Ui::press_a_button_of_the_new_character(std::size_t button, Play& play) {
         begin_a_new_hero();
         go_to_step(Step::Looks);
         break;
-    case NewCharacterPages::Exit: leave_the_new_character(); break;
+    case NewCharacterPages::Exit: windows_.go_back(); break;
     }
 }
 
@@ -364,7 +364,7 @@ void Ui::press_the_steam_new_character(float x, float y, Play& play) {
     switch (spot->kind) {
     case Kind::NewHero: begin_a_new_hero(); break;
     case Kind::Done: type_the_name(); break;
-    case Kind::Exit: leave_the_new_character(); break;
+    case Kind::Exit: windows_.go_back(); break;
     case Kind::Play: play_the_new_hero(play); break;
     case Kind::Class: choice_.first_class = static_cast<std::uint8_t>(number); break;
     case Kind::ArrowDown:
@@ -433,15 +433,8 @@ bool Ui::use_a_key_for_the_new_character(const SDL_Event& event) {
                     steam ? ui::SteamNameBox::max_width : NewCharacterPages::max_name_width);
         return true;
     }
-    if (event.type != SDL_EVENT_KEY_DOWN) {
+    if (!typed || event.type != SDL_EVENT_KEY_DOWN) {
         return false;
-    }
-    if (!typed) {
-        const bool leaves = event.key.scancode == SDL_SCANCODE_ESCAPE && !event.key.repeat && !settings_open_;
-        if (leaves) {
-            leave_the_new_character();
-        }
-        return leaves;
     }
     // Enter and Escape both end the typing, once there is a name.
     const auto key = name_key_of(event.key);
@@ -453,18 +446,5 @@ bool Ui::use_a_key_for_the_new_character(const SDL_Event& event) {
 
 void Ui::play_the_new_hero(Play& play) {
     finished_hero_ = choice_;
-    before_a_new_game_();
-    play.play_as(choice_);
-    windows_.close();
-}
-
-// shortcut: the game goes back to its main menu, and without a saved game the play goes on as the character that it
-// began with; open the main menu once there is one.
-void Ui::leave_the_new_character() {
-    new_character_->typed.reset();
-    show_the_last_hero();
-    choose_a_save(OpenWindows::list_before_a_game);
-    if (saves_.empty()) {
-        windows_.close();
-    }
+    begin_the_game(choice_, play);
 }

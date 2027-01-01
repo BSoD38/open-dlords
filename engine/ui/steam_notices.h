@@ -28,6 +28,12 @@ public:
 
     // `text` is in UTF-8. It is dropped when its queue is full.
     void push(Kind kind, std::string text);
+    void clear() {
+        for (auto* queue : {&everyday_, &great_}) {
+            queue->notices.clear();
+            queue->shown_for = queue->pause_left = 0;
+        }
+    }
     // To be called once a frame, with the seconds since the last call.
     void advance(float seconds);
     // Adds its sprites for a screen of `screen_width` by `screen_height` pixels.

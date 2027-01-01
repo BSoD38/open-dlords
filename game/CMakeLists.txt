@@ -9,6 +9,7 @@ add_library(odl_game
     ui_heraldry.cpp
     ui_hits.cpp
     ui_loot.cpp
+    ui_main_menu.cpp
     ui_menu.cpp
     ui_mouse_help.cpp
     ui_new_character.cpp

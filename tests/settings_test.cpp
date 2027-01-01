@@ -66,6 +66,7 @@ TEST_CASE("Settings") {
         settings.ui.skin = UiSkin::Steam;
         settings.ui.parts = {{UiRole::Vitals, UiSkin::Collectors},
                              {UiRole::SavedGames, UiSkin::Plain},
+                             {UiRole::MainMenu, UiSkin::Plain},
                              {UiRole::Breath, UiSkin::Custom},
                              {UiRole::Compass, UiSkin::Collectors},
                              {UiRole::MessageBox, UiSkin::Plain}};
@@ -97,9 +98,10 @@ TEST_CASE("Settings") {
               odl::data::RuleChoice{{RuleGroup::Encounters, GameVersion::Collectors},
                                     {RuleGroup::Conversation, GameVersion::Steam}});
         CHECK(parsed(R"({"display": {"fullscreen": true}})").display.width == Settings().display.width);
-        const auto ui = parsed(R"({"ui": {"parts": {"new_character": "collectors"}}})").ui;
+        const auto ui = parsed(R"({"ui": {"parts": {"new_character": "collectors", "main_menu": "steam"}}})").ui;
         CHECK(!ui.skin);
-        CHECK(ui.parts == std::map<UiRole, UiSkin>{{UiRole::NewCharacter, UiSkin::Collectors}});
+        CHECK(ui.parts == std::map<UiRole, UiSkin>{{UiRole::NewCharacter, UiSkin::Collectors},
+                                                   {UiRole::MainMenu, UiSkin::Steam}});
         CHECK(parsed(R"({"ui": {"skin": "plain"}})").ui.skin == UiSkin::Plain);
     }
     SUBCASE("have no key that does two things by default") {
