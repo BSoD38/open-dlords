@@ -114,15 +114,13 @@ At the end of this phase the whole game can be played in either version.
 Each part of [the interface](systems/ui/README.md) can be shown in the look of either version. Until a part is built, a
 [plain window](playing.md#the-windows) stands in for it.
 
-| | In the game | Drawn, not in the game yet | Read, not drawn yet |
-|---|---|---|---|
-| Both versions | [Pack, worn gear, character](systems/ui/pages.md), [lock and trap screen](systems/ui/lock-screen.md), [message box](systems/ui/message-box.md), [mouse pointer](systems/ui/hud.md#the-mouse-pointer), [quest log and letters](systems/ui/quests.md), [what an NPC says in passing](systems/ui/conversation.md#the-box-of-a-remark) | [Menu in play](systems/ui/menus.md) | [Conversation](systems/ui/conversation.md), [new character, heraldries](systems/ui/new-character.md) |
-| Collector's Edition | [Status bar](systems/ui/player-frame.md), [compass](systems/ui/hud.md#the-compass), [message bar](systems/ui/notices.md) | | [Quick keys](systems/ui/quick-slots.md) |
-| Steam | [Player frame, breath meter](systems/ui/player-frame.md), [notices, combat text](systems/ui/notices.md), [cast bar](systems/ui/quick-slots.md) | [Action bar](systems/ui/quick-slots.md) | [Target](systems/ui/hud.md), [loot, spellbook](systems/ui/loot-and-spells.md) |
+| | In the game | Read, not built yet |
+|---|---|---|
+| Both versions | [Pack, worn gear, character](systems/ui/pages.md), [lock and trap screen](systems/ui/lock-screen.md), [message box](systems/ui/message-box.md), [mouse pointer](systems/ui/hud.md#the-mouse-pointer), [quest log and letters](systems/ui/quests.md), [conversation, and what an NPC says in passing](systems/ui/conversation.md), [menu in play](systems/ui/menus.md) | [New character, heraldries](systems/ui/new-character.md) |
+| Collector's Edition | [Status bar](systems/ui/player-frame.md), [compass](systems/ui/hud.md#the-compass), [message bar](systems/ui/notices.md), [quick keys](systems/ui/quick-slots.md) | |
+| Steam | [Player frame, breath meter](systems/ui/player-frame.md), [notices, combat text](systems/ui/notices.md), [action bar, cast bar](systems/ui/quick-slots.md), [loot](systems/ui/loot-and-spells.md) | [Target](systems/ui/hud.md), [spellbook](systems/ui/loot-and-spells.md), [saving by itself](systems/ui/menus.md#when-steam-saves-by-itself) |
 
-The keys of the quick slots already work, but the player cannot see or fill the slots yet.
-
-- [ ] Put the drawn parts in the game, and build the parts that were read
+- [ ] Build the parts that were read
 - [ ] Read and build the rest: the map, the shop, the main menu and the options
 
 ## Phase 4: beyond the original
