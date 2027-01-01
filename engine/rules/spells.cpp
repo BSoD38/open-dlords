@@ -779,6 +779,7 @@ SpellDamage Spells::strike(const SpellEffect& effect, const SpellCaster& caster,
     }
     damage = left_after_resistance(damage, effect.damage_traits.type, caster, target, false, random);
     if (damage <= 0) {
+        result.resisted = true;
         return result;
     }
     const auto level = caster.nobody ? std::nullopt : std::optional{caster.power.level};

@@ -10,6 +10,7 @@ odl_module(simulation
         npc_script.cpp
         collision.cpp
         creature_animation.cpp
+        effect_sounds.cpp
         encounters.cpp
         event_damage.cpp
         event_puzzles.cpp

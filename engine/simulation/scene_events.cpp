@@ -584,9 +584,8 @@ void SceneEvents::deal_with(formats::SceneTraps::Trap& trap) {
         set_flag(trap.state, 1);
     }
     outcome_.opened.push_back(trap.object);
-    if (trap.treasure > 0) {
-        outcome_.treasures.push_back({trap.object, static_cast<std::size_t>(trap.treasure), trap.level});
-    }
+    outcome_.treasures.push_back(
+        {trap.object, static_cast<std::size_t>(std::max<int>(trap.treasure, 0)), trap.level});
 }
 
 std::vector<SceneSwitches::Switch>::iterator SceneEvents::switch_on(SceneObjectId prop) {

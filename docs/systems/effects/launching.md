@@ -70,7 +70,7 @@ creature or -1, a type and three numbers. These are the types that matter here:
 | 7 | Steam alone: a [spell without a missile](#spells) works |
 | 20 | An effect at the creature, 16 units up. Only kind 113 is launched so |
 | 43 | The emitter on a hand of the creature stops |
-| 50 | A sound |
+| 50 | A [sound](../audio.md#casts-and-effects) |
 | 60 | An item shows in a socket of the creature, in place of what the socket showed: the arrow of a shot, a weapon to throw |
 
 A creature that staggers, is held, dies or goes away loses all its actions but those of types 41 and 43.
@@ -452,5 +452,4 @@ these kinds.
 
 - The code of Steam for attacks, statuses, props and places.
 - Where the number of a hit effect comes from in each case.
-- The sounds that go with the effects.
 - Event opcodes 54 and 94, and what fills the records that launch an effect on a timer.

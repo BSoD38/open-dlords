@@ -15,7 +15,8 @@
 // docs/systems/effects/launching.md, "Spells"). Times are in seconds from the start of the cast.
 namespace odl::rules {
 
-// A missile that leaves the caster, or the spell itself when it works without a missile.
+// A missile that leaves the caster, or the spell itself when it works without a missile. Without a spell it is its
+// sound alone.
 struct Launch {
     enum class At : std::uint8_t {
         Target,
@@ -39,6 +40,8 @@ struct Launch {
     float turn = 0;
     // The launch waits until `Cast::held_for` is over, however often damage has delayed that.
     bool held = false;
+    // What is heard at the caster as it leaves, a number of MONSOUND.DAT. 0 for nothing.
+    int sound = 0;
 
     bool operator==(const Launch&) const = default;
 };
@@ -71,6 +74,8 @@ struct Cast {
     float held_for = 0;
     // Steam only. For this long, damage does not stagger the caster and the caster cannot start another cast.
     float steady_for = 0;
+    // Collector's Edition only. What the caster is heard with as the cast starts, as `Launch::sound`.
+    int sound = 0;
 
     bool operator==(const Cast&) const = default;
 };
@@ -146,6 +151,9 @@ void pay(SpellPool& pool, const data::Spell& spell);
 // Steam: a creature that casts one of these spells casts none of them for `shared_cooldown`.
 bool has_shared_cooldown(std::uint16_t spell);
 inline constexpr float shared_cooldown = 20.0F;
+
+// The sound of whoever a spell damages: this or the next number of MONSOUND.DAT, at even odds.
+inline constexpr int spell_hit_sound = 478;
 
 // What a creature with a target knows when it chooses what to do.
 struct SpellSituation {

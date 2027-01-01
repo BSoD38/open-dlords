@@ -325,6 +325,7 @@ void Simulation::update(float seconds, double now, const std::optional<Target>& 
         });
         step(taken, now - left, player_ ? alive : player);
     }
+    start_sounds_of_hand_emitters();
     for (const auto& [number, launch] : spell_flights_.take_launched()) {
         effect_launches_.push_back(
             {launch.kind, launch.from, launch.to, launch.target, {}, launch.caster, launch.socket, number});
@@ -580,8 +581,9 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
             if (const auto spell = script->take_spell()) {
                 start_cast(actor, *spell);
             }
-            if (const auto dropped = script->take_dropped(); treasures_) {
+            if (const auto dropped = script->take_dropped(); treasures_ && !dropped.empty()) {
                 drop_beside(actor, dropped);
+                start_sound_of_a_find(actor.creature.position);
             }
             run_script_commands(actor, script->take_commands());
         }
@@ -1337,6 +1339,10 @@ bool Simulation::use_item(std::size_t place) {
     if (!inventory.can_use(*player_->character, place)) {
         return false;
     }
+    constexpr std::int32_t fills = 37;
+    constexpr std::int32_t heals = 52;
+    const auto& item = items_->item(static_cast<std::size_t>(player_->character->carried[place].item));
+    start_sound_of({}, item.use_effect == data::ItemRecord::RestoreMagic ? fills : heals);
     const auto used = inventory.use(*player_->character, place, random_);
     player_->use_item(used.busy);
     if (used.healed > 0) {
@@ -1479,9 +1485,13 @@ void Simulation::drop_from_a_broken_prop(const ActiveProp& prop) {
         kind, events_ != nullptr ? static_cast<std::size_t>(events_->segment()) : 0, random_);
     const bool lucky = player_->character != nullptr && rules::finds_better_treasure(*player_->character);
     const auto to_the_attacker = direction_towards(position, player_->movement.feet()) * towards_the_attacker;
-    for (const auto item : rules::rolled_treasure(record, *treasures_, lucky, random_).items) {
+    const auto found = rules::rolled_treasure(record, *treasures_, lucky, random_).items;
+    for (const auto item : found) {
         drop(item, position, 2.0F * prop.kind().height + 16.0F, to_the_attacker + random_offset(128.0F, 256.0F),
              std::nullopt, true);
+    }
+    if (!found.empty()) {
+        start_event_sound({find_sound, id_of(prop.prop().object)});
     }
 }
 
@@ -1491,7 +1501,11 @@ void Simulation::drop_from_a_container(const SceneEvents::Treasure& treasure) {
     // How far the push carries an item before it lands.
     constexpr float thrown = 800.0F;
     const auto* container = standing_prop(treasure.prop);
-    if (!treasures_ || container == nullptr) {
+    if (container != nullptr && (container->flags & formats::PropRecord::Container) != 0) {
+        start_event_sound({0, treasure.prop});
+        start_event_sound({find_sound, treasure.prop});
+    }
+    if (!treasures_ || container == nullptr || treasure.record == 0) {
         return;
     }
     const auto kind = container->kind;
@@ -1532,6 +1546,9 @@ void Simulation::drop_carried_items(Actor& actor) {
                          *treasures_, rulesets_.steam_loot, random_);
     drop_beside(actor, loot.dropped);
     drop_beside(actor, loot.unidentified, false);
+    if (!loot.dropped.empty() || !loot.unidentified.empty()) {
+        start_sound_of_a_find(actor.creature.position);
+    }
     actor.holds = std::move(loot.on_corpse);
 }
 
@@ -1540,9 +1557,12 @@ void Simulation::drop_corpse_items(const Actor& actor) {
         return;
     }
     const auto attached = attached_to(actor.creature);
-    drop_beside(actor,
-                rules::loot_left_on_corpse({actor.treasure(), actor.creature.body_type, actor.creature.worn, attached},
-                                           *items_, rulesets_.steam_loot));
+    const auto left = rules::loot_left_on_corpse(
+        {actor.treasure(), actor.creature.body_type, actor.creature.worn, attached}, *items_, rulesets_.steam_loot);
+    drop_beside(actor, left);
+    if (!left.empty()) {
+        start_sound_of_a_find(actor.creature.position);
+    }
 }
 
 void Simulation::drop_beside(const Actor& actor, std::span<const std::uint16_t> items, bool identified) {
@@ -1592,6 +1612,7 @@ bool Simulation::can_be_picked_up(const GroundItems::Item& item) const {
 // 1.5C `0042a810`, Steam `004365b0`.
 bool Simulation::pick_up(std::uint32_t id) {
     constexpr std::uint8_t bursts = 102;
+    constexpr std::int32_t explodes = 14;
     const auto* found = ground_items_.find(id);
     if (found == nullptr || !can_be_picked_up(*found) || !player_ || player_->character == nullptr || player_->dead()) {
         return false;
@@ -1620,6 +1641,7 @@ bool Simulation::pick_up(std::uint32_t id) {
     }
     if (items_->item(taken.item).has(data::ItemRecord::ConsumedWhenPickedUp)) {
         effects_to_come_.push_back({bursts, taken.position, taken.position});
+        start_sound(explodes, taken.position);
         if (spell_rules_) {
             const rules::SpellEffect fire{.work = rules::SpellEffect::Work::Damage,
                                           .centre = rules::SpellEffect::Centre::Point,

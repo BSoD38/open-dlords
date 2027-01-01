@@ -116,8 +116,8 @@ sound of a group at random. The sound follows the creature.
 | 2 | It is hurt and lives | Yes |
 | 3 | It dies | No |
 | 4 | It starts a melee attack: 1 time in 2, and always for some body types | No |
-| 5 | It uses an item, in the Collector's Edition alone | No |
-| Others | It casts a spell, for some body types (`00423d9f`, Steam `004350d4`) | No |
+| 5 | It casts a spell | No |
+| 8, 9 | It breathes: see [the voice of a creature that casts](#casts-and-effects) | No |
 
 The exact rules:
 
@@ -149,9 +149,9 @@ creature at once.
 | 2 | `0041c553` | `00428b22` |
 | 3 | `0041c089` | `00428674` |
 | 4 | `00432b36` | `0043f740` |
-| 5 | `0042479d` | |
+| 5, 8, 9 | `00423d9f`, `0042479d` | `004350d4` |
 
-Group 8 is set in 17 of the 120 records. What plays it, and the groups from 9 up, was not found.
+What plays the groups from 10 up was not found.
 
 ### Animations
 
@@ -203,8 +203,8 @@ dust of the last update, which `scene::launch_effects` hands to the emitters.
   makes the sound too, and a prop that an event moves takes its sound along. The files place 29 such kinds: fires, water
   wheels, water spouts and the blades of traps.
 - The **emitter on a hand** keeps cue 18 at the position of the creature, except the emitter on the second hand of a
-  cast (`00529520`). An enchanted weapon does the same for as long as the enchantment lasts (`00529a40`). Cue 17 plays
-  once when an emitter of either sort is made.
+  cast (`00529520`). An enchanted weapon does the same for as long as the enchantment lasts (`00529a40`).
+  [Cue 17](#casts-and-effects) plays once when an emitter on a hand is made, but not for an enchantment.
 - The **effects** of kinds 32 and 42 keep cue 31 where they are (`0051deb0`).
 - The **time spell** keeps cue 15 (`00441550`).
 
@@ -214,8 +214,7 @@ that found no voice gets one as soon as there is room. In the game the first eig
 no voice is silent until the player has gone out of its range and come back.
 
 The engine has no time spell, so it leaves out the loop of the time spell and the slower rate under it. It also does not
-make the [emitter along a weapon with a strike effect](effects/carried-emitters.md#an-attack), and cue 17 waits for the
-sounds of casts.
+make the [emitter along a weapon with a strike effect](effects/carried-emitters.md#an-attack).
 
 ### The player's voice
 
@@ -252,6 +251,133 @@ water or lava, if the player came down from 512 units or more over it. A player 
 
 In the game, a player who runs out of the water keeps the loop until the player slows down. This looks like a mistake,
 and the engine ends the loop at the shore (`LiquidSounds`).
+
+### Casts and effects
+
+Casting a spell is heard in up to three places: on the hand as it lights up, at the caster as the missile leaves, and on
+whoever the spell damages. The cues are numbers in the code, not in a table of the game. "On" a creature means that the
+sound stays with it (category 1). "At" a place means category 4.
+
+| What happens | Cue | Where | 1.5C | Steam |
+|---|---|---|---|---|
+| An [emitter](effects/carried-emitters.md#asking-for-one) appears on a hand or along a weapon: a cast, lit claws, a strike effect, or status 21 or 22 | 17 | On the creature | `004213aa`, `004321b5`, `0043237a` | `00424608`, `0043eb6b`, `0043ed4c` |
+| The missile of a spell leaves | see below | At ¾ of the caster's height | `00421310` | `00424440` |
+| A spell works without a missile | see below | | `00423dff`, `00424a7a` | `00424440` |
+| A [magic weapon](effects/launching.md) shoots | see below | At ¾ of the shooter's height | `0042bd10` | `00437a40` |
+| A spell damages somebody, or a fire that burns on somebody does | 478 or 479 | On the victim | `0041be30`, `0041c51d`, `0041a810` | `00427eb0`, `004299b0` |
+| The resistance of the victim stops all the damage of a spell for one target | 478 or 479 | On the victim | `0041d125` | `0042ee40` |
+| The stream of spell 1, 9, 18, 73 or 129 does its damage | 478 or 479, besides the one above | At the victim | `0041cf8f` | `0042ef47` |
+| A trap sends its missile | 16 for effects 1, 2, 8, 9, 11 and 13, else 11 | 512 units over the prop | `0053bcf2` | `0056ef2f` |
+| Summoned creatures appear | 66, once for all of them | At the first creature | `0053bc47` | `0056ee87` |
+| The player uses an item that heals or cures; Steam: that restores mana | 52 | On the player | `004244af` | `0043590c` |
+| The player uses an item that refills the crystals; Steam: that restores all mana | 37 | On the player | `004243e8` | `00435a48` |
+| A pool or a fire heals the player | 10 | On the player | `00456384`, `00456748` | `0046a9a6`, `0046f1a0` |
+| A pool hurts the player, who survives it | 55 | On the player | `00456200` | `0046a830` |
+| A fire burns the player | 11 | At the player | `004564c0` | `0046ef20` |
+| The player picks up an item that explodes | 14 | At the item | `0042a97c` | `004367a9` |
+| A container opens | [its own](../formats/tables/data-tables.md#props-d6propdat), and 64 | At the container | `0053b8cb`, `0053b8d7` | `0056eaa0` |
+| A broken prop, a dead creature, its corpse as it goes, or the script of an NPC drops something | 64, once for all items | At the prop or the item | `0053b7da`, `0053e03b`, `0053e15d`, `0053e261` | `0056e2c8` |
+| The player reaches a new level | 34 | On the player | – | `0050aaac` |
+
+- Damage of the types poison and gas has no sound of its own, and neither has the damage of a wound that bleeds.
+- The sounds of a container and of what is dropped have the distances of a prop (category 10): full within 1,024 units
+  and silent from 49,152.
+- Picking up any other item is silent.
+- The new level comes with effect 63, which this engine does not show.
+
+**The sound of a missile.** It starts with the missile, so a caster that loses its spell is silent, and one that Steam
+delays is late. The second of two missiles that leave both hands has no sound. A spell with a volley has the first cue
+for the breath and the second for each missile after it.
+
+| Cue | Spells |
+|---|---|
+| 5 | 37 |
+| 11 | 3 |
+| 13 | 1 |
+| 16 | 2, 15, 16, 129 |
+| 19 | 9, 18, 73 |
+| 19, then 11 | 26 |
+| 20 | 33, 35, 119, and 137 four times |
+| 21 | 24, 83, 138 |
+| 28, 30, 32 | 31, 30, 38 |
+| 29 | 32, and 79 five times |
+| 40, 46 | 13, 134 |
+| 52 | 4, 85, 86, 95, 97 |
+| 57, 58 | 72, 19 |
+| 60 | 36, 65, 71, 136 |
+| 62 | 21 |
+| 62, then 46 | 128 |
+| 62, then 5 | 135 |
+| 67 | 70 |
+| 697 | 43 |
+| none | 8, 10, 20 |
+
+**Spells without a missile.** In Steam the cue comes as the spell works, which is mostly at the end of the cast. In the
+Collector's Edition it comes on the caster as the cast starts, and it goes by how the spell is cast:
+
+- by a creature or from an item for attacks, only spells 11, 12, 34, 44, 49 and 51 have a sound, cue 38, and only if the
+  caster is not silenced;
+- from any other item, the spell has the cue in the last column. The spells of the table above keep the sound of their
+  missile.
+
+| Spells | Steam | 1.5C, from an item |
+|---|---|---|
+| 5 | 37 | 37 |
+| 7, 96, 107 | 61 | – |
+| 117, and an item that enchants the held weapon | none | 61 |
+| 6, 17, 47, 50, 55, 58, 61, 64, 66, 69, 130–133, 139, 141, which summon | 34, and 33 after 0.1 s | 36 |
+| 99, 103, which summon | 34, and 33 after 0.1 s | 34 |
+| 102 | 36, and 33 after 0.1 s | 36 |
+| 11, 12, 44, 49, 51, 84 | 38 | 38 |
+| 34 | 38 | 53 |
+| 45 | 38 | – |
+| 14, 67 | 33 | 33 |
+| 63 | 33 | – |
+| 88 | 33 | 33 |
+| 140 | none | 33 |
+| 27, 105, 106, 116, 118, 120 | 35 | 53 |
+| 28, 87, 94, 98, 101 | 35 | 35 |
+| 125 | 35 | – |
+| 53, 81, 92 | 53 | 53 |
+| 46 | 11 | 53 |
+| 77 | 696 | 696 |
+| 80 | 696, and 53 after 0.1 s | 53 |
+| 90 | 52 | 52 |
+| 29, 39 | 20 | none |
+| 40 | 11 | none |
+| 110 | – | 53 |
+| 111, 113, 114 | none | 53 |
+| 82 | 11 | – |
+| 41, 42 | 20 | – |
+| 91, 100, 143, 144 | 52 | – |
+| 109, 122 | 182 | – |
+| 112 | 29 | – |
+| 115 | 478 or 479 | – |
+| 142, 145 | 66, 54 | – |
+
+**Magic weapons** by their `charge_type`, in both versions: 4: 19; 5: 1; 6 and 12: 60; 7, 10 and 11: 16 for each
+missile; 8 and 9: 20.
+
+**The voice of a creature** that casts comes as the cast starts (`00423d9f`, Steam `004350d4`), from a
+[group](#creatures) that goes by its action: 8 for the breaths with action 0x44 or 0x5E, 9 for those with 0x7E or 0xA1,
+and otherwise 5. A silenced creature speaks only as it breathes. In the Collector's Edition a creature that uses an item
+for other spells speaks from group 5 too (`0042479d`).
+
+`rules::Launch` and `rules::Cast` carry the cues of a cast, and the simulation starts them (`Simulation::launch_spell`,
+`effect_sounds.cpp`). Not heard yet, as the engine lacks what makes them:
+
+| What is missing | Cue | 1.5C | Steam |
+|---|---|---|---|
+| Being brought back to life | 34 on the player | `00419c3f` | `004271d4` |
+| The Collector's Edition only readies an attack spell, and casts it at the next click | 25 on the player | `00424558` | – |
+| The horn that an item of `invoke` 1 blows, with effect 128 | 9 at ¾ of the user's height | `0041b5fe`, `0041b717` | `004279a1`, `00427ac0` |
+| Effect 120 over monster 425 as it dies | 61 | `00419764` | |
+| Item 215 in the hand of monster type 102, which finds no creature of type 103 | 41 after 0.7 s | `0042c121` | `00437a40` |
+| A fountain that heals; one that gives immunity to fire | 52; 55, on the player | `00460748`, `00460804` | |
+| An area that moves the player | a number in its table | `0045d50c` | |
+| The events that are in the code of segment 12: four times, and then the last | 34, 38 | `004ecf18`, `004eceda` | `004fe205`, `004fe23a` |
+| A change of segment with a flag of the code set | 61 on the player | `004447e6` | |
+| The moon bridge | 60 | `004ea922` | `0050c94d` |
 
 ### Interface
 

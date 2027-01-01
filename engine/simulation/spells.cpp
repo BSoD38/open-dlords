@@ -6,6 +6,7 @@
 #include "engine/rules/inventory.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <utility>
@@ -26,6 +27,12 @@ bool are_foes_of(rules::SpellEffect::Whom whom) {
 }
 
 Vec3 middle_of(const Side& side) { return side.feet + Vec3{0.0F, side.height / 2.0F, 0.0F}; }
+
+// 1.5C `0041e8c0`, Steam `0042f9d0`.
+bool is_heard_where_it_hits(std::uint16_t stream) {
+    constexpr std::array heard{1, 9, 18, 73, 129};
+    return std::ranges::find(heard, int{stream}) != heard.end();
+}
 
 // `direction` with its heading turned by `units` of angle.
 Vec3 turned(const Vec3& direction, float units) {
@@ -102,12 +109,15 @@ rules::Refusal Simulation::cast(std::size_t place) {
     if (now.has_a_target && spell->number != rules::sneak) {
         player_->enter_combat();
     }
-    if (steam || item.use_effect == data::ItemRecord::AttackSpell) {
-        const auto cast = rules::cast_of(*spell, caster, random_);
-        add_skill_experience(*spell, cast);
-        player_->cast(cast);
-    } else if (const auto invoked = rules::invoked_cast_of(*spell, caster)) {
-        player_->cast(*invoked);
+    const bool by_skill = steam || item.use_effect == data::ItemRecord::AttackSpell;
+    const auto cast =
+        by_skill ? std::optional(rules::cast_of(*spell, caster, random_)) : rules::invoked_cast_of(*spell, caster);
+    if (by_skill) {
+        add_skill_experience(*spell, *cast);
+    }
+    if (cast) {
+        player_->cast(*cast);
+        start_sound_of({}, cast->sound);
     }
     return rules::Refusal::None;
 }
@@ -271,7 +281,7 @@ void Simulation::start_cast(Actor& actor, std::uint16_t number, std::optional<st
     if (player_ && (on_who_is_hurt ? on_who_is_hurt : actor.life.target()) == level::player_number) {
         player_->enter_combat();
     }
-    actor.life.cast(rules::cast_of(
+    const auto cast = rules::cast_of(
         *spell,
         {.steam_version = combat_rules_->is_steam_version(),
          .body_type = actor.creature.body_type,
@@ -279,7 +289,9 @@ void Simulation::start_cast(Actor& actor, std::uint16_t number, std::optional<st
          .silenced = actor.life.status_effects.has(Condition::Silenced),
          .time_ms = static_cast<int>(spell->cast_time_ms) + static_cast<int>(1000.0F * actor.delay_of_a_cast()),
          .levels_above = static_cast<float>(spell_rules_->surplus(effect, power)) * rules::Spells::multiplier(power)},
-        random_));
+        random_);
+    actor.life.cast(cast);
+    start_sound_of({&actor}, cast.sound);
 }
 
 // 1.5C `0044ae80`, Steam `0045d0a0`.
@@ -312,6 +324,10 @@ void Simulation::launch_spells(Combatant by) {
 void Simulation::launch_spell(Combatant by, const rules::Launch& launch) {
     using At = rules::Launch::At;
     const auto caster = side(by);
+    start_sound(launch.sound, caster.chest());
+    if (launch.spell == 0) {
+        return;
+    }
     const auto friendly = by.actor != nullptr ? find_combatant(by.actor->casts_on) : std::nullopt;
     std::optional<Combatant> on = by;
     if (launch.at == At::Friend) {
@@ -351,6 +367,7 @@ void Simulation::spring(const SceneEvents::Sprung& sprung) {
     }
     const auto [kind, spell] = missiles[static_cast<std::size_t>(sprung.effect)];
     const auto at = side(Combatant{});
+    start_sound(kind == 115 ? 16 : 11, prop->position + above);
     if (!spell_flights_.launch(
             {kind, spell, std::nullopt, at.number, std::nullopt, prop->position + above, at.chest()})) {
         apply_spell(spell, std::nullopt, middle_of(at), at.number);
@@ -403,6 +420,9 @@ void Simulation::update_spell_streams(float seconds) {
         const auto from = side(by ? *by : *on).feet;
         const ArrivedSpell spell{effect, spell_caster(by, effect), by, from, {}};
         if (due.points) {
+            if (!due.over && is_heard_where_it_hits(number)) {
+                start_sound(spell_hit_sound(), side(*on).feet);
+            }
             auto target = spell_target(*on, from);
             const auto done =
                 spell_rules_->stream_tick_damage(effect, spell.caster, target, *due.points, flags, random_);
@@ -613,6 +633,7 @@ void Simulation::apply_spell_to(const ArrivedSpell& spell, Combatant on, float a
 
 int Simulation::deal_damage(const ArrivedSpell& spell, Combatant on, const rules::SpellTarget& target,
                             const rules::SpellDamage& done) {
+    using Work = rules::SpellEffect::Work;
     const auto& result = done.attack;
     if (on.actor != nullptr) {
         on.actor->wear_shield(result);
@@ -624,6 +645,12 @@ int Simulation::deal_damage(const ArrivedSpell& spell, Combatant on, const rules
         effect_launches_.push_back(sparks_between(side(*spell.by), body, result.meets_shield()));
     }
     const int lost = hurt(on, result.damage, spell.by, false, spell.effect.damage_traits.draws_blood);
+    const auto type = spell.effect.damage_traits.type;
+    const bool is_silent = type == data::DamageType::Poison || type == data::DamageType::Gas;
+    const bool is_heard_to_resist = done.resisted && (spell.effect.one_target || spell.effect.work == Work::Stream);
+    if (!is_silent && (lost > 0 || is_heard_to_resist)) {
+        start_sound_of(on, spell_hit_sound());
+    }
     auto& statuses = statuses_of(on);
     const auto being = being_of(on);
     if (done.burning) {

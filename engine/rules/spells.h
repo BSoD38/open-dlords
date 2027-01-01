@@ -198,6 +198,8 @@ struct SpellDamage {
     float seconds_paralysed = 0;
     // Hit points that a player who cast it gets back.
     int gives_back = 0;
+    // The resistance of the target stopped all of it.
+    bool resisted = false;
 };
 
 // What a healing spell does to one target.

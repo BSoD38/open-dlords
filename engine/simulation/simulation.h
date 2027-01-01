@@ -655,6 +655,14 @@ private:
     void play_voice(const Actor& actor, std::size_t group);
     void update_voice(Actor& actor, float seconds, const std::optional<Target>& target, bool held);
     void update_voice_of_the_player(float seconds);
+    void start_sound_of(Combatant who, std::int32_t number);
+    // The number of the sound of whoever a spell damages.
+    std::int32_t spell_hit_sound();
+    // An emitter on a hand is heard as it appears.
+    void start_sounds_of_hand_emitters();
+    // What is heard as something to pick up appears.
+    static constexpr std::int32_t find_sound = 64;
+    void start_sound_of_a_find(const formats::Vec3& from);
     void start_event_sound(const SceneEvents::Sound& sound);
     void start_door_sound(const level::MovingDoors::Leg& leg);
     // What the events did to the player in this update.
@@ -787,6 +795,8 @@ private:
     std::vector<Dust> dust_;
     std::optional<rules::CreatureVoices> voices_;
     float until_cough_ = 0;
+    // The creatures and the sockets that had an emitter at the last update.
+    std::vector<std::pair<std::uint32_t, std::uint8_t>> lit_hands_;
     // The row of `data::SceneRules::door_sounds` for each door that an event has sent, by the door's id.
     std::map<std::uint32_t, std::size_t> sounds_of_doors_;
     Fighting fighting_;

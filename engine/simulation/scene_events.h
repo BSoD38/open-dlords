@@ -120,8 +120,8 @@ public:
 
         bool operator==(const SegmentChange&) const = default;
     };
-    // The treasure in a prop that a player character has opened: a record of D6TREAS.DAT, and the level of the prop's
-    // lock or trap.
+    // The treasure in a prop that a player character has opened: a record of D6TREAS.DAT, 0 for none, and the level of
+    // the prop's lock or trap.
     struct Treasure {
         formats::SceneObjectId prop;
         std::size_t record = 0;

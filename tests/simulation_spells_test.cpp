@@ -33,6 +33,7 @@ constexpr std::uint16_t magic_missile = 2;
 constexpr std::uint16_t fireball = 3;
 constexpr std::uint16_t heal = 4;
 constexpr std::uint16_t fire_breath = 9;
+constexpr std::uint16_t pain_sting = 13;
 constexpr std::uint16_t vines = 34;
 constexpr std::uint16_t rune_shield = 106;
 constexpr std::uint16_t drain = 65;
@@ -48,6 +49,7 @@ constexpr std::uint16_t charge = 142;
 constexpr std::uint32_t third = second + 1;
 constexpr std::uint16_t blessed_spirit = 736;
 constexpr Vec3 ahead{0.0F, 0.0F, 4000.0F};
+constexpr std::initializer_list<std::int32_t> hit_by_a_spell{478, 479};
 
 // A field where people cast. Every spell is of level 1, takes half a second and needs the action 30.
 struct Battle : Field {
@@ -86,6 +88,13 @@ struct Battle : Field {
     void apply_spell(std::uint16_t number, std::uint32_t caster, std::uint32_t target) {
         const auto at = target == me ? simulation->player()->movement.feet() : actor(target).creature.position;
         simulation->apply_spell(number, caster, at + Vec3{0.0F, 800.0F, 0.0F}, target);
+    }
+    // Those of the sounds since the last call that have one of these numbers.
+    std::vector<simulation::Simulation::SoundStart> heard(std::initializer_list<std::int32_t> numbers) {
+        auto sounds = simulation->take_sounds();
+        std::erase_if(sounds,
+                      [&](const auto& sound) { return std::ranges::find(numbers, sound.number) == numbers.end(); });
+        return sounds;
     }
     // Whether `happens` within so many seconds.
     template <typename Happens>
@@ -187,7 +196,9 @@ TEST_CASE("fire burns on for some time, and frost puts it out") {
     }
     REQUIRE(battle.on(first).burn.left > 0.0F);
     const auto before = battle.hit_points_of(first);
+    battle.heard({});
     CHECK(battle.comes_true(battle.on(first).burn.left, [&] { return battle.hit_points_of(first) < before; }));
+    CHECK(battle.heard(hit_by_a_spell).size() == 1);
     while (battle.on(first).burn.left <= 0.0F) {
         battle.apply_spell(spell::fireball, me, first);
     }
@@ -229,9 +240,10 @@ TEST_CASE("a trap that goes off sends the missile of its effect from above its p
     struct Missile {
         int effect;
         std::uint8_t kind;
+        std::int32_t sound;
     };
-    for (const auto& [effect, kind] :
-         {Missile{1, 115}, Missile{6, 25}, Missile{8, 115}, Missile{12, 111}, Missile{13, 115}}) {
+    for (const auto& [effect, kind, sound] : {Missile{1, 115, 16}, Missile{6, 25, 11}, Missile{8, 115, 16},
+                                              Missile{12, 111, 11}, Missile{13, 115, 16}}) {
         CAPTURE(effect);
         constexpr std::uint32_t chest = 7;
         simulation::SceneTables tables;
@@ -265,6 +277,10 @@ TEST_CASE("a trap that goes off sends the missile of its effect from above its p
         CHECK(effects[0].creature == me);
         CHECK(effects[0].from == place + Vec3{0.0F, 512.0F, 0.0F});
         CHECK(effects[0].to.y > start.y);
+        const auto heard = battle.heard({11, 16});
+        REQUIRE(heard.size() == 1);
+        CHECK(heard[0].number == sound);
+        CHECK(heard[0].from == effects[0].from);
         REQUIRE(effects[0].flight);
         CHECK(battle.simulation->spell_flights().flight(*effects[0].flight) != nullptr);
         CHECK(battle.comes_true(5.0F, [&] { return battle.character.hit_points < 100000; }));
@@ -414,6 +430,9 @@ TEST_CASE("a stream does damage for as long as it touches, and one that drains h
     };
     spit(spell::fire_breath, 25);
     battle.live(4.0F);
+    const auto hits = battle.heard(hit_by_a_spell);
+    CHECK(std::ranges::any_of(hits, [](const auto& hit) { return hit.creature == first; }));
+    CHECK(std::ranges::any_of(hits, [](const auto& hit) { return !hit.creature; }));
     const auto burnt = battle.hit_points_of(first);
     CHECK(burnt < 30000);
     battle.character.hit_points = 5;
@@ -452,6 +471,44 @@ TEST_CASE("the player casts from a scroll, which is used up, and heals itself") 
         battle.live(2.5F);
         CHECK(!battle.simulation->state_of_the_caster().held);
     }
+}
+
+TEST_CASE("a cast is heard as the hand lights up, as the missile leaves and as it hits") {
+    constexpr std::int32_t lights_up = 17;
+    constexpr std::int32_t magic_missile_leaves = 16;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        Battle battle(steam);
+        battle.add(start + ahead, first, monster, {.speed = 0, .strike = 0});
+        battle.character.carried = {{.item = Battle::scroll}};
+        battle.live(0.5F);
+        const auto before = battle.hit_points_of(first);
+        REQUIRE(battle.simulation->cast(0) == Refusal::None);
+        REQUIRE(battle.comes_true(4.0F, [&] { return battle.hit_points_of(first) < before; }));
+        const auto heard = battle.heard({lights_up, magic_missile_leaves, 478, 479});
+        REQUIRE(heard.size() == 3);
+        CHECK(heard[0].number == lights_up);
+        CHECK(heard[0].creature == me);
+        CHECK(heard[1].number == magic_missile_leaves);
+        CHECK_FALSE(heard[1].creature);
+        CHECK(heard[1].from->y > start.y);
+        CHECK(heard[2].creature == first);
+    }
+}
+
+TEST_CASE("whoever resists a spell is heard if the spell is for one alone") {
+    Battle battle;
+    battle.add(start + ahead, first, monster, {.speed = 0, .strike = 0});
+    for (auto& race : battle.character_rules.races) {
+        race.resistances.fill(100);
+    }
+    battle.apply_spell(spell::pain_sting, first, me);
+    const auto heard = battle.heard(hit_by_a_spell);
+    REQUIRE(heard.size() == 1);
+    CHECK(heard[0].creature == me);
+    battle.apply_spell(spell::magic_missile, first, me);
+    CHECK(battle.heard(hit_by_a_spell).empty());
+    CHECK(battle.character.hit_points == 100000);
 }
 
 TEST_CASE("an attack and a cast stop the natural healing of the Steam version for five seconds") {
@@ -1043,6 +1100,9 @@ TEST_CASE("an item that is consumed when it is picked up burns all who are near"
     battle.simulation->add_items(std::array{dropped});
     REQUIRE(battle.simulation->items().all().size() == 1);
     CHECK(!battle.simulation->pick_up(battle.simulation->items().all().front().id));
+    const auto heard = battle.heard({14});
+    REQUIRE(heard.size() == 1);
+    CHECK(heard[0].from == start);
     CHECK(battle.character.hit_points < 100000);
     CHECK(battle.hit_points_of(first) < 1000);
     CHECK(battle.hit_points_of(second) == 1000);
@@ -1069,20 +1129,24 @@ TEST_CASE("the lit claws of a creature show on its hands until its attack is ove
         const Vec3 beside_the_player{0.0F, 0.0F, 1000.0F};
         const auto shown = [&] { return battle.simulation->hand_emitters(); };
         const auto lit = [&] { return !shown().empty(); };
+        const auto times_it_lights_up = [&] { return battle.heard({17}).size(); };
         const auto dark = [&] { return shown().empty(); };
 
         battle.add(start + beside_the_player, first, monster, {.body_type = 12});
         REQUIRE(battle.comes_true(10.0F, lit));
         CHECK(shown() == std::vector<simulation::HandEmitter>{{first, level::RightHand, 50, {95}}});
         CHECK(battle.comes_true(10.0F, dark));
+        CHECK(times_it_lights_up() == 1);
         REQUIRE(battle.comes_true(10.0F, lit));
         battle.actor(first).be_hurt(100000, false);
         CHECK(shown().empty());
+        CHECK(times_it_lights_up() == 1);
 
         battle.add(start - beside_the_player, second, monster, {.body_type = 85}, 0.0F);
         REQUIRE(battle.comes_true(10.0F, lit));
         CHECK(shown() == std::vector<simulation::HandEmitter>{{second, level::RightHand, 74, {9, 10, 11}},
                                                               {second, level::LeftHand, 74, {9, 10, 11}}});
+        CHECK(times_it_lights_up() == 2);
     }
 }
 

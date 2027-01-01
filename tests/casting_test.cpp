@@ -47,7 +47,8 @@ std::vector<float> times_of(const Cast& cast) {
 TEST_CASE("a cast launches the missile of the spell from the hand, lit by an emitter until just after") {
     SUBCASE("Collector's Edition: when the action comes to it") {
         const auto fire = cast(spell_of(2), {.is_player = true, .body_type = man, .time_ms = 2000});
-        CHECK(fire.launches == std::vector<Launch>{{.effect = 115, .spell = 2, .after = 0.6F, .socket = 0}});
+        CHECK(fire.launches ==
+              std::vector<Launch>{{.effect = 115, .spell = 2, .after = 0.6F, .socket = 0, .sound = 16}});
         CHECK(fire.emitters == std::vector<HandEmitter>{{60, {115, -1}, 0, 0.7F}});
         CHECK(fire.action == 0x3B);
         CHECK(fire.rate == 1.0F);
@@ -58,7 +59,8 @@ TEST_CASE("a cast launches the missile of the spell from the hand, lit by an emi
         const auto fire =
             cast(spell_of(2), {.steam_version = true, .is_player = true, .body_type = man, .time_ms = 2000});
         CHECK(fire.launches ==
-              std::vector<Launch>{{.effect = 115, .spell = 2, .after = 2.0F, .socket = 0, .held = true}});
+              std::vector<Launch>{
+                  {.effect = 115, .spell = 2, .after = 2.0F, .socket = 0, .held = true, .sound = 16}});
         CHECK(fire.rate == doctest::Approx(0.3F));
         CHECK(fire.emitters.front().until == doctest::Approx(0.7F / 0.3F));
         CHECK(fire.ready_after == doctest::Approx(2.1F));
@@ -76,7 +78,7 @@ TEST_CASE("a spell without a missile works when the cast starts, in the Steam ve
     const auto of_the_cast = [&](const Spell& spell, bool steam) {
         const auto launches =
             cast(spell, {.steam_version = steam, .is_player = true, .body_type = man, .time_ms = 3000}).launches;
-        REQUIRE(launches.size() == 1);
+        REQUIRE(!launches.empty());
         CHECK(launches.front().effect == 0);
         CHECK(launches.front().spell == spell.number);
         return std::pair(launches.front().after, launches.front().at);
@@ -96,7 +98,7 @@ TEST_CASE("a volley follows a breath with missiles of another spell to either si
     for (int i = 0; i < 100; ++i) {
         const auto launches = cast_of(spell_of(26), dragon, random).launches;
         REQUIRE(launches.size() == 4);
-        CHECK(launches[0] == Launch{.effect = 124, .spell = 18, .after = 0.6F, .socket = 13});
+        CHECK(launches[0] == Launch{.effect = 124, .spell = 18, .after = 0.6F, .socket = 13, .sound = 19});
         CHECK(launches[3].effect == 111);
         CHECK(launches[3].spell == 3);
         CHECK(launches[3].after == doctest::Approx(1.35F));
@@ -106,7 +108,7 @@ TEST_CASE("a volley follows a breath with missiles of another spell to either si
     }
     const auto two = cast(spell_of(135), {.body_type = 0x28, .time_ms = 3000}).launches;
     REQUIRE(two.size() == 2);
-    CHECK(two[0] == Launch{.effect = 134, .spell = 21, .after = 0.33F, .socket = 13});
+    CHECK(two[0] == Launch{.effect = 134, .spell = 21, .after = 0.33F, .socket = 13, .sound = 62});
     CHECK(two[1].effect == 32);
     CHECK(two[1].spell == 37);
     CHECK(cast(spell_of(79), {.body_type = man, .time_ms = 3000}).launches.size() == 5);
@@ -172,7 +174,7 @@ TEST_CASE("a player of the Collector's Edition invokes a spell from an item") {
     const Caster player{.is_player = true, .body_type = man, .time_ms = 1000};
     const auto heals = invoked_cast_of(spell_of(4), player);
     REQUIRE(heals);
-    CHECK(heals->launches == std::vector<Launch>{{.effect = 62, .spell = 4, .at = At::Caster}});
+    CHECK(heals->launches == std::vector<Launch>{{.effect = 62, .spell = 4, .at = At::Caster, .sound = 52}});
     CHECK(heals->action == 0x36);
     CHECK(heals->ready_after == 2.75F);
     const auto streams = invoked_cast_of(spell_of(71), player);
@@ -193,7 +195,7 @@ TEST_CASE("a weapon that shoots magic sends the missiles of its number") {
     const auto five = cast_of_a_weapon(10, player);
     REQUIRE(five);
     CHECK(times_of(*five) == std::vector<float>{0.5F, 0.625F, 0.75F, 0.875F, 1.0F});
-    CHECK(five->launches.front() == Launch{.effect = 126, .spell = 15, .after = 0.5F, .turn = -18.0F});
+    CHECK(five->launches.front() == Launch{.effect = 126, .spell = 15, .after = 0.5F, .turn = -18.0F, .sound = 16});
     CHECK(five->launches.back().turn == 54.0F);
     CHECK(five->action == 0x33);
     CHECK(five->ready_after == 1.5F);
@@ -203,6 +205,55 @@ TEST_CASE("a weapon that shoots magic sends the missiles of its number") {
     CHECK(cast_of_a_weapon(4, {.body_type = 7})->action == 0x33);
     CHECK(!cast_of_a_weapon(3, player));
     CHECK(!cast_of_a_weapon(13, player));
+}
+
+TEST_CASE("a cast is heard at each launch, and a spell without a missile as the version has it") {
+    const auto of = [](std::uint16_t number, bool steam, bool silenced = false) {
+        return cast(spell_of(number), {.steam_version = steam,
+                                       .is_player = true,
+                                       .body_type = man,
+                                       .silenced = silenced,
+                                       .time_ms = 3000});
+    };
+    const auto heard = [](const Cast& cast) {
+        std::vector<int> sounds;
+        for (const auto& launch : cast.launches) {
+            sounds.push_back(launch.sound);
+        }
+        return sounds;
+    };
+    using Sounds = std::vector<int>;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        CHECK(heard(of(8, steam)) == Sounds{0});
+        CHECK_MESSAGE((heard(of(16, steam)) == Sounds{16, 0}), "the second hand is silent");
+        CHECK(heard(of(26, steam)) == Sounds{19, 11, 11, 11});
+        CHECK(heard(of(128, steam)) == Sounds{62, 46, 46, 46});
+        CHECK(heard(of(79, steam)) == Sounds{29, 29, 29, 29, 29});
+    }
+
+    CHECK(of(34, false).sound == 38);
+    CHECK(of(34, false, true).sound == 0);
+    CHECK(heard(of(34, false)) == Sounds{0});
+    CHECK(of(34, true).sound == 0);
+    CHECK(heard(of(34, true)) == Sounds{38});
+    CHECK(of(6, false).sound == 0);
+    CHECK(heard(of(6, false)) == Sounds{0});
+    const auto summons = of(6, true);
+    CHECK(heard(summons) == Sounds{34, 33});
+    CHECK(summons.launches.front().held);
+    CHECK(summons.launches.back() == Launch{.after = 0.1F, .sound = 33});
+    const auto chosen = heard(of(115, true)).front();
+    CHECK((chosen == 478 || chosen == 479));
+
+    const Caster player{.is_player = true, .body_type = man, .time_ms = 1000};
+    CHECK(invoked_cast_of(spell_of(4), player)->sound == 0);
+    CHECK(invoked_cast_of(spell_of(90), player)->sound == 52);
+    CHECK(invoked_cast_of(spell_of(6), player)->sound == 36);
+    CHECK(heard(*invoked_cast_of(spell_of(6), player)) == Sounds{0});
+    CHECK(heard(*invoked_cast_of(spell_of(71), player)) == Sounds{60, 0});
+    CHECK(heard(*cast_of_a_weapon(5, player)) == Sounds{1});
+    CHECK(heard(*cast_of_a_weapon(11, player)) == Sounds{16, 16, 16});
 }
 
 TEST_CASE("damage delays a cast, less each time") {

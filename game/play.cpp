@@ -141,6 +141,10 @@ bool Play::level_up() {
         notices_.push_back({.kind = Notice::Kind::BonusPoints, .amount = rules::steam::attribute_points_per_level});
         notices_.push_back({.kind = Notice::Kind::SkillPoints, .amount = rules::steam::skill_points_per_level});
     }
+    if (steam_version_) {
+        constexpr std::int32_t new_level = 34;
+        sounds_.push_back({.number = new_level, .from = player().movement.feet(), .creature = level::player_number});
+    }
     for (const auto spell : spells) {
         notices_.push_back({.kind = Notice::Kind::NewSpell, .item = {.item = spell}});
         notices_.push_back({.kind = Notice::Kind::Item, .item = {.item = spell}});

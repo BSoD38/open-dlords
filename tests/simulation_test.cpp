@@ -1111,6 +1111,10 @@ TEST_CASE("the player drinks one potion at a time, and makes no melee attack wit
     CHECK(!world.simulation->use_item(1));
     CHECK(!world.simulation->use_item(2));
     REQUIRE(world.simulation->use_item(0));
+    const auto heard = world.simulation->take_sounds();
+    REQUIRE(heard.size() == 1);
+    CHECK(heard[0].number == 52);
+    CHECK(heard[0].creature == level::player_number);
     CHECK(character.hit_points > 1);
     CHECK(character.carried[0].amount == 2);
     // It is busy for 1.8 seconds, and the potions have to wait for 4.
@@ -2228,9 +2232,15 @@ TEST_CASE("a container drops its treasure before it as it opens, where the playe
     auto chest = world.prop(1, PropRecord::Container);
     chest.prop.position = world.chest_at;
     chest.prop.angles.y = 512.0F;
+    chest.kind.sound = 522;
     const std::vector given{chest};
     world.simulation->add_props(given);
     CHECK(world.simulation->use(1, world.now));
+    const auto heard = world.simulation->take_sounds();
+    REQUIRE(heard.size() == 2);
+    CHECK(heard[0].number == 522);
+    CHECK(heard[1].number == 64);
+    CHECK(heard[1].silent_beyond == 49152.0F);
     CHECK(world.ground_items() == std::vector<std::uint16_t>{world.potion, world.gold});
     CHECK(world.character.experience == 50);
     CHECK(world.simulation->take_notices() == std::vector<Notice>{{.kind = Notice::Kind::Experience, .amount = 50}});
@@ -2486,6 +2496,7 @@ TEST_CASE("a prop that breaks drops what it held with stars over it") {
     CHECK(world.ground_items().empty());
     world.live(1.0F);
     CHECK(world.ground_items() == std::vector<std::uint16_t>{world.potion, world.gold});
+    CHECK(std::ranges::count(world.simulation->take_sounds(), 64, &simulation::Simulation::SoundStart::number) == 1);
     CHECK(!world.simulation->items().all()[0].make);
     CHECK(world.character.experience == 0);
     for (const auto& item : world.simulation->items().all()) {

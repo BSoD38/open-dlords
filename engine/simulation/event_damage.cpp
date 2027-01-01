@@ -13,6 +13,12 @@ namespace odl::simulation {
 using data::DamageType;
 using formats::Vec3;
 
+namespace {
+
+constexpr std::int32_t heals = 10;
+
+} // namespace
+
 void Simulation::apply_events_to_the_player(float seconds) {
     if (events_->take_healing()) {
         fully_heal_the_player();
@@ -85,8 +91,14 @@ void Simulation::apply_hazard_to_the_player(const SceneEvents::Exposure& exposur
         case data::PoolHeals:
             player_->character->hit_points = max_hit_points_of({});
             on.stone = false;
+            start_sound_of({}, heals);
             break;
-        case data::PoolHurts: hurt({}, scaled(rolled), std::nullopt, false, false); break;
+        case data::PoolHurts:
+            if (hurt({}, scaled(rolled), std::nullopt, false, false) > 0 && !player_->dead()) {
+                constexpr std::int32_t scalds = 55;
+                start_sound_of({}, scalds);
+            }
+            break;
         case data::PoolPoisons:
             poison();
             damage_the_player(scaled(rolled), DamageType::Poison);
@@ -98,7 +110,10 @@ void Simulation::apply_hazard_to_the_player(const SceneEvents::Exposure& exposur
     switch (hazard.kind) {
     case data::FireBurns: burn_the_player(scaled(rolled)); break;
     case data::FireBurnsAtAnyDistance: burn_the_player(rolled); break;
-    case data::FireHeals: heal({}, rolled); break;
+    case data::FireHeals:
+        heal({}, rolled);
+        start_sound_of({}, heals);
+        break;
     case data::FirePoisons:
         poison();
         damage_the_player(scaled(rolled), DamageType::Gas);
@@ -122,6 +137,10 @@ int Simulation::damage_the_player(int amount, DamageType type) {
 }
 
 void Simulation::burn_the_player(int amount) {
+    constexpr std::int32_t flares_up = 11;
+    if (amount > 0) {
+        start_sound(flares_up, player_->movement.feet());
+    }
     auto& on = player_->character->status_effects;
     if (on.has(data::Status::FireProof)) {
         return;

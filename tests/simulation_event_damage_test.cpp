@@ -6,7 +6,9 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 
@@ -62,6 +64,11 @@ struct Haunted {
         field->live(frame);
     }
     std::int32_t lost() const { return 100000 - field->character.hit_points; }
+    // How many sounds with this number there were since the last call.
+    std::ptrdiff_t times_heard(std::int32_t number) {
+        using SoundStart = simulation::Simulation::SoundStart;
+        return std::ranges::count(field->simulation->take_sounds(), number, &SoundStart::number);
+    }
     data::StatusEffects& on() { return field->character.status_effects; }
 };
 
@@ -79,6 +86,7 @@ TEST_CASE("a pool hurts the player who stands in it after two seconds and then a
     CHECK(world.lost() == 8);
     world.field->live(0.5F);
     CHECK(world.lost() == 16);
+    CHECK(world.times_heard(55) == 2);
     // Whoever has been out for a frame has two seconds again.
     auto& movement = world.field->simulation->player()->movement;
     movement.set_position(start + Vec3{5000.0F, 0.0F, 0.0F});
@@ -107,6 +115,7 @@ TEST_CASE("a pool poisons, and another heals and undoes stone") {
     world.field->live(2.2F);
     CHECK(!world.on().stone);
     CHECK(world.field->character.hit_points > 5);
+    CHECK(world.times_heard(10) == 1);
 }
 
 TEST_CASE("a fire burns at once and sets the player on fire, less far from its centre and not one who is fireproof") {
@@ -116,6 +125,7 @@ TEST_CASE("a fire burns at once and sets the player on fire, less far from its c
     world.begin();
     world.field->live(frame);
     CHECK(world.lost() == 40);
+    CHECK(world.times_heard(11) == 1);
     CHECK(world.on().burn.strength == 20);
     CHECK(world.on().burn.left > 4.0F);
 
@@ -153,6 +163,7 @@ TEST_CASE("a fire burns the same at any distance, heals by its roll or gives gas
         world.field->live(frame);
         if (kind == data::FireHeals) {
             CHECK(world.field->character.hit_points == 8);
+            CHECK(world.times_heard(10) == 1);
         } else if (kind == data::FirePoisons) {
             // 7 of the 15 levels, and half of 8.
             CHECK(world.on().poison == 7);

@@ -27,6 +27,7 @@ int Simulation::summon(std::uint32_t caster, std::size_t spell, int above, float
     constexpr std::array<float, 9> turns{64.0F, -64.0F, -128.0F, 128.0F, 0.0F, 192.0F, -192.0F, -256.0F, 256.0F};
     constexpr float before_the_caster = 1536.0F;
     constexpr std::uint8_t comes_with = 65;
+    constexpr std::int32_t comes = 66;
     const bool is_player = caster == level::player_number;
     const auto* creature = is_player ? nullptr : actor_with(caster);
     if (!spawning_ || !combat_rules_ || (is_player ? !player_ : creature == nullptr)) {
@@ -78,6 +79,9 @@ int Simulation::summon(std::uint32_t caster, std::size_t spell, int above, float
         spawn_at(what->monster, *place, heading, level::Hides, what->stronger).summoned = {caster, what->seconds,
                                                                                            what->loyal_for};
         effects_to_come_.push_back({comes_with, *place, *place});
+        if (come == 0) {
+            start_sound(comes, *place);
+        }
         ++come;
     }
     return come;

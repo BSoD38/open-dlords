@@ -288,8 +288,12 @@ void Simulation::update_statuses(Combatant who, float seconds) {
     auto& on = statuses_of(who);
     const bool was_owned = on.owner.has_value();
     const bool held = who.actor != nullptr && is_held(*who.actor);
+    const bool is_wound = on.burn.sprite == 0;
     const auto result = status_rules_->update(on, being_of(who), seconds, random_, held);
     if (result.damage > 0) {
+        if (!is_wound) {
+            start_sound_of(who, spell_hit_sound());
+        }
         hurt(who, result.damage, std::nullopt, true);
     }
     if (who.actor == nullptr) {

@@ -376,26 +376,104 @@ std::optional<Volley> volley_of(std::uint16_t spell) {
     }
 }
 
+bool is_a_summoning(std::uint16_t spell) {
+    return is_one_of(spell, {6, 17, 47, 50, 55, 58, 61, 64, 66, 69, 99, 103, 130, 131, 132, 133, 139, 141});
+}
+
+// The sound of a spell as its missile leaves. In the Steam version, a spell that works without a missile has one too.
+int sound_of_a_launch(std::uint16_t spell, bool steam_version, std::minstd_rand& random) {
+    const auto is = [&](std::initializer_list<int> spells) { return is_one_of(spell, spells); };
+    if (steam_version) {
+        if (spell == 115) {
+            return spell_hit_sound + below(random, 2);
+        }
+        const int only_here = is({5})                                   ? 37
+                              : is({7, 96, 107})                        ? 61
+                              : is({14, 63, 67, 88})                    ? 33
+                              : is({11, 12, 34, 44, 45, 49, 51, 84})    ? 38
+                              : is({27, 28, 87, 94, 98, 101, 105, 106}) ? 35
+                              : is({116, 118, 120, 125})                ? 35
+                              : is({29, 39, 41, 42})                    ? 20
+                              : is({40, 46, 82})                        ? 11
+                              : is({53, 81, 92})                        ? 53
+                              : is({77, 80})                            ? 696
+                              : is({90, 91, 100, 143, 144})             ? 52
+                              : is({102})                               ? 36
+                              : is({109, 122})                          ? 182
+                              : is({112})                               ? 29
+                              : is({142})                               ? 66
+                              : is({145})                               ? 54
+                              : is_a_summoning(spell)                   ? 34
+                                                                        : 0;
+        if (only_here != 0) {
+            return only_here;
+        }
+    }
+    return is({1})                   ? 13
+           : is({2, 15, 16, 129})    ? 16
+           : is({3})                 ? 11
+           : is({4, 85, 86, 95, 97}) ? 52
+           : is({9, 18, 26, 73})     ? 19
+           : is({13})                ? 40
+           : is({19})                ? 58
+           : is({21, 128, 135})      ? 62
+           : is({24, 83, 138})       ? 21
+           : is({30})                ? 30
+           : is({31})                ? 28
+           : is({32, 79})            ? 29
+           : is({33, 35, 119, 137})  ? 20
+           : is({36, 65, 71, 136})   ? 60
+           : is({37})                ? 5
+           : is({38})                ? 32
+           : is({43})                ? 697
+           : is({70})                ? 67
+           : is({72})                ? 57
+           : is({134})               ? 46
+                                     : 0;
+}
+
+// What the user of an item is heard with as it invokes a spell, unless a missile of the spell has a sound.
+int sound_of_an_invoked(std::uint16_t spell) {
+    const auto is = [&](std::initializer_list<int> spells) { return is_one_of(spell, spells); };
+    return is({5})                                      ? 37
+           : is({11, 12, 44, 49, 51, 84})               ? 38
+           : is({14, 67, 88, 140})                      ? 33
+           : is({27, 34, 46, 53, 80, 81, 92, 105, 106}) ? 53
+           : is({110, 111, 113, 114, 116, 118, 120})    ? 53
+           : is({28, 87, 94, 98, 101})                  ? 35
+           : is({77})                                   ? 696
+           : is({90})                                   ? 52
+           : is({99, 103})                              ? 34
+           : is({117})                                  ? 61
+           : spell == 102 || is_a_summoning(spell)      ? 36
+                                                        : 0;
+}
+
 std::vector<Launch> launches_of(std::uint16_t spell, const Caster& caster, const Motion& motion,
                                 std::minstd_rand& random) {
     const bool steam = caster.steam_version;
+    const int sound = sound_of_a_launch(spell, steam, random);
     const auto at = place_of_work(spell, steam);
     if (const auto volley = volley_of(spell)) {
         const auto mouth = mouth_of(spell, caster);
-        std::vector<Launch> launches{
-            {.effect = volley->breath, .spell = volley->breath_carries, .after = motion.first, .socket = mouth}};
+        std::vector<Launch> launches{{.effect = volley->breath,
+                                      .spell = volley->breath_carries,
+                                      .after = motion.first,
+                                      .socket = mouth,
+                                      .sound = sound}};
         const std::array turns{-(volley->min_turns[0] + below(random, 7)), 0, volley->min_turns[1] + below(random, 7)};
         for (std::size_t i = 0; i < static_cast<std::size_t>(volley->count); ++i) {
             launches.push_back({.effect = volley->effect,
                                 .spell = volley->carries,
                                 .after = launches.back().after + 0.25F,
                                 .socket = mouth,
-                                .turn = volley->count == 1 ? 0.0F : static_cast<float>(turns.at(i))});
+                                .turn = volley->count == 1 ? 0.0F : static_cast<float>(turns.at(i)),
+                                .sound = sound_of_a_launch(volley->carries, steam, random)});
         }
         return launches;
     }
     if (spell == 79) {
-        std::vector<Launch> launches{{.effect = 26, .spell = spell, .after = motion.first, .at = at}};
+        std::vector<Launch> launches{{.effect = 26, .spell = spell, .after = motion.first, .at = at, .sound = sound}};
         for (int i = 1; i < 5; ++i) {
             const int aside = 64 + below(random, 64);
             const float between = 0.25F + 0.001F * static_cast<float>(below(random, 500));
@@ -403,14 +481,18 @@ std::vector<Launch> launches_of(std::uint16_t spell, const Caster& caster, const
                                 .spell = spell,
                                 .after = launches.back().after + between,
                                 .at = at,
-                                .turn = static_cast<float>(i % 2 == 1 ? -aside : aside)});
+                                .turn = static_cast<float>(i % 2 == 1 ? -aside : aside),
+                                .sound = sound});
         }
         return launches;
     }
     if (const auto missile = missile_of(spell, steam)) {
         const bool heals = !steam && is_one_of(spell, {4, 85, 86, 95, 97});
-        Launch launch{
-            .effect = missile->effect, .spell = spell, .after = heals ? motion.second : motion.first, .at = at};
+        Launch launch{.effect = missile->effect,
+                      .spell = spell,
+                      .after = heals ? motion.second : motion.first,
+                      .at = at,
+                      .sound = sound};
         const auto hands = hands_of(caster.body_type);
         const auto from = has_eyes_in_place_of_hands(spell, caster.body_type) ? From::Eyes : missile->from;
         switch (from) {
@@ -424,12 +506,13 @@ std::vector<Launch> launches_of(std::uint16_t spell, const Caster& caster, const
         auto other = launch;
         other.socket = hands.second;
         other.after = spell == 16 ? motion.second : motion.first;
+        other.sound = 0;
         return {launch, other};
     }
     if (works_without_a_missile(spell, steam)) {
         const bool at_once = !steam || is_one_of(spell, {5,   27,  29,  39,  40,  46,  53,  82,  92, 105,
                                                          111, 113, 114, 117, 140, 142, 143, 144, 145});
-        return {{.spell = spell, .after = at_once ? 0.0F : motion.first, .at = at}};
+        return {{.spell = spell, .after = at_once ? 0.0F : motion.first, .at = at, .sound = sound}};
     }
     return {};
 }
@@ -494,6 +577,14 @@ bool can_be_put_off(std::uint16_t spell) {
     return is_one_of(spell, {1,  2,  3,  6,  8,  9,  10, 13, 15, 17, 18,  19,  20,  21,  24,  33,
                              38, 41, 47, 50, 51, 55, 58, 61, 64, 66, 69,  72,  79,  80,  90,  91,
                              99, 102, 103, 129, 130, 131, 132, 133, 134, 138, 139, 141});
+}
+
+// Steam: a second sound that these spells have soon after the cast has started.
+std::optional<Launch> second_sound_of(std::uint16_t spell) {
+    if (spell == 80) {
+        return Launch{.after = 0.1F, .sound = 53};
+    }
+    return spell == 102 || is_a_summoning(spell) ? std::optional(Launch{.after = 0.1F, .sound = 33}) : std::nullopt;
 }
 
 // The seconds that a caster takes over a spell, without what its action asks for.
@@ -566,6 +657,7 @@ Cast cast_of(const Spell& spell, const Caster& caster, std::minstd_rand& random)
     }
     cast.launches = launches_of(spell.number, caster, motion, random);
     cast.emitters = emitters_of(spell.number, caster, motion);
+    cast.sound = !steam && is_one_of(spell.number, {11, 12, 34, 44, 49, 51}) ? 38 : 0;
     if (steam && !cast.launches.empty()) {
         cast.steady_for = is_one_of(spell.number, {111, 113, 114, 117, 140}) ? 0.0F : steady_after_a_launch;
         if (can_be_put_off(spell.number)) {
@@ -574,6 +666,9 @@ Cast cast_of(const Spell& spell, const Caster& caster, std::minstd_rand& random)
                 launch.held = cast.held_for > 0.0F && (caster.is_player || launch.effect == 0);
             }
         }
+        if (const auto second = second_sound_of(spell.number)) {
+            cast.launches.push_back(*second);
+        }
     }
     return cast;
 }
@@ -581,29 +676,35 @@ Cast cast_of(const Spell& spell, const Caster& caster, std::minstd_rand& random)
 std::optional<Cast> invoked_cast_of(const Spell& spell, const Caster& player) {
     const auto number = spell.number;
     const float seconds = in_seconds(player.time_ms);
+    const int sound = sound_of_an_invoked(number);
+    std::minstd_rand unused;
     if (is_one_of(number, {4, 85, 86, 90, 95, 97})) {
         const auto missile = missile_of(number, false);
-        return Cast{.launches = {{.effect = missile ? missile->effect : 0, .spell = number, .at = At::Caster}},
+        return Cast{.launches = {{.effect = missile ? missile->effect : 0,
+                                  .spell = number,
+                                  .at = At::Caster,
+                                  .sound = sound_of_a_launch(number, false, unused)}},
                     .action = 0x36,
-                    .ready_after = std::max(seconds, 2.75F)};
+                    .ready_after = std::max(seconds, 2.75F),
+                    .sound = sound};
     }
     if (number == 5) {
         return Cast{.launches = {{.spell = number, .at = At::Caster}},
                     .action = 0x37,
                     .busy = 2.75F,
-                    .ready_after = seconds};
+                    .ready_after = seconds,
+                    .sound = sound};
     }
     if (is_one_of(number, {36, 65, 71, 83, 129, 136})) {
         const Motion motion{stream_from_both_hands, 0.53F, 0.63F};
-        std::minstd_rand unused;
         return Cast{.launches = launches_of(number, player, motion, unused),
                     .emitters = emitters_of(number, player, motion),
                     .action = motion.action,
                     .ready_after = std::max(seconds, min_time_of(motion.action))};
     }
-    Cast cast{.action = call_with_both_arms, .busy = 1.6F, .ready_after = seconds};
+    Cast cast{.action = call_with_both_arms, .busy = 1.6F, .ready_after = seconds, .sound = sound};
     if (number == 38) {
-        cast.launches = {{.effect = 33, .spell = number}};
+        cast.launches = {{.effect = 33, .spell = number, .sound = sound_of_a_launch(number, false, unused)}};
     } else if (works_without_a_missile(number, false)) {
         const auto at = place_of_work(number, false);
         cast.launches = {{.spell = number, .at = at == At::Target ? At::Enemy : at}};
@@ -617,6 +718,7 @@ std::optional<Cast> cast_of_a_weapon(int number, const Caster& caster) {
     struct Shot {
         int effect = 0;
         std::uint16_t spell = 0;
+        int sound = 0;
         float after = 0;
         int count = 1;
         float between = 0;
@@ -625,15 +727,15 @@ std::optional<Cast> cast_of_a_weapon(int number, const Caster& caster) {
     };
     const auto shot = [&]() -> std::optional<Shot> {
         switch (number) {
-        case 4: return Shot{25, 9};
-        case 5: return Shot{24, 8};
-        case 6: return Shot{137, 36, 0.5F};
-        case 7: return Shot{115, 2, 0.5F};
-        case 8: return Shot{31, 35};
-        case 9: return Shot{35, 129};
-        case 10: return Shot{126, 15, 0.5F, 5, 0.125F, 18};
-        case 11: return Shot{126, 15, 0.5F, 3, 0.25F, 12};
-        case 12: return Shot{92, 65, 0.5F};
+        case 4: return Shot{25, 9, 19};
+        case 5: return Shot{24, 8, 1};
+        case 6: return Shot{137, 36, 60, 0.5F};
+        case 7: return Shot{115, 2, 16, 0.5F};
+        case 8: return Shot{31, 35, 20};
+        case 9: return Shot{35, 129, 20};
+        case 10: return Shot{126, 15, 16, 0.5F, 5, 0.125F, 18};
+        case 11: return Shot{126, 15, 16, 0.5F, 3, 0.25F, 12};
+        case 12: return Shot{92, 65, 60, 0.5F};
         default: return std::nullopt;
         }
     }();
@@ -648,7 +750,8 @@ std::optional<Cast> cast_of_a_weapon(int number, const Caster& caster) {
         cast.launches.push_back({.effect = shot->effect,
                                  .spell = shot->spell,
                                  .after = shot->after + shot->between * static_cast<float>(i),
-                                 .turn = shot->count == 1 ? 0.0F : shot->turn * static_cast<float>(i - 1)});
+                                 .turn = shot->count == 1 ? 0.0F : shot->turn * static_cast<float>(i - 1),
+                                 .sound = shot->sound});
     }
     return cast;
 }

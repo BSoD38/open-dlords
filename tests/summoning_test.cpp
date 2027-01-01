@@ -146,6 +146,10 @@ TEST_CASE("a spell puts what it summons ahead of its caster, at the most a group
     REQUIRE(effects.size() == 4);
     CHECK(effects[0].kind == 65);
     CHECK(effects[0].from == spawns[0].position);
+    const auto heard = field.simulation->take_sounds();
+    REQUIRE(heard.size() == 1);
+    CHECK(heard[0].number == 66);
+    CHECK(heard[0].from == spawns[0].position);
 
     Field at_sea(false, [](const Vec3&) { return true; });
     CHECK(at_sea.simulation->summon(me, snakes, 10) == 0);
