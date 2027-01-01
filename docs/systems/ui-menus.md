@@ -140,7 +140,8 @@ creatures](#what-stands-still-meanwhile).
 | What is typed, and a cursor that comes and goes every 200 ms | Font slot 13 | Centred on 400, at 324 |
 
 - At most 28 characters, and 140 pixels wide in font slot 13.
-- Backspace takes the last character away. Enter ends with the text, and Escape without.
+- Backspace takes the last character away, and Clear, which is 5 on the number pad without Num Lock,
+  all of them. Enter ends with the text, and Escape without.
 - It begins with the name that the slot has. Enter with nothing typed keeps that name.
 
 ## The question box of Steam
@@ -310,10 +311,10 @@ Texture 28 is `DL2012_LoadSave_1280x1024_RM_V02.bmp`, 1,280 × 1,024, and textur
 | The picture | 256 × 256, all of it | | 398, 150, 200 × 160 |
 | The button for the tag | 26, 210 | 22 × 21 at 588, 6 | 829, 148 |
 | Five rows | 28, 176 | 423 × 56 at 21, 933 | 404, 343, and each next one 60 lower |
-| Behind the chosen row | 28, 175 | 538 × 66 at 16, 857 | 347, 5 above the row |
+| The frame around the chosen row, over its texts | 28, 175 | 538 × 66 at 16, 857 | 347, 5 above the row |
 | The thumb of the scroll bar | 28, 172 | 29 × 22 at 623, 132 | 904, 163 to 602 |
-| The upper arrow, while the pointer is over it | 28, 173 | 20 × 30 at 629, 26 | 909, 131 |
-| The lower arrow, the same | 28, 174 | 20 × 30 at 629, 517 | 909, 622 |
+| The upper arrow, while the pointer is over it or over the way from it to the thumb | 28, 173 | 20 × 30 at 629, 26 | 909, 131 |
+| The lower arrow, the same from below | 28, 174 | 20 × 30 at 629, 517 | 909, 622 |
 | The buttons | 26, from 146 | 169 × 52 at 256, 43, and each next one lower: 100, 156, 212 | 531, 695, and each next one 50 lower |
 | The button under the pointer | 26, from 152 | The same at 436 across | In its place |
 | The word of a button | Font 31, and 32 while the pointer is over it | | Centred on 615, 24 below the top |
@@ -326,6 +327,13 @@ Texture 28 is `DL2012_LoadSave_1280x1024_RM_V02.bmp`, 1,280 × 1,024, and textur
 | Main Menu | 3037 | The screen from the main menu, which has no other |
 
 Buttons that are left out leave no gap.
+
+The thumb has 439 to go, in as many equal steps as there are saved games beyond five. Each place
+for a click is as large as its piece, but for these:
+
+- a row has 435 × 56 from 398, and a row without a saved game has none;
+- the upper arrow has all from its top to 2 above the thumb, and the lower one all from 20 below
+  the top of the thumb to its own lower edge.
 
 ### The texts of a row and of the preview
 
@@ -355,13 +363,13 @@ Buttons that are left out leave no gap.
 | | In play | From the main menu |
 |---|---|---|
 | Left click on a row | Chooses it to be overwritten. On the chosen one: chooses none | Chooses it. On the chosen one: **loads it** |
-| Right click on a row | Asks whether to delete it | The same |
+| Right click on a row | Chooses it, and asks whether to delete it | The same |
 | Save Game | With no row chosen, writes a new saved game at once and closes. Else asks whether to overwrite | |
 | Load Game | Asks (5281), then goes to the screen from the main menu | |
 | Quit Game | Asks (5282), then saves by itself and goes to the main menu | |
 | Resume, Main Menu | Closes | Goes back |
-| The wheel, the arrows, the keys up and down | Move the list by one row | The same |
-| The thumb | Follows the pointer while the left button is down | The same |
+| The wheel, the arrows and the way beside them, the keys up and down | Move the list by one row | The same |
+| The thumb | Its top goes to the pointer and follows it while the left button is down, and the list with it. Let go, it goes to the place of the first row that shows | The same |
 | Escape | Closes | Goes back |
 
 ### The tag
@@ -372,12 +380,18 @@ Buttons that are left out leave no gap.
 |---|---|---|
 | The box | Texture 13, record 62, 572 × 242 | 365, 390 |
 | The title, which is in the program and not in `D6STRING.DAT` | Font 33, white | Centred on 640, line 460 |
-| What is typed, with a cursor that comes and goes every 200 ms | Font 35, white | Centred on 640, line 509 |
+| The field: [the frame of Steam's descriptions](ui-pages.md#the-frame-in-steam) without lines (`004f83e0`), with black at an alpha of 204 | Texture 11 | 507, 488, 266 × 40 |
+| What is typed | Font 35, white | Centred on 640, line 509 |
+| The cursor, a `<` that comes and goes every 200 ms | Font 35, white | 1 to the right of what is typed |
 
-- At most 18 characters, and 240 wide.
+- The box is 11 right of where the one of a question is. Its art has more room at the right than at
+  the left, and its text is at 640 in both.
+- It types as [the naming box of the Collector's Edition](#the-naming-box) does, with the same
+  keys, but takes at most 18 characters and a width of 240. It begins with the tag that there is.
 - Enter and Escape both take over what is typed: the menu does not look at how the box was closed
   (`0050c54d`). With nothing typed there is no tag.
-- Letters, digits and spaces only. With anything else a sound is played, and the tag stays as it was.
+- The letters a to z, digits and spaces only, which is checked when the box has closed. With
+  anything else a sound is played, and the tag stays as it was.
 - The tag is for the next saved game of this visit to the menu. It is empty each time the menu opens.
 
 ### When Steam saves by itself
@@ -435,5 +449,3 @@ screen (`0045abb0`).
 - Which sounds the boxes and the buttons play.
 - What the picture of a saved game shows of the interface: it is a copy of the screen, taken before
   the menu is drawn, so the bars should be on it. *Inferred.*
-- The place of the box of `004f4700` is given as 365, 390 and not in the middle of the screen.
-  Only the code was read, and not its picture.

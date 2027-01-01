@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/ui/sprite.h"
+#include "engine/ui/steam_layout.h"
 #include "engine/ui/text.h"
 
 #include <array>
@@ -80,7 +81,12 @@ struct ItemFrame {
              float screen_height, int cost = 0) const;
 };
 
-// The frame of the Steam version (steam `004f8970`, `004f83e0`).
+// Adds the frame of the Steam version around `place`, in pixels of the layout, with black behind it (steam `004f83e0`).
+// `texture` is that of `SteamItemFrame`, and `white` one opaque white texel.
+void add_steam_frame(std::vector<Sprite>& sprites, const SteamLayout& layout, const Texture& texture,
+                     const Texture& white, const Rect& place);
+
+// The frame of the Steam version with its lines (steam `004f8970`).
 struct SteamItemFrame {
     // From the folder of the game. It has an alpha channel.
     static constexpr const char* texture_file = "interface_DL2012/DL2012_InfoFrame_GUI_V03_RM.bmp";

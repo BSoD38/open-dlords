@@ -834,6 +834,38 @@ it). The game program does not show it yet.
 - `NameBox::State::press` takes the four other keys that the box answers to. Backspace takes
   the last character away, and Clear, which is 5 on the number pad without Num Lock, all of
   them. Enter ends with the name and Escape without.
+- The state is a `ui::TypedName` (`engine/ui/typed_name.h`), which [the box of
+  Steam](#the-naming-box-of-steam) has too.
+
+### The menu of Steam
+
+`ui::SteamGameMenu` (`engine/ui/steam_game_menu.h`) draws [the menu with the saved
+games](ui-menus.md#the-menu-and-the-saved-games-of-steam) (steam `00505f30`, `00505e00`), and with
+`State::in_play` false the screen that loads one. The game program does not show it yet. It has the
+pieces, the fonts and the places of [the panel](ui-menus.md#the-panel) and of [its
+texts](ui-menus.md#the-texts-of-a-row-and-of-the-preview), in the middle area of a wide screen. It
+is given finished texts: the rows, and the preview of one game.
+
+- `SteamGameMenu::previewed` says of which row the preview has to be: of that under the pointer, or
+  else of the chosen one. Without either it is of the game that would be saved.
+- `SteamGameMenu::pressed` says what a press is on, and what the pointer is over. It changes nothing:
+  choosing a row is for who holds the state.
+- `State::scroll` moves the list, for the wheel, the arrows and the keys, and no further than its
+  ends. `State::hold_thumb` puts the top of the thumb at the pointer. The list goes to the row of that
+  place, and nothing else is under the pointer until `held_thumb` is empty again.
+- A player who joined a network game would have neither Save Game nor Load Game. This is not built.
+
+### The naming box of Steam
+
+`ui::SteamNameBox` (`engine/ui/steam_name_box.h`) is [the box for the tag of a saved
+game](ui-menus.md#the-tag) (steam `004f4700`). The game program does not show it yet. The field
+around the name is drawn by `ui::add_steam_frame` (`engine/ui/item_frame.h`), as is the frame of a
+description.
+
+- It types as [the naming box of the Collector's Edition](#the-naming-box) does, with room for 18
+  characters and 240 pixels of the layout.
+- `SteamNameBox::takes` says whether a name can be a tag: the letters a to z, digits and spaces. The
+  box lets the player type others too, and the game refuses them when it has closed.
 
 ### The portrait
 

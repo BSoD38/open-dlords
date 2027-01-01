@@ -1,7 +1,6 @@
 #include "engine/ui/item_frame.h"
 
 #include "engine/ui/player_frame.h"
-#include "engine/ui/steam_layout.h"
 
 #include <algorithm>
 #include <cmath>
@@ -127,6 +126,45 @@ void ItemFrame::add(std::vector<Sprite>& sprites, std::span<const FrameLine> lin
     }
 }
 
+void add_steam_frame(std::vector<Sprite>& sprites, const SteamLayout& layout, const Texture& texture,
+                     const Texture& white, const Rect& place) {
+    // `target_x`, `target_y` are from the upper left corner of the frame.
+    const auto put = [&](const Rect& source, float target_x, float target_y) {
+        sprites.push_back({texture.number, source,
+                           layout.on_screen({place.x + target_x, place.y + target_y, source.width, source.height}),
+                           Filter::Linear});
+    };
+    const auto darken = [&](float target_x, float target_y, float across, float down) {
+        sprites.push_back({white.number,
+                           {0.0F, 0.0F, 1.0F, 1.0F},
+                           layout.on_screen({place.x + target_x, place.y + target_y, across, down}),
+                           Filter::Nearest,
+                           {0.0F, 0.0F, 0.0F, 204.0F / 255.0F}});
+    };
+    darken(10.0F, 0.0F, place.width - 20.0F, place.height - 10.0F);
+    darken(0.0F, 10.0F, 10.0F, place.height - 30.0F);
+    darken(place.width - 10.0F, 10.0F, 10.0F, place.height - 30.0F);
+
+    put({15.0F, 9.0F, 13.0F, 14.0F}, -3.0F, -4.0F);
+    put({41.0F, 9.0F, 13.0F, 14.0F}, place.width - 10.0F, -4.0F);
+    put({15.0F, 25.0F, 13.0F, 14.0F}, -3.0F, place.height - 20.0F);
+    put({41.0F, 25.0F, 13.0F, 14.0F}, place.width - 10.0F, place.height - 20.0F);
+    repeat(place.width - 20.0F, 208.0F, [&](float at, float length) {
+        put({2.0F, 2.0F, length, 5.0F}, 10.0F + at, -4.0F);
+        put({2.0F, 2.0F, length, 5.0F}, 10.0F + at, place.height - 11.0F);
+    });
+    repeat(place.height - 30.0F, 208.0F, [&](float at, float length) {
+        put({2.0F, 9.0F, 5.0F, length}, -3.0F, 10.0F + at);
+        put({9.0F, 9.0F, 5.0F, length}, place.width - 2.0F, 10.0F + at);
+    });
+    // The ornament of the lower edge, without the 3 texels at its ends, and those of the lower corners.
+    repeat(place.width - 20.0F, 114.0F, [&](float at, float length) {
+        put({34.0F, 126.0F, length, 11.0F}, 10.0F + at, place.height - 13.0F);
+    });
+    put({22.0F, 151.0F, 67.0F, 66.0F}, -9.0F, place.height - 68.0F);
+    put({96.0F, 151.0F, 68.0F, 66.0F}, place.width - 58.0F, place.height - 68.0F);
+}
+
 void SteamItemFrame::add(std::vector<Sprite>& sprites, std::span<const FrameLine> lines, float x, float y,
                          float screen_width, float screen_height) const {
     constexpr float inset = 8.0F;
@@ -149,41 +187,7 @@ void SteamItemFrame::add(std::vector<Sprite>& sprites, std::span<const FrameLine
     const float top =
         std::max(std::min(y < 0.0F ? -y - height : y, SteamLayout::height - inset - height), inset);
 
-    // `target_x`, `target_y` are from the upper left corner of the frame.
-    const auto put = [&](const Rect& source, float target_x, float target_y) {
-        sprites.push_back({texture.number, source,
-                           layout.on_screen({left + target_x, top + target_y, source.width, source.height}),
-                           Filter::Linear});
-    };
-    const auto darken = [&](float target_x, float target_y, float across, float down) {
-        sprites.push_back({white.number,
-                           {0.0F, 0.0F, 1.0F, 1.0F},
-                           layout.on_screen({left + target_x, top + target_y, across, down}),
-                           Filter::Nearest,
-                           {0.0F, 0.0F, 0.0F, 204.0F / 255.0F}});
-    };
-    darken(10.0F, 0.0F, width - 20.0F, height - 10.0F);
-    darken(0.0F, 10.0F, 10.0F, height - 30.0F);
-    darken(width - 10.0F, 10.0F, 10.0F, height - 30.0F);
-
-    put({15.0F, 9.0F, 13.0F, 14.0F}, -3.0F, -4.0F);
-    put({41.0F, 9.0F, 13.0F, 14.0F}, width - 10.0F, -4.0F);
-    put({15.0F, 25.0F, 13.0F, 14.0F}, -3.0F, height - 20.0F);
-    put({41.0F, 25.0F, 13.0F, 14.0F}, width - 10.0F, height - 20.0F);
-    repeat(width - 20.0F, 208.0F, [&](float at, float length) {
-        put({2.0F, 2.0F, length, 5.0F}, 10.0F + at, -4.0F);
-        put({2.0F, 2.0F, length, 5.0F}, 10.0F + at, height - 11.0F);
-    });
-    repeat(height - 30.0F, 208.0F, [&](float at, float length) {
-        put({2.0F, 9.0F, 5.0F, length}, -3.0F, 10.0F + at);
-        put({9.0F, 9.0F, 5.0F, length}, width - 2.0F, 10.0F + at);
-    });
-    // The ornament of the lower edge, without the 3 texels at its ends, and those of the lower corners.
-    repeat(width - 20.0F, 114.0F, [&](float at, float length) {
-        put({34.0F, 126.0F, length, 11.0F}, 10.0F + at, height - 13.0F);
-    });
-    put({22.0F, 151.0F, 67.0F, 66.0F}, -9.0F, height - 68.0F);
-    put({96.0F, 151.0F, 68.0F, 66.0F}, width - 58.0F, height - 68.0F);
+    add_steam_frame(sprites, layout, texture, white, {left, top, width, height});
 
     float line_top = 25.0F;
     for (std::size_t i = 0; i < lines.size(); ++i) {

@@ -112,8 +112,10 @@ add_executable(odl_tests
     ui_steam_cast_bar_test.cpp
     ui_steam_classes_test.cpp
     ui_steam_equipment_test.cpp
+    ui_steam_game_menu_test.cpp
     ui_steam_lock_screen_test.cpp
     ui_steam_message_box_test.cpp
+    ui_steam_name_box_test.cpp
     ui_steam_notices_test.cpp
     ui_text_test.cpp
     ui_windows_test.cpp
