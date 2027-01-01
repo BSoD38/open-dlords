@@ -681,6 +681,33 @@ frame it asks what the mouse is over, which is lit, and at a press of the left b
 does what the answer says. A press on the place of a lockpick chooses that lockpick
 (`Play::choose_for_lock`), and a press on the one that is chosen puts it back.
 
+### The message box
+
+`ui::MessageBox` (`engine/ui/message_box.h`) draws the box of the Collector's Edition that
+says something, with OK (1.5C `0049eed0`), or asks something, with YES and NO (1.5C
+`0049f2d0`). The game program does not show it yet. The layout is 600 high, and the left
+edge of the box is 166 left of the middle of the screen, its top at 395. The 320 × 155 of
+the box and the 35 × 35 of each button are `interface/msgreq00.bmp`, `msgbuttyes.bmp`,
+`msgbuttno.bmp` and `msgbuttok.bmp`, where pure green shows nothing.
+
+| What | From the top left corner of the box |
+|---|---|
+| YES, or OK | 37, 56 |
+| NO, or OK a second time | 262, 56 |
+| The lines of a question, two at most | 18 and 37 down, in the middle of the screen |
+| One or two lines of any other message | 22 and 32 down, in the middle |
+| Three lines of it | 14, 24 and 44 down, in the middle |
+
+The text is in the bitmap font of slot 13. A `~` in it starts a new line, and the last line
+keeps any that is left over. Each word gets a capital (1.5C `0048a690`), but for a word
+after two characters that are no letters, such as a colon and a space. Its other letters
+keep their case. The game takes a letter with an accent for the end of a word, which gives a
+capital to the letter after it. Here such a letter is inside the word.
+
+`MessageBox::pressed` says what a press at a place of the screen answers: YES and both OK
+answer `Yes`, NO answers `No`, and any other place nothing. A button looks the same while
+it is pressed, as in the game.
+
 ### The portrait
 
 `scene::portrait_of` (`engine/scene/portrait.h`) works out [the
