@@ -24,27 +24,59 @@ void repeat(float length, float step, Use use) {
 
 } // namespace
 
+void ItemFrame::add_frame(const CollectorsCanvas& canvas, const Rect& place, std::string_view title,
+                          float alpha) const {
+    constexpr float title_room = 118.0F;
+    const auto [left, top, width, height] = place;
+    const auto put = [&](Piece piece, const Rect& source, float x, float y) {
+        canvas.put(Region{pieces[piece].number, source}, x, y);
+    };
+    canvas.fill(white, {left + 4.0F, top + 4.0F, width + 24.0F, height + 24.0F}, {0.0F, 0.0F, 0.0F, alpha});
+    canvas.put(pieces[UpperLeft], left - 8.0F, top - 9.0F);
+    repeat(width - 17.0F, pieces[Top].width, [&](float at, float length) {
+        put(Top, {0.0F, 0.0F, length, pieces[Top].height}, left + 33.0F + at, top);
+    });
+    const float corner = left + 33.0F + width - 17.0F;
+    const float right_edge = corner + pieces[UpperRight].width;
+    const float bar_top = top + pieces[UpperRight].height;
+    canvas.put(pieces[UpperRight], corner, top);
+    repeat(height, pieces[Right].height, [&](float at, float length) {
+        put(Right, {0.0F, 0.0F, pieces[Right].width, length}, right_edge - pieces[Right].width, bar_top + at);
+    });
+    canvas.put(pieces[LowerRight], right_edge - pieces[LowerRight].width, bar_top + height);
+    // The last rows of the bitmap are not used.
+    repeat(height - 6.0F, pieces[Left].height - 9.0F, [&](float at, float length) {
+        put(Left, {0.0F, 0.0F, pieces[Left].width, length}, left - 1.0F, top + 22.0F + at);
+    });
+    const float lower_corner = top + 22.0F + height - 6.0F;
+    const float lower_edge = lower_corner + pieces[LowerLeft].height;
+    canvas.put(pieces[LowerLeft], left, lower_corner);
+    repeat(width, pieces[Bottom].width, [&](float at, float length) {
+        put(Bottom, {0.0F, 0.0F, length, pieces[Bottom].height}, left + pieces[LowerLeft].width + at,
+            lower_edge - pieces[Bottom].height);
+    });
+
+    const float middle = left + 16.0F + half(width);
+    const auto& plate = pieces[TitlePlate];
+    const float title_width = width_of(text_font, title);
+    if (title_width > title_room) {
+        const float side = half(plate.width - title_room + title_width);
+        put(TitlePlate, {0.0F, 0.0F, side, plate.height}, middle - side, top - 8.0F);
+        put(TitlePlate, {plate.width - side, 0.0F, side, plate.height}, middle, top - 8.0F);
+    } else {
+        canvas.put(plate, middle - half(plate.width), top - 8.0F);
+    }
+    canvas.write_centred(text_font, title, middle, top - 3.0F);
+}
+
 void ItemFrame::add(std::vector<Sprite>& sprites, std::span<const FrameLine> lines, float x, float y,
                     float screen_width, float screen_height, int cost) const {
-    constexpr float layout_height = 600.0F;
     constexpr float least_width = 148.0F;
-    constexpr float title_room = 118.0F;
     if (lines.empty()) {
         return;
     }
-    const float scale = screen_height / layout_height;
-    const float layout_width = screen_width / scale;
-    const auto filter = scale == std::floor(scale) ? Filter::Nearest : Filter::Linear;
-    const auto put = [&](Piece piece, const Rect& source, float left, float top) {
-        sprites.push_back({pieces[piece].number, source,
-                           {left * scale, top * scale, source.width * scale, source.height * scale}, filter});
-    };
-    const auto put_whole = [&](Piece piece, float left, float top) {
-        put(piece, {0.0F, 0.0F, pieces[piece].width, pieces[piece].height}, left, top);
-    };
-    const auto write = [&](const Font& font, std::string_view text, float left, float top) {
-        add_text(sprites, font, text, left * scale, top * scale, {1.0F, 1.0F, 1.0F, 1.0F}, {scale, scale});
-    };
+    const CollectorsLayout layout(screen_width, screen_height);
+    const CollectorsCanvas canvas(sprites, layout);
     // A line with a colon has two parts, and the first parts of all lines end at the same place.
     const auto width_before_colon = [&](std::string_view text) {
         const auto colon = text.find(':');
@@ -64,65 +96,28 @@ void ItemFrame::add(std::vector<Sprite>& sprites, std::span<const FrameLine> lin
     const float width = std::max(longest, before + after) + 8.0F;
     const float text_height = line_step * static_cast<float>(std::max(lines.size() - 1, std::size_t{1}));
     const float height = text_height + 2.0F;
-    const float left = std::min(std::max(x < 0.0F ? -x - 32.0F - width : x, 8.0F), layout_width - width - 36.0F);
+    const float left = std::min(std::max(x < 0.0F ? -x - 32.0F - width : x, 8.0F), layout.width - width - 36.0F);
     const float top =
-        std::max(std::min(y, layout_height - line_step * static_cast<float>(lines.size() + 2)), 9.0F);
+        std::max(std::min(y, CollectorsLayout::height - line_step * static_cast<float>(lines.size() + 2)), 9.0F);
 
-    sprites.push_back({white.number,
-                       {0.0F, 0.0F, 1.0F, 1.0F},
-                       {(left + 4.0F) * scale, (top + 4.0F) * scale, (width + 24.0F) * scale, (height + 24.0F) * scale},
-                       Filter::Nearest,
-                       {0.0F, 0.0F, 0.0F, 1.0F}});
-    put_whole(UpperLeft, left - 8.0F, top - 9.0F);
-    repeat(width - 17.0F, pieces[Top].width, [&](float at, float length) {
-        put(Top, {0.0F, 0.0F, length, pieces[Top].height}, left + 33.0F + at, top);
-    });
-    const float corner = left + 33.0F + width - 17.0F;
-    const float right_edge = corner + pieces[UpperRight].width;
-    const float bar_top = top + pieces[UpperRight].height;
-    put_whole(UpperRight, corner, top);
-    repeat(height, pieces[Right].height, [&](float at, float length) {
-        put(Right, {0.0F, 0.0F, pieces[Right].width, length}, right_edge - pieces[Right].width, bar_top + at);
-    });
-    put_whole(LowerRight, right_edge - pieces[LowerRight].width, bar_top + height);
-    // The last rows of the bitmap are not used.
-    repeat(height - 6.0F, pieces[Left].height - 9.0F, [&](float at, float length) {
-        put(Left, {0.0F, 0.0F, pieces[Left].width, length}, left - 1.0F, top + 22.0F + at);
-    });
-    const float lower_corner = top + 22.0F + height - 6.0F;
-    const float lower_edge = lower_corner + pieces[LowerLeft].height;
-    put_whole(LowerLeft, left, lower_corner);
-    repeat(width, pieces[Bottom].width, [&](float at, float length) {
-        put(Bottom, {0.0F, 0.0F, length, pieces[Bottom].height}, left + pieces[LowerLeft].width + at,
-            lower_edge - pieces[Bottom].height);
-    });
+    add_frame(canvas, {left, top, width, height}, lines.front().text, 1.0F);
 
     const float middle = left + 16.0F + half(width);
-    const auto& plate = pieces[TitlePlate];
-    const float title_width = width_of(text_font, lines.front().text);
-    if (title_width > title_room) {
-        const float side = half(plate.width - title_room + title_width);
-        put(TitlePlate, {0.0F, 0.0F, side, plate.height}, middle - side, top - 8.0F);
-        put(TitlePlate, {plate.width - side, 0.0F, side, plate.height}, middle, top - 8.0F);
-    } else {
-        put_whole(TitlePlate, middle - half(plate.width), top - 8.0F);
-    }
-    write(text_font, lines.front().text, middle - half(title_width), top - 3.0F);
     float line_top = top + 22.0F;
     for (const auto& line : lines.subspan(1)) {
-        const float first_part = width_before_colon(line.text);
-        write(text_font, line.text,
-              first_part > 0.0F ? left + 16.0F + before - first_part : middle - half(width_of(text_font, line.text)),
-              line_top);
+        if (const float first_part = width_before_colon(line.text); first_part > 0.0F) {
+            canvas.write(text_font, line.text, left + 16.0F + before - first_part, line_top);
+        } else {
+            canvas.write_centred(text_font, line.text, middle, line_top);
+        }
         line_top += line_step;
     }
     if (cost != 0) {
         const float bar = middle - half(pieces[CostBar].width);
         const float cost_top = top + 22.0F + text_height;
-        const auto number = std::to_string(cost);
-        put_whole(CostBar, bar, cost_top);
-        write(cost_font, cost_word, bar + 8.0F, cost_top + 5.0F);
-        write(text_font, number, bar + 102.0F - half(width_of(text_font, number)), cost_top + 5.0F);
+        canvas.put(pieces[CostBar], bar, cost_top);
+        canvas.write(cost_font, cost_word, bar + 8.0F, cost_top + 5.0F);
+        canvas.write_centred(text_font, std::to_string(cost), bar + 102.0F, cost_top + 5.0F);
     }
 }
 

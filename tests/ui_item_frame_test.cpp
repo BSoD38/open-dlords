@@ -178,6 +178,13 @@ TEST_CASE("the frame of the Collector's Edition centres its lines, and sets thos
     }
 }
 
+TEST_CASE("the frame of the Collector's Edition can go around another text, with black that the game shows through") {
+    std::vector<Sprite> sprites;
+    collectors_frame().add_frame({sprites, {800.0F, 600.0F}}, {136, 64, 496, 100}, "LOG", 0.5F);
+    CHECK(sprites.front() == Sprite{white, {0, 0, 1, 1}, {140, 68, 520, 124}, Filter::Nearest, {0, 0, 0, 0.5F}});
+    CHECK(shows(sprites, font_of(text_font, 6.0F), "LOG", 391, 61));
+}
+
 TEST_CASE("the frame of the Collector's Edition has a bar under it for what raising costs") {
     const auto made = collectors_frame();
     CHECK(with_texture(collectors_sprites(three_lines, 100, 50), ItemFrame::CostBar).empty());

@@ -375,6 +375,11 @@ The panel, its place and its cross are [those of the popup](#the-popup-of-steam)
   the list until the log closes, whatever skin shows it. A quest whose goal is reached while the
   window of Steam is open ends the next time that it opens: Steam ends it at once, and its list shows
   it all the same.
+- `ui::lines_of` (`engine/ui/marked_text.h`) [breaks a text into
+  lines](#how-a-text-is-broken-into-lines) for both versions. What limits them, and the empty lines of
+  Steam, are left to the part that draws them. No part uses it yet.
+- `ui::ItemFrame::add_frame` draws the frame of the Collector's Edition around any text. So far only the
+  description of an item has it.
 
 The window of the quests (`Ui::show_quests` in `game/ui.cpp`) and the window of a letter
 (`Ui::show_letter`) are plain ones. What they lack:

@@ -2,9 +2,9 @@ odl_module(ui
     USES formats
     SOURCES
         amount_slider.cpp art.cpp atlas.cpp character_page.cpp compass.cpp custom/breath_meter.cpp fallback_font.cpp
-        game_menu.cpp gear_page.cpp item_frame.cpp item_icons.cpp lock_screen.cpp message_bar.cpp message_box.cpp
-        mixture_panel.cpp name_box.cpp pack_icon.cpp pack_page.cpp player_frame.cpp pointer_file.cpp quantity_box.cpp
-        status_bar.cpp steam_action_bar.cpp steam_bag.cpp steam_cast_bar.cpp steam_classes.cpp
+        game_menu.cpp gear_page.cpp item_frame.cpp item_icons.cpp lock_screen.cpp marked_text.cpp message_bar.cpp
+        message_box.cpp mixture_panel.cpp name_box.cpp pack_icon.cpp pack_page.cpp player_frame.cpp pointer_file.cpp
+        quantity_box.cpp status_bar.cpp steam_action_bar.cpp steam_bag.cpp steam_cast_bar.cpp steam_classes.cpp
         steam_combat_text.cpp steam_equipment.cpp steam_game_menu.cpp steam_lock_screen.cpp steam_message_box.cpp
         steam_name_box.cpp steam_notices.cpp text.cpp typed_name.cpp
 )
