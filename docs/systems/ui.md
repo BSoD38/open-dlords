@@ -748,6 +748,26 @@ capital to the letter after it. Here such a letter is inside the word.
 answer `Yes`, NO answers `No`, and any other place nothing. A button looks the same while
 it is pressed, as in the game.
 
+### The message box of Steam
+
+`ui::SteamMessageBox` (`engine/ui/steam_message_box.h`) draws [the question box of
+Steam](ui-menus.md#the-question-box-of-steam) (steam `00507c70`) from the same `Message` as
+`ui::MessageBox`, and gives the same `Answer`. The game program does not show it yet. Its
+pieces are in `interface_DL2012/PopUp_DL2012_GUI_V01_RM.bmp`, and the places are in [the
+layout](#how-large-it-is-on-the-screen), in the middle area of a wide screen.
+
+| What | Atlas font | Where |
+|---|---|---|
+| The box, 572 × 242 | | 354, 651 |
+| The text | 33 | Centred on 640, on the line at 726 |
+| YES, 144 × 52, with its word | 31 | 419, 787, the word on the line at 811 |
+| NO, or OK alone, with its word | 31 | 717, 787, the same |
+
+The button under the pointer has another piece, and its word is in atlas font 32.
+`SteamMessageBox::pressed` says which one that is, and what a press answers: OK answers
+`Yes`. The text keeps its case and has one line: the errors of Steam, which have two, are in
+[the box of the Collector's Edition](#the-message-box).
+
 ### The portrait
 
 `scene::portrait_of` (`engine/scene/portrait.h`) works out [the
