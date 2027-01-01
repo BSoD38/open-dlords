@@ -74,6 +74,7 @@ TEST_CASE("a click on a field of the keys of 1.5C opens the box that asks for a 
     auto state = with_rows(17);
     CHECK(press(state, 400, 310) == Button::OtherPage);
     CHECK(press(state, 400, 370) == Button::Exit);
+    CHECK(press(state, 400, 400) == std::nullopt);
     CHECK(press(state, 149, 161) == std::nullopt);
     CHECK(press(state, 763, 183) == std::nullopt);
     CHECK(!state.waiting);

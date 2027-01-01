@@ -83,6 +83,7 @@ is whose look it has.
 | `Lock` | `lock` | The lock or the trap that the player is at |
 | `Compass` | `compass` | Where the player faces |
 | `MessageBox` | `message_box` | A question, or an error that the player is told of |
+| `Options` | `options` | [The settings](options.md#what-this-engine-does), from the main menu |
 
 The skins are `plain`, `collectors`, `steam` and `custom`:
 
@@ -129,6 +130,7 @@ The skins are `plain`, `collectors`, `steam` and `custom`:
 - [the main menu](main-menu.md#what-this-engine-does) of the Collector's Edition and that of Steam, each in a game of
   either version;
 - [the screen of a new character](new-character.md#what-this-engine-does) of each version, in a game of that version;
+- [the page of the settings](options.md#what-this-engine-does) of each version, in a game of that version;
 - [the message box](message-box.md#the-box-of-the-collectors-edition-here) of the Collector's Edition, in a game of either version;
 - [the message box of Steam](message-box.md#the-box-of-steam-here), in a game of either version. It shows the
   questions. A message has the box of the Collector's Edition there too, as in the game;
@@ -171,10 +173,10 @@ as the plain line.
 A role that no part can show is not shown. A test keeps every role shown in both versions.
 
 `Ui` in `game/ui.cpp` asks for the skin of each role and shows the plain window where that is the skin. Some windows
-open one at a time: the main menu, a new character, the saved games, the quests, what is carried, the spells and the
-character. The code keeps them by their role, whatever skin shows them. `OpenWindows` (`game/ui_windows.h`) records
-which one is open: [what the pages are built on](pages.md#what-this-engine-does). It also has [the message
-box](message-box.md#what-this-engine-does-with-a-box), which opens over them.
+open one at a time: the main menu, a new character, the options, the saved games, the quests, what is carried, the
+spells and the character. The code keeps them by their role, whatever skin shows them. `OpenWindows`
+(`game/ui_windows.h`) records which one is open: [what the pages are built on](pages.md#what-this-engine-does). It also
+has [the message box](message-box.md#what-this-engine-does-with-a-box), which opens over them.
 
 ### Which parts can be exchanged
 
@@ -264,7 +266,7 @@ part shows in the game. The code here already differs between the versions for t
   for each of its two styles, whatever the weight of the font of the game.
 - The plain windows are drawn by Dear ImGui in a font of its own, without the fallback font. So the box where a name is
   typed does not show the letters that this font lacks. The name itself keeps them.
-- Roles that are still to come: the minimap, the map, the shop, [the options and the keys](options.md).
+- Roles that are still to come: the minimap, the map, the shop.
 - `Inventory` is one role for what is carried and what is worn, and `Character` one role for
   the attributes and the skills. Both versions have a page for each.
 

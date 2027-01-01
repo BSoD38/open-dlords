@@ -69,10 +69,11 @@ TEST_CASE("the settings of 1.5C show each choice with its value, and each slider
     CHECK(shows(sprites, shared.label_font, "THIS", 405 - 12, 557));
     CHECK(shows(sprites, shared.label_font, "THAT", 405 - 12, 569));
     CHECK(with_texture(sprites, 10) == std::vector{whole(shared.buttons[0], 357, 302)});
-    CHECK(with_texture(sprites, 11).empty());
+    CHECK(with_texture(sprites, 11) == std::vector{whole(shared.buttons[1], 357, 392)});
     CHECK(with_texture(sprites, 12) == std::vector{whole(shared.buttons[2], 357, 332)});
     CHECK(with_texture(sprites, 13) == std::vector{whole(shared.buttons[3], 357, 362)});
     CHECK(shows(sprites, shared.word_font, "TO KEYS", 403 - 24, 307));
+    CHECK(shows(sprites, shared.word_font, "REST", 403 - 14, 397));
 
     CHECK(shows(sprites, shared.label_font, "L4018", 150 - 15, 136));
     CHECK(shows(sprites, shared.value_font, "V1", 150 - 5, 157));
@@ -120,7 +121,8 @@ TEST_CASE("an arrow of the settings of 1.5C changes its choice by one, and stops
     CHECK(press(state, 400, 340) == Button::Defaults);
     CHECK(press(state, 449, 384) == Button::Exit);
     CHECK(press(state, 450, 384) == std::nullopt);
-    CHECK(state.sounds == Sounds{23, 23, 23});
+    CHECK(press(state, 400, 400) == Button::More);
+    CHECK(state.sounds == Sounds{23, 23, 23, 23});
 }
 
 TEST_CASE("a thumb of the settings of 1.5C follows the pointer until the player lets it go") {

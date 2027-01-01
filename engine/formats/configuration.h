@@ -46,6 +46,8 @@ struct GameOptions {
     bool shield_block = true;
     bool auto_swap_weapon = false;
 
+    // What the version ships with, without the size of the screen.
+    static GameOptions shipped_with(bool is_steam_version);
     // The file size identifies the release.
     static GameOptions parse(std::span<const std::byte> file);
     bool operator==(const GameOptions&) const = default;

@@ -7180,6 +7180,170 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
     }
 }
 
+RELEASE_TEST_CASE("game data: the page of the settings changes an option at once, holds the file back while a thumb is "
+                  "held, sets the defaults of its version and leads back to the main menu") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        const auto window = hidden_window(800, 600);
+        const LoadedGame game(root);
+        const bool is_steam_version = game.install.is_steam_version();
+        // That of the layout of the page.
+        render::OffscreenTarget target(*graphics, is_steam_version ? VkExtent2D{1280, 1024} : VkExtent2D{800, 600});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        platform::Overlay overlay(window.get(), *graphics, target.render_pass());
+        Ui ui(game, *graphics, target.render_pass(),
+              {.skin = {}, .parts = {{data::UiRole::MainMenu, data::UiSkin::Plain}}});
+
+        const auto shipped = formats::GameOptions::shipped_with(is_steam_version);
+        data::Settings settings;
+        settings.options = shipped;
+        settings.options.compass = false;
+        settings.options.point_and_click = true;
+        settings.display = {.fullscreen = true, .width = 1000, .height = 700};
+        ui.set_options(settings.options);
+
+        // Like a frame of the program. Returns whether the player has changed a setting.
+        const auto pass = [&] {
+            ui.advance(frame, *play);
+            overlay.begin_frame();
+            ui.show(*play);
+            const auto changed = ui.show_settings(settings, window.get());
+            ImGui::Render();
+            if (changed) {
+                settings = *changed;
+                ui.set_options(settings.options);
+            }
+            target.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                {0.0F, 0.0F, 0.0F, 1.0F});
+            return changed.has_value();
+        };
+        struct At {
+            float x;
+            float y;
+        };
+        const auto at = [&](At collectors, At steam) { return is_steam_version ? steam : collectors; };
+        const auto send = [&](SDL_EventType type, At place) {
+            SDL_Event event{};
+            event.type = type;
+            event.motion.windowID = SDL_GetWindowID(window.get());
+            if (type == SDL_EVENT_MOUSE_MOTION) {
+                event.motion.x = place.x;
+                event.motion.y = place.y;
+            } else {
+                event.button.button = SDL_BUTTON_LEFT;
+                event.button.down = type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+                event.button.x = place.x;
+                event.button.y = place.y;
+            }
+            ui.handle(event, *play);
+        };
+        const auto click = [&](At place) {
+            send(SDL_EVENT_MOUSE_BUTTON_DOWN, place);
+            send(SDL_EVENT_MOUSE_BUTTON_UP, place);
+        };
+        const auto escape = [&] { ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play); };
+        const auto shows_window = [](const char* title) {
+            const auto* shown = ImGui::FindWindowByName(title);
+            return shown != nullptr && shown->Active;
+        };
+        const auto* main_menu = "Dungeon Lords";
+        const auto* plain_window = "Settings (settings.json)";
+        const auto keys_button = at({400, 313}, {640, 622});
+        const auto defaults_button = at({400, 343}, {640, 672});
+        const auto exit_button = at({400, 373}, {640, 722});
+        const auto more_button = at({400, 403}, {640, 772});
+
+        ui.open_main_menu();
+        ui.open_options();
+        CHECK(!pass());
+        CHECK(ui.in_the_menu());
+        CHECK(!shows_window(main_menu));
+        CHECK(!shows_window(plain_window));
+
+        // The right arrow of the random encounters.
+        click(at({213, 206}, {850, 173}));
+        CHECK(ui.sounds().take() == std::vector<std::int32_t>{23});
+        CHECK(pass());
+        CHECK(settings.options.random_encounters == 2);
+        CHECK(!pass());
+
+        // The thumb of the effects.
+        send(SDL_EVENT_MOUSE_BUTTON_DOWN, at({624, 440}, {1206, 310}));
+        CHECK(!pass());
+        send(SDL_EVENT_MOUSE_MOTION, at({500, 440}, {900, 310}));
+        CHECK(pass());
+        CHECK(settings.options.sound_volume == 0);
+        CHECK(ui.holds_a_slider());
+        CHECK(!ui.take_volume_sound());
+        send(SDL_EVENT_MOUSE_BUTTON_UP, at({500, 440}, {900, 310}));
+        CHECK(!ui.holds_a_slider());
+        const auto heard = ui.take_volume_sound();
+        REQUIRE(heard);
+        CHECK(heard->number == 431);
+        CHECK(heard->bus == audio::Bus::Effects);
+
+        // The gamma does nothing, and there is no page of the keys.
+        click(at({603, 208}, {115, 310}));
+        click(keys_button);
+        CHECK(ui.sounds().take().empty());
+        CHECK(!pass());
+
+        // The right arrow of the resolution.
+        const auto sizes = sizes_of_the_display(window.get());
+        const auto larger = sizes.upper_bound({1000, 700});
+        click(at({709, 161}, {227, 243}));
+        CHECK(pass() == (larger != sizes.end()));
+        CHECK(settings.display.width == (larger != sizes.end() ? larger->first : 1000));
+        CHECK(settings.display.fullscreen);
+
+        click(defaults_button);
+        CHECK(pass());
+        auto expected = shipped;
+        // Each is on the page of the other version alone.
+        (is_steam_version ? expected.compass : expected.point_and_click) = !is_steam_version;
+        CHECK(settings.options == expected);
+        CHECK(settings.display == data::Display{.fullscreen = true});
+        CHECK(!pass());
+
+        click(more_button);
+        pass();
+        CHECK(shows_window(plain_window));
+        escape();
+        pass();
+        CHECK(!shows_window(plain_window));
+        CHECK(!shows_window(main_menu));
+        click(exit_button);
+        pass();
+        CHECK(shows_window(main_menu));
+
+        // A thumb that is held as the page closes is let go.
+        ui.open_options();
+        send(SDL_EVENT_MOUSE_BUTTON_DOWN, at({624, 440}, {1206, 310}));
+        send(SDL_EVENT_MOUSE_MOTION, at({600, 440}, {1100, 310}));
+        CHECK(ui.holds_a_slider());
+        escape();
+        CHECK(!ui.holds_a_slider());
+        CHECK(pass());
+        CHECK(shows_window(main_menu));
+        ui.open_options();
+        CHECK(!ui.holds_a_slider());
+
+        ui.set_skins(game, {.skin = data::UiSkin::Plain, .parts = {}});
+        pass();
+        CHECK(shows_window(main_menu));
+        ui.open_options();
+        pass();
+        CHECK(shows_window(plain_window));
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: the program goes from the main menu into a game and back, by quitting and at the end of "
                   "the game, and the windows keep nothing of the game before") {
     for (const auto& root : install_dirs<Release>()) {

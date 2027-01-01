@@ -30,7 +30,8 @@ struct SteamOptionsFrame {
     static constexpr std::int32_t click_sound = 23;
 
     enum class Page : std::uint8_t { Settings, Keys };
-    enum class Button : std::uint8_t { OtherPage, Defaults, MainMenu };
+    // `More` is on the settings alone, and not in the original: it leads to the settings of this engine.
+    enum class Button : std::uint8_t { OtherPage, Defaults, MainMenu, More };
 
     // The numbers in D6STRING.DAT. The titles are by `Page`.
     static constexpr std::array<std::uint32_t, 2> title_strings{4045, 4044};
@@ -51,6 +52,9 @@ struct SteamOptionsFrame {
     std::array<std::string, 2> titles;
     std::string defaults_word;
     std::string main_menu_word;
+    std::string more_word;
+    // Otherwise the word of `Button::OtherPage` is grey.
+    bool has_other_page = true;
 
     // The button at `across`, `down`, in pixels of Steam's layout.
     static std::optional<Button> button_at(Page page, float across, float down);

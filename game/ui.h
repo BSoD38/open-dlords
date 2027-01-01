@@ -5,6 +5,7 @@
 #include "ui_held_item.h"
 #include "ui_menu.h"
 #include "ui_new_character.h"
+#include "ui_options.h"
 #include "ui_parts.h"
 #include "ui_pointer.h"
 #include "ui_sounds.h"
@@ -138,7 +139,8 @@ public:
     // Load Game, with the page `OpenWindows::list_before_a_game`. Opens the list of the saved games of all characters,
     // to load one: in Steam a screen of its own.
     void choose_a_save(std::size_t page = OpenWindows::list_to_load);
-    void open_options() { settings_open_ = true; }
+    // Options: opens the page of the settings that the version in play has, or the plain window.
+    void open_options();
     void quit() { quits_ = true; }
     // Opens the menu in play. What else is open closes, and a conversation ends.
     void open_menu(Play& play);
@@ -198,8 +200,11 @@ public:
     // skins of `settings`, the compass, and the cone over the target.
     // Returns the settings that the player has changed there or on a page of the game, if any. The options of
     // `settings` are those of the last `set_options`. `window` is on the display whose modes it lists.
-    // shortcut: a stand-in until the game has a screen for its settings.
     std::optional<odl::data::Settings> show_settings(const odl::data::Settings& settings, SDL_Window* window);
+    // Whether the player holds a thumb of the page of the settings, whose changes go into the file once it is let go.
+    bool holds_a_slider() const;
+    // To be played once the settings of the last `show_settings` apply.
+    std::optional<VolumeSound> take_volume_sound() { return std::exchange(volume_sound_, std::nullopt); }
     // Whether a window has the mouse. It also has the keyboard, unless it is the window of a corpse's loot, that of a
     // conversation by the rules of Steam, Steam's window of the heraldries or the debug window of the settings.
     bool is_open() const {
@@ -508,6 +513,18 @@ private:
     // Returns true for an event of the keyboard that the screen takes.
     bool use_a_key_for_the_new_character(const SDL_Event& event);
     void play_the_new_hero(Play& play);
+
+    // In ui_options.cpp: the page of the settings. Its art is read as it first opens.
+    void load_settings_page(const Game& game);
+    SettingsPage::Collectors read_settings_page(const Game& game);
+    SettingsPage::Steam read_steam_settings_page(const Game& game);
+    bool shows_settings_page() const { return settings_page_ && windows_.window() == Role::Options; }
+    // Has the page show `options_`, and offer the sizes of the display with `present`, that of the screen.
+    void keep_the_settings_page_in_step(const ScreenSize& present, SDL_Window* window);
+    void fill_the_settings_page();
+    void add_settings_page(float width, float height);
+    void use_the_settings_page(const Pointer& pointer);
+    void set_the_defaults();
 
     // In ui_action_bar.cpp: the action bar of Steam.
     void load_action_bar(const Game& game);
@@ -841,6 +858,14 @@ private:
         .unavailable = {odl::ui::MainMenuEntry::Multiplayer, odl::ui::MainMenuEntry::Tutorial}};
     // There once the version's own part has shown the making of a new character.
     std::optional<NewCharacter> new_character_;
+    // There once the version's own part has shown the settings.
+    std::optional<SettingsPage::Either> settings_page_;
+    // What its resolution can be, from the narrowest on, and the index of the present one.
+    std::vector<ScreenSize> sizes_;
+    std::size_t present_size_ = 0;
+    // What the player has chosen on it since the last `show_settings`.
+    std::optional<ScreenSize> chosen_size_;
+    std::optional<VolumeSound> volume_sound_;
     // There when Steam's part shows a body that the player searches.
     std::optional<odl::ui::SteamLootWindow> steam_loot_window_;
     // There when Steam's part shows the spells.

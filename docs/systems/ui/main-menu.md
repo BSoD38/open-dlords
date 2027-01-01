@@ -187,7 +187,7 @@ four entries that work:
 |---|---|---|
 | New Game | [The screen or the window for a new character](new-character.md#what-this-engine-does) | `create_character` |
 | Load Game | The saved games of all characters: Steam's screen, or a plain list in the Collector's Edition | `choose_a_save` with the page `OpenWindows::list_before_a_game` |
-| Options | The window of the settings, which Pause opens too | `open_options` |
+| Options | [The page of the settings](options.md#what-this-engine-does), or the plain window that Pause opens too | `open_options` |
 | Exit | The end of the program, without a question | `quit` |
 
 The menus look and move as in the games, but for these:

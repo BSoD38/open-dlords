@@ -48,7 +48,8 @@ SteamOptionsFrame made_frame() {
             .lit_word_font = font_of(15, 9),
             .titles = {"KNOBS", "KEYS"},
             .defaults_word = "AS NEW",
-            .main_menu_word = "OUT"};
+            .main_menu_word = "OUT",
+            .more_word = "REST"};
 }
 
 SteamOptionsPage made_page() {
@@ -157,10 +158,12 @@ TEST_CASE("Steam's page of the settings shows each option with its value over th
     CHECK(pieces[11] == piece(art, {142, 758, 31, 28}, 1028 + 82, 510));
     CHECK(with_texture(sprites, button_art) == std::vector{piece(button_art, {256, 43, 169, 52}, 556, 598),
                                                            piece(button_art, {256, 100, 169, 52}, 556, 648),
-                                                           piece(button_art, {256, 156, 169, 52}, 556, 698)});
+                                                           piece(button_art, {256, 156, 169, 52}, 556, 698),
+                                                           piece(button_art, {256, 212, 169, 52}, 556, 748)});
     CHECK(shows(sprites, frame.word_font, "KEYS", 640 - 16, 622));
     CHECK(shows(sprites, frame.word_font, "AS NEW", 640 - 24, 672));
     CHECK(shows(sprites, frame.word_font, "OUT", 640 - 12, 722));
+    CHECK(shows(sprites, frame.word_font, "REST", 640 - 16, 772));
 
     state.values[Option::ScreenResolution] = 0;
     sprites = sprites_of(state, Spot{.kind = Kind::Button, .button = Button::MainMenu});
@@ -200,6 +203,7 @@ TEST_CASE("a choice of Steam's settings goes round by its arrows, but the resolu
 
     CHECK(pressed(state, 600, 600) == Spot{.kind = Kind::Button, .button = Button::OtherPage});
     CHECK(pressed(state, 600, 690) == Spot{.kind = Kind::Button, .button = Button::Defaults});
+    CHECK(pressed(state, 600, 790) == Spot{.kind = Kind::Button, .button = Button::More});
     // On a wide screen, where the layout begins at 240.
     CHECK(SteamOptionsPage::pressed(state, 240 + 417 * 1.125F + 1, 174, 1920, 1080) ==
           Spot{Kind::Left, Option::MonsterDifficulty});
@@ -213,6 +217,9 @@ TEST_CASE("a thumb of Steam's settings keeps its place under the pointer, and sa
     state.press(*spot, 1120, 1280, 1024);
     state.drag(1120, 1280, 1024);
     CHECK(state.changed == std::nullopt);
+    state.release();
+    CHECK(state.let_go == std::nullopt);
+    state.press(*spot, 1120, 1280, 1024);
     state.drag(1120 + 20, 1280, 1024);
     CHECK(state.values[Option::MasterVolume] == 63);
     CHECK(state.changed == Option::MasterVolume);
@@ -221,9 +228,9 @@ TEST_CASE("a thumb of Steam's settings keeps its place under the pointer, and sa
     CHECK(state.values[Option::MasterVolume] == 100);
     state.drag(0, 1280, 1024);
     CHECK(state.values[Option::MasterVolume] == 0);
-    CHECK(state.released == std::nullopt);
+    CHECK(state.let_go == std::nullopt);
     state.release();
-    CHECK(state.released == Option::MasterVolume);
+    CHECK(state.let_go == Option::MasterVolume);
     CHECK(state.sounds.empty());
     state.drag(1200, 1280, 1024);
     CHECK(state.values[Option::MasterVolume] == 0);

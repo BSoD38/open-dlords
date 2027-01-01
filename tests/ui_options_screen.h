@@ -13,5 +13,6 @@ inline odl::ui::OptionsScreen made_options_screen() {
             .value_font = font_of(5, 5),
             .word_font = font_of(6, 7),
             .words = {"TO KEYS", "TO SETTINGS", "AS IT WAS", "AWAY"},
+            .more_word = "REST",
             .lines = {{{"SETTINGS", "THIS", "THAT"}, {"KEYS", "HERE", "THERE"}}}};
 }

@@ -347,8 +347,12 @@ and `saves`. `odl::data::Settings` reads and writes it:
 
 - `options` has the options of both tables above, under the names given there. The size of the screen is always a width
   and a height. The engine does not use this size: it is the resolution that the original was played at.
+  [The page of the settings](../systems/ui/options.md#what-this-engine-does) changes all the others that the version in
+  play has. When a setting changes in the game, all of `options` is written. So a change that you make to it in the file
+  while the program runs is lost.
 - `display` says how the game is shown: the size of its window, or with `fullscreen` the display mode. The engine takes
-  the closest display mode that the display has. A size of 0, or one that is too large to draw, is an error.
+  the closest display mode that the display has. A size of 0, or one that is too large to draw, is an error. SCREEN
+  RESOLUTION on the page of the settings changes this size.
 - `fixes` lists the things of the original that the player has fixed. Each fix is separate and stays off until it is set
   to `true`. A file that was written before a fix existed has no line for the fix until the window of the settings
   writes one.
@@ -370,7 +374,8 @@ and `saves`. `odl::data::Settings` reads and writes it:
   and under `parts` a skin for a single role.
   - A skin is `plain`, `collectors`, `steam` or `custom`. `custom` is for a part of this engine's own.
   - The roles are `vitals`, `notices`, `overhead_texts`, `conversation`, `loot`, `main_menu`, `new_character`,
-    `saved_games`, `quests`, `inventory`, `spells`, `character`, `breath`, `lock`, `compass` and `message_box`.
+    `saved_games`, `quests`, `inventory`, `spells`, `character`, `breath`, `lock`, `compass`, `message_box` and
+    `options`.
   - Without `skin`, the parts have the skin of the version in play.
   - A skin can have no part for a role, or none that can show the game in play. Then [the next
     skin](../systems/ui/README.md#how-a-part-is-chosen) is used instead.

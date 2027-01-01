@@ -85,11 +85,11 @@ TEST_CASE("the page of the mouse and the help take the place of a window, and no
     }
 }
 
-TEST_CASE("Esc leads from the new character and the saved games before a game to the main menu, which it does not "
-          "close") {
+TEST_CASE("Esc leads from the new character, the options and the saved games before a game to the main menu, which it "
+          "does not close") {
     OpenWindows windows;
     CHECK(!windows.in_the_menu());
-    for (const auto window : {Role::MainMenu, Role::NewCharacter, Role::SavedGames}) {
+    for (const auto window : {Role::MainMenu, Role::NewCharacter, Role::Options, Role::SavedGames}) {
         windows.open(window, window == Role::SavedGames ? OpenWindows::list_before_a_game : 0);
         CHECK(windows.in_the_menu());
         CHECK(windows.escape());

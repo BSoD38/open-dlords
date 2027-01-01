@@ -52,6 +52,8 @@ inline constexpr auto ui_parts = [] {
         {UiRole::MainMenu, UiSkin::Steam, true},
         {UiRole::NewCharacter, UiSkin::Collectors, false},
         {UiRole::NewCharacter, UiSkin::Steam, false},
+        {UiRole::Options, UiSkin::Collectors, false},
+        {UiRole::Options, UiSkin::Steam, false},
         {UiRole::Compass, UiSkin::Collectors, true},
         {UiRole::MessageBox, UiSkin::Collectors, true},
         {UiRole::MessageBox, UiSkin::Steam, true},

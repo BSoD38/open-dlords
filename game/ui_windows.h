@@ -47,7 +47,7 @@ public:
     std::optional<CollectorsPage> collectors_page() const { return collectors_page_; }
     // Whether the main menu is open, or a screen that leads back to it.
     bool in_the_menu() const {
-        return window_ == Role::MainMenu || window_ == Role::NewCharacter ||
+        return window_ == Role::MainMenu || window_ == Role::NewCharacter || window_ == Role::Options ||
                (window_ == Role::SavedGames && page_ == list_before_a_game);
     }
     std::size_t page() const { return page_; }

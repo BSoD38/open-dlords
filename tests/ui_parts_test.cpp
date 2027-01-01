@@ -143,15 +143,17 @@ TEST_CASE("of the parts that are built, the main menu has that of the version in
     }
 }
 
-TEST_CASE("of the parts that are built, a new character has the part of the version in play alone, and the plain "
-          "window for who asks") {
+TEST_CASE("of the parts that are built, a new character and the options have the part of the version in play alone, "
+          "and the plain window for who asks") {
     for (const bool is_steam_version : {false, true}) {
         CAPTURE(is_steam_version);
         const auto own = is_steam_version ? Skin::Steam : Skin::Collectors;
         const auto other = is_steam_version ? Skin::Collectors : Skin::Steam;
-        CHECK(ui_skin_of(Role::NewCharacter, {}, is_steam_version) == own);
-        CHECK(ui_skin_of(Role::NewCharacter, asking(other), is_steam_version, true) == own);
-        CHECK(ui_skin_of(Role::NewCharacter, asking(Skin::Plain), is_steam_version) == Skin::Plain);
+        for (const auto role : {Role::NewCharacter, Role::Options}) {
+            CHECK(ui_skin_of(role, {}, is_steam_version) == own);
+            CHECK(ui_skin_of(role, asking(other), is_steam_version, true) == own);
+            CHECK(ui_skin_of(role, asking(Skin::Plain), is_steam_version) == Skin::Plain);
+        }
     }
 }
 

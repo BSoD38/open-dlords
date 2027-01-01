@@ -282,6 +282,8 @@ int play(const Options& options) {
             [&](const std::exception& error) { ui.tell_not_loaded(file, error); });
     };
     bool types = false;
+    // The settings have changed since they were last in the file.
+    bool is_unwritten = false;
 
     std::uint64_t shown = 0;
     Uint64 last = SDL_GetTicksNS();
@@ -385,21 +387,15 @@ int play(const Options& options) {
                     controls.turn_as_in(play.goes_by_steam(data::RuleGroup::Movement));
                 }
                 settings = *changed;
+                is_unwritten = true;
+            });
+        }
+        if (is_unwritten && (!ui.holds_a_slider() || !running)) {
+            is_unwritten = false;
+            or_say_why_not([&] {
                 // The player may have edited the rest of the file since the start.
                 auto kept = read_settings();
-                kept.options.mouse_x_sensitivity = settings.options.mouse_x_sensitivity;
-                kept.options.mouse_y_sensitivity = settings.options.mouse_y_sensitivity;
-                kept.options.mouse_x_inverted = settings.options.mouse_x_inverted;
-                kept.options.mouse_y_inverted = settings.options.mouse_y_inverted;
-                kept.options.mouse_y_locked = settings.options.mouse_y_locked;
-                kept.options.camera_smoothing = settings.options.camera_smoothing;
-                kept.options.master_volume = settings.options.master_volume;
-                kept.options.music_volume = settings.options.music_volume;
-                kept.options.speech_volume = settings.options.speech_volume;
-                kept.options.sound_volume = settings.options.sound_volume;
-                kept.options.ambient_volume = settings.options.ambient_volume;
-                kept.options.compass = settings.options.compass;
-                kept.options.target_cone = settings.options.target_cone;
+                kept.options = settings.options;
                 kept.display = settings.display;
                 kept.fixes = settings.fixes;
                 kept.rules = settings.rules;
@@ -410,6 +406,9 @@ int play(const Options& options) {
         }
         for (const auto number : ui.sounds().take()) {
             game_audio.play_sound(number, audio::Bus::Interface);
+        }
+        if (const auto heard = ui.take_volume_sound()) {
+            game_audio.play_sound(heard->number, heard->bus);
         }
         if (const auto file = ui.take_chosen_save()) {
             load(*file);

@@ -64,6 +64,10 @@ movement](systems/player-movement.md#the-commands).
 
 ## Settings
 
+Options in the main menu opens [the page of the settings](systems/ui/options.md#what-this-engine-does) of your version,
+with the difficulty, the random encounters, the mouse, the resolution and the volumes. What is grey there does nothing
+yet. A new difficulty holds from the next game that you begin or load. Its button MORE opens the window below.
+
 Pause opens a window with the settings, while the game goes on. Every change applies at once and is saved in
 `settings.json`:
 

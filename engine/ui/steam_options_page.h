@@ -68,7 +68,8 @@ struct SteamOptionsPage {
         struct Drag {
             Option option;
             // How far the pointer is from the left edge of the thumb, in pixels of the layout.
-            float grip;
+            float grip = 0;
+            bool has_changed = false;
         };
 
         // The value of every option of the page, and the words of every choice.
@@ -77,9 +78,10 @@ struct SteamOptionsPage {
         // These are grey and answer nothing.
         OptionSet unavailable{};
         std::optional<Drag> dragged{};
-        // The option that has just changed, and the one whose thumb the player has let go. The caller empties both.
+        // The option that has just changed, and the one whose thumb the player has just let go at another value. The
+        // caller empties both.
         std::optional<Option> changed{};
-        std::optional<Option> released{};
+        std::optional<Option> let_go{};
         // The numbers of the sounds to start now. The caller empties it.
         std::vector<std::int32_t> sounds{};
 

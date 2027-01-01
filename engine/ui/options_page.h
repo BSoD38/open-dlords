@@ -86,7 +86,7 @@ struct OptionsPage {
     OptionChoices choices;
 
     // Does what a click at `x`, `y` asks for, in pixels of a screen of `screen_width` by `screen_height`. What one of
-    // the three buttons asks for is up to the caller.
+    // the buttons asks for is up to the caller.
     std::optional<OptionsScreen::Button> press(State& state, float x, float y, float screen_width,
                                                float screen_height) const;
     // Moves the thumb that the player holds with the pointer.

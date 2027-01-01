@@ -40,7 +40,7 @@ std::optional<OptionsScreen::Button> KeysPage::press(State& state, float x, floa
         return std::nullopt;
     }
     const CollectorsScreen screen(screen_width, screen_height);
-    const auto button = OptionsScreen::pressed(screen, x, y);
+    const auto button = OptionsScreen::pressed(screen, OptionsScreen::Keys, x, y);
     for (std::size_t row = 0; row < std::min(state.rows.size(), row_count); ++row) {
         for (std::size_t key = 0; key < columns[0].click_x.size() && !state.rows[row].unavailable; ++key) {
             if (contains({column_of(row).click_x[key], row_y(row) + click_drop, click_side, click_side},

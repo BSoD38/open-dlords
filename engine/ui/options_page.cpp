@@ -82,7 +82,7 @@ void OptionsPage::State::release() {
 std::optional<OptionsScreen::Button> OptionsPage::press(State& state, float x, float y, float screen_width,
                                                         float screen_height) const {
     const CollectorsScreen screen(screen_width, screen_height);
-    if (const auto button = OptionsScreen::pressed(screen, x, y)) {
+    if (const auto button = OptionsScreen::pressed(screen, OptionsScreen::Settings, x, y)) {
         state.sounds.push_back(OptionsScreen::click_sound);
         return button;
     }

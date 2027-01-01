@@ -73,6 +73,16 @@ std::string with_kbd(std::string name) {
 
 } // namespace
 
+GameOptions GameOptions::shipped_with(bool is_steam_version) {
+    GameOptions options;
+    if (is_steam_version) {
+        options.target_cone = true;
+        options.mouse_y_sensitivity = 50;
+        options.music_volume = 50;
+    }
+    return options;
+}
+
 GameOptions GameOptions::parse(std::span<const std::byte> file) {
     if (file.size() != collectors_size && file.size() != steam_size) {
         throw FormatError("options: neither the 84 bytes of gameopt.dat nor the 100 of config.dat");

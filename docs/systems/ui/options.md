@@ -358,11 +358,32 @@ So nobody sees this text. It may be left from a demo: *a guess*.
 
 ## What this engine does
 
-A game of the Collector's Edition has the page of the mouse and the help, with their three keys. The screen of its
-options is built, but the game does not open it yet. The key Pause opens [a plain window](../../playing.md#settings) in
-play. Its changes apply at once and are written to
-[`settings.json`](../../formats/configuration.md#what-this-engine-does). The player can change the keys only in that
-file, because the game opens no page of the keys yet.
+Options in the main menu opens the page of the settings of the version in play. A game of the Collector's Edition also
+has the page of the mouse and the help, with their three keys. The key Pause opens [a plain
+window](../../playing.md#settings) at any time. What changes on any of them is written to
+[`settings.json`](../../formats/configuration.md#what-this-engine-does). The pages of the keys are built, but the game
+does not open them yet, so the keys can be changed only in that file.
+
+**The page of the settings** is the role `options` of [the UI](README.md), with a part for each version. Each part shows
+only a game of its own version. The plain part is the window that Pause opens.
+
+- **A change applies at once**, also while a thumb moves. The file is written when the thumb is let go.
+- **A volume is heard**, as in the game: its sound plays when the thumb is let go at another value, in both versions.
+- **What does nothing here is grey** and does not answer: the gamma, the shadows, the toon shader, the view distance,
+  the tree & grass detail, point-and-click, the shield block and the auto-swap, and in Steam also the camera smoothing.
+- **The difficulty and the encounters** hold from the next game that is begun or loaded.
+- **The resolution** is the size of the window, or the display mode with `fullscreen`, and it changes at once. The page
+  offers the sizes that the display has, from 800 × 600 up, and the present size. It shows no refresh rate.
+- **DEFAULTS** sets every option of the page to what the version ships with, the grey ones too, and the size of the
+  screen to this engine's own default of 1,280 × 720. An option that is not on the page stays.
+- **MORE is not in the game.** It opens the plain window over the page, for [the settings that have no
+  place](#settings-without-a-place) on it.
+- **KEYBOARD is grey** until the game can open the page of the keys.
+- EXIT, MAIN MENU and Escape lead back to the main menu.
+
+`game/ui_options.cpp` opens the page, keeps its values the same as `Ui::options_`, and takes its changes. They go the
+same way as those of the page of the mouse, below. `Ui::holds_a_slider` holds the file back, and `Ui::take_volume_sound`
+is what the game program plays on the bus of that volume.
 
 **The page of the mouse** is `ui::MousePage` (`engine/ui/mouse_page.h`): what it looks like, what the pointer is on, and
 the values until it closes. **The help** is `ui::HelpPage` (`engine/ui/help_page.h`), with the table of its pages.
@@ -374,14 +395,14 @@ Collector's Edition, so they look the same with every skin.
   window has closed. In a game of Steam the three keys do nothing of this.
 - **A change of the page** goes the same way as one of the plain window. `Ui` has the options as the settings have them
   (`Ui::set_options`). Once the page has closed, `Ui::show_settings` returns the settings with its values, and the game
-  program applies and writes them. A screen for the options can change `Ui::options_` in the same way.
+  program applies and writes them.
 - **Z writes the lock to the file**, unlike the game, so the lock stays as the player left it.
 - **The help of a new game** opens as the game begins (`Ui::begin_the_game`), whatever screen the character was made on.
 
 **The screen of the options of the Collector's Edition** is three parts. `ui::OptionsPage` (`engine/ui/options_page.h`)
 is the settings, `ui::KeysPage` (`engine/ui/keys_page.h`) the keys, and `ui::OptionsScreen`
-(`engine/ui/options_screen.h`) what both have: the backdrop, the three buttons and the lines below. On a wide screen the
-layout of 800 × 600 is in the middle, with black beside it.
+(`engine/ui/options_screen.h`) what both have: the backdrop, the buttons and the lines below. MORE is below EXIT, at
+392. On a wide screen the layout of 800 × 600 is in the middle, with black beside it.
 
 - **The parts only draw and say what a click does.** `OptionsPage::State` tells which option has changed and which thumb
   was let go, and the caller applies, writes and plays it. `KeysPage::State` tells which field waits for a key, and the
@@ -390,7 +411,7 @@ layout of 800 × 600 is in the middle, with black beside it.
 
 **The two pages of Steam** are `ui::SteamOptionsPage` and `ui::SteamKeysPage` (`engine/ui/steam_options_page.h`,
 `engine/ui/steam_keys_page.h`). They share the backdrop, the title, the fonts and the buttons of
-`ui::SteamOptionsFrame`. The game does not open them yet.
+`ui::SteamOptionsFrame`. MORE is below MAIN MENU, at 748.
 
 - **The settings.** The state of the page says which option has just changed and whose thumb was let go. Applying and
   writing that is up to the caller. An option that is not available is grey and answers nothing.
@@ -420,20 +441,22 @@ the order of the page, each with the number of its label and the
 | The five volumes, the compass and the target cone | Work, and are in the window |
 | Mouse sensitivity, both inverts | Work as in the version that is played, and are in the window. All but the X invert are on the page of the mouse too |
 | Y axis lock, camera smoothing | Work in a game of the Collector's Edition, and are in the window there. The lock is on the page of the mouse too. In a game of Steam they do nothing, as in the original |
-| Monster difficulty, random encounters | Are read from the file when the program starts |
-| Screen resolution | Is not used. `display` has the size of the window, or the display mode with `fullscreen`, and changes at once without a restart |
+| Monster difficulty, random encounters | Work, from the next game on. They are not in the window |
+| Screen resolution | Changes `display`, which has the size of the window, or the display mode with `fullscreen`. The size under `options` is not used |
 | View distance, tree & grass detail | Do nothing, as in the original |
 | Gamma, shadows, toon shader | Are kept in the file and do nothing |
 | Point-and-click mode, shield block mode, auto-swap | Are kept in the file and do nothing |
 
-These settings of this engine have no place on the pages:
+### Settings without a place
+
+These settings of this engine are not on the pages of either version. All but the keys are in the plain window:
 
 | Setting | What it is |
 |---|---|
 | `display.fullscreen` | A window or the full screen |
 | `fixes` | Six [faults of the original](../../original-faults.md#fixed-with-a-setting) that can be fixed |
 | `rules` | Whose [rules](../rulesets.md) each of six groups follows |
-| `ui` | The skin of all parts, and of each of the 15 roles |
+| `ui` | The skin of all parts, and of each role |
 | The keys of `quick_load`, `spellbook` and the quick slots, in the Collector's Edition | Its page has no room for them |
 
 ## Open points

@@ -23,11 +23,12 @@
 #include <functional>
 #include <initializer_list>
 #include <iterator>
-#include <set>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 using namespace odl;
@@ -157,16 +158,10 @@ void choose_resolution(data::Display& display, SDL_Window* window) {
     if (!ImGui::BeginCombo("resolution", label(display.width, display.height).c_str())) {
         return;
     }
-    // A display has a mode for each refresh rate of a size, and need not have one of the default size.
-    std::set<std::pair<std::uint32_t, std::uint32_t>, std::greater<>> sizes{
-        {data::Display().width, data::Display().height}};
-    int count = 0;
-    SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(SDL_GetDisplayForWindow(window), &count);
-    for (int i = 0; i < count; ++i) {
-        sizes.emplace(modes[i]->w, modes[i]->h);
-    }
-    SDL_free(modes);
-    for (const auto& [width, height] : sizes) {
+    auto sizes = sizes_of_the_display(window);
+    // The display need not have a mode of the default size.
+    sizes.emplace(data::Display().width, data::Display().height);
+    for (const auto& [width, height] : std::views::reverse(sizes)) {
         if (ImGui::Selectable(label(width, height).c_str(), width == display.width && height == display.height)) {
             display.width = width;
             display.height = height;
@@ -608,6 +603,8 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
             add_menu(static_cast<float>(extent.width), static_cast<float>(extent.height));
         } else if (shows_main_menu()) {
             add_main_menu(static_cast<float>(extent.width), static_cast<float>(extent.height));
+        } else if (shows_settings_page()) {
+            add_settings_page(static_cast<float>(extent.width), static_cast<float>(extent.height));
         }
         add_message_box(static_cast<float>(extent.width), static_cast<float>(extent.height));
         drawn_on_ = extent;
@@ -878,11 +875,15 @@ void Ui::show_plain_window(Play& play) {
 
 std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, SDL_Window* window) {
     take_mouse_settings();
-    if (!settings_open_ && options_ == settings.options) {
+    const ScreenSize present{settings.display.width, settings.display.height};
+    const auto size = std::exchange(chosen_size_, std::nullopt).value_or(present);
+    keep_the_settings_page_in_step(size, window);
+    if (!settings_open_ && options_ == settings.options && size == present) {
         return std::nullopt;
     }
     auto edited = settings;
     edited.options = options_;
+    std::tie(edited.display.width, edited.display.height) = size;
     if (!settings_open_) {
         return edited;
     }

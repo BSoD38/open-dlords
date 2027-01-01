@@ -14,6 +14,7 @@ add_library(odl_game
     ui_menu.cpp
     ui_mouse_help.cpp
     ui_new_character.cpp
+    ui_options.cpp
     ui_pack.cpp
     ui_pages.cpp
     ui_quick_keys.cpp

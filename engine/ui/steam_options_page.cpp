@@ -78,10 +78,12 @@ float across_at(float x, float screen_width, float screen_height) {
     return (x - layout.margin) / layout.across;
 }
 
-void set(State& state, Option option, int value) {
-    if (std::exchange(state.values.at(option), value) != value) {
+bool set(State& state, Option option, int value) {
+    const bool is_other = std::exchange(state.values.at(option), value) != value;
+    if (is_other) {
         state.changed = option;
     }
+    return is_other;
 }
 
 // A choice goes round, except for the resolution (steam `00441da0`, `00441de0`).
@@ -124,7 +126,8 @@ void SteamOptionsPage::State::press(const Spot& spot, float x, float screen_widt
     case Kind::Right: step(*this, spot.option, 1); break;
     case Kind::Thumb:
         dragged = Drag{spot.option, across_at(x, screen_width, screen_height) -
-                                        thumb_x(start_of(spot.option), values.at(spot.option))};
+                                        thumb_x(start_of(spot.option), values.at(spot.option)),
+                       false};
         break;
     case Kind::Button: break;
     }
@@ -133,16 +136,16 @@ void SteamOptionsPage::State::press(const Spot& spot, float x, float screen_widt
 void SteamOptionsPage::State::drag(float x, float screen_width, float screen_height) {
     if (dragged) {
         const float way = across_at(x, screen_width, screen_height) - dragged->grip - start_of(dragged->option);
-        set(*this, dragged->option,
-            static_cast<int>(std::clamp(way, 0.0F, thumb_way) * 100.0F / thumb_way + 0.5F));
+        const auto value = static_cast<int>(std::clamp(way, 0.0F, thumb_way) * 100.0F / thumb_way + 0.5F);
+        dragged->has_changed = set(*this, dragged->option, value) || dragged->has_changed;
     }
 }
 
 void SteamOptionsPage::State::release() {
-    if (dragged) {
-        released = dragged->option;
-        dragged.reset();
+    if (dragged && dragged->has_changed) {
+        let_go = dragged->option;
     }
+    dragged.reset();
 }
 
 std::optional<Spot> SteamOptionsPage::pressed(const State& state, float x, float y, float screen_width,

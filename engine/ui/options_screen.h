@@ -12,12 +12,13 @@
 
 namespace odl::ui {
 
-// What the two pages of the options of the Collector's Edition share: the backdrop, three buttons and three lines of
-// text below them (1.5C `00435840`): docs/systems/ui/options.md#the-screen-of-the-collectors-edition.
+// What the two pages of the options of the Collector's Edition share: the backdrop, the buttons and three lines of text
+// below them (1.5C `00435840`): docs/systems/ui/options.md#the-screen-of-the-collectors-edition.
 struct OptionsScreen {
     enum Page : std::size_t { Settings, Keys };
     static constexpr std::size_t page_count = 2;
-    enum class Button : std::uint8_t { OtherPage, Defaults, Exit };
+    // `More` is on the settings alone, and not in the original: it leads to the settings of this engine.
+    enum class Button : std::uint8_t { OtherPage, Defaults, Exit, More };
     // The button that opens the keys, the one that opens the settings, then the other two.
     static constexpr std::size_t button_art_count = 4;
     static constexpr std::size_t line_count = 3;
@@ -47,10 +48,13 @@ struct OptionsScreen {
     Font word_font;
     // In UTF-8.
     std::array<std::string, button_art_count> words;
+    std::string more_word;
     std::array<std::array<std::string, line_count>, page_count> lines;
+    // Otherwise the word of `Button::OtherPage` is grey.
+    bool has_other_page = true;
 
     // What a click at `x`, `y` is on, in pixels of the screen.
-    static std::optional<Button> pressed(const CollectorsScreen& screen, float x, float y);
+    static std::optional<Button> pressed(const CollectorsScreen& screen, Page page, float x, float y);
     void add(std::vector<Sprite>& sprites, const CollectorsScreen& screen, Page page) const;
 };
 

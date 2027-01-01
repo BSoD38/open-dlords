@@ -153,6 +153,7 @@ void Ui::load_pages(const Game& game) {
     load_item_frames(game);
     load_mouse_page(game);
     load_new_character(game);
+    load_settings_page(game);
     load_talk(game);
     load_heraldries(game);
     load_text_page(game);
@@ -249,6 +250,10 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
     }
     if (shows_main_menu() && pointer.pressed == Pointer::Button::Left) {
         press_the_main_menu(pointer.x, pointer.y);
+    }
+    if (shows_settings_page()) {
+        use_the_settings_page(pointer);
+        return;
     }
     if (in_the_menu()) {
         return;
