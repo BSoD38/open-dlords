@@ -178,6 +178,8 @@ public:
     std::optional<std::uint16_t> take_spell() { return std::exchange(spell_, std::nullopt); }
     // The items that it has dropped since the last call.
     std::vector<std::uint16_t> take_dropped() { return std::exchange(dropped_, {}); }
+    // The items that it has given the player since the last call.
+    std::vector<std::int32_t> take_given() { return std::exchange(given_, {}); }
     // What it has done to its NPC since the last call, in order.
     std::vector<Command> take_commands() { return std::exchange(commands_, {}); }
     // Has its NPC go somewhere, or no longer go there, as if the script had said so. Called for an event.
@@ -224,6 +226,7 @@ private:
     std::optional<std::uint16_t> spell_;
     std::optional<bool> flight_;
     std::vector<std::uint16_t> dropped_;
+    std::vector<std::int32_t> given_;
     std::vector<Command> commands_;
     // How many of the oldest `ScriptState::overhead` are over.
     std::size_t overhead_over_ = 0;

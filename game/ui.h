@@ -56,8 +56,13 @@ std::vector<odl::ui::FrameLine> frame_lines(std::span<const odl::rules::Descript
 std::array<std::string, 2> steam_heading(const odl::data::Character& character,
                                          const std::map<std::uint32_t, std::string>& strings);
 
-// The player-facing UI: character creation, saved games, conversations, quests, the inventory, the spells, recently
-// received loot, a corpse's loot, a lock or a trap, hit points, the character page, and the text over NPCs' heads.
+// The line that a notice shows. `name` is that of its item or of the thief, `gold` what the player has now, and
+// `strings` are those of D6STRING.DAT with the places for their values.
+std::string text_of(const odl::simulation::Notice& notice, std::string_view name, std::int32_t gold,
+                    const std::map<std::uint32_t, std::string>& strings);
+
+// The player-facing UI: character creation, saved games, conversations, quests, the inventory, the spells, notices,
+// a corpse's loot, a lock or a trap, hit points, the character page, and the text over NPCs' heads.
 // Each is a role of docs/systems/ui.md, shown by the part that `ui_skin_of` picks for it. The plain parts are drawn
 // with Dear ImGui between `begin_frame` and `draw` of an `odl::platform::Overlay`, the others as sprites by `draw`.
 // shortcut: nearly every part is a plain one, an English stand-in with nothing of the game's own interface; the UI
@@ -268,7 +273,7 @@ private:
     void press_the_box(std::size_t place, Play& play);
     void press_the_mixture(Play& play);
 
-    void show_gains(const Play& play) const;
+    void show_notices() const;
     void show_overhead_texts(const Play& play) const;
     // The plain line of the vitals and of the breath, with what is plain of the two.
     void show_vitals(const Play& play) const;
@@ -351,7 +356,7 @@ private:
     HeldItem held_item_;
     // The number of the text of the letter that is open, 0 for none.
     std::uint32_t letter_ = 0;
-    // Texts for the player beside `Play::gains`, oldest first.
+    // What the player has been told, oldest first.
     struct Notice {
         std::string text;
         float seconds_left = 0;

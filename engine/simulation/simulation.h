@@ -20,6 +20,7 @@
 #include "engine/simulation/actor.h"
 #include "engine/simulation/carried_effects.h"
 #include "engine/simulation/ground_items.h"
+#include "engine/simulation/notice.h"
 #include "engine/simulation/player_character.h"
 #include "engine/simulation/scene_events.h"
 #include "engine/simulation/spell_flights.h"
@@ -260,18 +261,13 @@ public:
     std::optional<SceneEvents::Attempt> take_attempt();
     void conclude(const SceneEvents::Attempt& attempt, rules::LockAttempt::Outcome outcome, std::int32_t helper = 0);
     bool can_break(std::uint32_t object) const;
-    // What the player received: an amount of an item, or of gold.
-    struct Got {
-        std::uint16_t item = 0;
-        std::int32_t amount = 0;
-        bool gold = false;
-        // Steam version: the pack had no room for all of it, and the rest lies beside the player.
-        bool dropped = false;
-    };
     // The player picks up an item on the ground, by its id in `items()`, or takes one item from the corpse of a
-    // creature, by its index in `Actor::holds`. Nothing when the player cannot take it.
-    std::optional<Got> pick_up(std::uint32_t id);
-    std::optional<Got> take_from(Actor& body, std::size_t which);
+    // creature, by its index in `Actor::holds`. False when the player gets nothing.
+    bool pick_up(std::uint32_t id);
+    bool take_from(Actor& body, std::size_t which);
+    // What the player has to be told of since the last call, oldest first. All the experience is one notice. What
+    // events and NPCs give is there after the next update.
+    std::vector<Notice> take_notices() { return std::exchange(notices_, {}); }
     // The player drops this much of an item that it carries, by its index in `Character::carried`, up to
     // `rules::Inventory::max_drop`. It lands beside the player. False when it cannot be dropped.
     bool drop_carried(std::size_t place, std::int32_t amount);
@@ -469,7 +465,6 @@ private:
     // Returns the rating of the armour that was hit: see `rules::CombatRules::wear_armour`.
     int wear_player_equipment(const rules::AttackResult& result);
     // A creature's hand gets to the gold of the player (1.5C `0042ad90`, Steam `00436b90`).
-    // shortcut: the player is not told who stole; show the line with the other notices of the game.
     void rob(Actor& actor);
     void strike_with_the_player(std::uint8_t held_combo_state);
     // Whether an attack of this NPC shoots with a magic weapon, and otherwise whether it strikes.
@@ -483,6 +478,7 @@ private:
     void reward_attack(rules::AttackResult::Outcome outcome, std::size_t skill, Actor& target);
     // Pays the player for the death of a creature that it has hurt, once. Nobody is paid for a summoned one.
     void reward_kill(Actor& dead);
+    void give_experience(data::Character& character, std::int32_t worth);
     // Whoever killed it.
     void update_kill_quests(const Actor& dead);
     data::Character* character_of_the_player() const { return player_ ? player_->character : nullptr; }
@@ -568,10 +564,10 @@ private:
                      std::optional<data::Character::Carried> carried = std::nullopt);
     // An item as the player gets it that nobody has carried yet.
     data::Character::Carried find(std::uint16_t item, std::optional<data::ItemMake> make);
-    Got give_to_the_player(data::Character::Carried given);
+    void give_to_the_player(data::Character::Carried given);
     // Steam version: whatever the player got since the last call goes to its book, to its slot, or to the ground when
-    // the pack is full. Returns whether all of it fits.
-    bool store_new_items();
+    // the pack is full.
+    void store_new_items();
     formats::Vec3 random_offset(float min, float max);
     void move_doors(float seconds);
     level::Clearance clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,
@@ -712,6 +708,7 @@ private:
     // The row of `data::SceneRules::door_sounds` for each door that an event has sent, by the door's id.
     std::map<std::uint32_t, std::size_t> sounds_of_doors_;
     Fighting fighting_;
+    std::vector<Notice> notices_;
     float until_props_move_ = 0;
     std::vector<Actor> actors_;
     // The creatures as they were when the update began.

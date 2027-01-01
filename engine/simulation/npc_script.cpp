@@ -521,6 +521,7 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
     case GiveItem:
         if (character != nullptr) {
             character->give(operand(0));
+            given_.push_back(operand(0));
         }
         break;
     case TakeItem:

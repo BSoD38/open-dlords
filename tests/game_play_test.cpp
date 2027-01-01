@@ -554,6 +554,27 @@ TEST_CASE("the head of Steam's windows of the character has the name, and the le
     CHECK(lines[1] == "Lvl 12 - Gnome Thief");
 }
 
+TEST_CASE("each kind of notice has its line, with its name and its numbers") {
+    using Kind = simulation::Notice::Kind;
+    const std::map<std::uint32_t, std::string> strings{
+        {5000, "no key"},         {5001, "turns %s"},       {5005, "xp %d"},     {5006, "%s lost"},
+        {5007, "%d coins (%d)"},  {5008, "%s found"},       {5009, "no room"},   {5192, "%s has coins"},
+        {5222, "level %d"},       {5223, "%d bonus"},       {5224, "%d skill"},  {5245, "learned %s"}};
+    const auto line = [&](Kind kind) { return text_of({.kind = kind, .amount = 7}, "a thing", 90, strings); };
+    CHECK(line(Kind::Item) == "a thing found");
+    CHECK(line(Kind::Gold) == "7 coins (90)");
+    CHECK(line(Kind::PackFull) == "no room");
+    CHECK(line(Kind::Discarded) == "a thing lost");
+    CHECK(line(Kind::Experience) == "xp 7");
+    CHECK(line(Kind::Stolen) == "A THING HAS COINS");
+    CHECK(line(Kind::KeyMissing) == "no key");
+    CHECK(line(Kind::KeyUsed) == "turns a thing");
+    CHECK(line(Kind::Level) == "level 7");
+    CHECK(line(Kind::BonusPoints) == "7 bonus");
+    CHECK(line(Kind::SkillPoints) == "7 skill");
+    CHECK(line(Kind::NewSpell) == "learned a thing");
+}
+
 RELEASE_TEST_CASE("game data: the play scene has the player go about with the camera behind it") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
@@ -751,6 +772,27 @@ RELEASE_TEST_CASE("game data: the play scene starts with a player character, and
         play->load(data::Save::parse(std::as_bytes(std::span(json))));
         CHECK(play->character() == elf);
         CHECK(play->player().body_type() == 66);
+
+        // Only the Steam version tells the player of a level.
+        auto grown = first;
+        grown.experience = play->growth().experience_of_level(3).shown;
+        play->play_as(grown);
+        play->take_notices();
+        play->advance(frame, {});
+        play->open_character_page();
+        CHECK(play->character().level == 3);
+        using Notice = simulation::Notice;
+        auto told = play->take_notices();
+        CHECK(std::ranges::count(told, Notice::Kind::NewSpell, &Notice::kind) ==
+              std::ranges::count(told, Notice::Kind::Item, &Notice::kind));
+        std::erase_if(told, [](const Notice& notice) {
+            return notice.kind == Notice::Kind::NewSpell || notice.kind == Notice::Kind::Item;
+        });
+        const std::vector<Notice> of_the_levels{
+            {.kind = Notice::Kind::Level, .amount = 2},       {.kind = Notice::Kind::BonusPoints, .amount = 3},
+            {.kind = Notice::Kind::SkillPoints, .amount = 3}, {.kind = Notice::Kind::Level, .amount = 3},
+            {.kind = Notice::Kind::BonusPoints, .amount = 3}, {.kind = Notice::Kind::SkillPoints, .amount = 3}};
+        CHECK(told == (steam ? of_the_levels : std::vector<Notice>{}));
 
         // A saved game without a character, as older saves have.
         saved.players.front().character.reset();
@@ -1799,7 +1841,9 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
         };
         const auto& farther = away(both[0]) <= away(both[1]) ? both[1] : both[0];
         play->use_what_is_ahead();
-        CHECK(play->gains().size() == 1);
+        play->take_notices();
+        play->advance(frame, {});
+        CHECK(play->take_notices().size() == 1);
         REQUIRE(dropped().size() == 1);
         CHECK(dropped().front().ground_item.item == farther.ground_item.item);
         stand_before(farther.ground_item.position, towards_it, 0.0F);
@@ -3149,7 +3193,8 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         play->use_what_is_ahead();
         CHECK(shown_after(2) > 0);
         play->use_what_is_ahead();
-        CHECK(play->gains().size() == 2);
+        play->advance(frame, {});
+        CHECK(play->take_notices().size() == 2);
         shown_after(2);
         CHECK(play->searched() == nullptr);
         CHECK(!ui.is_open());

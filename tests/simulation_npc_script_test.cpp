@@ -893,6 +893,8 @@ TEST_CASE("an NPC's script shows the player a quest, and what it keeps of them i
     CHECK(!running.script.take_shown_quest());
     CHECK(running.sheet.dialogue_states[37].flags == 2);
     CHECK(running.sheet.carried == std::vector<data::Character::Carried>{{120, 1, false}});
+    CHECK(running.script.take_given() == std::vector<std::int32_t>{120});
+    CHECK(running.script.take_given().empty());
 }
 
 TEST_CASE("an NPC's script has it fade until it is unseen, and come back") {

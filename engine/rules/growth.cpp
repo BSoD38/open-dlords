@@ -30,19 +30,20 @@ std::vector<std::uint8_t> classes_of(const data::Character& character) {
 
 } // namespace
 
-void Growth::earn(data::Character& character, std::int32_t worth) const {
+std::int32_t Growth::earn(data::Character& character, std::int32_t worth) const {
     if (is_dead(character)) {
-        return;
+        return 0;
     }
     if (!steam_version_) {
         character.experience += worth;
         character.points += worth;
-        return;
+        return worth;
     }
     const double for_honor = std::clamp(1.0 + (attribute_in_use(character, data::Honor) - 20) / 100.0, 1.0, 1.5);
     const auto paid = static_cast<std::int32_t>(worth * for_honor);
     character.experience += paid;
     character.bank += paid;
+    return paid;
 }
 
 int Growth::level_up(data::Character& character) const {

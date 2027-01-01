@@ -664,9 +664,8 @@ Not as in the game:
   spawned. In the game one clock serves all of them.
 - A swimmer that stops next to its target goes on up or down to the target's height, at its own speed.
 - Water stops no creature that walks in a level.
-- A thief steals from the player character alone, and nobody is told: there is no line of text
-  for it yet. Its pile holds what the item's range gives when [the dead are
-  searched](treasure.md#what-the-dead-leave). One that runs off is gone at once when the
+- A thief steals from the player character alone. Its pile holds what the item's range gives
+  when [the dead are searched](treasure.md#what-the-dead-leave). One that runs off is gone at once when the
   player is far, without a fade. A missile of the player that meets it ends its flight as an
   attack does, which was not read for the game. It gets item 720 for 501 to 1,000 pieces of
   gold, as in the game. It has room for ten piles whatever it wears: in the game what it wears

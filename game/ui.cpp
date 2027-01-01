@@ -17,6 +17,7 @@
 #include <cmath>
 #include <exception>
 #include <functional>
+#include <initializer_list>
 #include <iterator>
 #include <set>
 #include <span>
@@ -48,6 +49,7 @@ constexpr std::int8_t quest_open = 1;
 
 constexpr float overhead_text_width = 360.0F;
 constexpr float text_padding = 6.0F;
+constexpr float notice_seconds = 5.0F;
 constexpr ImGuiWindowFlags in_its_place = ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse |
                                           ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize;
 
@@ -236,6 +238,30 @@ bool has_female(std::uint8_t race) { return data::player_body_type(race, true) !
 std::string name_of(const std::map<std::uint32_t, std::string>& names, std::uint32_t number) {
     const auto found = names.find(number);
     return found != names.end() ? found->second : "#" + std::to_string(number);
+}
+
+std::string text_of(const simulation::Notice& notice, std::string_view name, std::int32_t gold,
+                    const std::map<std::uint32_t, std::string>& strings) {
+    const auto amount = std::to_string(notice.amount);
+    const auto line = [&](std::uint32_t string, std::initializer_list<std::string_view> values = {}) {
+        return formats::filled(name_of(strings, string), values);
+    };
+    using enum simulation::Notice::Kind;
+    switch (notice.kind) {
+    case Item: return line(5008, {name});
+    case Gold: return line(5007, {amount, std::to_string(gold)});
+    case PackFull: return line(5009);
+    case Discarded: return line(5006, {name});
+    case Experience: return line(5005, {amount});
+    case Stolen: return ui::with_ascii_capitals(line(5192, {name}));
+    case KeyMissing: return line(5000);
+    case KeyUsed: return line(5001, {name});
+    case Level: return line(5222, {amount});
+    case BonusPoints: return line(5223, {amount});
+    case SkillPoints: return line(5224, {amount});
+    case NewSpell: return line(5245, {name});
+    }
+    return {};
 }
 
 Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass, data::UiChoice skins,
@@ -534,8 +560,13 @@ void Ui::show(Play& play) {
     if (plain(Role::Vitals) || plain(Role::Breath)) {
         show_vitals(play);
     }
+    for (const auto& notice : play.take_notices()) {
+        const auto name = notice.kind == simulation::Notice::Kind::Stolen ? name_of(monsters_, notice.thief)
+                                                                          : descriptions_.name(notice.item);
+        notices_.push_back({text_of(notice, name, play.character().gold, strings_with_places_), notice_seconds});
+    }
     if (plain(Role::Notices)) {
-        show_gains(play);
+        show_notices();
     }
     const auto* body = play.searched();
     searches_ = body != nullptr;
@@ -1122,23 +1153,15 @@ void Ui::show_body(const simulation::Actor& body, Play& play) {
     }
 }
 
-void Ui::show_gains(const Play& play) const {
+void Ui::show_notices() const {
     auto* behind = ImGui::GetBackgroundDrawList();
     float y = 2.0F * text_padding;
-    const auto show_line = [&](const std::string& text) {
+    for (const auto& [text, seconds_left] : notices_) {
         const auto size = ImGui::CalcTextSize(text.c_str());
         behind->AddRectFilled({text_padding, y - text_padding},
                               {size.x + 3.0F * text_padding, y + size.y + text_padding}, IM_COL32(0, 0, 0, 170), 4.0F);
         behind->AddText({2.0F * text_padding, y}, IM_COL32_WHITE, text.c_str());
         y += size.y + 2.0F * text_padding;
-    };
-    for (const auto& [got, seconds_left] : play.gains()) {
-        show_line(got.gold ? std::to_string(got.amount) + " gold"
-                           : (got.amount > 1 ? std::to_string(got.amount) + " x " : "") + name_of(items_, got.item) +
-                                 " picked up");
-    }
-    for (const auto& notice : notices_) {
-        show_line(notice.text);
     }
 }
 

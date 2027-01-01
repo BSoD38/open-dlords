@@ -8,6 +8,7 @@
 #include "engine/formats/scene_tables.h"
 #include "engine/formats/vec3.h"
 #include "engine/rules/lock_attempt.h"
+#include "engine/simulation/notice.h"
 #include "engine/simulation/world_flags.h"
 
 #include <array>
@@ -327,6 +328,8 @@ public:
     // Those on the level of the last update.
     std::vector<Push> take_pushes() { return std::exchange(pushes_, {}); }
     std::vector<Exposure> take_exposures() { return std::exchange(exposures_, {}); }
+    // What the player has been given, and the keys that switches have asked it for, since the last call.
+    std::vector<Notice> take_notices() { return std::exchange(notices_, {}); }
     // Whether an event has fully healed the player character since the last call.
     bool take_healing() { return std::exchange(heals_player_, false); }
     // See `data::SegmentState::stops_healing`.
@@ -473,6 +476,7 @@ private:
     Outcome outcome_;
     std::vector<Push> pushes_;
     std::vector<Exposure> exposures_;
+    std::vector<Notice> notices_;
     bool heals_player_ = false;
     bool stops_healing_ = false;
     bool game_is_over_ = false;

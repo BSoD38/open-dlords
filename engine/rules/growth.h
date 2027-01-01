@@ -18,8 +18,9 @@ public:
     // `rules` has to outlive this object.
     Growth(bool steam_version, const data::CharacterRules& rules) : steam_version_(steam_version), rules_(&rules) {}
 
-    // Gives a living player its share of a kill or of another award (1.5C `0049b4b0`, Steam `004ad750`).
-    void earn(data::Character& character, std::int32_t worth) const;
+    // Gives a living player its share of a kill or of another award (1.5C `0049b4b0`, Steam `004ad750`). Returns the
+    // experience that it gains.
+    std::int32_t earn(data::Character& character, std::int32_t worth) const;
     // Sets the level that the player's experience has reached and gives what each new level brings. Returns the number
     // of levels gained. The Collector's Edition does this when the character page opens (`004ec760`), the Steam
     // release in every frame (`0050aa10`), where it also turns the banked experience into skill points.

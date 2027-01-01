@@ -1091,7 +1091,7 @@ TEST_CASE("a player of the Collector's Edition spends what it earns on attribute
     character.hit_points = 10;
     character.attributes[Attribute::Intellect] = 10;
 
-    growth.earn(character, 6500);
+    CHECK(growth.earn(character, 6500) == 6500);
     CHECK(character.experience == 6500);
     CHECK(character.points == 6500);
     // The level waits until the character page opens. Levels 2 and 3 add 2,500 and 5,000 points.
@@ -1163,7 +1163,7 @@ TEST_CASE("a player of the Collector's Edition spends what it earns on attribute
     // A dead player earns and buys nothing.
     auto dead = character;
     dead.hit_points = 0;
-    growth.earn(dead, 500);
+    CHECK(growth.earn(dead, 500) == 0);
     CHECK(!growth.raise(dead, Attribute::Intellect));
     CHECK(!growth.raise_skill(dead, 2));
     CHECK(dead == [&] {
@@ -1239,7 +1239,7 @@ TEST_CASE("a player of the Steam release gains levels, which bring points, and b
     CHECK(character.bank == 200);
     auto honored = character;
     honored.attributes[Attribute::Honor] = 90;
-    growth.earn(honored, 1000);
+    CHECK(growth.earn(honored, 1000) == 1500);
     CHECK(honored.experience == character.experience + 1500);
 
     CHECK(growth.price(character, Attribute::Strength) == 1);

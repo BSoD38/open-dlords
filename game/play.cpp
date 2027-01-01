@@ -7,6 +7,7 @@
 #include "engine/render/model_renderer.h"
 #include "engine/rules/combat.h"
 #include "engine/rules/lock_attempt.h"
+#include "engine/rules/steam_rules.h"
 #include "engine/scene/view.h"
 #include "engine/simulation/collision.h"
 
@@ -23,6 +24,7 @@
 
 using namespace odl;
 using formats::Vec3;
+using simulation::Notice;
 using simulation::SceneEvents;
 
 namespace {
@@ -37,7 +39,6 @@ constexpr float reach = 2048.0F;
 // The cosine of the angle to either side of where the player faces.
 constexpr float in_front = 0.5F;
 constexpr float turn = 2.0F * std::numbers::pi_v<float>;
-constexpr float gain_seconds = 5.0F;
 // An item on the ground that is nearer than this takes priority over everything else (1.5C `00494bf0`).
 constexpr float at_the_feet = 512.0F;
 
@@ -130,11 +131,22 @@ data::Character Play::new_character(const rules::Choice& choice) {
 }
 
 bool Play::level_up() {
-    const bool rose = growth_.level_up(character_) > 0;
-    if (rose) {
-        spell_book_.learn_of_the_level(character_);
+    const int gained = growth_.level_up(character_);
+    if (gained <= 0) {
+        return false;
     }
-    return rose;
+    const auto spells = spell_book_.learn_of_the_level(character_);
+    // The Collector's Edition tells of no new level.
+    for (int level = character_.level - gained + 1; steam_version_ && level <= character_.level; ++level) {
+        notices_.push_back({.kind = Notice::Kind::Level, .amount = level});
+        notices_.push_back({.kind = Notice::Kind::BonusPoints, .amount = rules::steam::attribute_points_per_level});
+        notices_.push_back({.kind = Notice::Kind::SkillPoints, .amount = rules::steam::skill_points_per_level});
+    }
+    for (const auto spell : spells) {
+        notices_.push_back({.kind = Notice::Kind::NewSpell, .item = {.item = spell}});
+        notices_.push_back({.kind = Notice::Kind::Item, .item = {.item = spell}});
+    }
+    return true;
 }
 
 std::int32_t Play::max_hit_points() const { return rules::CombatRules(steam_version_).max_hit_points(character_); }
@@ -369,8 +381,12 @@ void Play::mix(const data::SpellRecipe& recipe, int amount) {
 }
 
 void Play::learn(std::size_t place) {
-    if (!player().dead()) {
-        spell_book_.learn_from(character_, place);
+    if (player().dead() || place >= character_.carried.size()) {
+        return;
+    }
+    auto spell = character_.carried[place];
+    if (spell_book_.learn_from(character_, place)) {
+        notices_.push_back({.kind = Notice::Kind::NewSpell, .item = std::move(spell)});
     }
 }
 
@@ -605,12 +621,12 @@ void Play::advance(float seconds, const Controls::Input& input) {
         overworld_->stream(camera_position(), blocks_taken_a_frame);
     }
     std::ranges::move(simulation().take_sounds(), std::back_inserter(sounds_));
+    std::ranges::move(simulation().take_notices(), std::back_inserter(notices_));
     if (steam_version_) {
         level_up();
     }
     dress_player();
     listen(seconds);
-    std::erase_if(gains_, [&](Gain& gain) { return (gain.seconds_left -= seconds) <= 0.0F; });
     // Steam `004530d0` shuts its screen once the player is no longer well.
     const bool turned_to_stone = lock_ && lock_->attempt.is_steam_version() && character_.status_effects.stone;
     if (lock_ && (player().dead() || turned_to_stone)) {
@@ -856,7 +872,7 @@ void Play::use_what_is_ahead() {
     if (prop) {
         use(*prop);
     } else if (item) {
-        gain(simulation().pick_up(*item));
+        simulation().pick_up(*item);
     } else if (!creature) {
         return;
     } else if (auto& actor = simulation().actors()[*creature]; !actor.life.dead()) {
@@ -875,14 +891,7 @@ const simulation::Actor* Play::searched() const {
 
 void Play::take_from_the_body(std::size_t which) {
     if (searched_) {
-        gain(simulation().take_from(simulation().actors()[*searched_], which));
-    }
-}
-
-void Play::gain(const std::optional<simulation::Simulation::Got>& got) {
-    // shortcut: nothing tells the player that the pack is full; show string 5009 once the UI has the game's messages.
-    if (got && !got->dropped) {
-        gains_.push_back({*got, gain_seconds});
+        simulation().take_from(simulation().actors()[*searched_], which);
     }
 }
 

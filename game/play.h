@@ -19,6 +19,7 @@
 #include "engine/rules/making.h"
 #include "engine/scene/level_scene.h"
 #include "engine/scene/overworld_scene.h"
+#include "engine/simulation/notice.h"
 #include "engine/simulation/player_character.h"
 #include "engine/simulation/scene_events.h"
 #include "engine/simulation/spoken_lines.h"
@@ -137,12 +138,9 @@ public:
     void bash_lock();
     void pick_symbol(std::size_t index);
     void leave_lock();
-    // What the player received recently, oldest first.
-    struct Gain {
-        odl::simulation::Simulation::Got got;
-        float seconds_left = 0;
-    };
-    const std::vector<Gain>& gains() const { return gains_; }
+    // What the player has to be told of since the last call, oldest first. What it picks up is there after the next
+    // `advance`.
+    std::vector<odl::simulation::Notice> take_notices() { return std::exchange(notices_, {}); }
     // Projects a world position to screen coordinates, from 0 (left, top) to 1, for a screen of aspect ratio `aspect`
     // (width over height). Nothing when the position is off screen.
     std::optional<glm::vec2> on_screen(const odl::formats::Vec3& place, float aspect) const;
@@ -321,7 +319,6 @@ private:
     // Does to the lock or the trap what an outcome of the attempt says, and closes an attempt that is over.
     // `by_the_player` is false for what a Bash or the attempt that the player makes by itself comes to.
     void conclude_lock(std::optional<odl::rules::LockAttempt::Outcome> outcome, bool by_the_player);
-    void gain(const std::optional<odl::simulation::Simulation::Got>& got);
     // The factor from world units to the units of the current scene.
     float scene_units() const;
     glm::dvec3 camera_position() const;
@@ -370,7 +367,7 @@ private:
     // The simulation actor index of the corpse that the player is searching.
     std::optional<std::size_t> searched_;
     std::optional<Lock> lock_;
-    std::vector<Gain> gains_;
+    std::vector<odl::simulation::Notice> notices_;
     std::optional<std::int32_t> shown_quest_;
     std::vector<odl::simulation::Simulation::SoundStart> sounds_;
     std::uint32_t loads_ = 0;

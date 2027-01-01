@@ -21,6 +21,7 @@ using formats::SceneSpecials;
 using formats::SceneSwitches;
 using formats::SceneTraps;
 using formats::SceneTriggers;
+using simulation::Notice;
 using simulation::SceneEvents;
 using Watch = SceneBounds::Watch;
 using Condition = SceneTriggers::Condition;
@@ -448,21 +449,36 @@ struct SceneWithALock : Scene {
         return flag(7) != 0;
     }
     std::vector<SceneEvents::AttachedItem> attached() { return running->take_outcome(this_level).attached; }
+    // What the player is told since the last call, every time of the key.
+    std::vector<Notice::Kind> told() {
+        std::vector<Notice::Kind> kinds;
+        for (const auto& notice : running->take_notices()) {
+            CHECK(notice.item == data::Character::Carried{.item = key});
+            kinds.push_back(notice.kind);
+        }
+        return kinds;
+    }
 };
+
+using Told = std::vector<Notice::Kind>;
 
 } // namespace
 
 TEST_CASE("a switch with a key works for a player who carries it, and needs it only to go on") {
     SceneWithALock scene(0, false);
     CHECK(!scene.use());
+    CHECK(scene.told() == Told{Notice::Kind::KeyMissing});
     CHECK(scene.running->operate(prop));
+    CHECK(scene.told().empty());
     CHECK(scene.flag(7) == 0);
     CHECK(scene.running->can_operate(prop));
     scene.character.give(key);
     CHECK(scene.use());
+    CHECK(scene.told() == Told{Notice::Kind::KeyUsed});
     CHECK(scene.character.carries(key));
     scene.character.take(key);
     CHECK(!scene.use());
+    CHECK(scene.told().empty());
     CHECK(!scene.use());
 
     SceneWithALock both_ways(SceneSwitches::LockedBothWays, true);
@@ -478,6 +494,7 @@ TEST_CASE("a switch that is disabled leaves the key alone") {
     scene.lock().enabled = false;
     CHECK(!scene.use());
     CHECK(scene.character.carries(key));
+    CHECK(scene.told().empty());
 }
 
 TEST_CASE("a switch uses up one key, gives it back or stays unlocked as its record says") {
@@ -496,6 +513,7 @@ TEST_CASE("a switch uses up one key, gives it back or stays unlocked as its reco
     CHECK(!returning.character.carries(key));
     CHECK(!returning.use());
     CHECK(returning.character.carries(key));
+    CHECK(returning.told() == Told{Notice::Kind::KeyUsed, Notice::Kind::Item});
 
     SceneWithALock staying(SceneSwitches::ConsumesKey | SceneSwitches::StaysUnlocked, true);
     CHECK(staying.use());
@@ -1691,7 +1709,10 @@ TEST_CASE("an event asks for an item of the player who set it off, takes it or s
     runs_for_the_player("swap", {ring, 5});
     CHECK(character.carries(gem));
     CHECK(character.carried.size() == 1);
+    CHECK(scene.running->take_notices().empty());
     runs_for_the_player("swap", {gem, ring});
+    CHECK(scene.running->take_notices() ==
+          std::vector<Notice>{{.kind = Notice::Kind::Item, .item = {.item = ring}}});
     CHECK(!character.carries(gem));
     CHECK(character.carries(ring));
     runs_for_the_player("take", {ring});

@@ -121,8 +121,8 @@ public:
     bool learn_from(data::Character& character, std::size_t place) const;
     // What a new character learns from its kit.
     void learn_the_kit(data::Character& character) const;
-    // What a player's first class teaches it when it gains a level (Steam `004fd460`).
-    void learn_of_the_level(data::Character& character) const;
+    // What a player's first class teaches it when it gains a level (Steam `004fd460`). Returns the items of the spells.
+    std::vector<std::int32_t> learn_of_the_level(data::Character& character) const;
 
     // The number of the skill that the spell scales with.
     int skill_for(const data::Spell& spell) const;

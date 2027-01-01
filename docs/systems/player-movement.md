@@ -437,8 +437,9 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   skin of each [part of the UI](ui.md#which-part-shows-a-role) that has more than one. A change
   shows at once and goes to [`settings.json`](../formats/configuration.md#what-the-code-here-does).
   The keys stay with the player. It is a debug window and no part of the UI.
-- What the player has picked up is named at the upper left for a few seconds. It picks up what
-  lies at its feet, or ahead of it, with the key that uses things.
+- What the player [is told of](inventory.md#what-the-code-here-does), in the texts of the game, is
+  at the upper left for 5 seconds. It picks up what lies at its feet, or ahead of it, with the key
+  that uses things.
 - **The hit points** of the player, at the lower left, and its breath once it has spent some. Once
   it is dead that says so: F9 goes back to the saved game, and F5 saves none. With [the status
   bar](ui.md#the-status-bar) or [the player frame](ui.md#the-player-frame), one of which a game

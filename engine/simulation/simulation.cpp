@@ -13,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <limits>
 #include <numbers>
 #include <utility>
@@ -319,6 +320,16 @@ void Simulation::update(float seconds, double now, const std::optional<Target>& 
         all_doors_sent_ = false;
     }
     move_solids(seconds, now);
+    if (events_ != nullptr) {
+        std::ranges::move(events_->take_notices(), std::back_inserter(notices_));
+    }
+    for (auto& actor : actors_) {
+        if (auto* script = actor.life.script()) {
+            for (const auto item : script->take_given()) {
+                notices_.push_back({.kind = Notice::Kind::Item, .item = {.item = item}});
+            }
+        }
+    }
     store_new_items();
     if (items_ != nullptr) {
         ground_items_.pass_time(seconds,
@@ -984,6 +995,7 @@ void Simulation::rob(Actor& actor) {
         return;
     }
     victim.gold -= gold;
+    notices_.push_back({.kind = Notice::Kind::Stolen, .amount = gold, .thief = actor.creature.kind});
     const auto pile = rules::theft::pile(gold);
     // shortcut: what the thief wears takes none of its ten slots; count it too once a thief that wears much is seen
     // to keep gold that the game has it lose.
@@ -1173,12 +1185,25 @@ void Simulation::end_casts() {
     spell_flights_.clear();
 }
 
+void Simulation::give_experience(data::Character& character, std::int32_t worth) {
+    const auto gained = growth_->earn(character, worth);
+    if (gained <= 0) {
+        return;
+    }
+    const auto told = std::ranges::find(notices_, Notice::Kind::Experience, &Notice::kind);
+    if (told != notices_.end()) {
+        told->amount += gained;
+    } else {
+        notices_.push_back({.kind = Notice::Kind::Experience, .amount = gained});
+    }
+}
+
 void Simulation::reward_kill(Actor& dead) {
     if (!growth_ || !player_ || player_->character == nullptr || summoned(dead) != nullptr) {
         return;
     }
     if (const auto worth = dead.take_worth(); worth > 0) {
-        growth_->earn(*player_->character, worth);
+        give_experience(*player_->character, worth);
     }
 }
 
@@ -1373,7 +1398,7 @@ void Simulation::drop_from_a_container(const SceneEvents::Treasure& treasure) {
              make_of_a_find(item, treasure.level));
     }
     if (growth_ && character != nullptr && found.experience > 0) {
-        growth_->earn(*character, found.experience);
+        give_experience(*character, found.experience);
     }
 }
 
@@ -1457,11 +1482,11 @@ bool Simulation::can_be_picked_up(const GroundItems::Item& item) const {
 }
 
 // 1.5C `0042a810`, Steam `004365b0`.
-std::optional<Simulation::Got> Simulation::pick_up(std::uint32_t id) {
+bool Simulation::pick_up(std::uint32_t id) {
     constexpr std::uint8_t bursts = 102;
     const auto* found = ground_items_.find(id);
     if (found == nullptr || !can_be_picked_up(*found) || !player_ || player_->character == nullptr || player_->dead()) {
-        return std::nullopt;
+        return false;
     }
     auto picked = *ground_items_.take(id);
     const auto& taken = picked.ground_item;
@@ -1499,25 +1524,28 @@ std::optional<Simulation::Got> Simulation::pick_up(std::uint32_t id) {
                                           .burns = true};
             apply_effect(fire, std::nullopt, taken.position, std::nullopt);
         }
-        return std::nullopt;
+        return false;
     }
     if (!picked.carried) {
-        return give_to_the_player(find(taken.item, std::move(picked.make)));
+        give_to_the_player(find(taken.item, std::move(picked.make)));
+        return true;
     }
     picked.carried->item = taken.item;
     picked.carried->amount += rules::added_by_alchemy(items_->item(taken.item), *player_->character,
                                                       combat_rules_ && combat_rules_->is_steam_version(), random_);
-    return give_to_the_player(std::move(*picked.carried));
+    give_to_the_player(std::move(*picked.carried));
+    return true;
 }
 
-std::optional<Simulation::Got> Simulation::take_from(Actor& body, std::size_t which) {
+bool Simulation::take_from(Actor& body, std::size_t which) {
     if (!body.can_be_searched() || which >= body.holds.size() || !player_ || player_->character == nullptr ||
         player_->dead()) {
-        return std::nullopt;
+        return false;
     }
     const auto item = body.holds[which];
     body.holds.erase(body.holds.begin() + static_cast<std::ptrdiff_t>(which));
-    return give_to_the_player(find(item, make_of_a_find(item, rules::loot_level(body.level(), random_))));
+    give_to_the_player(find(item, make_of_a_find(item, rules::loot_level(body.level(), random_))));
+    return true;
 }
 
 data::Character::Carried Simulation::find(std::uint16_t item, std::optional<data::ItemMake> make) {
@@ -1528,36 +1556,39 @@ data::Character::Carried Simulation::find(std::uint16_t item, std::optional<data
             .identified = steam_version};
 }
 
-Simulation::Got Simulation::give_to_the_player(data::Character::Carried given) {
-    const auto& item = items_->item(static_cast<std::size_t>(given.item));
+void Simulation::give_to_the_player(data::Character::Carried given) {
     auto& character = *player_->character;
-    Got got{static_cast<std::uint16_t>(given.item), given.amount, item.category == data::ItemRecord::Gold};
-    if (got.gold) {
-        character.gold += got.amount;
-    } else {
-        given.identified = given.identified || rules::recognises(character, *items_, given.item);
-        character.give(std::move(given));
-        const bool steam_version = !combat_rules_ || combat_rules_->is_steam_version();
-        if (const rules::Inventory inventory(steam_version, *items_); inventory.set_duplicates_aside(character)) {
-            // shortcut: nothing says which one is gone; show string 5006 once the UI has the game's messages.
-            inventory.discard_a_duplicate(character);
-        }
-        got.dropped = !store_new_items();
+    if (items_->item(static_cast<std::size_t>(given.item)).category == data::ItemRecord::Gold) {
+        character.gold += given.amount;
+        notices_.push_back({.kind = Notice::Kind::Gold, .amount = given.amount});
+        return;
     }
-    return got;
+    given.identified = given.identified || rules::recognises(character, *items_, given.item);
+    notices_.push_back({.kind = Notice::Kind::Item, .item = given});
+    character.give(given);
+    const bool steam_version = !combat_rules_ || combat_rules_->is_steam_version();
+    if (const rules::Inventory inventory(steam_version, *items_); inventory.set_duplicates_aside(character)) {
+        const auto is_one_like_it = [&](const auto& each) { return each.duplicate && each.item == given.item; };
+        const auto discarded = inventory.discard_a_duplicate(character);
+        // One that takes the place of another has come to stay (`0044c3c0`).
+        if (discarded && is_one_like_it(*discarded) && std::ranges::none_of(character.carried, is_one_like_it)) {
+            notices_.back().kind = Notice::Kind::Discarded;
+        }
+    }
+    store_new_items();
 }
 
 // Steam `0045ed20` and `0045f010`.
-bool Simulation::store_new_items() {
+void Simulation::store_new_items() {
     if (!combat_rules_ || !player_ || player_->character == nullptr) {
-        return true;
+        return;
     }
     auto& character = *player_->character;
     if (!combat_rules_->is_steam_version()) {
         if (items_ != nullptr) {
             rules::Inventory(false, *items_).set_duplicates_aside(character);
         }
-        return true;
+        return;
     }
     for (std::size_t place = 0; spell_book_ && place < character.carried.size();) {
         const auto& carried = character.carried[place];
@@ -1571,9 +1602,17 @@ bool Simulation::store_new_items() {
         if (ground_items_.changes() == changes) {
             // Without a model it cannot lie on the ground.
             character.carried.push_back(carried);
+            continue;
+        }
+        const auto told = std::find_if(notices_.rbegin(), notices_.rend(), [&](const Notice& notice) {
+            return notice.kind == Notice::Kind::Item && notice.item.item == carried.item;
+        });
+        if (told != notices_.rend()) {
+            told->kind = Notice::Kind::PackFull;
+        } else {
+            notices_.push_back({.kind = Notice::Kind::PackFull, .item = carried});
         }
     }
-    return left_over.empty();
 }
 
 void Simulation::run_events(float seconds, const std::optional<Target>& player) {

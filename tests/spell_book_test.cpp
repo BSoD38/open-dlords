@@ -381,11 +381,12 @@ TEST_CASE("a player of the Steam release learns with the skill of the school and
 
     character.classes[0] = 2;
     character.level = 3;
-    book.learn_of_the_level(character);
+    CHECK(book.learn_of_the_level(character) == std::vector<std::int32_t>{blade_page, freeing_page, reviving_page});
     CHECK(!std::ranges::count(character.carried, learned(later_page)));
     CHECK(std::ranges::count(character.carried, learned(blade_page)) == 1);
     character.level = 4;
-    book.learn_of_the_level(character);
+    CHECK(book.learn_of_the_level(character) == std::vector<std::int32_t>{later_page});
+    CHECK(book.learn_of_the_level(character).empty());
     CHECK(std::ranges::count(character.carried, learned(later_page)) == 1);
     CHECK(std::ranges::count(character.carried, learned(page)) == 1);
     CHECK(!std::ranges::count(character.carried, learned(crystal)));

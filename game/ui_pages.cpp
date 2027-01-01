@@ -949,8 +949,6 @@ void Ui::perform(const HeldItem::Asked& asked, Play& play) {
 void Ui::use_from_the_pack(std::size_t place, Play& play) {
     using data::ItemRecord;
     constexpr std::uint16_t repair_kit = 1;
-    constexpr std::uint32_t learned_string = 5245;
-    constexpr float notice_seconds = 3.5F;
     const auto& character = play.character();
     const auto& carried = character.carried[place];
     if (play.player().dead() || carried.item <= 0 || static_cast<std::size_t>(carried.item) > item_table_->count()) {
@@ -961,11 +959,6 @@ void Ui::use_from_the_pack(std::size_t place, Play& play) {
                          item.category == ItemRecord::Food || item.category == ItemRecord::Light || item.invoke > 0;
     if (rules::school_of(item)) {
         if (play.spell_book().can_learn(character, carried.item)) {
-            auto text = name_of(strings_with_places_, learned_string);
-            if (const auto at = text.find("%s"); at != std::string::npos) {
-                text.replace(at, 2, descriptions_.name(carried));
-            }
-            notices_.push_back({std::move(text), notice_seconds});
             play.learn(place);
         } else {
             sounds_.tried(false);

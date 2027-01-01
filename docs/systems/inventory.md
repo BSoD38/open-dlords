@@ -135,7 +135,8 @@ is marked as a duplicate as it is received (`0044be20`, `0044bdb0`), unless its 
 put on (`004df810`). A click there takes the mark off when no other one of the item is without it.
 
 A player keeps 18 of them. One more takes the place of the one with the lowest `value`, or is lost
-itself when its own is lower still (`0044c3c0`). Either way the game says "%s DISCARDED" (5006).
+itself when its own is lower still (`0044c3c0`). Only then does the game say "%s DISCARDED" (5006,
+`004a9140`): it does not name one that lost its place.
 
 ## Dropping an item
 
@@ -276,6 +277,13 @@ character and an older saved game get their slots in the same way. `Inventory::m
 from slot to slot, and `Play::move_item` has the player do it, for the bags and the equipment
 window.
 
+`Simulation::take_notices` has what the player is to be told of, each an `odl::simulation::Notice`:
+what it received, INVENTORY FULL for what fell beside it, a duplicate that was thrown away, and what
+[switches](scene-logic.md#what-the-code-here-does), [thieves](creature-behaviour.md#stealing) and
+[experience](character-growth.md#what-the-code-here-does) add. `Play::take_notices` adds new levels
+and spells. `text_of` in `game/ui.cpp` gives the line of each from the texts of the game, and
+[the plain window](player-movement.md#the-windows) shows it.
+
 `Simulation::use_item` has the player use an item, and `LevelScene::dress_player` and
 `OverworldScene::dress_player` show what it wears and holds now, and have the player [stand
 anew](creature-animation.md#a-player-that-is-dressed). They keep the models they have loaded. The
@@ -284,7 +292,8 @@ list of what the character carries ([the windows](player-movement.md#the-windows
 
 Not as in the game:
 
-- Nothing tells the player that the pack is full, or that a duplicate was thrown away.
+- The pack of the Collector's Edition is never full. In the game it has 256 places, and what comes
+  then lies beside the player (`0044be20`).
 - The mark goes on whatever gives the item, also on the second of two equal rings that an older saved
   game has on the player, once one of them comes off.
 - No shop identifies or mends anything. So in the Steam release an unidentified item stays so.

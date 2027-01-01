@@ -441,8 +441,9 @@ trap is dealt with as the item is picked up. What a record has rolled is saved w
 segment, as the game saves it: a lock or a trap that waits keeps its effect, stays jammed
 and has gone off as often as before when the player comes back or a game is loaded.
 
-The keys of [the switches](#switches) follow the rules above, for the player character. A switch that lacks its key stays as it is, and so far nothing tells
-the player why: the game shows a line of text. A key that a switch holds is one of
+The keys of [the switches](#switches) follow the rules above, for the player character. A switch
+that lacks its key stays as it is. `SceneEvents::take_notices` tells the player that a key is asked
+for, used or given back, as the game does. A key that a switch holds is one of
 `odl::simulation::GroundItems` that nobody can pick up.
 
 Events that call each other in a circle, which no file has, end after 4,096 instructions.

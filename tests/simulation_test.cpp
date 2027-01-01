@@ -29,6 +29,7 @@ using formats::EventScripts;
 using formats::PropRecord;
 using formats::Vec3;
 using model::Playback;
+using simulation::Notice;
 namespace action = level::creature_action;
 namespace animation = simulation::prop_animation;
 
@@ -641,12 +642,15 @@ TEST_CASE("a thief takes gold of the player character, and holds it as a pile") 
         world.live(1.0F);
     }
     CHECK(character.gold == 0);
+    CHECK(world.simulation->take_notices() ==
+          std::vector<Notice>{{.kind = Notice::Kind::Stolen, .amount = 8, .thief = made.kind}});
     CHECK(thief.holds == std::vector<std::uint16_t>{smallest_pile});
     CHECK(character.hit_points == 10000);
     // It lives on with the pile: it is no body to search.
     world.live(3.0F);
     CHECK(!thief.life.dead());
     CHECK(!thief.can_be_searched());
+    CHECK(world.simulation->take_notices().empty());
 }
 
 TEST_CASE("the attacks with a creature's second weapon do the damage of that weapon") {
@@ -1297,6 +1301,8 @@ TEST_CASE("the attacks of the player hit the creature ahead until it is dead, wh
     CHECK(world.now - armed_from < 1.6);
     CHECK(shown == std::set<int>{108, 125});
     CHECK(character.experience == 140);
+    CHECK(world.simulation->take_notices() ==
+          std::vector<Notice>{{.kind = Notice::Kind::Experience, .amount = 140}});
     // The hit gave 1 to 5 points of experience in the skill of the sword. The fists have no skill.
     REQUIRE(character.skill_experience.size() == 1);
     CHECK(character.skill_experience.at(2) >= 1);
@@ -2225,6 +2231,7 @@ TEST_CASE("a container drops its treasure before it as it opens, where the playe
     CHECK(world.simulation->use(1, world.now));
     CHECK(world.ground_items() == std::vector<std::uint16_t>{world.potion, world.gold});
     CHECK(world.character.experience == 50);
+    CHECK(world.simulation->take_notices() == std::vector<Notice>{{.kind = Notice::Kind::Experience, .amount = 50}});
     for (const auto& item : world.simulation->items().all()) {
         const auto offset = item.ground_item.position - world.chest_at;
         CHECK(item.ground_item.position.y == doctest::Approx(1.5));
@@ -2246,19 +2253,16 @@ TEST_CASE("a container drops its treasure before it as it opens, where the playe
     CHECK(!world.simulation->use(1, world.now));
 
     const auto potion_there = world.simulation->items().all()[0].id;
-    const auto got = world.simulation->pick_up(potion_there);
-    REQUIRE(got);
-    CHECK(got->item == world.potion);
-    CHECK(got->amount == 3);
-    CHECK(!got->gold);
+    CHECK(world.simulation->pick_up(potion_there));
     CHECK(world.character.carried == std::vector<data::Character::Carried>{{world.potion, 3, false}});
     CHECK(!world.simulation->pick_up(potion_there));
-    const auto purse = world.simulation->pick_up(world.simulation->items().all()[0].id);
-    REQUIRE(purse);
-    CHECK(purse->gold);
-    CHECK(purse->amount >= 10);
-    CHECK(world.character.gold == purse->amount);
+    CHECK(world.simulation->pick_up(world.simulation->items().all()[0].id));
+    CHECK(world.character.gold >= 10);
     CHECK(world.character.carried.size() == 1);
+    CHECK(world.simulation->take_notices() ==
+          std::vector<Notice>{{.kind = Notice::Kind::Item, .item = {world.potion, 3, false}},
+                              {.kind = Notice::Kind::Gold, .amount = world.character.gold}});
+    CHECK(world.simulation->take_notices().empty());
     CHECK(world.simulation->state().dropped.empty());
 }
 
@@ -2283,19 +2287,25 @@ TEST_CASE("what the pack of the Steam version has no room for lies beside the pl
     const auto swords = world.simulation->items().all()[1];
     CHECK(length(swords.ground_item.position - world.simulation->player()->movement.feet()) < 520.0F);
     CHECK(swords.seconds_left);
+    using Told = std::vector<std::pair<Notice::Kind, std::int32_t>>;
+    const auto told = [&] {
+        Told kinds;
+        for (const auto& notice : world.simulation->take_notices()) {
+            kinds.emplace_back(notice.kind, notice.item.item);
+        }
+        return kinds;
+    };
+    CHECK(told() == Told{{Notice::Kind::PackFull, world.key}, {Notice::Kind::PackFull, world.sword}});
 
-    auto got = world.simulation->pick_up(swords.id);
-    REQUIRE(got);
-    CHECK(got->dropped);
+    CHECK(world.simulation->pick_up(swords.id));
+    CHECK(told() == Told{{Notice::Kind::PackFull, world.sword}});
     REQUIRE(world.ground_items() == std::vector<std::uint16_t>{world.key, world.sword});
     world.character.carried.pop_back();
     const auto left = world.simulation->state();
     world.begin(true, &left);
-    got = world.simulation->pick_up(world.simulation->items().all()[1].id);
-    REQUIRE(got);
-    CHECK(got->amount == 2);
+    CHECK(world.simulation->pick_up(world.simulation->items().all()[1].id));
     // One of the two fits.
-    CHECK(got->dropped);
+    CHECK(told() == Told{{Notice::Kind::PackFull, world.sword}});
     REQUIRE(world.ground_items() == std::vector<std::uint16_t>{world.key, world.sword});
     CHECK(world.simulation->items().all()[1].carried == data::Character::Carried{.item = world.sword});
 
@@ -2304,6 +2314,54 @@ TEST_CASE("what the pack of the Steam version has no room for lies beside the pl
     world.character.give(world.relic);
     world.live(frame);
     CHECK(world.character.carried.back() == data::Character::Carried{.item = world.relic});
+    CHECK(told().empty());
+}
+
+TEST_CASE("the player is told that a switch asks for a key, takes it, and gives back one that the pack has no room for") {
+    WorldWithTreasure world;
+    world.items.items[world.key - 1U].flags = 0;
+    world.add_switch(1, 7, formats::SceneSwitches::ConsumesKey | formats::SceneSwitches::GivesKeyBack);
+    world.tables.switches.switches.back().key = WorldWithTreasure::key;
+    world.begin(true);
+    world.character.give(world.sword, 119);
+    const std::vector given{world.prop(1)};
+    world.simulation->add_props(given);
+    const auto told_after_a_use = [&] {
+        world.simulation->use(1, world.now);
+        world.live(frame);
+        return world.simulation->take_notices();
+    };
+    const auto of_the_key = [&](Notice::Kind kind) {
+        return std::vector<Notice>{{.kind = kind, .item = {.item = world.key}}};
+    };
+    CHECK(told_after_a_use() == of_the_key(Notice::Kind::KeyMissing));
+    world.character.give(world.key);
+    CHECK(told_after_a_use() == of_the_key(Notice::Kind::KeyUsed));
+    CHECK(!world.character.carries(world.key));
+    world.character.give(world.sword);
+    CHECK(told_after_a_use() == of_the_key(Notice::Kind::PackFull));
+    CHECK(world.ground_items() == std::vector<std::uint16_t>{world.key});
+}
+
+TEST_CASE("the player is told once of what an NPC gives it, or else that the pack is full") {
+    constexpr std::uint8_t gives_an_item = 0x0C;
+    constexpr std::uint8_t waits = 0x21;
+    for (const bool full : {false, true}) {
+        CAPTURE(full);
+        WorldWithTreasure world;
+        world.items.items[world.key - 1U].flags = 0;
+        world.begin(true);
+        world.character.give(world.sword, full ? 120 : 1);
+        world.live(frame);
+        const auto script = ScriptBuilder().then(gives_an_item, {WorldWithTreasure::key}).then(waits, {30000});
+        REQUIRE(world.simulation->add_creature(creature_at(-2000, 0, 1), monster(),
+                                               simulation::NpcScript(script.code, 0), world.actions));
+        world.live(1.0F);
+        CHECK(world.character.carries(world.key) == !full);
+        CHECK(world.ground_items().empty() == !full);
+        const auto kind = full ? Notice::Kind::PackFull : Notice::Kind::Item;
+        CHECK(world.simulation->take_notices() == std::vector<Notice>{{.kind = kind, .item = {.item = world.key}}});
+    }
 }
 
 TEST_CASE("a page that something gives a player of the Steam version goes to its book when it can learn it") {
@@ -2564,9 +2622,8 @@ TEST_CASE("the dead of the Steam Edition keep what they had on them until a play
     body = &world.simulation->actors()[0];
     CHECK(body->holds == had);
     CHECK(!world.simulation->take_from(*body, 4));
-    const auto sword = world.simulation->take_from(*body, 1);
-    REQUIRE(sword);
-    CHECK(sword->item == world.sword);
+    CHECK(world.simulation->take_from(*body, 1));
+    CHECK(world.character.carries(world.sword));
     CHECK(body->holds == std::vector<std::uint16_t>{world.key, world.potion, world.gold});
     while (!body->holds.empty()) {
         REQUIRE(world.simulation->take_from(*body, 0));
@@ -2704,9 +2761,8 @@ TEST_CASE("what the player drops lies beside it, and is the same item when it is
         // The Steam version drops the whole stack.
         REQUIRE(world.simulation->drop_carried(0, 1));
         CHECK(world.character.carried.size() == (steam ? 2 : 3));
-        const auto got = world.simulation->pick_up(world.simulation->items().all()[0].id);
-        REQUIRE(got);
-        CHECK(got->amount == (steam ? 5 : 1));
+        CHECK(world.simulation->pick_up(world.simulation->items().all()[0].id));
+        CHECK(world.simulation->take_notices().back().item.amount == (steam ? 5 : 1));
         CHECK(world.character.carried.size() == 3);
         const auto stack = std::ranges::find(world.character.carried, world.potion, &Carried::item);
         REQUIRE(stack != world.character.carried.end());
@@ -2721,18 +2777,33 @@ TEST_CASE("a second sword that the player finds is set aside, and one too many o
         WorldWithTreasure world;
         world.begin(steam);
         world.character.carried = {{world.sword, 1, false}};
-        const auto find_one = [&] {
-            world.character.carried.push_back({world.sword, 1, false});
+        const auto find_one = [&](std::uint16_t item) {
+            world.character.carried.push_back({item, 1, false});
             REQUIRE(world.simulation->drop_carried(world.character.carried.size() - 1, 1));
-            return world.simulation->pick_up(world.simulation->items().all()[0].id).has_value();
+            REQUIRE(world.simulation->pick_up(world.simulation->items().all()[0].id));
+            const auto told = world.simulation->take_notices();
+            REQUIRE(told.size() == 1);
+            CHECK(told[0].item.item == item);
+            return told[0].kind;
         };
-        REQUIRE(find_one());
+        CHECK(find_one(world.sword) == Notice::Kind::Item);
         REQUIRE(world.character.carried.size() == 2);
         CHECK(world.character.carried[1].duplicate == !steam);
         if (!steam) {
             world.character.carried.resize(19, Carried{.item = world.sword, .duplicate = true});
-            REQUIRE(find_one());
+            CHECK(find_one(world.sword) == Notice::Kind::Item);
             CHECK(world.character.carried.size() == 19);
+
+            // One that is worth less than all that are set aside is lost itself.
+            world.items.items[world.key - 1U].flags = 0;
+            world.items.items[world.sword - 1U].value = 10;
+            world.character.carried.push_back({world.key, 1, false});
+            CHECK(find_one(world.key) == Notice::Kind::Discarded);
+            CHECK(std::ranges::count(world.character.carried, world.key, &Carried::item) == 1);
+            world.items.items[world.key - 1U].value = 20;
+            CHECK(find_one(world.key) == Notice::Kind::Item);
+            CHECK(std::ranges::count(world.character.carried, world.key, &Carried::item) == 2);
+            CHECK(world.character.carried.size() == 20);
         }
     }
 

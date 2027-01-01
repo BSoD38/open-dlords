@@ -483,13 +483,14 @@ void SpellBook::learn_the_kit(Character& character) const {
     }
 }
 
-void SpellBook::learn_of_the_level(Character& character) const {
+std::vector<std::int32_t> SpellBook::learn_of_the_level(Character& character) const {
     // By the first class, from 1: Fighter, Mage, Adept, Rogue.
     constexpr std::array categories{ItemRecord::RuneSpell, ItemRecord::ArcaneSpell, ItemRecord::Crystal,
                                     ItemRecord::NetherSpell};
     const auto first_class = static_cast<std::size_t>(std::max<int>(character.classes.front(), 0));
+    std::vector<std::int32_t> taught;
     if (!steam_version_ || first_class < 1 || first_class > categories.size()) {
-        return;
+        return taught;
     }
     const auto category = categories[first_class - 1];
     for (std::size_t number = 1; number <= items_->count(); ++number) {
@@ -502,11 +503,16 @@ void SpellBook::learn_of_the_level(Character& character) const {
             const auto* own = carried.learned ? record_of(carried) : nullptr;
             return own != nullptr && own->category == category && own->use_parameter == item.use_parameter;
         });
+        if (known) {
+            continue;
+        }
         // A spell that the player has no skill for goes into the pack, again at every level.
-        if (!known && !learn(character, static_cast<std::int32_t>(number))) {
+        if (!learn(character, static_cast<std::int32_t>(number))) {
             character.give(static_cast<std::int32_t>(number));
         }
+        taught.push_back(static_cast<std::int32_t>(number));
     }
+    return taught;
 }
 
 int SpellBook::skill_for(const Spell& spell) const {

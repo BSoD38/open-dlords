@@ -833,8 +833,7 @@ Not as in the game:
   90, where a step of the skull is more than one item.
 - The most of a mixture is what the reagents allow. In the game the recipes that it compares with
   the reagents before it finds theirs can lower it.
-- The keys of the quick slots do nothing on a page, a discarded duplicate is not named, and nothing
-  makes a sound.
+- The keys of the quick slots do nothing on a page, and nothing makes a sound.
 
 `ui::SteamClasses` (`engine/ui/steam_classes.h`) is the class and skill window of a game of Steam,
 unless the settings ask for the plain window. `add` draws it from a plain account of the player

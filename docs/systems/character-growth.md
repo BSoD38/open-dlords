@@ -391,7 +391,9 @@ treasure, with Honor in the Steam release; it works the level out and gives what
 it tells the price of an attribute and of a skill and whether the player may buy it; and it
 gives the skill experience of a melee hit or a missile of the player that does damage. The game
 program works the level out as each original does: in every frame in the Steam release, and when
-the character page opens in the Collector's Edition. That page opens with **C**. It is [the page
+the character page opens in the Collector's Edition. The player [is told
+of](inventory.md#what-the-code-here-does) the experience of each frame, and in the Steam release of
+each new level, its points and the spells that it brings. The page opens with **C**. It is [the page
 of the game](ui-pages.md#the-character-page) in the Collector's Edition. In the Steam release **C**
 opens [the equipment window](ui-pages.md#the-equipment-window), where `odl::rules::BonusPoints` has the
 points that the player puts into its attributes until it closes, and **V** opens [the window of the

@@ -188,8 +188,8 @@ and trade.
 | Keyword | Effect |
 |---|---|
 | `giveitem(item)`, `takeitem(item)` | Gives an item to, or takes one from, the current player character |
-| `givegold(n)` | Gives `n` gold and deducts it from the NPC's own gold, not below zero: an NPC gives what it does not have. A notice names the amount |
-| `takegold(n)` | Takes up to `n` gold, limited by what the NPC has, and adds it to the NPC's. A notice names the amount |
+| `givegold(n)` | Gives `n` gold and deducts it from the NPC's own gold, not below zero: an NPC gives what it does not have. A line of the conversation names the amount (`004c7a60`, Steam `004e3670`) |
+| `takegold(n)` | Takes up to `n` gold, limited by what the NPC has, and adds it to the NPC's. A line of the conversation names the amount |
 | `expbonus(who)(n)` | Awards experience: negative `who` the current player character, 0 every player, positive the current player's group |
 | `setpcdata(who)(field)(v)` | Changes an NPC: field 1 hit points by `v` (0 restores them fully), 2 maximum hit points, 3 raises attribute `v` by 1, 4 lowers attribute `v` by 1, 5 grants heraldry `v`, 6 removes heraldry `v`, 9 raises skill `v` by one level. `who` −2 is the NPC itself, which is how scripts heal their NPC; −4 is the current player character with attribute gains of 5 instead of 1. Scripts only ever change attribute 5 |
 | `setclass(slot)(class)` | Gives the class if the slot is empty or holds that class as a pending quest. Steam also hands out an ability item for classes 1–4 |
@@ -367,7 +367,8 @@ and nothing is kept of them.
   first.
 - `givegold` and `takegold` move gold between the player's sheet and the NPC, which starts
   with the gold of its [record](../formats/data-tables.md#d6npcdat), and `gold` reads
-  either. The notice of the amount is not shown.
+  either. The line that names the amount is not shown, nor are those for an item that is given or
+  taken. The player is told of an item that it gets as of [any other](inventory.md#what-the-code-here-does).
 - `findtarget` with a kind or −1, `mytarget`, `targetrange`, `hpnts`, `pcally` and `isally` see the
   other creatures of the level. An NPC whose script has it target a creature leaves the player alone
   and goes after [that creature](creature-behaviour.md#among-creatures), which it fights once

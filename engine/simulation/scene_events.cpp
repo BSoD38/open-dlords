@@ -605,7 +605,14 @@ bool SceneEvents::operate_switch(SceneObjectId prop, bool forced) {
     const bool is_locked = found->key > 0 && !found->unlocked;
     const bool asks_for_key = is_locked && (!found->on || has(SceneSwitches::LockedBothWays)) &&
                               !(forced && has(SceneSwitches::LockStandsIn));
-    if (!found->enabled || (asks_for_key && !carries_key(*found))) {
+    if (!found->enabled) {
+        return true;
+    }
+    if (asks_for_key && character_ != nullptr) {
+        const auto kind = carries_key(*found) ? Notice::Kind::KeyUsed : Notice::Kind::KeyMissing;
+        notices_.push_back({.kind = kind, .item = {.item = found->key}});
+    }
+    if (asks_for_key && !carries_key(*found)) {
         return true;
     }
     turn(static_cast<std::int32_t>(found - tables_.switches.switches.begin()) + 1, !found->on, false);
@@ -622,6 +629,7 @@ bool SceneEvents::operate_switch(SceneObjectId prop, bool forced) {
                               (has(SceneSwitches::ConsumesKey) || (forced && has(SceneSwitches::LockStandsIn)));
         } else if (has(SceneSwitches::GivesKeyBack) && !forced && character_ != nullptr) {
             character_->give(found->key);
+            notices_.push_back({.kind = Notice::Kind::Item, .item = {.item = found->key}});
         }
     }
     if (auto* trigger = record_of(tables_.triggers.triggers, -std::int32_t{found->target})) {
@@ -856,7 +864,9 @@ void SceneEvents::take_item(Trigger& trigger, const EventScripts::Instruction& i
     // shortcut: the game takes a whole stack; do so once an event takes an item that stacks.
     character_->take(operand_of(trigger, instruction, 0));
     if (instruction.opcode == EventScripts::SwapItem) {
-        character_->give(operand_of(trigger, instruction, 1));
+        const auto given = operand_of(trigger, instruction, 1);
+        character_->give(given);
+        notices_.push_back({.kind = Notice::Kind::Item, .item = {.item = given}});
     }
 }
 
