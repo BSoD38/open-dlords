@@ -41,6 +41,25 @@ A monster whose record has flag `0x40` is spawned but not shown (`0047dff0`). It
 follows its script and can be spoken to. Three records have the flag, and flag `0x20` with it: the NPCs that speak for
 the [talking heads](npc-scripts.md#the-npc-itself) of the overworld.
 
+**The game only leaves such a creature out of the drawing.** The flag clears one byte of the creature's object when
+the object is made (`0047dff0`, Steam `00495510`). In both versions the routine that draws an object is the only one
+that reads this byte of a creature (`0048e030`, Steam `004a5710`); the saved game and the network copy it. Neither the
+body nor what the creature wears is drawn. Everything else happens to the creature as to any other:
+
+| | What the game does with a creature that is not shown |
+|---|---|
+| The use key | Finds it like any NPC, so the player speaks to it (`00494bf0`). The script of The Watcher (86) is one of the ten that need no clear line |
+| The pointer of Steam | Finds it and names it. The routine puts the model of every creature that it tests in its place and its pose, drawn or not (`005306e0`, `005606b0`) |
+| A strike | Meets it like any creature within reach (`00417e90`). [Its script decides](npc-scripts.md#who-is-told-of-an-attack) what comes of that: nothing strikes The Watcher, and the Council of Stones loses no hit points |
+| A creature that looks for a target | Takes it like any NPC, which is only once it is provoked (`00494910`) |
+| The sounds of its animations | Play, because the update of a creature starts them, not the drawing (`00497cc0`). The three records have no voice |
+
+What keeps the three out of the way is their other flag, `0x20`: nothing collides with them, no door waits for them, and
+a missile flies through them (`0050d4f0` called with option 2, Steam `0052ff40`).
+
+The shadow was not read. The game draws what is most likely [the shadow](model-drawing.md#what-this-engine-does-not-do)
+from the routine that draws the model, so a creature that is not shown should have none.
+
 The second option byte becomes the creature's instance number (`00492b60`). The instance number tells apart the
 characters that share one script (`myinstance`) and picks the
 [pose of a statue](creature-behaviour.md#which-creatures-are-active).
@@ -403,6 +422,8 @@ emitters](effects/carried-emitters.md#an-item-that-lies-in-the-world).
   unseen, hides, is dormant or dead, and the action that it starts with. `placed_creatures` does this for the monsters
   of a level. When they are given the tables of the gear, both also say whether the creature is mirrored and what it
   shows of what it wears.
+- A creature that is not shown is [in the simulation like any other](#a-monster), as in the game: the player speaks to
+  it and strikes at it, and the pointer finds it. Only the scenes leave it out, so nothing of it is drawn.
 - `rolled_gear` rolls the items of a record. `attachments_of` is the rule for dressing a creature, including the hair of
   a body type. `texture_swaps_of` is the rule for the texture swaps on a body, and `mirrored` the rule for mirroring.
   The game rolls with its own random numbers. Here the rolls for a monster come from a seed that is made of its creature
@@ -495,6 +516,10 @@ a file that the game ships, and it has the dimensions of the one texture of the 
   few world units of the body's origin, whereas the model of a prop extends below its origin by about as much as the
   hull is offset above the floor ([level.md](../formats/level.md#props)).
 - The fading in of a monster, and on the overworld the fading of both with distance.
+- Whether a spell in flight meets a creature that nothing collides with (flag `0x20`), as the three that are not shown
+  are. The game leaves only bystanders out of that test and tests the triangles of the creature's model (`0050d4f0`
+  called with option 4). Here a flight tests the cylinder that a creature collides with, and such a creature has none.
+  Where the Collector's Edition has the model of a creature that it never draws was not read.
 - What happens to a monster of a level that is placed outside the level, on the terrain of its segment. The code here
   sets every monster of a level down in the level.
 - The creature numbers that the game gives. It keeps counting through the levels of a segment, and on the overworld it
