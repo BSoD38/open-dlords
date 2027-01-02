@@ -23,7 +23,9 @@ the rules, so a loaded game uses the current settings.
 open-dlords "/path/to/the version that is played" "/path/to/the other version"
 ```
 
-The order of the folders says which version is played: the first folder gives the levels, items, monsters, saved games
+You can also choose both folders and the main game on [the start screen](../playing.md#the-start-screen).
+
+On the command line, the order of the folders says which version is played: the first folder gives the levels, items, monsters, saved games
 and characters. The program tells the versions apart by their executables, and refuses two folders of the same version.
 
 The program [imports](../viewer/README.md#data-imported-from-the-game) the other folder as it does the first, into a folder of its own,

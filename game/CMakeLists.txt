@@ -3,6 +3,7 @@ add_library(odl_game
     controls.cpp
     key_rows.cpp
     play.cpp
+    start_screen.cpp
     surrounding_sounds.cpp
     ui.cpp
     ui_action_bar.cpp

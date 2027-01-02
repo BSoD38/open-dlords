@@ -152,6 +152,8 @@ public:
     bool autosave(Play& play);
     // Whether the player has asked to end the program.
     bool quits() const { return quits_; }
+    // Whether the player has asked for the start screen, to choose another main game.
+    bool changes_the_main_game() const { return changes_the_main_game_; }
     // Whether the player types a name into a naming box, which needs the text input of SDL.
     bool types_a_name() const { return menu_.typed || (shows_new_character() && new_character_->typed); }
     // The file of the saved game that the player has chosen since the last call.
@@ -747,6 +749,7 @@ private:
     std::vector<odl::data::SaveSummary> saves_;
     Menu menu_;
     bool quits_ = false;
+    bool changes_the_main_game_ = false;
     std::optional<std::filesystem::path> chosen_save_;
     std::function<void()> before_a_new_game_ = [] {};
     // From `create_character` until the new game begins or a saved one is loaded.

@@ -1,6 +1,7 @@
 #include "audio.h"
 #include "controls.h"
 #include "play.h"
+#include "start_screen.h"
 #include "ui.h"
 
 #include "engine/data/save_files.h"
@@ -14,11 +15,13 @@
 #include "engine/ui/pointer_file.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
 #include <functional>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -35,10 +38,13 @@ namespace {
 constexpr float max_frame_seconds = 0.1F;
 
 struct Options {
+    // Empty when the games are those of the settings or of the start screen.
     std::filesystem::path game_dir;
     // The folder of the other version of the game. May be empty.
     std::filesystem::path other_game_dir;
+    // Without one, the folder among the user's files.
     std::filesystem::path import_dir;
+    bool choose_games = false;
     std::filesystem::path load;
     Start start;
     // Without one, the display of the settings.
@@ -48,12 +54,15 @@ struct Options {
 };
 
 int usage() {
-    std::cerr << "usage: open-dlords <game-dir> [<other-game-dir>] [options]\n\n"
+    std::cerr << "usage: open-dlords [<game-dir> [<other-game-dir>]] [options]\n\n"
                  "Plays the game that is installed in <game-dir>: so far, one player character walks\n"
                  "about on the overworld or in a level, and talks with the characters there. It opens with\n"
                  "a main menu, but for --load and --level, which go straight into play.\n\n"
                  "The game has two versions, the Collector's Edition and Steam's. <other-game-dir> is the\n"
                  "folder of the one that is not played, for the rules that need it.\n\n"
+                 "Without a folder, the first start opens a window to choose the folders and the main game.\n"
+                 "The choice is kept in settings.json.\n\n"
+                 "  --choose-games        Open that window again, to change the choice\n"
                  "  --load <file>         Go on from a saved game: one of this program, or one of the game's\n"
                  "                        own, of which it takes the character that is played, the place, the\n"
                  "                        hour and the state flags.\n"
@@ -144,6 +153,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.start.no_random_encounters = true;
         } else if (arg == "--size") {
             options.size = size_from(value());
+        } else if (arg == "--choose-games") {
+            options.choose_games = true;
         } else if (arg == "--import-dir") {
             options.import_dir = std::filesystem::path(value());
         } else if (arg == "--device") {
@@ -158,14 +169,13 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             (options.game_dir.empty() ? options.game_dir : options.other_game_dir) = std::filesystem::path(arg);
         }
     }
-    if (options.game_dir.empty()) {
+    if (options.choose_games && !options.game_dir.empty()) {
         return std::nullopt;
-    }
-    if (options.import_dir.empty()) {
-        options.import_dir = platform::default_import_dir(assets::Install(options.game_dir, {}).is_steam_version());
     }
     return options;
 }
+
+void report(const std::string& message) { std::cerr << "open-dlords: " << message << '\n'; }
 
 data::Save saved_in(const std::filesystem::path& file, const Game& game) {
     return data::Save::read(formats::read_file(file), game.tables.segments, game.tables.items);
@@ -177,7 +187,7 @@ void or_say_why_not(const Work& work, const std::function<void(const std::except
     try {
         work();
     } catch (const std::exception& error) {
-        std::cerr << "open-dlords: " << error.what() << '\n';
+        report(error.what());
         if (tell) {
             tell(error);
         }
@@ -202,25 +212,84 @@ std::optional<Pointers> read_pointers(const assets::Install& install) {
     return pointers;
 }
 
-int play(const Options& options) {
-    const auto report = [](const std::string& message) { std::cerr << "open-dlords: " << message << '\n'; };
-    Game game(options.game_dir, options.import_dir, report);
-    if (!options.other_game_dir.empty()) {
-        const assets::Install other(options.other_game_dir, report);
-        if (other.is_steam_version() == game.install.is_steam_version()) {
-            throw std::runtime_error("both folders have the same version of the game");
+// What is loaded before the window of the game opens.
+struct LoadedGame {
+    // `import_dir` is for the game in `folder`, and may be empty. So may `other_folder`.
+    LoadedGame(const std::filesystem::path& folder, const std::filesystem::path& other_folder,
+               const std::filesystem::path& import_dir)
+        : game(folder, import_dir.empty() ? default_import_dir_of(folder) : import_dir, report) {
+        if (!other_folder.empty()) {
+            const assets::Install other(other_folder, report);
+            if (other.is_steam_version() == game.install.is_steam_version()) {
+                throw std::runtime_error("both folders have the same version of the game");
+            }
+            game.other_version.emplace(other_folder, default_import_dir_of(other_folder), report);
         }
-        game.other_version.emplace(options.other_game_dir, platform::default_import_dir(other.is_steam_version()),
-                                   report);
+        audio.emplace(game);
+        game.models.load_resident();
     }
-    GameAudio game_audio(game);
-    game.models.load_resident();
-    const platform::Sdl sdl;
-    const auto settings_file = platform::settings_file();
-    const auto read_settings = [&] {
-        return importer::settings_in(settings_file, options.game_dir, game.install.is_steam_version());
-    };
-    auto settings = read_settings();
+
+    static std::filesystem::path default_import_dir_of(const std::filesystem::path& folder) {
+        return platform::default_import_dir(assets::Install(folder, {}).is_steam_version());
+    }
+
+    data::Settings read_settings() const {
+        return importer::settings_in(platform::settings_file(), game.install.directory(),
+                                     game.install.is_steam_version());
+    }
+
+    data::Games games() const {
+        data::Games loaded{.main = game.version(), .folders = {}};
+        const auto main = static_cast<std::size_t>(loaded.main);
+        loaded.folders[main] = std::filesystem::absolute(game.install.directory());
+        if (game.other_version) {
+            loaded.folders[1 - main] = std::filesystem::absolute(game.other_version->install.directory());
+        }
+        return loaded;
+    }
+
+    Game game;
+    std::optional<GameAudio> audio;
+};
+
+void write_settings(const data::Settings& settings) {
+    const auto json = settings.serialize();
+    formats::replace_file(platform::settings_file(), std::as_bytes(std::span(json)));
+}
+
+std::unique_ptr<LoadedGame> load_games(const data::Games& games, const Options& options) {
+    return std::make_unique<LoadedGame>(games.main_folder(), games.other_folder(), options.import_dir);
+}
+
+// Opens the start screen with `games` filled in, and loads what the player chooses. Returns nothing when the player
+// closes it.
+std::unique_ptr<LoadedGame> choose_games(const data::Games& games, const Options& options) {
+    std::unique_ptr<LoadedGame> loaded;
+    show_start_screen(options.device, games, [&](const data::Games& chosen) {
+        loaded = load_games(chosen, options);
+        or_say_why_not([&] {
+            auto settings = loaded->read_settings();
+            settings.games = chosen;
+            write_settings(settings);
+        });
+    });
+    return loaded;
+}
+
+// Loads the games of the settings. Without any that can be played, the player chooses them first.
+std::unique_ptr<LoadedGame> load_saved_games(const Options& options) {
+    data::Games games;
+    if (const auto file = platform::settings_file(); std::filesystem::exists(file)) {
+        games = data::Settings::parse(formats::read_file(file)).games;
+    }
+    return !options.choose_games && can_play(games) ? load_games(games, options) : choose_games(games, options);
+}
+
+// Returns the exit code of the program, or nothing when the player wants to change the main game.
+std::optional<int> play(const Options& options, LoadedGame& loaded) {
+    auto& game = loaded.game;
+    auto& game_audio = *loaded.audio;
+    auto settings = loaded.read_settings();
     game_audio.set_volumes(settings.options);
     const auto size_of = [](const data::Display& display) { return VkExtent2D{display.width, display.height}; };
     const platform::Window window("open-dlords", options.size.value_or(size_of(settings.display)));
@@ -373,8 +442,9 @@ int play(const Options& options) {
         ui.advance(passed, play);
         overlay.begin_frame();
         ui.show(play);
-        running = running && !ui.quits();
-        if (const auto changed = ui.show_settings(settings, window.handle)) {
+        const auto changed = ui.show_settings(settings, window.handle);
+        running = running && !ui.quits() && !ui.changes_the_main_game();
+        if (changed) {
             or_say_why_not([&] {
                 if (changed->display != settings.display) {
                     window.resize(size_of(changed->display), changed->display.fullscreen);
@@ -404,7 +474,7 @@ int play(const Options& options) {
             is_unwritten = false;
             or_say_why_not([&] {
                 // The player may have edited the rest of the file since the start.
-                auto kept = read_settings();
+                auto kept = loaded.read_settings();
                 kept.options = settings.options;
                 kept.display = settings.display;
                 kept.fixes = settings.fixes;
@@ -413,8 +483,7 @@ int play(const Options& options) {
                 if (has_new_keys) {
                     kept.keys = settings.keys;
                 }
-                const auto json = kept.serialize();
-                formats::replace_file(settings_file, std::as_bytes(std::span(json)));
+                write_settings(kept);
             });
         }
         for (const auto number : ui.sounds().take()) {
@@ -464,15 +533,35 @@ int play(const Options& options) {
                   << " times\n";
         return 3;
     }
-    return 0;
+    return ui.changes_the_main_game() ? std::nullopt : std::optional(0);
 }
 
 } // namespace
 
 int main(int argc, char** argv) {
     try {
-        const auto options = parse({argv + 1, argv + argc});
-        return options ? play(*options) : usage();
+        auto options = parse({argv + 1, argv + argc});
+        if (!options) {
+            return usage();
+        }
+        const platform::Sdl sdl;
+        auto loaded = options->game_dir.empty() ? load_saved_games(*options)
+                                                : std::make_unique<LoadedGame>(options->game_dir,
+                                                                               options->other_game_dir,
+                                                                               options->import_dir);
+        while (loaded) {
+            if (const auto exit_code = play(*options, *loaded)) {
+                return *exit_code;
+            }
+            const auto games = loaded->games();
+            loaded.reset();
+            // These are for the game that the program started with.
+            options->import_dir.clear();
+            options->load.clear();
+            options->start.level.reset();
+            loaded = choose_games(games, *options);
+        }
+        return 0;
     } catch (const std::exception& error) {
         std::cerr << "open-dlords: " << error.what() << '\n';
         return 1;

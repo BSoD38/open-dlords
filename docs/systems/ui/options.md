@@ -473,6 +473,7 @@ keys can be changed only in the file:
 
 | Setting | What it is |
 |---|---|
+| `games` | The folders and the main game. A button opens [the start screen](../../playing.md#the-start-screen) to change them, from the main menu only |
 | `display.fullscreen` | A window or the full screen |
 | `fixes` | Six [faults of the original](../../original-faults.md#fixed-with-a-setting) that can be fixed |
 | `rules` | Whose [rules](../rulesets.md) each of six groups follows |

@@ -3,6 +3,7 @@
 #include "engine/data/character.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/image.h"
+#include "engine/formats/io.h"
 #include "engine/formats/text.h"
 
 #include <nlohmann/json.hpp>
@@ -83,7 +84,7 @@ const std::vector<DefaultKeys>& default_keys() {
     return keys;
 }
 
-constexpr std::array<std::string_view, 2> version_names{"collectors", "steam"};
+constexpr std::array<std::string_view, game_version_count> version_names{"collectors", "steam"};
 constexpr std::array<std::string_view, rule_group_count> rule_group_names{"movement", "encounters", "locks", "loot",
                                                                           "conversation", "music"};
 constexpr std::array<std::string_view, 4> skin_names{"plain", "collectors", "steam", "custom"};
@@ -152,6 +153,15 @@ Settings Settings::parse(std::span<const std::byte> json) {
     try {
         const auto file = Json::parse(std::string_view(reinterpret_cast<const char*>(json.data()), json.size()));
         Settings settings;
+        const auto games = file.value("games", Json::object());
+        if (games.contains("main")) {
+            settings.games.main =
+                named<GameVersion>(version_names, games.at("main").get<std::string>(), "version of the game");
+        }
+        for (std::size_t version = 0; version < game_version_count; ++version) {
+            settings.games.folders[version] =
+                formats::path_of(games.value(std::string(version_names[version]), std::string()));
+        }
         settings.options = file.value("options", settings.options);
         settings.display = file.value("display", settings.display);
         const auto [narrowest, widest] = std::minmax({settings.display.width, settings.display.height});
@@ -207,6 +217,10 @@ Settings Settings::parse(std::span<const std::byte> json) {
 
 std::string Settings::serialize() const {
     Json file;
+    file["games"]["main"] = name_of(games.main);
+    for (std::size_t version = 0; version < game_version_count; ++version) {
+        file["games"][std::string(version_names[version])] = formats::text_of(games.folders[version]);
+    }
     file["options"] = options;
     file["display"] = display;
     file["fixes"] = fixes;

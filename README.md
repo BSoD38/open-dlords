@@ -39,8 +39,10 @@ make later builds faster.
 ## Playing
 
 ```sh
-build/dev/game/open-dlords "/path/to/Dungeon Lords"
+build/dev/game/open-dlords
 ```
+
+The first start asks where your copies of the game are, and which version you want to play.
 
 [How to play](docs/playing.md) lists the keys and the options.
 

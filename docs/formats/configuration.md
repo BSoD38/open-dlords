@@ -310,6 +310,11 @@ and `saves`. `odl::data::Settings` reads and writes it:
 
 ```json
 {
+  "games": {
+    "main": "collectors",
+    "collectors": "/path/to/Dungeon Lords",
+    "steam": ""
+  },
   "options": {
     "monster_difficulty": 1,
     "mouse_x_sensitivity": 50,
@@ -345,6 +350,9 @@ and `saves`. `odl::data::Settings` reads and writes it:
 }
 ```
 
+- `games` has the folders that the player chose on [the start screen](../playing.md#the-start-screen). `main` is the
+  version that is played, `collectors` or `steam`. The folder of a version that the player does not have is empty. Folders
+  on the command line are used instead of these.
 - `options` has the options of both tables above, under the names given there. The size of the screen is always a width
   and a height. The engine does not use this size: it is the resolution that the original was played at.
   [The page of the settings](../systems/ui/options.md#what-this-engine-does) changes all the others that the version in

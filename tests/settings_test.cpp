@@ -53,6 +53,7 @@ TEST_CASE("Settings") {
     }
     SUBCASE("come back from their JSON as they were") {
         Settings settings;
+        settings.games = {.main = GameVersion::Steam, .folders = {"", odl::formats::path_of("/games/Épée \"2\"")}};
         settings.options.monster_difficulty = 3;
         settings.options.compass = false;
         settings.options.music_volume = 12;
@@ -94,6 +95,8 @@ TEST_CASE("Settings") {
         CHECK(parsed(R"({"fixes": {}})") == Settings());
         CHECK(parsed(R"({"ui": {}})") == Settings());
         CHECK(parsed(R"({"rules": {}})") == Settings());
+        CHECK(parsed(R"({"games": {"steam": "/steam"}})").games ==
+              odl::data::Games{.main = GameVersion::Collectors, .folders = {"", "/steam"}});
         CHECK(parsed(R"({"rules": {"encounters": "collectors", "conversation": "steam"}})").rules ==
               odl::data::RuleChoice{{RuleGroup::Encounters, GameVersion::Collectors},
                                     {RuleGroup::Conversation, GameVersion::Steam}});
@@ -177,7 +180,10 @@ TEST_CASE("Settings") {
                              "settings: no group of rules is called weather", FormatError);
         CHECK_THROWS_WITH_AS(parsed(R"({"rules": {"loot": "custom"}})"),
                              "settings: no version of the game is called custom", FormatError);
-        for (const std::string json : {"", "{", "[]", "7", R"({"rules": []})", R"({"rules": {"loot": 1}})",
+        CHECK_THROWS_WITH_AS(parsed(R"({"games": {"main": "original"}})"),
+                             "settings: no version of the game is called original", FormatError);
+        for (const std::string json : {"", "{", "[]", "7", R"({"games": 3})", R"({"games": {"steam": 1}})",
+                                       R"({"rules": []})", R"({"rules": {"loot": 1}})",
                                        R"({"keys": []})", R"({"keys": {"jump": "J"}})",
                                        R"({"ui": 3})", R"({"ui": {"skin": 7}})", R"({"ui": {"parts": {"quests": 1}}})",
                                        R"({"options": {"gamma": "bright"}})", R"({"options": 3})",

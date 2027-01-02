@@ -1,9 +1,16 @@
 # How to play
 
-`open-dlords` plays the game that is installed in a folder. It opens with a main menu, where you begin a new game or
+`open-dlords` plays your installed copy of the game. It opens with a main menu, where you begin a new game or
 load one. For now you play one character.
 
 ## Starting the game
+
+```sh
+open-dlords
+```
+
+The first start opens [the start screen](#the-start-screen), where you choose the folders of your games. After that the
+same command goes straight to the main menu. You can also give the folders yourself:
 
 ```sh
 open-dlords "/path/to/Dungeon Lords"
@@ -18,6 +25,7 @@ Steam](systems/ui/README.md#what-this-engine-does) in a game of the Collector's 
 
 | Option | What it does |
 |---|---|
+| `--choose-games` | Opens the start screen again, to change the folders or the main game |
 | `--load <file>` | Continues [a saved game](formats/engine-saves.md), from this program or from the original, without the main menu. `--level` and `--hour` are then ignored |
 | `--level <name>` | Starts in a level, without the main menu, as a ready-made human fighter. The name is that of its file, without `.bsp` |
 | `--hour <0-24>` | Sets the time of day that each new game starts at; 12 if you leave it out |
@@ -28,6 +36,24 @@ Steam](systems/ui/README.md#what-this-engine-does) in a game of the Collector's 
 | `--device <name>` | Which GPU to use, by a part of its name |
 | `--validate` | Checks every Vulkan call with the validation layer |
 | `--frames <n>` | Quits after that many frames |
+
+### The start screen
+
+There is a field for the folder of each version, the Collector's Edition and Steam. Type the path, or press Browse to
+pick the folder. A red line says what is wrong with a folder, for example that it has the other version.
+
+- One version is enough. Leave the other field empty.
+- **Main game** is the version that you play. If you have both, the main game can use parts of the other one, as with two
+  folders on the command line.
+- **Play** loads the main game. If that fails, the screen says why and you can choose again.
+
+Your choice is kept in [`settings.json`](formats/configuration.md#what-this-engine-does) once the game has loaded. The
+screen comes back by itself when a folder is no longer there, for example on a disk that is not connected. Folders on the
+command line are used for that start only, and do not change your choice.
+
+To change the main game later, press **change the main game...** at the top of [the window that Pause or MORE
+opens](#settings). It works from the main menu only, so that you do not lose a game that you are playing. The start
+screen opens with your folders filled in, and Play starts the version that you pick.
 
 ## Keys
 
@@ -75,6 +101,7 @@ brings back the keys that the game comes with.
 Pause opens a window with the settings, while the game goes on. Every change applies at once and is saved in
 `settings.json`:
 
+- [the main game](#the-start-screen), from the main menu only;
 - fullscreen, the resolution and the volumes;
 - how far [the mouse](formats/configuration.md#the-mouse) turns you and whether its directions are reversed. In the
   Collector's Edition also whether it looks up and down at all, and how slowly the

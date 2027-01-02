@@ -2,8 +2,10 @@
 
 #include "engine/formats/configuration.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <optional>
@@ -47,6 +49,20 @@ struct Display {
 };
 
 enum class GameVersion : std::uint8_t { Collectors, Steam };
+inline constexpr std::size_t game_version_count = 2;
+
+// The games that start when the command line names no folder. The player chooses them on the start screen.
+struct Games {
+    // The version that is played. The other one is for the rules and the looks that need it.
+    GameVersion main = GameVersion::Collectors;
+    // By `GameVersion`. Empty for a version that the player does not have.
+    std::array<std::filesystem::path, game_version_count> folders;
+
+    const std::filesystem::path& main_folder() const { return folders[static_cast<std::size_t>(main)]; }
+    const std::filesystem::path& other_folder() const { return folders[1 - static_cast<std::size_t>(main)]; }
+
+    bool operator==(const Games&) const = default;
+};
 
 // A part of the rules that can be of either version, whichever is played: docs/systems/rulesets.md.
 enum class RuleGroup : std::uint8_t { Movement, Encounters, Locks, Loot, Conversation, Music };
@@ -104,6 +120,7 @@ struct Settings {
     // That of the key of a slot of `Character::quick_slots`, counted from 0.
     static std::string quick_slot_action(std::size_t slot) { return "quick_slot_" + std::to_string(slot + 1); }
 
+    Games games;
     formats::GameOptions options;
     Display display;
     Fixes fixes;

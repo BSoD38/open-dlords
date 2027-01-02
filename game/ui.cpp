@@ -890,6 +890,14 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
     ImGui::SetNextWindowPos({ImGui::GetIO().DisplaySize.x - 16.0F, 16.0F}, ImGuiCond_Always, {1.0F, 0.0F});
     ImGui::Begin("Settings (settings.json)", &settings_open_, in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
     ImGui::PushItemWidth(160.0F);
+    ImGui::SeparatorText("main game");
+    ImGui::BeginDisabled(!in_the_menu());
+    changes_the_main_game_ = ImGui::Button("change the main game...");
+    ImGui::EndDisabled();
+    if (!in_the_menu()) {
+        ImGui::SameLine();
+        ImGui::TextUnformatted("from the main menu only");
+    }
     ImGui::SeparatorText("display");
     ImGui::Checkbox("fullscreen", &edited.display.fullscreen);
     choose_resolution(edited.display, window);
