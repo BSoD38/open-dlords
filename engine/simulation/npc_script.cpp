@@ -86,6 +86,7 @@ enum Opcode : std::uint8_t {
     MarkMap = 0x67,
     Run = 0x68,
     SetBit = 0x69,
+    EquipItem = 0x6A,
     Teleport = 0x6B,
     PlayEffect = 0x6C,
     PlaySound = 0x6D,
@@ -528,6 +529,8 @@ std::set<std::size_t> NpcScript::actions() const {
     return actions;
 }
 
+std::vector<std::uint16_t> NpcScript::equipped_items() const { return formats::npc_equipped_items(code_); }
+
 bool NpcScript::step(const NpcInstruction& instruction, const Situation& situation) {
     const auto& operands = instruction.operands;
     const auto operand = [&](std::size_t i) { return value(operands[i], situation); };
@@ -628,6 +631,18 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
     case DropItem:
         if (const auto item = operand(0); item > 0) {
             dropped_.push_back(static_cast<std::uint16_t>(item));
+        }
+        break;
+    // 1.5C `0047ee90`, `0047ef60`; Steam `00499d00`, `00499e80`.
+    case EquipItem:
+        if (const auto item = operand(0); item > 0 && item <= 0xFFFF) {
+            auto& equipped = state_.orders.equipped;
+            const auto worn = std::ranges::find(equipped, item);
+            if (operand(1) == 0 && worn != equipped.end()) {
+                equipped.erase(worn);
+            } else if (operand(1) != 0 && worn == equipped.end()) {
+                equipped.push_back(static_cast<std::uint16_t>(item));
+            }
         }
         break;
     // The NPC gives even what it does not have.

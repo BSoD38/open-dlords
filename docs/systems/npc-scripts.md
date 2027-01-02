@@ -145,6 +145,40 @@ The code of an attack also names [five NPCs](combat/immunities.md) that it treat
 The handler is all that an NPC with `bflag` 2 does about an attack. The handler of the messenger of the opening has him
 say that he means no harm.
 
+## What a script puts on its NPC
+
+A creature has ten places for items, and each item in them is either put on or only carried. `equipitem` with a
+non-zero number puts an item on:
+
+- If the NPC has the item in one of its places, that item is put on. Nothing happens when it is put on already.
+- Otherwise the game makes the item in the first free place, with its charges, and puts it on. Nothing happens when
+  no place is free.
+
+`equipitem` with 0 takes the item off. The NPC keeps it in its place and carries it.
+
+After either, the game dresses the NPC anew from its ten places, in their order, as it does when a creature is made:
+
+- A weapon is in the hand that the [record of the monster](../formats/tables/data-tables.md#monsters-d6monsdat) names
+  for it, and in the right hand when the record does not name it. Of two weapons for one hand, the one in the later
+  place is the weapon that the NPC fights with.
+- A shield counts with its rating.
+- An item that is [shown on its bearer](../formats/tables/item-table.md#flags) is attached: a weapon to the hand, a
+  gem to socket 20.
+- Item 936 is not shown. While an NPC has it on, the game gives its face another texture. Script 50 does that.
+
+When the NPC dies, what is attached to it falls, and so does what it only carries, by the rules for [what the dead
+leave](treasure.md#what-the-dead-leave).
+
+The scripts of the game use it like this:
+
+- Script 102 puts on items 215, the Rod of Divinity, and 305, a shield, as it starts.
+- Script 104 puts on item 77, a weapon, while its NPC has a foe, and takes it off when there is none.
+- Script 42 gives each of four chessmen one of the stones 205, 207, 208 and 211, by its instance. The stone falls when
+  the chessman dies.
+- Other scripts put a weapon on to fight another NPC and take it off afterwards.
+
+Both versions do the same (`0047ee90`, `0047ef60` and `0047e580`; Steam `00499d00`, `00499e80`).
+
 ## Host and clients
 
 Scripts run on one machine. Where an instruction affects what a particular player sees, the interpreter checks whose
@@ -260,7 +294,7 @@ conversation, and is expected for messages and trade.
 | `playanim(n)` | Plays an animation on the NPC |
 | `propanimate(tag)(bsp)(anim)` | Has a prop play one of the [eight actions](prop-animation.md#actions) (`0053c930`, Steam `0056fb50`). The prop is the object `bsp × 100000 + tag`, [as an event names it](../formats/tables/scene-tables.md#values-the-tables-share): `tag` is the number of the prop's record among the objects of its level and `bsp` the slot of that level. A `bsp` of 0 means the terrain's placement with that number in segment 0, and the first level elsewhere. Nothing happens when there is no such prop or it has no model. Scripts ask for 18, 20, 22, 23 and 24, for the talking heads |
 | `playefx(effect)(sound)(spell)`, `playsfx(sound)` | Play an effect or a sound at the NPC. The effect goes from the NPC's feet to three quarters of its height; no script names a spell |
-| `equipitem(item)(n)` | A non-zero `n` equips the item on the NPC, 0 removes it |
+| `equipitem(item)(n)` | A non-zero `n` [puts the item on the NPC](#what-a-script-puts-on-its-npc), and 0 takes it off. Nothing for an item below 1 |
 | `dropitem(item)` | Drops an item on the ground |
 
 ### Instructions that do nothing
@@ -418,6 +452,11 @@ player without a `Character` has none of these, and nothing is kept of them.
   spoken to.
 - `dropitem` puts the item beside the NPC, in the same way as [what the dead drop](treasure.md#what-the-dead-leave).
   Script 46 uses this to drop the five stones that open segment 45, one after the other.
+- `equipitem` puts the item on the NPC and takes it off. What has a model is drawn in its socket, a weapon is the weapon
+  that the NPC strikes with, a weapon that shoots magic is what it shoots with, and a shield counts with its rating.
+  The item falls with the rest when the NPC dies. The models and animations for everything that the script of an NPC
+  can put on are loaded when the NPC is, so that nothing is loaded in play. A [saved game](../formats/engine-saves.md)
+  has what the script has put on.
 - `teleport` puts the NPC elsewhere in the level, and `playefx` shows the effect on it. Bosses move from place to place
   that way, and the [chessmen](event-instructions.md#the-chessmen) come to their board. No NPC goes to another level of
   the segment yet.
@@ -466,6 +505,17 @@ The game shows the lines, the replies and the topics in [a window](../playing.md
 the NPC, and the sound of `playefx` is at the place that its effect goes to (`004caed0`). How far a script has come is
 kept with [what became of its segment](../formats/engine-saves.md#what-became-of-a-segment).
 
+### Not as in the game
+
+- An item that `equipitem` takes off is gone. In the game the NPC still carries it, and it falls when the NPC dies.
+- `equipitem` cannot take off an item that the NPC has from the record of its monster, and a weapon that it puts on is
+  always in the right hand. The weapon in hand is the one that was put on last, not the one in the later place.
+- Item 936 does not change the face of its bearer, so the NPC of script 50 looks the same after it.
+- A shield that a script puts on never wears. A weapon that shoots magic stays what the NPC shoots with after the
+  script has taken it off.
+
+No script of the game shows any of these but the face.
+
 ### What the interpreter does not know yet
 
 The interpreter skips an instruction that it does not know, and a function that it does not know gives 0. The game
@@ -480,7 +530,7 @@ These are left, each with the number of scripts that use it:
 | | Instructions | Functions |
 |---|---|---|
 | The player's classes | `setclass` (13), `questclass` (13) | `qclass` (13), `checkclass` (13), `pclevel` (12, Steam only) |
-| The NPC itself | `collide` (18), `equipitem` (14), `setdir` (3), `suicide` (1) | `incombat` (17) |
+| The NPC itself | `collide` (18), `setdir` (3), `suicide` (1) | `incombat` (17) |
 | Trade | `tradepc` (17) | `actitem` (17), `inventory` (17) |
 
 A test runs every instruction of every script of both versions and holds this list

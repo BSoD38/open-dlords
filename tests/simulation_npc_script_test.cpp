@@ -1125,6 +1125,23 @@ TEST_CASE("an NPC's script has a prop do an action, and names the prop by its re
     CHECK(without_level.action == 18);
 }
 
+TEST_CASE("an NPC's script puts an item on its NPC once, and takes it off again") {
+    constexpr std::uint8_t equips = 0x6A;
+    Running running(ScriptBuilder()
+                        .then(equips, {7, 1})
+                        .then(equips, {9, 2})
+                        .then(equips, {7, 1})
+                        .then(equips, {0, 1})
+                        .then(equips, {-1, 1})
+                        .then(Delay, {1000})
+                        .then(equips, {7, 0})
+                        .then(equips, {8, 0}));
+    CHECK(running.script.equipped_items() == std::vector<std::uint16_t>{7, 9, 8});
+    CHECK(running.after(0.0F).equipped == std::vector<std::uint16_t>{7, 9});
+    CHECK(running.after(1.1F).equipped == std::vector<std::uint16_t>{9});
+    CHECK(running.script.take_unknown_keywords().empty());
+}
+
 TEST_CASE("an NPC's script has it fade until it is unseen, and come back") {
     Running running(ScriptBuilder().then(Fade, {0}).then(Delay, {1000}).then(Fade, {1}));
     CHECK(!running.script.orders().unseen);
@@ -1597,7 +1614,7 @@ RELEASE_TEST_CASE("game data: the scripts of the NPCs use these instructions and
     for (const auto& root : install_dirs<Release>()) {
         // For each keyword, the number of scripts that use it.
         std::map<std::string, std::size_t> expected{
-            {"actitem", 17},    {"checkclass", 13}, {"collide", 18},   {"equipitem", 14},
+            {"actitem", 17},    {"checkclass", 13}, {"collide", 18},   
             {"incombat", 17},  {"inventory", 17},
             {"qclass", 13},    {"questclass", 13}, {"setclass", 13},
             {"setdir", 3},      {"suicide", 1},     {"tradepc", 17},

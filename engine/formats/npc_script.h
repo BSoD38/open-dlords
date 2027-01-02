@@ -46,6 +46,9 @@ inline constexpr std::uint8_t npc_opcode_goto = 0x07;
 // layout is unknown, or when an instruction runs past the end.
 std::vector<NpcInstruction> disassemble_npc_script(std::span<const std::byte> bytecode);
 
+// The numbers of the items that a script can put on its NPC with `equipitem`, each once, in the order of the script.
+std::vector<std::uint16_t> npc_equipped_items(std::span<const NpcInstruction> script);
+
 // Renders one instruction in the style of the original source. Message and
 // keyword operands are shown as quoted text when the lists are given.
 std::string format_npc_instruction(const NpcInstruction& instruction, std::span<const std::string> messages = {},

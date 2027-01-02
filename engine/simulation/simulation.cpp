@@ -635,6 +635,9 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
                 start_find_sound(actor.creature.position);
             }
             run_script_commands(actor, script->take_commands());
+            if (items_ != nullptr) {
+                actor.wear(script->orders().equipped, *items_);
+            }
         }
         launch_spells({&actor});
         if (const auto blood = actor.take_blood()) {

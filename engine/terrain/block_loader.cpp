@@ -284,7 +284,8 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
         const auto gear = inhabitants->attachments
                               ? std::optional(level::GearTables{inhabitants->items, inhabitants->item_models,
                                                                 *inhabitants->attachments,
-                                                                inhabitants->body_textures})
+                                                                inhabitants->body_textures,
+                                                                &inhabitants->script_items})
                               : std::nullopt;
         const auto bone_of = [&](std::size_t body_type, std::string_view bone) -> std::optional<std::size_t> {
             auto names = bones_of_body_types_.find(body_type);

@@ -318,6 +318,21 @@ std::vector<Attachment> attachments_of(const MonsterRecord& record, std::span<co
     return shown;
 }
 
+std::vector<Attachment> script_attachments_of(const MonsterRecord& record, const GearTables& tables) {
+    if (tables.script_items == nullptr) {
+        return {};
+    }
+    const auto items = tables.script_items->find(record.npc);
+    if (items == tables.script_items->end()) {
+        return {};
+    }
+    auto shown = attachments_of(record, items->second, tables);
+    std::erase_if(shown, [&](const Attachment& attachment) {
+        return std::ranges::find(items->second, attachment.item) == items->second.end();
+    });
+    return shown;
+}
+
 std::vector<Attachment> attachments_of_player(std::int32_t body_type, const PlayerOutfit& dress,
                                               const GearTables& tables) {
     constexpr std::uint16_t magic_weapon = 3;

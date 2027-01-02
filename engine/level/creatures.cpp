@@ -4,6 +4,8 @@
 #include "engine/level/props.h"
 #include "engine/model/world_transform.h"
 
+#include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace odl::level {
@@ -65,6 +67,7 @@ std::optional<Creature> spawned(const Spawn& spawn, const formats::RecordTable& 
         creature.ranged_weapon = ranged_weapon_of(kind, worn, gear->items);
         creature.second_weapon = second_weapon_of(kind, worn, gear->items);
         creature.put_away = put_away_of(kind, creature.ranged_weapon, *gear);
+        std::ranges::copy(script_attachments_of(kind, *gear), std::back_inserter(creature.put_away));
         creature.shield = shield_rating(worn, gear->items);
         creature.shield_socket = gear->attachments.rules(kind.body_type).shield;
         creature.gear = attachments_of(kind, worn, *gear);

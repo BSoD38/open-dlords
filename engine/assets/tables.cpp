@@ -1,6 +1,7 @@
 #include "engine/assets/tables.h"
 
 #include "engine/formats/io.h"
+#include "engine/formats/npc_script.h"
 #include "engine/importer/import.h"
 
 #include <concepts>
@@ -10,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace odl::assets {
@@ -77,6 +79,17 @@ Tables Tables::read(const Install& install, const std::filesystem::path& import_
         return sets;
     });
     tables.scripts = parse_if_readable(install, "NPCDATA.PAK", &formats::NpcPak::parse);
+    for (std::size_t number = 1; tables.scripts && number <= tables.scripts->script_capacity(); ++number) {
+        try {
+            auto items =
+                formats::npc_equipped_items(formats::disassemble_npc_script(tables.scripts->bytecode(number)));
+            if (!items.empty()) {
+                tables.script_items.emplace(static_cast<std::uint16_t>(number), std::move(items));
+            }
+        } catch (const std::exception&) {
+            // A script that cannot be read runs nowhere: `npc_script` reports it.
+        }
+    }
     return tables;
 }
 

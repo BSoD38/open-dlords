@@ -87,6 +87,8 @@ struct ScenerySource {
         // The animations that monsters of a body type play besides standing, bound to `model`: the
         // first model of the body type, or of an item that they wear with a skeleton of its own.
         std::function<model::AnimationSet(std::size_t body_type, const model::Model& model)> animations{};
+        // What the scripts of the monsters can put on them.
+        level::ScriptItems script_items{};
     };
     std::optional<Inhabitants> inhabitants{};
     // The animations that the table lists for a model, bound to `model`, the first of its file. Without it the props

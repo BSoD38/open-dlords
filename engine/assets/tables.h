@@ -62,12 +62,14 @@ struct Tables {
     // Of D6MONSND.DAT, from record 1 on.
     std::optional<std::vector<formats::MonsterSoundRecord>> monster_sounds;
     std::optional<formats::NpcPak> scripts;
+    // From `scripts`.
+    level::ScriptItems script_items;
 
     // Fills `import_dir` when it does not hold an import of this game. Throws when the game cannot
     // be imported.
     static Tables read(const Install& install, const std::filesystem::path& import_dir);
 
-    level::GearTables gear() const { return {items, item_models, attachments, body_textures}; }
+    level::GearTables gear() const { return {items, item_models, attachments, body_textures, &script_items}; }
 };
 
 } // namespace odl::assets

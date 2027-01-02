@@ -216,6 +216,8 @@ public:
     void send_to(const std::optional<Destination>& where) { state_.orders.destination = where; }
     // Every action that it may ask for.
     std::set<std::size_t> actions() const;
+    // Every item that it may put on its NPC.
+    std::vector<std::uint16_t> equipped_items() const;
 
     // Saving and restoring.
     const data::ScriptState& state() const { return state_; }

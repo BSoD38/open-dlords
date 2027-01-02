@@ -81,6 +81,9 @@ public:
     void wear_shield(const rules::AttackResult& result);
     // Wears the weapon of this attack, by the rule of `rules::CombatRules::weapon_after`.
     void wear_weapon(const rules::AttackResult& result, const rules::Fighter& target, int armour, bool second);
+    // Has it wear exactly these of the items that its script can put on it, which `equipitem` has put on (1.5C
+    // `0047ee90`, `0047ef60`). The last weapon among them is in its hand, else the weapon of its record.
+    void wear(std::span<const std::uint16_t> equipped, const data::ItemTable& items);
     // Poison takes one hit point, which neither wakes nor staggers it.
     void take_poison_damage();
     void heal(std::int32_t hit_points);
@@ -154,6 +157,7 @@ private:
     void take_ranged_weapon(const rules::CombatRules& combat_rules, const formats::MonsterRecord& kind,
                             const data::ItemTable& items, float strength);
     void take_magic_weapon(const data::ItemRecord& weapon);
+    void take_in_hand(std::uint16_t weapon, const data::ItemTable& items);
     // Draws what it now has in its hands, and nothing else of its weapons (1.5C `00418f80`).
     void hold();
     // Has the attachment of this item drawn or not.
@@ -167,6 +171,9 @@ private:
     float cast_delay_ = 0;
     int magic_weapon_ = 0;
     const data::ItemRecord* weapon_item_ = nullptr;
+    // What its script has put on it, and the weapon of its record.
+    std::vector<std::uint16_t> put_on_;
+    std::uint16_t own_weapon_ = 0;
     std::set<std::uint8_t> numbers_;
     // Its current or last action, and when that action ends, if it does.
     std::size_t action_ = 0;

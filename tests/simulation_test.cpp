@@ -2665,6 +2665,50 @@ struct WorldWithTreasure : World {
 
 } // namespace
 
+TEST_CASE("what its script puts on an NPC is worn, drawn and in its hand, until the script takes it off") {
+    constexpr std::uint8_t delays = 0x21;
+    constexpr std::uint8_t sets_greeting_range = 0x3D;
+    constexpr std::uint8_t equips = 0x6A;
+    WorldWithTreasure world;
+    const std::int32_t sword = world.sword;
+    world.items.items[world.sword - 1U].reach = 700;
+    world.begin(false);
+    auto npc = creature_at(-2000, 0, 1);
+    npc.worn = {world.fist};
+    npc.weapon = world.fist;
+    npc.put_away = {{world.sword, 1, std::uint8_t{3}}};
+    auto kind = monster();
+    kind.speed = 0;
+    kind.chances.strike = 100;
+    const auto script = ScriptBuilder()
+                            .then(sets_greeting_range, {0})
+                            .then(delays, {1000})
+                            .then(equips, {sword, 1})
+                            .then(delays, {1000})
+                            .then(equips, {sword, 0});
+    const auto added = world.simulation->add_creature(npc, kind, simulation::NpcScript(script.code, 0), world.actions,
+                                                      &world.items.item(world.fist));
+    REQUIRE(added);
+    auto& actor = world.simulation->actors()[*added];
+    const std::vector<std::uint16_t> bare{world.fist};
+    world.live(0.5F);
+    CHECK(actor.creature.worn == bare);
+    CHECK(actor.creature.gear.empty());
+    world.live(1.0F);
+    CHECK(actor.creature.worn == std::vector<std::uint16_t>{world.fist, world.sword});
+    CHECK(actor.creature.gear == std::vector<level::Attachment>{{world.sword, 1, std::uint8_t{3}}});
+    CHECK(actor.creature.put_away.empty());
+    CHECK(actor.creature.weapon == world.sword);
+    CHECK(actor.creature.reach == 700.0F);
+    CHECK(actor.weapon_item() == &world.items.item(world.sword));
+    world.live(1.0F);
+    CHECK(actor.creature.worn == bare);
+    CHECK(actor.creature.gear.empty());
+    CHECK(actor.creature.weapon == world.fist);
+    CHECK(actor.weapon_item() == &world.items.item(world.fist));
+    CHECK(world.ground_items().empty());
+}
+
 TEST_CASE("a container drops its treasure before it as it opens, where the player picks it up") {
     WorldWithTreasure world;
     world.add_trap(1, 7);

@@ -84,6 +84,7 @@ std::optional<terrain::ScenerySource> scenery_source(const Install& install, con
                 return reported("body type " + std::to_string(body_type) + " as a monster is dressed",
                                 [&] { return models.load_dressed_body(body_type, swaps); });
             }};
+        source.inhabitants->script_items = tables.script_items;
     }
     return source;
 }

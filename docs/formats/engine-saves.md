@@ -209,13 +209,14 @@ has its `text`, whether it is a remark (`overhead`), and the number of its `mess
 `kind` and a `number`, and a `value` for an attribute, which a file without the key has as 0. `offered` are the
 ready-made topics of the conversation.
 
-An older file does not have these three keys:
+An older file does not have these keys:
 
 | Key | Meaning | Without it |
 |---|---|---|
 | `withheld` | The topics in `offered` that are switched off | None are |
 | `kind` of a line | 0 for a line of the NPC, 1 for a line of the player. The other kinds come from the game: 2 and 3 for an item given and taken, 4 and 5 for gold given and taken, 6 for experience. 7 empties the conversation | 0 |
 | `number` of a line | The number of the item, or the amount | 0 |
+| `equipped` of `orders` | The numbers of the items that the script has [put on its NPC](../systems/npc-scripts.md#what-a-script-puts-on-its-npc), in the order in which it did | None |
 
 ## Rules
 

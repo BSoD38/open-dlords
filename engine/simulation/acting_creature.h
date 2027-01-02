@@ -136,6 +136,12 @@ public:
                    std::optional<NpcScript> script = std::nullopt);
     void set_radius(float radius) { walk_.radius = radius; }
     void set_melee_attack(const MeleeAttack& attack) { melee_attack_ = attack; }
+    const std::optional<MeleeAttack>& melee_attack() const { return melee_attack_; }
+    // The reach of the melee weapon in its hand, in world units.
+    void set_melee_reach(float reach) {
+        melee_reach_ = reach;
+        reach_ = ranged_in_hand_ ? reach_ : reach;
+    }
     // Gives it a ranged weapon, which it takes in its hand for a target that it can shoot and cannot strike (1.5C
     // `00419360`, Steam `0041f6c0`).
     void set_ranged_attack(const RangedAttack& attack) { ranged_attack_ = attack; }

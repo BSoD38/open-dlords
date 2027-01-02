@@ -80,6 +80,8 @@ struct ScriptState {
         // shortcut: the NPC vanishes and reappears instantly; fade it over time once the renderer can blend the meshes
         // of creatures.
         bool unseen = false;
+        // The items that the script has put on the NPC, in the order in which it did.
+        std::vector<std::uint16_t> equipped;
 
         bool operator==(const Orders&) const = default;
     };

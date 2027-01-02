@@ -107,9 +107,9 @@ Collector's Edition. The healing is [`setpcdata`](../npc-scripts.md#what-this-en
 Not as in the game:
 
 - A weapon that is made against the type of its target gets nothing for it. Only the two items above do.
-- Volgar of the last scene never has the Rod in his hand, and he does not die, because the script instructions
-  `equipitem` and `suicide` [are not built](../npc-scripts.md#what-the-interpreter-does-not-know-yet). By his script,
-  Shaduroth drops his protection all the same, as it does not wait for the death. The last scene was not tried in play.
+- Volgar of the last scene does not die, because the script instruction `suicide` [is not
+  built](../npc-scripts.md#what-the-interpreter-does-not-know-yet). By his script, Shaduroth drops his protection all
+  the same, as it does not wait for the death. The last scene was not tried in play.
 - The effect that the Rod shows in Volgar's hand is not launched.
 
 ## Where it is in the code of the games

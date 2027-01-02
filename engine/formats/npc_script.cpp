@@ -2,6 +2,7 @@
 
 #include "engine/formats/byte_reader.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 
@@ -269,6 +270,21 @@ std::string_view npc_opcode_name(std::uint8_t opcode) {
 
 std::string_view npc_function_name(std::uint8_t function) {
     return function < functions.size() ? functions[function].name : std::string_view{};
+}
+
+std::vector<std::uint16_t> npc_equipped_items(std::span<const NpcInstruction> script) {
+    constexpr std::uint8_t equip_item = 0x6A;
+    std::vector<std::uint16_t> items;
+    for (const auto& instruction : script) {
+        if (instruction.opcode != equip_item || instruction.operands.empty()) {
+            continue;
+        }
+        const auto item = instruction.operands[0].value;
+        if (item > 0 && item <= 0xFFFF && std::ranges::find(items, item) == items.end()) {
+            items.push_back(static_cast<std::uint16_t>(item));
+        }
+    }
+    return items;
 }
 
 std::vector<NpcInstruction> disassemble_npc_script(std::span<const std::byte> bytecode) {

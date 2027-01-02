@@ -62,6 +62,7 @@ bool acts(const level::Creature& creature) { return !creature.dead; }
 Actor::Actor(const level::Creature& which, const formats::MonsterRecord& kind, std::optional<NpcScript> script,
              const data::ActionTable& actions)
     : creature(which), life(creature, kind, 0.0F, script), actions_(&actions), animations_(&no_animations), kind_(kind),
+      own_weapon_(which.weapon),
       numbers_(animations_of(creature, (kind.flags & formats::MonsterRecord::LandsAndFlies) != 0, script, actions)),
       action_(which.action), random_(which.number) {
     creature.position = life.position();
@@ -100,6 +101,27 @@ void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRe
     if (spells != nullptr) {
         learn_to_cast(combat_rules, *spells, strength);
     }
+    // What its script can put on it. Its animations for them are among those that it starts with.
+    std::vector<std::uint16_t> script_weapons;
+    std::set<std::size_t> script_actions;
+    const auto* script = life.script();
+    for (const auto number : script != nullptr ? script->equipped_items() : std::vector<std::uint16_t>{}) {
+        if (number > items.count()) {
+            continue;
+        }
+        const auto& item = items.item(number);
+        if (item.category == data::ItemRecord::Shield) {
+            script_actions.insert(level::creature_action::guard);
+        } else if (item.category != data::ItemRecord::Weapon) {
+            continue;
+        } else if (item.kind == melee) {
+            script_weapons.push_back(number);
+        } else if (const auto cast = rules::weapon_cast(item.charge_type, {.body_type = creature.body_type});
+                   item.kind == shoots_magic && cast && cast->action) {
+            script_actions.insert(*cast->action);
+        }
+    }
+    numbers_.merge(simulation::animations_of(script_actions, creature.body_type, *actions_));
     if (kind.chances.strike <= 0) {
         return;
     }
@@ -138,6 +160,15 @@ void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRe
         with_second.claws = second->claws;
         with_second.bites = second->bites;
         variants.push_back(with_second);
+    }
+    for (const auto number : script_weapons) {
+        const auto& item = items.item(number);
+        auto with_other = who;
+        with_other.weapon = number;
+        with_other.stance = item.stance;
+        with_other.claws = item.has(data::ItemRecord::Claw);
+        with_other.bites = item.has(data::ItemRecord::Bite);
+        variants.push_back(with_other);
     }
     std::set<std::size_t> shown{level::creature_action::step_right, level::creature_action::step_left};
     if (kind.chances.steal > 0) {
@@ -232,6 +263,80 @@ void Actor::show(std::uint16_t item, bool shown) {
     (shown ? creature.gear : creature.put_away).push_back(*which);
     from.erase(which);
     moved = true;
+}
+
+// 1.5C `0047ee90`, `0047ef60`, `0047e580`; Steam `00499d00`, `00499e80`.
+// shortcut: an item that the script takes off is gone, where the game keeps it carried and drops it at death; an item
+// of the record's own gear is never taken off; a shield that a script puts on never wears; and the weapon in hand is
+// the one put on last, where the game takes that of the highest slot. No script of the game shows the difference: keep
+// the ten slots of the game once one does.
+void Actor::wear(std::span<const std::uint16_t> equipped, const data::ItemTable& items) {
+    if (life.dead() || (equipped.empty() && put_on_.empty())) {
+        return;
+    }
+    const auto has = [](std::span<const std::uint16_t> list, std::uint16_t item) {
+        return std::ranges::find(list, item) != list.end();
+    };
+    const auto own_count = creature.worn.size() - put_on_.size();
+    std::vector<std::uint16_t> wanted;
+    for (const auto item : equipped) {
+        const bool is_of_record = !has(put_on_, item) && has(creature.worn, item);
+        if (item <= items.count() && !is_of_record && own_count + wanted.size() < level::max_worn) {
+            wanted.push_back(item);
+        }
+    }
+    if (wanted == put_on_) {
+        return;
+    }
+    for (const auto item : put_on_) {
+        if (!has(wanted, item)) {
+            std::erase(creature.worn, item);
+            show(item, false);
+        }
+    }
+    for (const auto item : wanted) {
+        if (!has(put_on_, item)) {
+            creature.worn.push_back(item);
+            show(item, true);
+        }
+    }
+    put_on_ = std::move(wanted);
+    creature.shield = fighter_.shield = level::shield_rating(creature.worn, items);
+    life.set_shield_chance(creature.shield > 0 ? kind_.chances.raise_shield : 0);
+    const auto held = std::find_if(put_on_.rbegin(), put_on_.rend(), [&](std::uint16_t item) {
+        return items.item(item).category == data::ItemRecord::Weapon;
+    });
+    take_in_hand(held != put_on_.rend() ? *held : own_weapon_, items);
+    moved = true;
+}
+
+// shortcut: a weapon that shoots magic stays what it shoots with once it has been in its hand, and one whose record
+// gives it no melee weapon does not strike with one of its script; no script of the game does either.
+void Actor::take_in_hand(std::uint16_t number, const data::ItemTable& items) {
+    constexpr std::uint16_t melee = 0;
+    if (number == creature.weapon) {
+        return;
+    }
+    creature.weapon = number;
+    if (number == 0 || number > items.count()) {
+        return;
+    }
+    const auto& weapon = items.item(number);
+    if (weapon.kind == shoots_magic) {
+        take_magic_weapon(weapon);
+    } else if (const auto& attack = life.melee_attack(); weapon.kind == melee && attack) {
+        weapon_item_ = &weapon;
+        weapon_ = rules_.weapon(weapon);
+        weapon_condition_.reset();
+        creature.reach = static_cast<float>(weapon.reach);
+        life.set_melee_reach(creature.reach);
+        auto with = *attack;
+        with.who.weapon = number;
+        with.who.stance = weapon.stance;
+        with.who.claws = weapon.has(data::ItemRecord::Claw);
+        with.who.bites = weapon.has(data::ItemRecord::Bite);
+        life.set_melee_attack(with);
+    }
 }
 
 void Actor::hold() {

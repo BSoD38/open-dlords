@@ -3181,6 +3181,14 @@ RELEASE_TEST_CASE("game data: in the play scene the horn that is blown beside th
             REQUIRE(flown != launched.end());
             return flown->creature;
         };
+        const auto npc = [&](std::int32_t script) {
+            const auto actors = std::as_const(*play).simulation().actors();
+            const auto found = std::ranges::find_if(actors, [&](const simulation::Actor& actor) {
+                return actor.life.script() != nullptr && actor.life.script()->number() == script;
+            });
+            REQUIRE(found != actors.end());
+            return &*found;
+        };
         CHECK(play->flags().get(0, called) == 0);
         const auto target_number = blow();
         CHECK(play->flags().get(0, called) == 1);
@@ -3194,6 +3202,15 @@ RELEASE_TEST_CASE("game data: in the play scene the horn that is blown beside th
 
         CHECK(!blow());
         CHECK(!play->player().can_use_items());
+
+        // Between the two of the last scene, where the script of NPC 102 has put the Rod of Divinity in his hand.
+        constexpr std::uint16_t rod = 215;
+        save.players.front().position = {101888.0F, 1400.0F, 661504.0F};
+        play->load(save);
+        play->advance(frame, {});
+        const auto& bearer = npc(102)->creature;
+        CHECK(bearer.weapon == rod);
+        CHECK(std::ranges::find(bearer.gear, rod, &level::Attachment::item) != bearer.gear.end());
     }
 }
 

@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <span>
 #include <vector>
@@ -51,12 +52,17 @@ struct Attachment {
     bool operator==(const Attachment&) const = default;
 };
 
+// For each NPC number, the items that its script can put on its NPC: `formats::npc_equipped_items`.
+using ScriptItems = std::map<std::uint16_t, std::vector<std::uint16_t>>;
+
 // The game's data tables on what creatures wear.
 struct GearTables {
     const data::ItemTable& items;
     const data::ItemModelTable& models;
     const data::AttachmentTable& attachments;
     const data::BodyTextureTable& textures;
+    // Null when no script puts anything on.
+    const ScriptItems* script_items = nullptr;
 };
 
 // Returns a number from 0 to 99.
@@ -99,6 +105,10 @@ std::vector<Attachment> attachments_of(const formats::MonsterRecord& record, std
 // (1.5C `00418f80`, `0042c1e0`, `0042c620`). They are drawn once the monster has them in its hands.
 std::vector<Attachment> put_away_of(const formats::MonsterRecord& record, std::uint16_t ranged_weapon,
                                     const GearTables& tables);
+
+// The attachments for the items that its script can put on a monster (1.5C `0047ee90`): those of `attachments_of` for
+// these items. They are drawn once the script has put the item on.
+std::vector<Attachment> script_attachments_of(const formats::MonsterRecord& record, const GearTables& tables);
 
 // Whether the game dresses monsters of this body type like player characters: their armour is texture swaps on the
 // body, and they have hair of their own.
