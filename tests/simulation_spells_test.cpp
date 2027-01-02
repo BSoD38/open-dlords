@@ -554,6 +554,23 @@ TEST_CASE("an attack and a cast stop the natural healing of the Steam version fo
     }
 }
 
+TEST_CASE("the rules of natural healing change during play, and nothing saved up by the old ones is left") {
+    Battle battle;
+    battle.character.attributes[data::Vitality] = 40;
+    battle.character.hit_points = rules::CombatRules(false).max_hit_points(battle.character);
+    battle.live(3.0F);
+    CHECK(battle.simulation->player()->healing_clock > 2.0F);
+    battle.character.hit_points = 10;
+    battle.simulation->set_rulesets({.steam_healing = true});
+    CHECK(battle.simulation->player()->healing_clock == 0.0F);
+    battle.live(1.0F);
+    const auto left = battle.character.hit_points;
+    CHECK(left > 10);
+    battle.simulation->set_rulesets({});
+    battle.live(3.0F);
+    CHECK(battle.character.hit_points == left);
+}
+
 TEST_CASE("the natural healing of the Steam version goes on through drowning and burning, unless damage stops it") {
     for (const bool damage_stops_healing : {false, true}) {
         CAPTURE(damage_stops_healing);

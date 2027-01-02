@@ -226,6 +226,8 @@ public:
     // Whether falls and breath go by the rules of Steam. Until this is called they go by the version of the
     // constructor, whose skill numbers the character has in any case.
     void survive_as_in(bool steam_version) { steam_survival_ = steam_version; }
+    // The same for natural healing.
+    void heal_as_in(bool steam_version) { steam_healing_ = steam_version; }
     // What the difficulty multiplies a creature by before anything is drawn or added.
     float difficulty() const { return difficulty_; }
     Skills skills() const { return steam_version_ ? Skills{46, 25, 17, 43, 32} : Skills{1, 34, 11, 22, 18}; }
@@ -294,7 +296,8 @@ public:
     std::int32_t max_mana(const data::Character& character) const;
     // The hit points that a player gets back by itself in the next `seconds` (1.5C `0043d920`, Steam `00447db0`).
     // `clock` has the seconds that count towards the next point. `interrupted` is whether the player fights or casts,
-    // which stops it in the Steam release alone.
+    // which stops it by the rules of Steam alone. Gear does what it does in its own version by either rules: it gives
+    // a point every so many seconds in the Collector's Edition, and multiplies the healing in Steam.
     std::int32_t natural_healing(const data::Character& character, const data::ItemTable& items, float seconds,
                                  bool interrupted, float& clock) const;
     // How long a player can hold its breath, in seconds (1.5C `004d7380`, Steam `004f31a0`).
@@ -387,6 +390,7 @@ private:
 
     bool steam_version_;
     bool steam_survival_ = steam_version_;
+    bool steam_healing_ = steam_version_;
     float difficulty_;
 };
 

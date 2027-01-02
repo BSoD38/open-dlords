@@ -261,6 +261,7 @@ void Play::set_up(simulation::Simulation& simulation) {
     simulation.set_blocked_doors_try_again(blocked_doors_try_again_);
     simulation.set_rulesets({.steam_movement = goes_by_steam(data::RuleGroup::Movement),
                              .steam_survival = goes_by_steam(data::RuleGroup::Survival),
+                             .steam_healing = goes_by_steam(data::RuleGroup::Healing),
                              .steam_locks = goes_by_steam(data::RuleGroup::Locks),
                              .steam_loot = goes_by_steam(data::RuleGroup::Loot)});
     const bool steam_encounters = goes_by_steam(data::RuleGroup::Encounters);

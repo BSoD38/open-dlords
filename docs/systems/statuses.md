@@ -438,11 +438,13 @@ player sets for [the group `survival`](rulesets.md) (`rules::CombatRules::max_br
 
 Not as in the game: items 9998 and 9999, which lengthen the breath, add nothing, and creatures do not drown.
 
-**Healing.** [Healing by itself](#healing-by-itself) works by the rules of each version
-(`rules::CombatRules::natural_healing`, `Simulation::heal_the_player_naturally`). The fix `damage_stops_healing` of
+**Healing.** [Healing by itself](#healing-by-itself) works by the rules of the version that the player sets for [the
+group `healing`](rulesets.md) (`rules::CombatRules::natural_healing`, `Simulation::heal_the_player_naturally`). Another
+version's rules start with an empty healing clock. The fix `damage_stops_healing` of
 [`settings.json`](../formats/configuration.md#what-this-engine-does) makes any damage except poison stop the healing
-for 5 seconds in Steam, as an attack does. The fix is off unless the player turns it on, and changes nothing in the
-Collector's Edition. Not as in the game: another level of the same segment empties the healing clock too.
+for 5 seconds under the rules of Steam, as an attack does. The fix is off unless the player turns it on, and changes
+nothing under the rules of the Collector's Edition. Not as in the game: another level of the same segment empties the
+healing clock too.
 
 **Falls.** [What a fall costs a player](#falls) works by the rules of the version that the player sets for [the group
 `survival`](rulesets.md) (`rules::CombatRules::fall_damage`, `PlayerCharacter::land_after`).

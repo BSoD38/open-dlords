@@ -892,6 +892,24 @@ TEST_CASE("a player heals by itself by its Vitality, and in the Steam release by
         character.hit_points = rules.max_hit_points(character) - 1;
         CHECK(healed(rules, 100, 0.03125F) == 1);
     }
+    SUBCASE("by the rules of the other version, with gear that does what it does in its own") {
+        odl::rules::CombatRules collectors_by_steam(false);
+        collectors_by_steam.heal_as_in(true);
+        CHECK(healed(collectors_by_steam, 100, 0.03125F) == 14);
+        CHECK(healed(collectors_by_steam, 100, 0.03125F, true) == 0);
+        // A point every half second besides makes 7 points a second, and one every fifth step.
+        wear_a_ring(0.5F);
+        CHECK(healed(collectors_by_steam, 100, 0.03125F) == 20);
+
+        odl::rules::CombatRules steam_by_collectors(true);
+        steam_by_collectors.heal_as_in(false);
+        character.carried.clear();
+        character.hit_points = 1;
+        clock = 0.0F;
+        CHECK(healed(steam_by_collectors, 80, 1.0F, true) == 10);
+        wear_a_ring(2.0F);
+        CHECK(healed(steam_by_collectors, 80, 1.0F) == 20);
+    }
     SUBCASE("below one point a second the Steam release gives more than that, after the first") {
         const odl::rules::CombatRules rules(true);
         character.level = 1;

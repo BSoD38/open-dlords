@@ -302,6 +302,9 @@ void Simulation::set_player(PlayerCharacter player) {
 }
 
 void Simulation::set_rulesets(const Rulesets& rulesets) {
+    if (player_ && rulesets.steam_healing != rulesets_.steam_healing) {
+        player_->healing_clock = 0.0F;
+    }
     rulesets_ = rulesets;
     // `move_as_in` sets the pitch anew.
     if (player_ && player_->movement.is_steam_version() != rulesets_.steam_movement) {
@@ -309,6 +312,7 @@ void Simulation::set_rulesets(const Rulesets& rulesets) {
     }
     if (combat_rules_) {
         combat_rules_->survive_as_in(rulesets_.steam_survival);
+        combat_rules_->heal_as_in(rulesets_.steam_healing);
     }
     for (auto& actor : actors_) {
         actor.leave_loot_as_in(rulesets_.steam_loot);

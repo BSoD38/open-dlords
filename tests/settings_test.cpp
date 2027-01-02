@@ -64,7 +64,8 @@ TEST_CASE("Settings") {
         settings.fixes.goblin_mage_footsteps = true;
         settings.fixes.attacks_break_props = true;
         settings.rules = {{RuleGroup::Movement, GameVersion::Steam}, {RuleGroup::Loot, GameVersion::Collectors},
-                          {RuleGroup::Music, GameVersion::Steam}, {RuleGroup::Survival, GameVersion::Steam}};
+                          {RuleGroup::Music, GameVersion::Steam}, {RuleGroup::Survival, GameVersion::Steam},
+                          {RuleGroup::Healing, GameVersion::Collectors}};
         settings.ui.skin = UiSkin::Steam;
         settings.ui.parts = {{UiRole::Vitals, UiSkin::Collectors},
                              {UiRole::SavedGames, UiSkin::Plain},

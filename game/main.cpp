@@ -104,9 +104,10 @@ int usage() {
                  "attack does. goblin_mage_footsteps gives the goblin mage the footsteps that it lacks.\n"
                  "attacks_break_props has every melee hit that meets no creature break the crate or the\n"
                  "barrel in front.\n\n"
-                 "Its rules can each be those of either version, collectors or steam: movement,\n"
-                 "encounters, locks, loot and music. The encounters of the Collector's Edition in a game of\n"
-                 "Steam need the folders of both, and so does Steam's music in the Collector's Edition.\n\n"
+                 "Its rules can each be those of either version, collectors or steam: movement, survival,\n"
+                 "healing, encounters, locks, loot, conversation and music. The encounters of the\n"
+                 "Collector's Edition in a game of Steam need the folders of both, and so does Steam's\n"
+                 "music in the Collector's Edition.\n\n"
                  "Pause opens a window that changes the volumes, the fixes, the rules, the resolution,\n"
                  "fullscreen and the skins of the UI while you play, and writes them to the file.\n";
     return 2;

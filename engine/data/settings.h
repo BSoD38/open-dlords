@@ -68,8 +68,8 @@ struct Games {
 };
 
 // A part of the rules that can be of either version, whichever is played: docs/systems/rulesets.md.
-enum class RuleGroup : std::uint8_t { Movement, Survival, Encounters, Locks, Loot, Conversation, Music };
-inline constexpr std::size_t rule_group_count = 7;
+enum class RuleGroup : std::uint8_t { Movement, Survival, Healing, Encounters, Locks, Loot, Conversation, Music };
+inline constexpr std::size_t rule_group_count = 8;
 
 // The version whose rules the player asks for. A group that is left out goes by the rules of the version in play.
 using RuleChoice = std::map<RuleGroup, GameVersion>;

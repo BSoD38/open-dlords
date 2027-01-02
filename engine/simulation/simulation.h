@@ -148,6 +148,7 @@ public:
         bool steam_movement = false;
         // Falls and breath.
         bool steam_survival = false;
+        bool steam_healing = false;
         bool steam_locks = false;
         // What the dead leave.
         bool steam_loot = false;
@@ -160,7 +161,7 @@ public:
     void set_combat_rules(const rules::CombatRules& rules, const data::ItemTable& items) {
         combat_rules_ = rules;
         const bool steam = rules.is_steam_version();
-        rulesets_ = {steam, steam, steam, steam};
+        rulesets_ = {steam, steam, steam, steam, steam};
         items_ = &items;
         spell_flights_ = SpellFlights(rules.is_steam_version());
     }

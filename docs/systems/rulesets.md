@@ -1,7 +1,7 @@
 # Mixing the rules of both versions
 
 The Collector's Edition and Steam have different rules. A game uses the rules of the version that is played, but the
-player can take seven groups of rules from the other version. The groups are under `rules` in
+player can take eight groups of rules from the other version. The groups are under `rules` in
 [`settings.json`](../formats/configuration.md#what-this-engine-does), and the window that Pause opens has a list for
 each group.
 
@@ -9,6 +9,7 @@ each group.
 |---|---|---|
 | `movement` | [The speeds, the jumps, the rolls, the swimming and the way the keys turn the player](player-movement.md#the-steam-version) | Nothing |
 | `survival` | [What a fall costs](statuses.md#falls), and [how long the player can hold the breath](statuses.md#under-water) | Nothing |
+| `healing` | [The hit points that a player gets back by itself](statuses.md#healing-by-itself), and what stops that | Nothing |
 | `encounters` | [How many creatures a random encounter brings, how strong they are and of which monsters](random-encounters.md#the-steam-version) | Its folder, for the rules of the Collector's Edition in a game of Steam |
 | `locks` | [The attempt at a lock or a trap, the button BASH, and what an attempt comes to](scene-logic.md#the-steam-version) | Nothing |
 | `loot` | [What the dead leave, on the ground or on the body, and how long the body lies there](treasure.md#what-the-dead-leave) | Nothing |
@@ -49,7 +50,10 @@ the encounter tables cannot simply be exchanged:
   Edition has no Bash. So under the rules of Steam, its character forces a lock like a character without the skill: with
   10 % at level 1 and 5 % from level 2 on. Both versions have Athletics, so a character keeps its level in that skill
   under either rules of `movement` and `survival`.
-- [Healing by itself](statuses.md#healing-by-itself) belongs to the rules of the fight, not to `survival`.
+- Gear that helps the healing does what it does in its own version, under either rules of `healing`. An item of the
+  Collector's Edition gives one hit point every so many seconds. An item of Steam multiplies the healing.
+- The number of hit points does not change with `healing`. At level 1 with a Vitality of 20, Steam's rules give back
+  about 2 hit points a second, and those of the Collector's Edition 1 every 9 seconds.
 - [How a find is made](treasure.md#quality-and-bonuses-of-found-items) belongs to the items of the version in play. The items of the
   Collector's Edition have no quality to roll.
 
@@ -62,7 +66,7 @@ the Collector's Edition. A character would have to be converted, or keep the rul
 
 `odl::data::RuleChoice` is what the player asks for. `rules_of` (`game/rulesets.h`) says which version a group follows,
 and `can_go_by` whether it can. `Play::set_rules` passes the result to every scene that is loaded:
-`Simulation::set_rulesets` for the movement, the falls and the breath, the locks and the loot, and
+`Simulation::set_rulesets` for the movement, the falls and the breath, the healing, the locks and the loot, and
 `Simulation::set_encounter_rules` with the tables. `Play` itself follows the rules of the conversations, and `Ui` does
 for the keys. `GameAudio` asks `Play::goes_by_steam` for the music. `Game::other_version` holds the install and the
 tables of the other version. Without these calls a simulation follows the version of its combat rules, as it does in
