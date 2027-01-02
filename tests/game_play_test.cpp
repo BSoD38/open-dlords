@@ -2352,6 +2352,143 @@ RELEASE_TEST_CASE("game data: in the play scene a player with the Moonstone lear
     }
 }
 
+RELEASE_TEST_CASE("game data: the page of the Moon Bridge of the Collector's Edition closes at Escape and at its "
+                  "cross, turns to the bridges that a player knows, and the third rune pressed takes the player to "
+                  "Fargrove") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        const std::unique_ptr<SDL_Window, void (*)(SDL_Window*)> window(
+            SDL_CreateWindow("", 800, 600, SDL_WINDOW_HIDDEN), SDL_DestroyWindow);
+        REQUIRE(window != nullptr);
+        const LoadedGame game(root);
+        // As large as the layout of the page, whose frame of 313 by 242 pixels has its corner at 244, 179.
+        render::OffscreenTarget target(*graphics, {800, 600}, VK_FORMAT_B8G8R8A8_UNORM);
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        platform::Overlay overlay(window.get(), *graphics, target.render_pass());
+        Ui ui(game, *graphics, target.render_pass(),
+              {.skin = {}, .parts = {{data::UiRole::MoonBridge, data::UiSkin::Collectors}}}, VK_FORMAT_B8G8R8A8_UNORM);
+        const auto drawn = [&] {
+            overlay.begin_frame();
+            ui.show(*play);
+            ImGui::Render();
+            CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
+            return target.render([&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                                 {0.0F, 0.0F, 0.0F, 1.0F});
+        };
+        // At a place of the frame, from its corner.
+        const auto pressed_at = [&](float x, float y) {
+            for (const bool is_down : {true, false}) {
+                SDL_Event event{};
+                event.type = is_down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+                event.button.windowID = SDL_GetWindowID(window.get());
+                event.button.button = SDL_BUTTON_LEFT;
+                event.button.down = is_down;
+                event.button.x = 244.0F + x;
+                event.button.y = 179.0F + y;
+                overlay.handle(event);
+                ui.handle(event, *play);
+            }
+        };
+        const auto frame_light = [&] { return light_of(drawn(), 244, 179, 313, 242); };
+        // The place of a rune on the dial, from the corner of the frame.
+        const auto across = [](std::uint8_t rune) { return 19 + 40 * (rune % 3); };
+        const auto down = [](std::uint8_t rune) { return 86 + 40 * (rune / 3); };
+        const auto rune_light = [&](std::uint8_t rune) {
+            return light_of(drawn(), static_cast<std::size_t>(244 + across(rune)),
+                            static_cast<std::size_t>(179 + down(rune)), 35, 35);
+        };
+        const auto press_rune = [&](std::uint8_t rune) {
+            pressed_at(static_cast<float>(across(rune) + 17), static_cast<float>(down(rune) + 17));
+        };
+        const auto use_bridge = [&] {
+            play->advance(frame, {});
+            REQUIRE(play->interaction_target().prop);
+            play->use_interaction_target();
+            play->advance(frame, {});
+            REQUIRE(play->moon_bridge() != nullptr);
+        };
+
+        // On the bridge of Arindale with the Moonstone, facing its middle. The player knows the bridges of Fargrove
+        // and of the third row.
+        const auto& bridges = game.tables.scene_rules.moon_bridges;
+        REQUIRE(bridges.size() == 6);
+        const auto& fargrove = bridges[0];
+        const auto placements = assets::overworld_files(game.install).placements();
+        const auto prop = std::ranges::find(placements, static_cast<std::int32_t>(bridges[1].prop.value),
+                                            &formats::TerrainPlacement::id);
+        REQUIRE(prop != placements.end());
+        auto save = play->save();
+        auto& stands = save.players.front();
+        REQUIRE(stands.character);
+        stands.position = prop->position - formats::Vec3{0.0F, 0.0F, 1500.0F};
+        stands.heading = 0.0F;
+        stands.character->quests[rules::MoonBridgeChoice::known_bridges_quest] = 0b101;
+        stands.character->carried.push_back({.item = 118});
+        play->load(save);
+        play->advance(frame, {});
+        const int without_page = frame_light();
+        CHECK(!ui.is_open());
+
+        use_bridge();
+        CHECK(frame_light() > without_page + 100000);
+        CHECK(ui.is_open());
+        const auto place = ui.cursor_place(*play, target.extent());
+        REQUIRE(place);
+        CHECK(place->x == 500.0F);
+        CHECK(place->y == 300.0F);
+        CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
+        CHECK(play->moon_bridge() == nullptr);
+        CHECK(frame_light() < without_page + 1000);
+        CHECK(!ui.is_open());
+
+        use_bridge();
+        drawn();
+        pressed_at(278.0F, 29.0F);
+        CHECK(play->moon_bridge() == nullptr);
+
+        // The arrows at the two sides of the listed name.
+        use_bridge();
+        drawn();
+        pressed_at(161.0F, 148.0F);
+        CHECK(play->moon_bridge()->shown() == 0);
+        pressed_at(283.0F, 148.0F);
+        pressed_at(283.0F, 148.0F);
+        CHECK(play->moon_bridge()->shown() == 2);
+
+        const int dark = rune_light(fargrove.runes[0]);
+        press_rune(fargrove.runes[0]);
+        CHECK(rune_light(fargrove.runes[0]) != dark);
+        press_rune(fargrove.runes[0]);
+        press_rune(fargrove.runes[1]);
+        CHECK(std::ranges::equal(play->moon_bridge()->picked(), std::span(fargrove.runes).first(2)));
+        CHECK(!play->moon_bridge()->is_departing());
+        press_rune(fargrove.runes[2]);
+        REQUIRE(play->moon_bridge() != nullptr);
+        CHECK(play->moon_bridge()->is_departing());
+
+        // Nothing answers during the departure.
+        drawn();
+        pressed_at(278.0F, 29.0F);
+        CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
+        REQUIRE(play->moon_bridge() != nullptr);
+        for (int i = 0; i < 120 && play->moon_bridge() != nullptr; ++i) {
+            play->advance(1.0F / 30.0F, {});
+        }
+        CHECK(play->moon_bridge() == nullptr);
+        REQUIRE(play->level() != nullptr);
+        CHECK(play->level()->place ==
+              assets::LevelPlace{fargrove.segment, static_cast<std::size_t>(fargrove.level)});
+        drawn();
+        CHECK(!ui.is_open());
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the overworld and picks up what it held") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();

@@ -52,6 +52,9 @@ std::optional<SDL_FPoint> Ui::cursor_place(const Play& play, VkExtent2D screen) 
     if (play.lock() != nullptr && lock_screen_) {
         return to_collectors_screen(middle, ui::CollectorsLayout::height - 128.0F);
     }
+    if (is_moon_bridge_page_open(play)) {
+        return to_collectors_screen(right * 0.75F - 100.0F, halfway);
+    }
     if (play.talk() != nullptr && conversation_page_) {
         return to_collectors_screen(right - 56.0F, 379.0F);
     }

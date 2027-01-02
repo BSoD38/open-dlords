@@ -4,7 +4,8 @@ A Moon Bridge takes a player to another Moon Bridge. The player says where to go
 that belongs to the other bridge. The page shows the runes that the player knows, and it can show the three runes of
 every bridge that the player has learned.
 
-Part of [the UI](README.md), which lists the other pages on the subject.
+Part of [the UI](README.md), which lists the other pages on the subject. [Moon Bridges](../moon-bridge.md) has the
+rules of the travel: the six bridges and their runes, what a player learns, the departure, and where three runes lead.
 
 **Source:** the code of the Collector's Edition, and the loop of Steam's page for what the two versions share; not
 compared with the running game.
@@ -228,7 +229,25 @@ have is left out.
 shown and not chosen, or the cross. Nothing answers during the wait. The cross is lit while the pointer is on it and
 the cross answers.
 
-The game program does not show this part yet.
+`Ui` shows the part while a player is at a bridge (`game/ui_moon_bridge.cpp`), with the art, the font and the two texts
+of the install, and the names of the bridges from the texts of the game:
+
+- **In a game of either version.** A game of Steam shows this page to a player who asks for the skin of the
+  Collector's Edition, and for as long as the page of Steam is not built. The plain window of the role is then not
+  shown.
+- **A click goes to the rules.** An arrow turns the list, the cross leaves the bridge, and a rune is picked. The
+  third rune starts the departure, in a game of Steam too.
+- **Escape and the key that jumps leave the bridge**, in a game of Steam too. No other key does anything while the
+  page is open.
+- **The pointer is shown**, and put at [the place of the game](hud.md#where-the-pointer-appears) as the page opens.
+- **During the wait** the part draws the same page with its three lit runes. Nothing answers, and the cross is not
+  lit, as in the game.
+
+What goes on behind the page, the wait and where the runes lead are of the rules:
+[Moon Bridges](../moon-bridge.md#what-this-engine-does).
+
+Not as in the game: the art is read once, when the skin is chosen, and kept. The game reads it each time the page
+opens.
 
 ## Open points
 

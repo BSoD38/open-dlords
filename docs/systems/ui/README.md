@@ -107,6 +107,8 @@ The skins are `plain`, `collectors`, `steam` and `custom`:
 - [the lock screen](lock-screen.md#the-lock-screen) of the Collector's Edition for a lock or a trap, in a
   game of either version;
 - [the lock screen of Steam](lock-screen.md#the-lock-screen-of-steam), in a game of either version;
+- [the page of the Moon Bridge](moon-bridge.md#what-this-engine-does) of the Collector's Edition, in a game of either
+  version;
 - [the character page](pages-collectors.md#what-this-engine-does) of the Collector's Edition, in a game
   of the Collector's Edition alone;
 - [the pack](pages-collectors.md#what-this-engine-does) of the Collector's Edition, in a game of the

@@ -137,6 +137,7 @@ void Ui::load_pages(const Game& game) {
     item_icons_.clear();
     load_message_box(game);
     load_lock_screen(game);
+    load_moon_bridge_page(game);
     character_page_.reset();
     if (skin_of(Role::Character) == data::UiSkin::Collectors) {
         character_page_ = read_character_page(game);
@@ -178,6 +179,9 @@ void Ui::add_pages(const Play& play, float width, float height) {
     add_quick_keys(play, width, height);
     if (is_lock_screen_open(play)) {
         add_lock_screen(play, width, height);
+    }
+    if (is_moon_bridge_page_open(play)) {
+        add_moon_bridge_page(play, width, height);
     }
     if (is_conversation_open(play)) {
         add_talk(play, width, height);
@@ -301,6 +305,8 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
         press_steam_quest_log(pointer.x, pointer.y);
     } else if (is_lock_screen_open(play)) {
         press_lock_screen(pointer.x, pointer.y, play);
+    } else if (is_moon_bridge_page_open(play)) {
+        press_moon_bridge_page(pointer.x, pointer.y, play);
     }
 }
 

@@ -32,6 +32,7 @@ inline constexpr auto ui_parts = [] {
         {UiRole::Breath, UiSkin::Steam, true, UiRole::Vitals},
         {UiRole::Lock, UiSkin::Collectors, true},
         {UiRole::Lock, UiSkin::Steam, true},
+        {UiRole::MoonBridge, UiSkin::Collectors, true},
         {UiRole::Character, UiSkin::Collectors, false},
         {UiRole::Inventory, UiSkin::Steam, false},
         {UiRole::Character, UiSkin::Steam, false},

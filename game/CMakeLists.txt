@@ -15,6 +15,7 @@ add_library(odl_game
     ui_loot.cpp
     ui_main_menu.cpp
     ui_menu.cpp
+    ui_moon_bridge.cpp
     ui_mouse_help.cpp
     ui_new_character.cpp
     ui_options.cpp
