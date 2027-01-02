@@ -34,6 +34,16 @@ inline odl::data::SceneRules test_scene_rules() {
     rules.other_strings_of_passages = {3502, 3501, 3503, 3505, 3510, 3506};
     rules.spinners = {{7, {200004}, 12, 30, 41, 6, 4000, 2000, 1500, 512.0F, {3, 0, 5}},
                       {7, {200009}, 0, 31, 0, 0, 100, 0, 200, 64.0F, {1, 2, 3}}};
+    using Kind = ForceArea::Kind;
+    rules.force_areas = {
+        {9, 2, Kind::Carry, {-100.0F, 0.0F, -100.0F}, {100.0F, 800.0F, 100.0F}, 301, 0, 4000.0F},
+        {9, 2, Kind::Throw, {200.0F, 0.0F, -100.0F}, {300.0F, 500.0F, 100.0F}, 302, 77, 6000.0F},
+        {9, 3, Kind::Downdraft, {0.0F, -50.0F, 0.0F}, {10.0F, 50.0F, 10.0F}},
+        {9, 3, Kind::Whirl, {-3000.0F, 0.0F, -3000.0F}, {3000.0F, 900.0F, 3000.0F}, 0, 0, 300.0F, 2500.0F},
+        {0, -1, Kind::Pull, {60000.0F, -9000.0F, 70000.0F}, {64000.0F, 9000.0F, 75000.0F}, 0, 0, 900.0F, 0.0F,
+         {62000.0F, -4000.0F, 69000.0F}},
+        {12, 1, Kind::Repel, {-500.0F, -700.0F, 0.0F}, {500.0F, -100.0F, 900.0F}, 0, 0, 7000.0F, 5000.0F,
+         {1.5F, -20.0F, 300.0F}}};
     return rules;
 }
 
@@ -140,6 +150,29 @@ inline TestSceneRulesImage build_scene_rules(std::uint32_t data_address, const o
         data.f32(spinner.top_speed);
         for (const auto socket : spinner.sockets) {
             data.u32(socket);
+        }
+    }
+    data.u32(0xFFFFFFFF);
+    end_table();
+
+    start_table();
+    for (const auto& area : rules.force_areas) {
+        using Kind = odl::data::ForceArea::Kind;
+        const bool repels = area.kind == Kind::Repel;
+        data.u32(area.segment).u32(static_cast<std::uint32_t>(std::int32_t{area.level}));
+        data.u32(static_cast<std::uint32_t>(area.kind));
+        place(area.min);
+        place(area.max);
+        data.u32(repels ? static_cast<std::uint32_t>(area.radius) : area.waypoint).u32(area.sound);
+        data.u32(repels ? static_cast<std::uint32_t>(area.speed) : 0U).u32(repels ? 4U : 0U);
+        switch (area.kind) {
+        case Kind::Whirl: data.f32(area.radius).f32(area.speed).f32(0.0F).f32(0.0F); break;
+        case Kind::Pull: data.f32(area.point.x).f32(area.point.z).f32(-area.point.y).f32(area.speed); break;
+        case Kind::Repel:
+            place(area.point);
+            data.f32(0.0F);
+            break;
+        default: data.f32(area.speed).f32(0.0F).f32(0.0F).f32(0.0F); break;
         }
     }
     data.u32(0xFFFFFFFF);

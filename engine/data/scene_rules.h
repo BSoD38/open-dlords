@@ -113,8 +113,46 @@ struct Spinner {
     bool operator==(const Spinner&) const = default;
 };
 
-// Tables used by event instructions, by the trap screen, by ladders, by the names of passages and by the props that
-// spin. The importer takes them from the game executable.
+// A box that moves the player whose feet are in it: docs/systems/force-areas.md.
+struct ForceArea {
+    enum class Kind : std::uint8_t {
+        // Carries the player to `waypoint` at `speed`.
+        Carry = 1,
+        // Throws the player to `waypoint` at `speed` with `sound`, also after the player has left the box.
+        Throw,
+        // The fall of the player speeds up sooner.
+        Downdraft,
+        // Turns the player round the middle of the box and drives the player out of it, within `radius` of that middle.
+        Whirl,
+        // Pulls the player to `point`, whose height counts from the feet of the player, ever faster.
+        Pull,
+        // Pushes the player away from `point`, within `radius` of it.
+        Repel,
+    };
+
+    std::uint8_t segment = 0;
+    // From 1, and `formats::SceneBounds::terrain` on the overworld.
+    std::int16_t level = formats::SceneBounds::terrain;
+    Kind kind = Kind::Carry;
+    // From the origin of the level.
+    formats::Vec3 min;
+    formats::Vec3 max;
+    // The id of a waypoint of the level.
+    std::uint16_t waypoint = 0;
+    // Of MONSOUND.DAT, 0 for none.
+    std::uint16_t sound = 0;
+    // In world units a second. Whirl: units of angle a second, 1024 to a full turn. Whirl and Repel reach twice this
+    // at their middle. Pull: what its speed gains in two seconds.
+    float speed = 0;
+    float radius = 0;
+    formats::Vec3 point{};
+
+    bool is_plausible() const;
+    bool operator==(const ForceArea&) const = default;
+};
+
+// Tables used by event instructions, by the trap screen, by ladders, by the names of passages, by the props that
+// spin and by the areas that move the player. The importer takes them from the game executable.
 struct SceneRules {
     static constexpr std::string_view file_name = "scene_rules.odl";
     static constexpr std::size_t trap_effects = 14;
@@ -139,6 +177,7 @@ struct SceneRules {
     // docs/formats/tables/scene-tables.md.
     std::array<std::uint16_t, other_passage_strings> other_strings_of_passages{};
     std::vector<Spinner> spinners;
+    std::vector<ForceArea> force_areas;
 
     static SceneRules parse(std::span<const std::byte> file);
     std::vector<std::byte> serialize() const;

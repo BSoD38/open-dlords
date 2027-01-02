@@ -104,6 +104,26 @@ public:
             push_.add(velocity);
         }
     }
+    // What acts on it from outside, until it is set again.
+    struct Forces {
+        // A force area carries it: it neither moves by itself nor falls.
+        bool is_carried = false;
+        // A whirl holds it up: it falls and comes down from a jump far more slowly.
+        bool is_in_whirl = false;
+        // A pull keeps it under water.
+        bool is_pulled_under = false;
+    };
+    void set_forces(const Forces& forces);
+    // Moves it by `by` through the air and stays out of obstacles, as a force area does. A fall counts from where it
+    // gets to.
+    void carry(const formats::Vec3& by, const Paths& paths);
+    // Lets its time in the air run `seconds` ahead, so that its fall is faster.
+    void hasten_fall(float seconds);
+    // Knocks it back at `velocity`, whatever knocked it back before.
+    void set_push(const formats::Vec3& velocity) {
+        push_ = {};
+        push(velocity);
+    }
     // Ends a roll at once, and lets go of a ledge or a ladder.
     void break_off();
     // Whether it can get onto the ladder, whose ends are at most `reach` away from it.
@@ -199,6 +219,7 @@ private:
     float sideways_speed_ = 0;
     bool charges_ = false;
     Push push_;
+    Forces forces_;
     bool grounded_ = true;
     formats::Vec3 floor_normal_{0.0F, 1.0F, 0.0F};
     // How long it has been sliding down ground that is too steep to stand on.

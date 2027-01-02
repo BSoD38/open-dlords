@@ -85,7 +85,7 @@ bool are_somewhere(const SegmentState& segment) {
         }) && std::ranges::all_of(level.spinners, [](const LevelState::Spinner& spinner) {
             return std::isfinite(spinner.heading) && std::isfinite(spinner.speed) &&
                    std::isfinite(spinner.seconds_left);
-        });
+        }) && std::isfinite(level.pull_seconds);
     });
 }
 
@@ -325,7 +325,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState::Spawned, monster, fl
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState::Spinner, prop, heading, speed, seconds_left, is_open,
                                                 is_stopping)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState, number, doors, waypoints, creatures, spawned, broken, taken,
-                                                dropped, spinners)
+                                                dropped, spinners, thrown_by, pull_seconds)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Trigger, number, active, last_seen, arguments)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Area, number, active, inside)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState::Switch, number, on, enabled, unlocked)

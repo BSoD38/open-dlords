@@ -18,7 +18,7 @@ the code, read [the parts of the code](code-parts.md) and then the page of the s
 
 **The player**
 
-- [Player movement](systems/player-movement.md)
+- [Player movement](systems/player-movement.md), and [the areas that move a player](systems/force-areas.md)
 - [The camera](systems/camera.md)
 - [Character growth](systems/character-growth.md)
 - [Inventory](systems/inventory.md)

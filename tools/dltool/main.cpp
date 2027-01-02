@@ -608,6 +608,20 @@ int cmd_scene_rules(std::span<const std::string> args) {
         }
         std::cout << '\n';
     }
+    std::cout << "force areas:\n";
+    for (const auto& area : rules.force_areas) {
+        const auto print_place = [](const char* title, const Vec3& place) {
+            std::cout << title << place.x << ' ' << place.y << ' ' << place.z;
+        };
+        std::cout << "  segment " << int{area.segment} << "\tlevel " << area.level << "\tkind "
+                  << static_cast<int>(area.kind);
+        print_place("\tfrom ", area.min);
+        print_place("\tto ", area.max);
+        std::cout << "\twaypoint " << area.waypoint << "\tsound " << area.sound << "\tspeed " << area.speed
+                  << "\tradius " << area.radius;
+        print_place("\tpoint ", area.point);
+        std::cout << '\n';
+    }
     std::cout << "other strings of passages:";
     for (const auto string : rules.other_strings_of_passages) {
         std::cout << ' ' << string;

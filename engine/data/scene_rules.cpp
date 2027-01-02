@@ -102,9 +102,27 @@ bool Spinner::is_plausible() const {
            std::isfinite(top_speed) && top_speed > 0;
 }
 
+bool ForceArea::is_plausible() const {
+    const bool is_on_terrain = level == formats::SceneBounds::terrain;
+    if (!is_finite(min) || !is_finite(max) || !is_finite(point) || min.x > max.x || min.y > max.y || min.z > max.z ||
+        is_on_terrain != (segment == 0) || (!is_on_terrain && (level < 1 || level > formats::scene_max_level)) ||
+        sound > SceneRules::last_sound || !std::isfinite(speed) || !std::isfinite(radius)) {
+        return false;
+    }
+    switch (kind) {
+    case Kind::Carry:
+    case Kind::Throw: return !is_on_terrain && waypoint != 0 && speed > 0.0F;
+    case Kind::Downdraft: return true;
+    case Kind::Whirl:
+    case Kind::Repel: return radius > 0.0F && speed > 0.0F;
+    case Kind::Pull: return speed > 0.0F;
+    }
+    return false;
+}
+
 void SceneRules::require_sense() const {
     if (std::max({pools.size(), fires.size(), beams.size(), door_sounds.size(), ladders.size(), passages.size(),
-                  spinners.size()}) > max_rows) {
+                  spinners.size(), force_areas.size()}) > max_rows) {
         throw FormatError("scene rules: a table with too many rows");
     }
     if (!is_plausible(pools, pool_kinds) || !is_plausible(fires, fire_kinds)) {
@@ -139,6 +157,9 @@ void SceneRules::require_sense() const {
     }
     if (!std::all_of(spinners.begin(), spinners.end(), [](const Spinner& spinner) { return spinner.is_plausible(); })) {
         throw FormatError("scene rules: a prop that spins and makes no sense");
+    }
+    if (!std::ranges::all_of(force_areas, &ForceArea::is_plausible)) {
+        throw FormatError("scene rules: a force area that makes no sense");
     }
 }
 
@@ -200,6 +221,19 @@ SceneRules SceneRules::parse(std::span<const std::byte> file) {
         for (auto& socket : spinner.sockets) {
             socket = reader.read<std::uint8_t>();
         }
+    }
+    rules.force_areas = read_count<ForceArea>(reader);
+    for (auto& area : rules.force_areas) {
+        area.segment = reader.read<std::uint8_t>();
+        area.level = reader.read<std::int16_t>();
+        area.kind = static_cast<ForceArea::Kind>(reader.read<std::uint8_t>());
+        read_place(reader, area.min);
+        read_place(reader, area.max);
+        area.waypoint = reader.read<std::uint16_t>();
+        area.sound = reader.read<std::uint16_t>();
+        area.speed = reader.read<float>();
+        area.radius = reader.read<float>();
+        read_place(reader, area.point);
     }
     if (!reader.at_end()) {
         throw FormatError("scene rules: more data than the tables take");
@@ -265,6 +299,19 @@ std::vector<std::byte> SceneRules::serialize() const {
         for (const auto socket : spinner.sockets) {
             append(file, socket, 1);
         }
+    }
+    append(file, force_areas.size(), 2);
+    for (const auto& area : force_areas) {
+        append(file, area.segment, 1);
+        append(file, static_cast<std::uint16_t>(area.level), 2);
+        append(file, static_cast<std::uint8_t>(area.kind), 1);
+        append_place(file, area.min);
+        append_place(file, area.max);
+        append(file, area.waypoint, 2);
+        append(file, area.sound, 2);
+        append_float(file, area.speed);
+        append_float(file, area.radius);
+        append_place(file, area.point);
     }
     return file;
 }

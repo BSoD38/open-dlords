@@ -97,6 +97,11 @@ constexpr float max_behind = 192.0F;
 constexpr float min_catch_up_distance = 1556.0F;
 constexpr float catching_up = 1.5F;
 
+// A whirl (1.5C `005419f0`, Steam `00575b10`): `drop_between` for a fall and for a jump in it, and what is left of the
+// time in the air once the player is out of it.
+constexpr float whirl_drop = 409.6F;
+constexpr float time_in_air_after_whirl = 0.33F;
+
 // A fall ends a roll once it is this deep, and looks like a fall from the second depth on.
 constexpr float roll_end_fall = 512.0F;
 constexpr float visible_fall = 1536.0F;
@@ -420,6 +425,42 @@ void PlayerMovement::break_off() {
     }
 }
 
+void PlayerMovement::set_forces(const Forces& forces) {
+    if (forces_.is_in_whirl && !forces.is_in_whirl) {
+        airborne_seconds_ *= time_in_air_after_whirl;
+    }
+    forces_ = forces;
+}
+
+// 1.5C `00456ca0` and `0045d3a0`, Steam `0046aea0` and `0046c4c0`.
+// shortcut: it climbs the same step in both, where the second routine climbs only 256; tell them apart once a whirl or
+// a push takes a player up a step.
+void PlayerMovement::carry(const Vec3& by, const Paths& paths) {
+    if (climb_ || ladder_) {
+        break_off();
+    }
+    feet_ = across({by.x, 0.0F, by.z}, Walk::max_step_height, paths);
+    if (by.y != 0.0F) {
+        const auto moved = climbed(paths, body_, feet_, by.y, max_airborne_step_height);
+        if (moved.floor) {
+            highest_ = moved.floor->height;
+            land(*moved.floor);
+        } else {
+            feet_ = moved.feet;
+            if (grounded_) {
+                leave_ground();
+            }
+        }
+    }
+    highest_ = feet_.y;
+}
+
+void PlayerMovement::hasten_fall(float seconds) {
+    if (is_airborne()) {
+        airborne_seconds_ += seconds;
+    }
+}
+
 void PlayerMovement::set_position(const Vec3& feet) {
     feet_ = feet;
     highest_ = feet.y;
@@ -701,10 +742,13 @@ void PlayerMovement::fly(float seconds, const Paths& paths) {
     const auto to = across(by, max_airborne_step_height, paths);
     const bool is_stopped = stopped_short(feet_, by, to);
     feet_ = to;
-    const float drop =
-        paths.level() != nullptr ? numbers_->fall_drop : numbers_->overworld_fall_drop;
-    const float climb = jump_ ? jump_->rise * seconds - drop_between(jump_->drag, from, airborne_seconds_)
-                              : -drop_between(drop, from, airborne_seconds_);
+    float drop = paths.level() != nullptr ? numbers_->fall_drop : numbers_->overworld_fall_drop;
+    if (forces_.is_in_whirl) {
+        drop = whirl_drop;
+    } else if (jump_) {
+        drop = jump_->drag;
+    }
+    const float climb = (jump_ ? jump_->rise * seconds : 0.0F) - drop_between(drop, from, airborne_seconds_);
     const auto moved = climbed(paths, body_, feet_, climb, max_airborne_step_height);
     if (moved.floor) {
         land(*moved.floor);
@@ -745,7 +789,7 @@ void PlayerMovement::swim(float seconds, float depth, const Paths& paths) {
         }
     }
     float climb = -pitch_ * forward_speed_ / 256.0F * seconds;
-    if (!submerged_) {
+    if (!submerged_ && !forces_.is_pulled_under) {
         climb = std::min(climb + surface_rise * seconds, std::max(float_at - feet_.y, -drift * seconds));
     } else if (std::hypot(forward_speed_, sideways_speed_) < min_walking_speed) {
         climb -= drift * seconds;
@@ -852,6 +896,15 @@ void PlayerMovement::update(float seconds, const Steering& steering, const Paths
     pitch_ = std::clamp(pitch_ + steering.pitch, numbers_->min_pitch, numbers_->max_pitch);
     if (can_turn()) {
         heading_ = std::fmod(heading_ + steering.turn + 2.0F * heading_units_per_turn, heading_units_per_turn);
+    }
+    if (forces_.is_carried) {
+        // The time in the air runs on (1.5C `00542dd0`): the fall after the carry starts fast.
+        airborne_seconds_ += grounded_ ? 0.0F : seconds;
+        jump_.reset();
+        rolling_.reset();
+        forward_speed_ = sideways_speed_ = 0.0F;
+        motion_ = Motion::Stands;
+        return;
     }
     if (steering.rolls) {
         start_roll(*steering.rolls, steering.agility);

@@ -106,6 +106,8 @@ drop after t seconds = C × 4/3 × t³
 high, or 1170 from a run. While the player rises, the speed eases towards the speed of the jump. After that it eases
 towards nothing. If the head hits something, the jump ends and a fall begins.
 
+[Force areas](force-areas.md) carry a player, throw a player and change how a player falls in them.
+
 A player can jump from the ground and from up to 256 above it. In the air the player steps up onto anything that is no
 more than 384 above their feet.
 
@@ -346,6 +348,8 @@ Not as in the game:
 A player that falls out of a level, through a crack between two of its walls, is put back where they last stood after
 65,536 units.
 
+The [force areas](force-areas.md#what-this-engine-does) act on the player in every update, before the player moves.
+
 ## Going from level to level
 
 The [events](scene-logic.md#moving-to-another-place) take the player from level to level, into another segment, and to the
@@ -456,6 +460,3 @@ not ease back when a player sets off.
 - Which creatures lose 1000 to a door.
 - Levitation, which makes a fall less than half as fast (a `C` of 5325). The engine only takes the cost
   of the fall away.
-- The areas that move whoever is in them (`0045d520`, Steam `0046c640`). A table of 19 rows of 68
-  bytes (`00611948`, Steam `00755df8`) has them for the segments 44, 45 and 47 and the overworld:
-  some lift, some throw, some pull towards their middle or carry along. The engine has none of them.

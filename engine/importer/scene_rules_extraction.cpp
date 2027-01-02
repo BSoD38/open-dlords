@@ -16,6 +16,7 @@ namespace odl::importer {
 using data::BeamKind;
 using data::ChessPuzzle;
 using data::DoorSounds;
+using data::ForceArea;
 using data::Hazard;
 using data::Ladder;
 using data::Passage;
@@ -308,6 +309,70 @@ std::optional<std::vector<Spinner>> read_spinners(ByteReader& reader) {
     return std::nullopt;
 }
 
+// 1.5C `00611948`, Steam `00755df8`.
+std::optional<std::vector<ForceArea>> read_force_areas(ByteReader& reader) {
+    using Kind = ForceArea::Kind;
+    std::vector<ForceArea> areas;
+    while (areas.size() < SceneRules::max_rows) {
+        const auto segment = reader.read<std::uint32_t>();
+        if (segment == end_of_rows) {
+            return areas.empty() ? std::nullopt : std::optional(areas);
+        }
+        const auto level = reader.read<std::uint32_t>();
+        const auto kind = reader.read<std::uint32_t>();
+        ForceArea area;
+        area.min = read_place(reader);
+        area.max = read_place(reader);
+        // What each of these eight numbers is depends on the kind.
+        const auto first = reader.read<std::uint32_t>();
+        const auto second = reader.read<std::uint32_t>();
+        const auto third = reader.read<std::uint32_t>();
+        reader.read<std::uint32_t>();
+        const auto fifth = reader.read<float>();
+        const auto sixth = reader.read<float>();
+        const auto seventh = reader.read<float>();
+        const auto eighth = reader.read<float>();
+        const bool outdoors = level == outside_every_level;
+        if (segment >= data::SegmentTable::segment_count ||
+            (!outdoors && level > static_cast<std::uint32_t>(formats::scene_max_level)) || kind < 1 || kind > 6) {
+            return std::nullopt;
+        }
+        area.segment = static_cast<std::uint8_t>(segment);
+        area.level = outdoors ? formats::SceneBounds::terrain : static_cast<std::int16_t>(level);
+        area.kind = static_cast<Kind>(kind);
+        switch (area.kind) {
+        case Kind::Carry:
+        case Kind::Throw:
+            if (first > 0xFFFF || second > SceneRules::last_sound) {
+                return std::nullopt;
+            }
+            area.waypoint = static_cast<std::uint16_t>(first);
+            area.sound = static_cast<std::uint16_t>(second);
+            area.speed = fifth;
+            break;
+        case Kind::Downdraft: break;
+        case Kind::Whirl:
+            area.radius = fifth;
+            area.speed = sixth;
+            break;
+        case Kind::Pull:
+            area.point = {fifth, -seventh, sixth};
+            area.speed = eighth;
+            break;
+        case Kind::Repel:
+            area.radius = static_cast<float>(first);
+            area.speed = static_cast<float>(third);
+            area.point = {fifth, sixth, seventh};
+            break;
+        }
+        if (!area.is_plausible()) {
+            return std::nullopt;
+        }
+        areas.push_back(area);
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 SceneRules extract_scene_rules(const PeImage& image) {
@@ -324,6 +389,7 @@ SceneRules extract_scene_rules(const PeImage& image) {
     rules.passages = std::move(passages.rows);
     rules.other_strings_of_passages = passages.other_strings;
     rules.spinners = find_table(image, "scene rules", "the props that spin", read_spinners);
+    rules.force_areas = find_table(image, "scene rules", "the force areas", read_force_areas);
     rules.require_sense();
     return rules;
 }

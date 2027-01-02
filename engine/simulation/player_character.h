@@ -12,6 +12,7 @@
 #include "engine/simulation/crushing.h"
 #include "engine/simulation/player_movement.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -121,6 +122,8 @@ public:
     bool can_climb(const Ladder& ladder, float reach) const { return can_go() && movement.can_climb(ladder, reach); }
     // The attack that a spell makes at once need not wait for the end of the cast.
     void get_ready() { ready_timer_ = 0.0F; }
+    // It cannot walk, jump or roll for at least `seconds`.
+    void root(float seconds) { busy_timer_ = std::max(busy_timer_, seconds); }
     // Plays the animation of using an item, which keeps it busy for `seconds`.
     void use_item(float seconds);
     // While it works at the lock or the trap of a prop it bends over the prop, and neither walks nor acts (1.5C

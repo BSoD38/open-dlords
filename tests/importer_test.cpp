@@ -1702,6 +1702,12 @@ TEST_CASE("extract_scene_rules") {
         auto on_no_level = rules;
         on_no_level.spinners[0].prop.value = 4;
         refused(on_no_level, "the props that spin");
+        auto unknown_kind = rules;
+        unknown_kind.force_areas[0].kind = static_cast<odl::data::ForceArea::Kind>(7);
+        refused(unknown_kind, "the force areas");
+        auto to_no_waypoint = rules;
+        to_no_waypoint.force_areas[0].waypoint = 0;
+        refused(to_no_waypoint, "the force areas");
         auto far_string = rules;
         far_string.passages[1].string = 3756;
         refused(far_string, "the passages");

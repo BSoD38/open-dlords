@@ -66,6 +66,9 @@ in the order of joining. So the only difference is which of two players inside r
 In segment 45, a player counts in the areas 255 to 266 whatever the player's condition. This rule is in the code and in
 no table.
 
+The boxes that carry, throw, pull or push a player are not areas of the scene tables. They are
+[force areas](force-areas.md), which a table of the executable has, and a petrified player counts in them too.
+
 Without a trigger, the area's state flag is set according to whether anyone is inside. If someone is inside and the
 repeat mode is not 0, the area switches itself off.
 

@@ -403,13 +403,15 @@ the executable:
 | [The ladders](../../systems/player-movement.md#ladders) | `00604d60` | `00754ca8` | 22 rows of 60 bytes; −1 ends them |
 | [The names of passages](#the-names-of-passages) | `006052c8` | `00755210` | 96 rows of 12 bytes; −1 ends them |
 | [The props that spin](../../systems/effects/carried-emitters.md#a-prop-that-spins) | `00612030` | `007564e0` | 3 rows of 52 bytes; −1 ends them |
+| [The force areas](../../systems/force-areas.md) | `00611948` | `00755df8` | 19 rows of 68 bytes; −1 ends them |
 
 Apart from the sounds of doors, the two versions have the same rows. The importer finds each table by the shape of its
 rows, and takes it only where the code holds its address. It writes all of the tables to `scene_rules.odl`. It stops at
 an executable in which one of the tables is missing or could be in two places.
 
 The file starts as every [imported file](../README.md) does, with the magic `ODLR`. Then come the pools and the fires,
-the symbols, the beams, the sounds of doors, the places, the ladders, the passages and the props that spin. Each table
+the symbols, the beams, the sounds of doors, the places, the ladders, the passages, the props that spin and the force
+areas. Each table
 except the symbols and the places starts with the number of its rows as a u16.
 
 - A ladder is its segment and the number of its props as a byte each, the props as a u32 each, and its three places as
@@ -419,6 +421,10 @@ except the symbols and the places starts with the number of its rows as a u16.
 - A prop that spins is its segment as a byte, its prop as a u32, its state flag and the kind of its effect as a byte
   each, its sound and its spell as a u16 each, its three times as a u32 each, its top speed as a float and its three
   sockets as a byte each.
+- A force area is its segment as a byte, its level as an i16 (−1 on the overworld), its kind as a byte, the two corners
+  of its box as three floats each, its waypoint and its sound as a u16 each, its speed and its radius as a float each,
+  and its point as three floats. The point of a pull has in its height how far over the player's feet the pull aims,
+  which is below 0.
 
 A row of the props that spin holds, in 4 bytes each:
 
@@ -432,6 +438,25 @@ A row of the props that spin holds, in 4 bytes each:
 | 32 | How long it stays open, in milliseconds |
 | 36 | Its top speed as a float, in units of angle a second, 1,024 to a full turn |
 | 40 | Three [sockets](attachment-table.md) that it launches from, 0 for none |
+
+A row of the force areas holds, in 4 bytes each:
+
+| Offset | Holds |
+|---|---|
+| 0 | The segment, 0 for the overworld |
+| 4 | The number of the level in the segment, −1 on the overworld |
+| 8 | The [kind](../../systems/force-areas.md#the-six-kinds), 1 to 6 |
+| 12 | The box: its lowest and its highest corner as three floats each, from the origin of the level |
+| 36 | An integer: the waypoint of a carry or a throw, or the radius of a push |
+| 40 | An integer: the sound of a throw |
+| 44 | An integer: the speed of a push |
+| 48 | An integer: 4 in the row of the push, which tells the code how to move the body |
+| 52 | A float: the speed of a carry or a throw, the radius of a whirl, or the x of the point of a pull or a push. A downdraft has 8,192 here, which the code does not read |
+| 56 | A float: the speed of a whirl, the z of the point of a pull, or the y of the point of a push |
+| 60 | A float: how far below the player a pull aims, or the z of the point of a push |
+| 64 | A float: what the speed of a pull gains in two seconds |
+
+The importer takes what the kind of a row uses, and leaves out the rest.
 
 A row of the ladders holds, in 4 bytes each:
 

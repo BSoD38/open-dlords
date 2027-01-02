@@ -15,6 +15,7 @@ odl_module(simulation
         encounters.cpp
         event_damage.cpp
         event_puzzles.cpp
+        force_areas.cpp
         hit_effects.cpp
         horn.cpp
         ground_items.cpp

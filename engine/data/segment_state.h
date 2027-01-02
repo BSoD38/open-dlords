@@ -301,6 +301,10 @@ struct LevelState {
     std::vector<std::uint32_t> taken;
     std::vector<Dropped> dropped;
     std::vector<Spinner> spinners;
+    // The row of `SceneRules::force_areas` that throws the player. Empty when none does.
+    std::optional<std::uint32_t> thrown_by{};
+    // The seconds for which a force area has pulled the player.
+    float pull_seconds = 0;
 
     bool operator==(const LevelState&) const = default;
 };

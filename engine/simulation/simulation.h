@@ -715,6 +715,8 @@ private:
     void apply_events_to_player(float seconds);
     // Turns the props of `data::SceneRules::spinners` that are on this level.
     void turn_spinners(float seconds, double now);
+    // What the `data::SceneRules::force_areas` of this level do to the player in this update.
+    void apply_forces_to_player(float seconds);
     void fully_heal_player();
     void apply_hazard_to_player(const SceneEvents::Exposure& exposure, float seconds);
     // Damage at the feet of the player: no guard blocks it, and it pushes nobody. Returns what the resistance has left.
@@ -863,6 +865,9 @@ private:
     std::vector<data::SegmentState::PlacedItem> placed_items_;
     std::vector<std::uint32_t> remembered_broken_;
     std::vector<data::LevelState::Spinner> spinners_;
+    // See `data::LevelState`.
+    std::optional<std::uint32_t> thrown_by_;
+    float pull_seconds_ = 0;
     std::span<const std::string> socket_names_;
     std::optional<PlayerCharacter> player_;
     Steering steering_;

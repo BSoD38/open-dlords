@@ -2289,6 +2289,147 @@ TEST_CASE("a prop that spins while its flag is set stops before a quarter turn, 
     CHECK(resumed.prop().angles.y == left_at);
 }
 
+TEST_CASE("a force area carries a player to its waypoint, and another throws it there, also after a load") {
+    using Kind = data::ForceArea::Kind;
+    World world;
+    world.start();
+    data::SceneRules rules;
+    const auto here = static_cast<std::uint8_t>(segment);
+    // Waypoint 100 is at (-3200, 1024, 0) and waypoint 101 at (-3200, 1024, 3200).
+    rules.force_areas = {
+        {here, this_level, Kind::Carry, {-9000.0F, -100.0F, -500.0F}, {-6000.0F, 4000.0F, 500.0F}, 100, 0, 4096.0F},
+        {here, this_level, Kind::Throw, {-9000.0F, -100.0F, 3500.0F}, {-7000.0F, 4000.0F, 4500.0F}, 101, 77, 8192.0F}};
+    world.simulation->set_scene_rules(rules, segment);
+    const auto player_at = [&](float z) -> simulation::PlayerCharacter& {
+        world.simulation->set_player({30, creature_at(-500, z, 0).position, 0.0F, world.actions});
+        return *world.simulation->player();
+    };
+    simulation::Steering steering;
+    steering.back = true;
+    world.simulation->set_steering(steering);
+    auto& carried = player_at(0);
+    world.live(0.2F);
+    CHECK(carried.movement.feet().x == doctest::Approx(-8000.0F + 0.2F * 4096.0F).epsilon(0.01));
+    CHECK(carried.movement.is_airborne());
+    CHECK(carried.movement.motion() == simulation::PlayerMovement::Motion::Stands);
+    world.simulation->set_steering({});
+    world.live(1.0F);
+    CHECK(carried.movement.feet().x > -6000.0F);
+    CHECK(!carried.movement.is_airborne());
+
+    const auto& thrown = player_at(250);
+    world.simulation->take_sounds();
+    world.live(0.2F);
+    CHECK(std::ranges::count(world.simulation->take_sounds(), 77, &simulation::Simulation::SoundStart::number) == 1);
+    // It has left the area, and is still on its way.
+    const auto feet = thrown.movement.feet();
+    CHECK(feet.x > -7000.0F);
+    const auto state = world.simulation->state();
+    CHECK(state.thrown_by == 1U);
+    world.simulation.emplace(world.bsp, world.waypoints, level::MovingDoors{}, this_level, world.flags, &*world.events);
+    world.simulation->set_scene_rules(rules, segment);
+    world.simulation->resume(state);
+    world.simulation->set_player({30, feet, 0.0F, world.actions});
+    steering = {};
+    steering.forward = true;
+    world.simulation->set_steering(steering);
+    const auto& landed = world.simulation->player()->movement;
+    const auto from_waypoint = [&] { return std::hypot(landed.feet().x + 3200.0F, landed.feet().z - 3200.0F); };
+    // The throw ends 1,024 before the waypoint with a push on to it, and the player cannot walk for a second.
+    world.live(1.0F);
+    CHECK(!world.simulation->state().thrown_by);
+    CHECK(from_waypoint() < 1024.0F);
+    CHECK(!landed.is_airborne());
+    world.live(1.0F);
+    CHECK(from_waypoint() > 1024.0F);
+}
+
+TEST_CASE("force areas cut a jump short, whirl a player out, pull a swimmer under and push a player away, but "
+          "not a dead one") {
+    using Kind = data::ForceArea::Kind;
+    const auto actions = table_of_actions();
+    simulation::WorldFlags flags;
+    // Flat ground, and water 2,000 deep to the east.
+    simulation::Simulation simulation(
+        [](const Vec3&, const simulation::Obstacles&) { return 0.0F; },
+        [](const Vec3& place) { return place.x > 140000.0F && place.y < 2000.0F; }, flags, nullptr);
+    constexpr float z = 100000.0F;
+    const Vec3 whirl{120000.0F, 0.0F, z};
+    data::SceneRules rules;
+    rules.force_areas = {
+        {0, -1, Kind::Downdraft, {100000.0F, -100.0F, z - 1000.0F}, {102000.0F, 5000.0F, z + 1000.0F}},
+        {0, -1, Kind::Whirl, {116000.0F, -100.0F, z - 4000.0F}, {124000.0F, 5000.0F, z + 4000.0F}, 0, 0, 512.0F,
+         3000.0F},
+        {0, -1, Kind::Pull, {141000.0F, -9000.0F, z - 9000.0F}, {160000.0F, 9000.0F, z + 9000.0F}, 0, 0, 1024.0F,
+         0.0F, {150000.0F, -8192.0F, z}},
+        {0, -1, Kind::Repel, {70000.0F, -100.0F, z - 9000.0F}, {90000.0F, 5000.0F, z + 9000.0F}, 0, 0, 2048.0F,
+         5000.0F, {80000.0F, 0.0F, z}}};
+    simulation.set_scene_rules(rules);
+    double now = 0.0;
+    const auto live = [&](float seconds) {
+        for (float left = seconds; left > frame / 2; left -= frame) {
+            now += frame;
+            simulation.update(frame, now, std::nullopt);
+        }
+    };
+    const auto player_at = [&](const Vec3& feet) -> simulation::PlayerMovement& {
+        simulation.set_player({30, feet, 0.0F, actions});
+        return simulation.player()->movement;
+    };
+    const auto jump_height = [&](const Vec3& from) {
+        const auto& player = player_at(from);
+        simulation::Steering steering;
+        steering.jumps = true;
+        simulation.set_steering(steering);
+        float highest = 0.0F;
+        do {
+            live(frame);
+            highest = std::max(highest, player.feet().y);
+        } while (player.is_airborne());
+        return highest;
+    };
+    // The time in the air runs 3 times as fast in the Collector's Edition, and 5 times as fast in Steam.
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        simulation.set_rulesets({.steam_movement = steam});
+        const float left = jump_height({101000.0F, 0.0F, z}) / jump_height({101000.0F, 0.0F, z + 5000.0F});
+        CHECK(left < (steam ? 0.3F : 0.45F));
+        CHECK(left > 0.15F);
+    }
+
+    const auto from_whirl = [&](const simulation::PlayerMovement& player) {
+        return std::hypot(player.feet().x - whirl.x, player.feet().z - whirl.z);
+    };
+    const auto& whirled = player_at({121000.0F, 0.0F, z});
+    live(0.5F);
+    CHECK(from_whirl(whirled) > 1500.0F);
+    CHECK(std::abs(whirled.feet().z - z) > 300.0F);
+    CHECK(whirled.heading() > 0.0F);
+    live(3.0F);
+    CHECK(from_whirl(whirled) >= 3000.0F);
+
+    data::Character dead;
+    dead.hit_points = 0;
+    const auto& corpse = player_at({121000.0F, 0.0F, z});
+    simulation.player()->character = &dead;
+    live(0.5F);
+    CHECK(from_whirl(corpse) == doctest::Approx(1000.0F));
+
+    const auto& pushed = player_at({81000.0F, 0.0F, z});
+    live(1.0F);
+    CHECK(pushed.feet().x > 82500.0F);
+    live(5.0F);
+    CHECK(pushed.feet().x > 84500.0F);
+    CHECK(pushed.feet().x < 85000.0F);
+
+    const auto& pulled = player_at({145000.0F, 1000.0F, z + 3000.0F});
+    live(3.0F);
+    // A swimmer at rest floats with its feet far over the ground.
+    CHECK(pulled.feet().y < 100.0F);
+    CHECK(std::hypot(pulled.feet().x - 150000.0F, pulled.feet().z - z) < 5500.0F);
+    CHECK(simulation.state().pull_seconds == doctest::Approx(3.0F));
+}
+
 TEST_CASE("an isle of shadow that goes round a point carries the player who stands on it") {
     constexpr std::int32_t first = this_level * 100000;
     constexpr Vec3 centre{-4000, 160, 0};

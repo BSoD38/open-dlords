@@ -1704,8 +1704,9 @@ TEST_CASE("SceneRules file") {
         constexpr std::size_t ladders = 2 + (2 + 2 * 4 + 3 * 12) + (2 + 4 + 3 * 12);
         constexpr std::size_t passages = 2 + 3 * 7 + 6 * 2;
         constexpr std::size_t spinners = 2 + 2 * 30;
+        constexpr std::size_t force_areas = 2 + 6 * 52;
         CHECK(file.size() == start + (2 + 2 * hazard) + (2 + 3 * hazard) + 14 * 2 + (2 + 3 * 8) + (2 + 8 * 4) + 28 * 12 +
-                                 ladders + passages + spinners);
+                                 ladders + passages + spinners + force_areas);
         CHECK(SceneRules::parse(file) == rules);
     }
     SUBCASE("rejects other files, other versions and wrong sizes") {

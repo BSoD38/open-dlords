@@ -361,6 +361,37 @@ RELEASE_TEST_CASE(
     }
 }
 
+RELEASE_TEST_CASE("game data: the shaft at the entry of the sewer carries a player down to the water without a fall") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root);
+        render::OffscreenTarget target(*graphics, target_size);
+        scene::LevelScene scene(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
+        scene::SegmentLogic logic(game.install, 44);
+        scene.load(game.levels.load(assets::LevelPlace{44, 1}), 0.0F, &logic);
+        auto& simulation = scene.simulation();
+        // Where the player arrives from the town, facing the shaft.
+        simulation.set_player({30, {-65536.0F, 16896.0F, 36864.0F}, 256.0F, game.tables.actions});
+        const auto& movement = simulation.player()->movement;
+        simulation::Steering steering;
+        steering.forward = true;
+        simulation.set_steering(steering);
+        float longest_fall = 0.0F;
+        for (int frame = 0; frame < 30 * 15 && movement.feet().y > -1000.0F; ++frame) {
+            scene.advance(1.0F / 30.0F, {}, std::nullopt);
+            longest_fall = std::max(longest_fall, movement.landed_fall().value_or(0.0F));
+        }
+        // The bottom of the shaft is 13,400 under the ledge. A fall costs hit points from 4,096 on.
+        CHECK(movement.feet().x > -55500.0F);
+        CHECK(movement.feet().y < -1000.0F);
+        CHECK(longest_fall < 4096.0F);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: the fire of three devices reaches a player who stands before them in the areas that set "
                   "them off") {
     struct Device {
