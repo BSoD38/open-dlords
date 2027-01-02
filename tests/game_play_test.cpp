@@ -2493,7 +2493,7 @@ RELEASE_TEST_CASE("game data: the page of the Moon Bridge of the Collector's Edi
     }
 }
 
-RELEASE_TEST_CASE("game data: the page of the Moon Bridge of Steam reads no key, closes at its cross and at LEAVE, "
+RELEASE_TEST_CASE("game data: the page of the Moon Bridge of Steam closes at Escape, at its cross and at LEAVE, "
                   "turns to the bridges that a player knows, takes the picks back at CLEAR, and ACTIVATE takes the "
                   "player to Fargrove") {
     // A game of the Collector's Edition has the page when the player has given Steam's folder and asks for it.
@@ -2572,9 +2572,13 @@ RELEASE_TEST_CASE("game data: the page of the Moon Bridge of Steam reads no key,
         REQUIRE(place);
         CHECK(place->x == 790.0F);
         CHECK(place->y == 512.0F);
-        CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
+        // The key that jumps is a key of the page of the Collector's Edition alone.
+        CHECK(press_in(ui, SDL_SCANCODE_SPACE, *play));
         REQUIRE(play->moon_bridge() != nullptr);
+        CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
+        CHECK(play->moon_bridge() == nullptr);
         // The cross.
+        use_bridge();
         pressed_at(332.0F, 40.0F);
         CHECK(play->moon_bridge() == nullptr);
         drawn();
@@ -2619,6 +2623,7 @@ RELEASE_TEST_CASE("game data: the page of the Moon Bridge of Steam reads no key,
         drawn();
         pressed_at(332.0F, 40.0F);
         pressed_at(281.0F, 353.0F);
+        CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
         REQUIRE(play->moon_bridge() != nullptr);
         for (int i = 0; i < 120 && play->moon_bridge() != nullptr; ++i) {
             play->advance(1.0F / 30.0F, {});

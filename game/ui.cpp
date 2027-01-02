@@ -743,8 +743,10 @@ bool Ui::handle(const SDL_Event& event, Play& play, Controls::Action action) {
             play.leave_lock();
             return true;
         } else if (is_at_moon_bridge_) {
-            // 1.5C `004ea740`: Escape and the key that jumps leave the page. That of Steam reads no key (`0050c740`).
-            if (skin_of(Role::MoonBridge) != data::UiSkin::Steam && (closes || action == Controls::Action::Jump)) {
+            // 1.5C `004ea740`: Escape and the key that jumps leave the page. In the game the page of Steam reads no
+            // key (`0050c740`): here Escape leaves it too.
+            const bool is_steam_page = skin_of(Role::MoonBridge) == data::UiSkin::Steam;
+            if (closes || (action == Controls::Action::Jump && !is_steam_page)) {
                 play.leave_moon_bridge();
             }
             return true;

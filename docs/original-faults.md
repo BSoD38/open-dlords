@@ -131,6 +131,8 @@ the windows are not built yet, so check this list when they are.
   ([details](systems/ui/quests.md#what-a-click-does)).
 - Escape does not close Steam's quest popup or the text of an item. Here it does
   ([details](systems/ui/quests.md#the-popup-of-steam)).
+- No key closes Steam's page of the Moon Bridge, which has only LEAVE and its cross for that. Here Escape closes it
+  ([details](systems/ui/moon-bridge.md#what-this-engine-does)).
 - Where Steam's loot window lies over a slot of a bag, the hidden slot takes the click. Here the window on top takes it
   ([details](systems/ui/loot-and-spells.md#how-it-shares-the-screen)).
 - A click in a conversation, or leaving it, does not stop the voice. The next lines of the NPC wait for it, and the

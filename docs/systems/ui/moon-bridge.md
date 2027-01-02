@@ -404,7 +404,8 @@ the texts of the install, and the names of the bridges from the texts of the gam
   ACTIVATE starts the departure, CLEAR takes the picks back and LEAVE leaves the bridge, in a game of the Collector's
   Edition too.
 - **Escape and the key that jumps leave the bridge** on the page of the Collector's Edition, in a game of Steam too.
-  The page of Steam reads no key. No other key does anything while a page is open.
+  On the page of Steam, Escape does what LEAVE does, in a game of either version, and the key that jumps does
+  nothing. No other key does anything while a page is open, and no key does anything during the wait.
 - **The pointer is shown**, and put at [the place that the game of the page has](hud.md#where-the-pointer-appears) as
   the page opens.
 - **During the wait** each part draws its page as before: the page of the Collector's Edition with its three lit
@@ -419,6 +420,8 @@ What goes on behind the page, the wait and where the runes lead are of the rules
 
 Not as in the game:
 
+- Escape leaves the page of Steam. In the game no key does: [a fault that is not
+  copied](../../original-faults.md#already-better-here).
 - The art is read once, when the skin is chosen, and kept. The Collector's Edition reads its art each time the page
   opens, and Steam when the page is first drawn.
 - On the page of Steam a place answers over the rectangle of its piece in the layout, without the pixel further at

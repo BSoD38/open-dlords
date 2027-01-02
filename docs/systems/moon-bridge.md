@@ -136,7 +136,7 @@ These parts were read but concern a game with several players only:
   version](ui/moon-bridge.md#what-this-engine-does) or with the plain window. The plain window has the bridge at
   hand, the destination with its two buttons, the nine runes by their numbers from 1, and LEAVE. In a game of the
   Collector's Edition the plain window departs with the third rune. In a game of Steam it has ACTIVATE and CLEAR.
-- Escape and the key that jumps leave the page, unless the skin of Steam shows it.
+- Escape leaves the page, as LEAVE does. The key that jumps leaves the page too, unless the skin of Steam shows it.
 - The three messages are [notices](ui/notices.md).
 
 Not as in the game:
@@ -148,6 +148,8 @@ Not as in the game:
 - The player stands behind the page in a game of Steam too. The frame of Steam's page reads the keys that walk as play
   does: *inferred from the code*.
 - The page closes when the player dies. What the game does then was not read.
+- Escape leaves the page of Steam too, which reads no key in the game: [a fault that is not
+  copied](../original-faults.md#already-better-here).
 - In a level the engine launches no effect and plays no sound, where the game has them out of sight and hearing.
 - On the overworld the foot of the effect is 512 above the floor that is nearest to the player's height, which can be
   the top of the prop. The game sets the point down from far under the ground.
