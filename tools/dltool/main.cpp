@@ -627,6 +627,13 @@ int cmd_scene_rules(std::span<const std::string> args) {
         std::cout << ' ' << string;
     }
     std::cout << '\n';
+    std::cout << "Moon Bridges:\n";
+    for (const auto& bridge : rules.moon_bridges) {
+        std::cout << "  segment " << int{bridge.segment} << "\tlevel " << bridge.level << "\tprop " << bridge.prop.value
+                  << "\tblocking flag " << int{bridge.blocking_flag} << "\trunes " << int{bridge.runes[0]} << ' '
+                  << int{bridge.runes[1]} << ' ' << int{bridge.runes[2]} << "\titem " << bridge.teaching_item
+                  << "\tarrives at " << bridge.arrival.x << ' ' << bridge.arrival.y << ' ' << bridge.arrival.z << '\n';
+    }
     return 0;
 }
 

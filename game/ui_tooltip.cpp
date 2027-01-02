@@ -37,8 +37,8 @@ void Ui::load_tooltip(const Game& game) {
 void Ui::add_tooltip(const Play& play, float width, float height) {
     constexpr ui::Rect player_frame_rect{12.0F, 16.0F, 275.0F, 121.0F};
     const auto is_under = [this](const ui::Rect& place) { return ui::contains(place, pointer_.x, pointer_.y); };
-    if (!steam_version_ || !is_open() || is_page_open() || is_at_lock_ || ImGui::GetIO().WantCaptureMouse ||
-        !is_under({0.0F, 0.0F, width, height})) {
+    if (!steam_version_ || !is_open() || is_page_open() || is_at_lock_ || is_at_moon_bridge_ ||
+        ImGui::GetIO().WantCaptureMouse || !is_under({0.0F, 0.0F, width, height})) {
         return;
     }
     if (player_frame_ && is_under(ui::steam_frame::left_aligned_layout(width, height).on_screen(player_frame_rect))) {

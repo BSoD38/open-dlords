@@ -491,7 +491,10 @@ for other spells speaks from group 5 too (`0042479d`).
 | A fountain that heals; one that gives immunity to fire | 52; 55, on the player | `00460748`, `00460804` | |
 | An area that moves the player | a number in its table | `0045d50c` | |
 | A change of segment with a flag of the code set | 61 on the player | `004447e6` | |
-| The moon bridge | 60 | `004ea922` | `0050c94d` |
+
+A departure from [a Moon Bridge](moon-bridge.md#the-departure) plays cue 63 as its effect is launched, and cue 60 two
+seconds later (`004ea922`, Steam `0050c94d`). Both come from the top of the effect, which in Fargrove is too far from
+the player to be heard.
 
 ### Interface
 

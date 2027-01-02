@@ -64,6 +64,7 @@ add_executable(odl_tests
     voices_test.cpp
     level_test.cpp
     lock_attempt_test.cpp
+    moon_bridge_test.cpp
     model_playback_test.cpp
     model_test.cpp
     music_test.cpp

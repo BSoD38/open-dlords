@@ -146,7 +146,7 @@ void Ui::reset_game_ui() {
     menu_.typed.reset();
     held_item_.let_go();
     used_slot_.reset();
-    talks_ = is_held_by_conversation_ = is_steam_conversation_ = is_at_lock_ = false;
+    talks_ = is_held_by_conversation_ = is_steam_conversation_ = is_at_lock_ = is_at_moon_bridge_ = false;
     searched_.reset();
     offered_heraldries_.clear();
     target_portrait_.reset();

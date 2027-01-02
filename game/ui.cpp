@@ -279,6 +279,12 @@ std::string text_of(const simulation::Notice& notice, std::string_view name, std
     case BonusPoints: return line(5223, {amount});
     case SkillPoints: return line(5224, {amount});
     case NewSpell: return line(5245, {name});
+    case MoonBridgeDestination: {
+        const auto bridge = rules::MoonBridgeChoice::first_name_string + static_cast<std::uint32_t>(notice.amount);
+        return line(5068, {name_of(strings, bridge)});
+    }
+    case MoonBridgeUnknown: return line(5069);
+    case MoonBridgeBlocked: return line(5070);
     }
     return {};
 }
@@ -736,6 +742,12 @@ bool Ui::handle(const SDL_Event& event, Play& play, Controls::Action action) {
         } else if (closes && is_at_lock_) {
             play.leave_lock();
             return true;
+        } else if (is_at_moon_bridge_) {
+            // 1.5C `004ea740`: Escape and the key that jumps leave the page. That of Steam reads no key (`0050c740`).
+            if (skin_of(Role::MoonBridge) != data::UiSkin::Steam && (closes || action == Controls::Action::Jump)) {
+                play.leave_moon_bridge();
+            }
+            return true;
         } else if (closes && talks_) {
             play.end_talk();
             return true;
@@ -767,7 +779,8 @@ bool Ui::handle(const SDL_Event& event, Play& play, Controls::Action action) {
 void Ui::press_quick_slot(std::size_t slot, Play& play) {
     if (is_pack_open() && windows_.box() == nullptr) {
         assign_quick_key(slot, play);
-    } else if (!is_page_open() && !is_at_lock_ && !is_held_by_conversation_ && !ImGui::GetIO().WantTextInput) {
+    } else if (!is_page_open() && !is_at_lock_ && !is_at_moon_bridge_ && !is_held_by_conversation_ &&
+               !ImGui::GetIO().WantTextInput) {
         play.press_quick_slot(slot);
     }
 }
@@ -852,6 +865,11 @@ void Ui::show(Play& play) {
     }
     if (lock != nullptr && plain(Role::Lock) && !is_under_page) {
         show_lock(*lock, play);
+    }
+    const auto* moon_bridge = play.moon_bridge();
+    is_at_moon_bridge_ = moon_bridge != nullptr;
+    if (moon_bridge != nullptr && plain(Role::MoonBridge) && !is_under_page) {
+        show_moon_bridge(*moon_bridge, play);
     }
     if (talk == nullptr) {
         lines_shown_ = 0;
@@ -1110,6 +1128,74 @@ void Ui::show_lock(const Play::Lock& lock, Play& play) {
         play.bash_lock();
     } else if (leaves) {
         play.leave_lock();
+    }
+}
+
+void Ui::show_moon_bridge(const rules::MoonBridgeChoice& choice, Play& play) {
+    using rules::MoonBridgeChoice;
+    // A bridge by its name and its runes, which are shown by their numbers from 1.
+    const auto numbers = [](std::span<const std::uint8_t> runes) {
+        std::string text;
+        for (const auto rune : runes) {
+            text += ' ' + std::to_string(rune + 1);
+        }
+        return text;
+    };
+    const auto described = [&](std::size_t bridge) {
+        const auto name = MoonBridgeChoice::first_name_string + static_cast<std::uint32_t>(bridge);
+        return name_of(strings_, name) + ':' + numbers(choice.bridges()[bridge].runes);
+    };
+    const auto& display = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos({display.x / 2.0F, display.y - 32.0F}, ImGuiCond_Always, {0.5F, 1.0F});
+    ImGui::Begin("Moon Bridge###moon bridge", nullptr, fixed_window_flags | ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::Text("Here: %s", described(choice.at()).c_str());
+    ImGui::BeginDisabled(choice.is_departing());
+    const bool shows_previous = ImGui::ArrowButton("previous", ImGuiDir_Left);
+    ImGui::SameLine();
+    const bool shows_next = ImGui::ArrowButton("next", ImGuiDir_Right);
+    ImGui::SameLine();
+    ImGui::TextUnformatted(described(choice.shown()).c_str());
+
+    // A press can start the departure, so it is passed on once nothing reads the choice any more.
+    std::optional<std::uint8_t> picked;
+    const bool has_all = choice.picked().size() == MoonBridgeChoice::runes_to_pick;
+    for (std::uint8_t rune = 0; rune < data::MoonBridge::rune_count; ++rune) {
+        if (rune % 3 != 0) {
+            ImGui::SameLine();
+        }
+        ImGui::BeginDisabled(has_all || !choice.is_rune_known(rune) || choice.is_rune_picked(rune));
+        if (ImGui::Button(std::to_string(rune + 1).c_str(), {32.0F, 0.0F})) {
+            picked = rune;
+        }
+        ImGui::EndDisabled();
+    }
+    ImGui::Text("Picked:%s", numbers(choice.picked()).c_str());
+    // As the page of the version in play: that of the Collector's Edition departs with the third rune.
+    bool activates = false;
+    bool clears = false;
+    if (steam_version_) {
+        ImGui::BeginDisabled(!choice.can_activate());
+        activates = ImGui::Button("Activate");
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        clears = ImGui::Button("Clear");
+        ImGui::SameLine();
+    }
+    const bool leaves = ImGui::Button("Leave");
+    ImGui::EndDisabled();
+    ImGui::End();
+
+    if (picked) {
+        play.pick_rune(*picked);
+    }
+    if (activates || (picked && !steam_version_)) {
+        play.activate_moon_bridge();
+    } else if (clears) {
+        play.clear_runes();
+    } else if (leaves) {
+        play.leave_moon_bridge();
+    } else if (shows_previous || shows_next) {
+        play.show_next_moon_bridge(shows_next ? 1 : -1);
     }
 }
 

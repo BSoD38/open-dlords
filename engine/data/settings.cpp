@@ -91,7 +91,7 @@ constexpr std::array<std::string_view, 4> skin_names{"plain", "collectors", "ste
 constexpr std::array<std::string_view, ui_role_count> role_names{
     "vitals",        "notices",     "overhead_texts", "conversation", "loot",   "main_menu",
     "new_character", "saved_games", "quests",         "inventory",    "spells", "character",
-    "breath",        "lock",        "compass",        "message_box", "options"};
+    "breath",        "lock",        "moon_bridge",    "compass",      "message_box", "options"};
 static_assert(!role_names.back().empty(), "a role of the UI has no name");
 
 template <typename Enum, std::size_t Count>

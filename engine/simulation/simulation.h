@@ -306,6 +306,11 @@ public:
     // the number of the item that the player chose for an attempt that it played itself, 0 for none.
     std::optional<SceneEvents::Attempt> take_attempt();
     void conclude(const SceneEvents::Attempt& attempt, rules::LockAttempt::Outcome outcome, std::int32_t helper = 0);
+    // The Moon Bridge that the player has come to by `use`: a row of `SceneRules::moon_bridges`.
+    std::optional<std::size_t> take_moon_bridge() { return std::exchange(moon_bridge_, std::nullopt); }
+    // Launches the effect of a departure from that bridge, with its sound. Returns where the later sound of the
+    // departure comes from. At a bridge in a level there is neither: docs/systems/moon-bridge.md.
+    std::optional<formats::Vec3> launch_moon_bridge_effect(std::size_t bridge);
     bool can_break(std::uint32_t object) const;
     // The player picks up an item on the ground, by its id in `items()`, or takes one item from the corpse of a
     // creature, by its index in `Actor::holds`, where the others stay. False when the player gets nothing.
@@ -657,6 +662,8 @@ private:
     const StandingProp* standing_prop(formats::SceneObjectId id) const;
     // The ladder that a prop belongs to, if the player can get onto it now.
     std::optional<Ladder> ladder_in_reach(std::uint32_t object) const;
+    // False for a prop that is no Moon Bridge.
+    bool use_moon_bridge(std::uint32_t object);
     // A dead creature drops what it carried, and once its corpse is gone, what was still on it.
     void drop_carried_items(Actor& actor);
     void drop_corpse_items(const Actor& actor);
@@ -803,6 +810,7 @@ private:
     const data::CharacterRules* characters_ = nullptr;
     const data::SceneRules* scene_rules_ = nullptr;
     std::size_t segment_ = 0;
+    std::optional<std::size_t> moon_bridge_;
     static constexpr float first_pool_tick_delay = 2.0F;
     // In seconds, for a player who stands in one.
     float pool_tick_timer_ = first_pool_tick_delay;

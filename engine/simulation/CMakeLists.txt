@@ -18,6 +18,7 @@ odl_module(simulation
         force_areas.cpp
         hit_effects.cpp
         horn.cpp
+        moon_bridge.cpp
         ground_items.cpp
         obstacles.cpp
         player_character.cpp

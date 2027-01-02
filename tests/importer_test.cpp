@@ -1646,6 +1646,9 @@ TEST_CASE("extract_scene_rules") {
     SUBCASE("finds each table by its rows") {
         CHECK(extract_scene_rules(image_with(built)) == rules);
     }
+    SUBCASE("finds the Moon Bridges of Steam, whose rows have no name") {
+        CHECK(extract_scene_rules(image_with(build_scene_rules(0x402000, rules, 0))) == rules);
+    }
     SUBCASE("takes only a table that the code names") {
         const auto copy = build_scene_rules(0x404000, rules);
         CHECK(extract_scene_rules(image_with(built, {{}, copy.data})) == rules);
@@ -1714,6 +1717,9 @@ TEST_CASE("extract_scene_rules") {
         auto twice = rules;
         twice.passages.push_back({99, {3}, 3512});
         refused(twice, "the passages");
+        auto tenth_rune = rules;
+        tenth_rune.moon_bridges[4].runes[0] = 9;
+        refused(tenth_rune, "the Moon Bridges");
     }
 }
 

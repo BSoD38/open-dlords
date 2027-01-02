@@ -2205,6 +2205,9 @@ bool Simulation::use(std::uint32_t object, double now) {
         player_->movement.climb(*ladder);
         return true;
     }
+    if (use_moon_bridge(object)) {
+        return true;
+    }
     if (events_ != nullptr && events_->operate(id_of(object), player_character())) {
         apply_event_outcome(now);
         return true;

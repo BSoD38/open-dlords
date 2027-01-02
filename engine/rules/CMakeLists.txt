@@ -18,6 +18,7 @@ odl_module(rules
         liquid_sounds.cpp
         lock_attempt.cpp
         making.cpp
+        moon_bridge.cpp
         music.cpp
         prop_names.cpp
         pack_list.cpp

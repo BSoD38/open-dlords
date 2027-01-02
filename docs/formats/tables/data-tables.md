@@ -450,12 +450,13 @@ The routine that draws the map (`00461500`, Steam `00477e00`) marks only the pro
 `0x4000`. It uses three colours: one for a container or a prop that breaks, one for a prop to operate, and one for a
 ladder.
 
-The routine that uses a prop also reads two more flags, which are not imported (`00443640`, Steam `00453920`):
+The routine that uses a prop also reads two more flags (`00443640`, Steam `00453920`):
 
 - `0x4000000`, on the Fireplace, the Campfire and the Firestone, has the player
-  [rest](segment-table.md#the-random-encounters) there.
-- `0x1000000`, on the Moon Bridge, has the routine call two more routines or show a message (`0044c3a0`, `004ad150`).
-  It is not known what those two routines do.
+  [rest](segment-table.md#the-random-encounters) there. The engine does not read it.
+- `0x1000000`, on the Moon Bridge, has the routine look for item 118 among what the player carries (`0044c3a0`) and
+  ask for [the page of the Moon Bridge](../../systems/moon-bridge.md) (`004ad150`), or tell the player that the item
+  is missing.
 
 No other bit is set in either version.
 

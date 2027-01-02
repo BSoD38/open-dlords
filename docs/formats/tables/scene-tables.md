@@ -404,15 +404,17 @@ the executable:
 | [The names of passages](#the-names-of-passages) | `006052c8` | `00755210` | 96 rows of 12 bytes; −1 ends them |
 | [The props that spin](../../systems/effects/carried-emitters.md#a-prop-that-spins) | `00612030` | `007564e0` | 3 rows of 52 bytes; −1 ends them |
 | [The force areas](../../systems/force-areas.md) | `00611948` | `00755df8` | 19 rows of 68 bytes; −1 ends them |
+| [The Moon Bridges](../../systems/moon-bridge.md#addresses) | `00658f90` | `007899c0` | 6 rows of 68 bytes, in Steam of 36 bytes |
 
-Apart from the sounds of doors, the two versions have the same rows. The importer finds each table by the shape of its
-rows, and takes it only where the code holds its address. It writes all of the tables to `scene_rules.odl`. It stops at
-an executable in which one of the tables is missing or could be in two places.
+Apart from the sounds of doors and the names in the rows of the Moon Bridges, the two versions have the same rows. The
+importer finds each table by the shape of its rows, and takes it only where the code holds its address. It writes all
+of the tables to `scene_rules.odl`. It stops at an executable in which one of the tables is missing or could be in two
+places.
 
 The file starts as every [imported file](../README.md) does, with the magic `ODLR`. Then come the pools and the fires,
-the symbols, the beams, the sounds of doors, the places, the ladders, the passages, the props that spin and the force
-areas. Each table
-except the symbols and the places starts with the number of its rows as a u16.
+the symbols, the beams, the sounds of doors, the places, the ladders, the passages, the props that spin, the force
+areas and the Moon Bridges. Each table
+except the symbols and the places starts with the number of its rows as a u16, and the Moon Bridges with a byte.
 
 - A ladder is its segment and the number of its props as a byte each, the props as a u32 each, and its three places as
   three floats each.
@@ -425,6 +427,9 @@ except the symbols and the places starts with the number of its rows as a u16.
   of its box as three floats each, its waypoint and its sound as a u16 each, its speed and its radius as a float each,
   and its point as three floats. The point of a pull has in its height how far over the player's feet the pull aims,
   which is below 0.
+- A Moon Bridge is its segment as a byte, its level as an i16 (−1 on the overworld), its blocking flag as a byte, its
+  prop as a u32, its three runes as a byte each, its item as a u16 and its place of arrival as three floats, in world
+  units.
 
 A row of the props that spin holds, in 4 bytes each:
 

@@ -114,7 +114,7 @@ burning, poison, traps, falls, and the burst of an item that is picked up.
 | The player came back from death without the item for it, and lost an attribute | `%s LOST : %d` (5178) | Yes | `00419890` |
 | A switch asks for an item that the player does not carry | ITEM REQUIRED (5000) | No | `00454ba0`, `00443640` for the prop of the moon bridge |
 | A switch took the item that it asks for | `USING %s` (5001) | No | `00454ba0` |
-| The moon bridge: its destination, and why it cannot be used | 5010, 5068 to 5070, 5153 | No | `004ea740`, `004ad010` |
+| [The Moon Bridge](../moon-bridge.md#the-departure): the bridge that the player arrives at (5068), a bridge that the player does not know (5069), a bridge that is blocked (5070). In a network game only: a bridge in use (5010), a party that is not all at the bridge (5153) | 5010, 5068 to 5070, 5153 | No | `004ea740`, `004ad010` |
 | A key that locks the height of the camera | 3021, with ON (3022) or OFF (3023) | No | `00415910` |
 | Multiplayer only: what the players say, three lines at the bottom left, 3,000 ms each | | | `0044cd10`, `0044cca0` |
 
@@ -153,7 +153,7 @@ the routine that draws a glyph makes every glyph opaque (`004612a0`), so a line 
 | Gold stolen | 5192 | 28 | `00436b90` |
 | An attribute lost on coming back from death | 5178 | 28 | `00426de0` |
 | An item that a switch asks for: missing, used | 5000, 5001 | 28 | `00469730`, and `00453920` for the prop of the moon bridge |
-| The moon bridge | 5010, 5068 to 5070, 5153 | 28 | `004c7060`, `0050c740` |
+| [The Moon Bridge](../moon-bridge.md#the-departure), as in the Collector's Edition | 5010, 5068 to 5070, 5153 | 28 | `004c7060`, `0050c740` |
 | The game was saved, by the player or by itself when the segment changes | 3042 | 28 | `0050b8a0`, `0050b690` |
 | The game could not be saved | 3043 | 29 | The same |
 | A skill cannot go above the level of the player | 5278 | 29 | `00453d80`, at `00455570` |

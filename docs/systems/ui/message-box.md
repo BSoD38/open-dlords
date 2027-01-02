@@ -151,6 +151,8 @@ Behind a page the whole world stops, unlike in the game, where a creature that w
 - At a lock and in a conversation of the Collector's Edition time passes, because the player works at the prop and the
   scripts run. There `Simulation::hold_creatures` holds the creatures as above, except that one that was walking or
   running stands. So do the creatures that wait for a conversation of Steam to end.
+- At [a Moon Bridge](../moon-bridge.md#what-this-engine-does) time passes too, as behind the page of the game. The
+  creatures are held and the random encounters are paused.
 - The game program tells `Play` this by `OpenWindows::has_page`. In a game of the Collector's Edition each of these
   windows counts, whatever its skin: the quests, the pack, the spells, the character. Steam's panel for a new quest and
   the text of an item does not count, because the player walks on behind it. In a game of Steam none of these does. In

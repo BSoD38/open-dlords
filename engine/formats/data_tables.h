@@ -269,6 +269,7 @@ struct PropRecord {
         ClearOfDoors = 0x400000,
         // Its state is kept when its part of the world is unloaded, and in a saved game.
         KeepsState = 0x800000,
+        MoonBridge = 0x1000000,
         // Creatures may be spawned within its bounds.
         HoldsCreatures = 0x8000000,
     };

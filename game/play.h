@@ -17,6 +17,7 @@
 #include "engine/rules/inventory.h"
 #include "engine/rules/lock_attempt.h"
 #include "engine/rules/making.h"
+#include "engine/rules/moon_bridge.h"
 #include "engine/scene/level_scene.h"
 #include "engine/scene/overworld_scene.h"
 #include "engine/simulation/hit_report.h"
@@ -185,6 +186,17 @@ public:
     void bash_lock();
     void pick_symbol(std::size_t index);
     void leave_lock();
+    // The choice of the player at the Moon Bridge whose prop it has used, null when it is at none:
+    // docs/systems/moon-bridge.md. The page of the bridge shows the choice and calls what follows, each as
+    // `MoonBridgeChoice` has it. None of them counts during a departure, after which the choice is gone.
+    // `activate_moon_bridge` departs, with the effect and the sounds: a page without a button for it calls it after
+    // the third rune.
+    const odl::rules::MoonBridgeChoice* moon_bridge() const { return moon_bridge_ ? &*moon_bridge_ : nullptr; }
+    void show_next_moon_bridge(int step);
+    void pick_rune(std::uint8_t rune);
+    void clear_runes();
+    void activate_moon_bridge();
+    void leave_moon_bridge();
     // What the player has to be told of since the last call, oldest first. What it picks up is there after the next
     // `advance`.
     std::vector<odl::simulation::Notice> take_notices() { return std::exchange(notices_, {}); }
@@ -398,6 +410,7 @@ private:
     // Does to the lock or the trap what an outcome of the attempt says, and closes an attempt that is over.
     // `is_by_player` is false for what a Bash or the attempt that the player makes by itself comes to.
     void conclude_lock(std::optional<odl::rules::LockAttempt::Outcome> outcome, bool is_by_player);
+    void advance_moon_bridge(float seconds);
     // The factor from world units to the units of the current scene.
     float scene_units() const;
     glm::dvec3 camera_position() const;
@@ -457,6 +470,9 @@ private:
     // The simulation actor index of the corpse that the player is searching.
     std::optional<std::size_t> searched_;
     std::optional<Lock> lock_;
+    std::optional<odl::rules::MoonBridgeChoice> moon_bridge_;
+    // Where the second sound of a departure from a Moon Bridge comes from. None at a bridge in a level.
+    std::optional<odl::formats::Vec3> moon_bridge_sound_place_;
     std::vector<odl::simulation::Notice> notices_;
     std::vector<odl::simulation::HitReport> hit_reports_;
     std::optional<std::int32_t> shown_quest_;

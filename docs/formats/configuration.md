@@ -386,8 +386,8 @@ and `saves`. `odl::data::Settings` reads and writes it:
   and under `parts` a skin for a single role.
   - A skin is `plain`, `collectors`, `steam` or `custom`. `custom` is for a part of this engine's own.
   - The roles are `vitals`, `notices`, `overhead_texts`, `conversation`, `loot`, `main_menu`, `new_character`,
-    `saved_games`, `quests`, `inventory`, `spells`, `character`, `breath`, `lock`, `compass`, `message_box` and
-    `options`.
+    `saved_games`, `quests`, `inventory`, `spells`, `character`, `breath`, `lock`, `moon_bridge`, `compass`,
+    `message_box` and `options`.
   - Without `skin`, the parts have the skin of the version in play.
   - A skin can have no part for a role, or none that can show the game in play. Then [the next
     skin](../systems/ui/README.md#how-a-part-is-chosen) is used instead.

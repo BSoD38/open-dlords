@@ -19,6 +19,7 @@ using data::DoorSounds;
 using data::ForceArea;
 using data::Hazard;
 using data::Ladder;
+using data::MoonBridge;
 using data::Passage;
 using data::SceneRules;
 using data::Spinner;
@@ -373,6 +374,41 @@ std::optional<std::vector<ForceArea>> read_force_areas(ByteReader& reader) {
     return std::nullopt;
 }
 
+// 1.5C `00658f90`, whose rows have a name of 32 bytes, and Steam `007899c0`, whose rows have none.
+std::optional<std::vector<MoonBridge>> read_moon_bridges(ByteReader& reader, std::size_t name_size) {
+    constexpr std::size_t rows = 6;
+    // The table has the place in units of 1024.
+    constexpr float place_unit = 1024.0F;
+    std::vector<MoonBridge> bridges(rows);
+    for (auto& bridge : bridges) {
+        const auto segment = reader.read<std::uint32_t>();
+        const auto level = reader.read<std::uint32_t>();
+        const auto flag = reader.read<std::uint32_t>();
+        bridge.prop.value = reader.read<std::uint32_t>();
+        reader.read_bytes(name_size);
+        bool fits = segment < data::SegmentTable::segment_count && flag < formats::scene_state_count &&
+                    (level == outside_every_level || level <= static_cast<std::uint32_t>(formats::scene_max_level));
+        for (auto& rune : bridge.runes) {
+            const auto number = reader.read<std::uint16_t>();
+            fits = fits && number < MoonBridge::rune_count;
+            rune = static_cast<std::uint8_t>(number);
+        }
+        bridge.teaching_item = reader.read<std::uint16_t>();
+        const auto place = read_place(reader);
+        bridge.arrival = {place.x * place_unit, place.y * place_unit, place.z * place_unit};
+        if (!fits) {
+            return std::nullopt;
+        }
+        bridge.segment = static_cast<std::uint8_t>(segment);
+        bridge.level = level == outside_every_level ? formats::SceneBounds::terrain : static_cast<std::int16_t>(level);
+        bridge.blocking_flag = static_cast<std::uint8_t>(flag);
+        if (!bridge.is_plausible()) {
+            return std::nullopt;
+        }
+    }
+    return bridges;
+}
+
 } // namespace
 
 SceneRules extract_scene_rules(const PeImage& image) {
@@ -390,6 +426,12 @@ SceneRules extract_scene_rules(const PeImage& image) {
     rules.other_strings_of_passages = passages.other_strings;
     rules.spinners = find_table(image, "scene rules", "the props that spin", read_spinners);
     rules.force_areas = find_table(image, "scene rules", "the force areas", read_force_areas);
+    const auto read_bridges = [](std::size_t name_size) {
+        return [name_size](ByteReader& reader) { return read_moon_bridges(reader, name_size); };
+    };
+    auto bridges = search_table(image, "scene rules", "the Moon Bridges", read_bridges(32));
+    rules.moon_bridges =
+        bridges ? std::move(*bridges) : find_table(image, "scene rules", "the Moon Bridges", read_bridges(0));
     rules.require_sense();
     return rules;
 }

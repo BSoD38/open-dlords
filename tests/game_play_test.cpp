@@ -753,7 +753,8 @@ TEST_CASE("each kind of notice has its line, with its name and its numbers") {
     const std::map<std::uint32_t, std::string> strings{
         {5000, "no key"},         {5001, "turns %s"},       {5005, "xp %d"},     {5006, "%s lost"},
         {5007, "%d coins (%d)"},  {5008, "%s found"},       {5009, "no room"},   {5192, "%s has coins"},
-        {5222, "level %d"},       {5223, "%d bonus"},       {5224, "%d skill"},  {5245, "learned %s"}};
+        {5222, "level %d"},       {5223, "%d bonus"},       {5224, "%d skill"},  {5245, "learned %s"},
+        {5068, "to %s"},          {5069, "not known"},      {5070, "shut"},      {8907, "the pier"}};
     const auto line = [&](Kind kind) { return text_of({.kind = kind, .amount = 7}, "a thing", 90, strings); };
     CHECK(line(Kind::Item) == "a thing found");
     CHECK(line(Kind::Gold) == "7 coins (90)");
@@ -767,6 +768,9 @@ TEST_CASE("each kind of notice has its line, with its name and its numbers") {
     CHECK(line(Kind::BonusPoints) == "7 bonus");
     CHECK(line(Kind::SkillPoints) == "7 skill");
     CHECK(line(Kind::NewSpell) == "learned a thing");
+    CHECK(line(Kind::MoonBridgeDestination) == "to the pier");
+    CHECK(line(Kind::MoonBridgeUnknown) == "not known");
+    CHECK(line(Kind::MoonBridgeBlocked) == "shut");
 }
 
 TEST_CASE("each kind of line of a conversation has its text, with the name of its item or its number") {
@@ -2256,6 +2260,95 @@ RELEASE_TEST_CASE("game data: a play goes by the rules of the version that the p
             CHECK(play->is_steam_ruled(RuleGroup::Encounters) != steam);
             play->advance(frame, {});
         }
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene a player with the Moonstone learns the Moon Bridge of Arindale, the "
+                  "runes of Fargrove take it to the bridge there, and a set flag blocks the way back") {
+    using simulation::Notice;
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const LoadedGame game(root);
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        const auto& bridges = game.tables.scene_rules.moon_bridges;
+        REQUIRE(bridges.size() == 6);
+        const auto& fargrove = bridges[0];
+        const auto& arindale = bridges[1];
+        const auto placements = assets::overworld_files(game.install).placements();
+        const auto prop = std::ranges::find(placements, static_cast<std::int32_t>(arindale.prop.value),
+                                            &formats::TerrainPlacement::id);
+        REQUIRE(prop != placements.end());
+        const auto told = [&](Notice::Kind kind) {
+            const auto notices = play->take_notices();
+            return std::ranges::count(notices, kind, &Notice::kind);
+        };
+        const auto use_bridge = [&] {
+            play->advance(frame, {});
+            REQUIRE(play->interaction_target().prop);
+            play->use_interaction_target();
+            play->advance(frame, {});
+        };
+        // Picks the runes of a bridge and waits for the departure to end. Returns its sounds in their order.
+        const auto depart_to = [&](const data::MoonBridge& bridge) {
+            for (const auto rune : bridge.runes) {
+                play->pick_rune(rune);
+            }
+            play->activate_moon_bridge();
+            REQUIRE(play->moon_bridge() != nullptr);
+            CHECK(play->moon_bridge()->is_departing());
+            std::vector<std::int32_t> heard;
+            for (int i = 0; i < 120 && play->moon_bridge() != nullptr; ++i) {
+                play->advance(1.0F / 30.0F, {});
+                for (const auto& sound : play->take_sounds()) {
+                    if (sound.number == 60 || sound.number == 63) {
+                        heard.push_back(sound.number);
+                    }
+                }
+            }
+            CHECK(play->moon_bridge() == nullptr);
+            return heard;
+        };
+
+        // On the bridge of Arindale, facing its middle. The player knows the bridge of Fargrove.
+        auto save = play->save();
+        auto& stands = save.players.front();
+        REQUIRE(stands.character);
+        stands.position = prop->position - formats::Vec3{0.0F, 0.0F, 1500.0F};
+        stands.heading = 0.0F;
+        stands.character->quests[rules::MoonBridgeChoice::known_bridges_quest] = 0b1;
+        play->load(save);
+        use_bridge();
+        CHECK(play->moon_bridge() == nullptr);
+        CHECK(told(Notice::Kind::KeyMissing) == 1);
+
+        stands.character->carried.push_back({.item = 118});
+        play->load(save);
+        use_bridge();
+        REQUIRE(play->moon_bridge() != nullptr);
+        CHECK(play->moon_bridge()->at() == 1);
+        CHECK(play->character().quests[rules::MoonBridgeChoice::known_bridges_quest] == 0b11);
+        CHECK(depart_to(fargrove) == std::vector<std::int32_t>{63, 60});
+        CHECK(told(Notice::Kind::MoonBridgeDestination) == 1);
+        REQUIRE(play->level() != nullptr);
+        CHECK(play->level()->place ==
+              assets::LevelPlace{fargrove.segment, static_cast<std::size_t>(fargrove.level)});
+        const auto feet = play->player().movement.feet();
+        CHECK(std::hypot(feet.x - fargrove.arrival.x, feet.z - fargrove.arrival.z) < 1.0F);
+
+        // In a level a departure has neither its effect nor its sounds.
+        auto blocked = play->save();
+        blocked.flags.push_back({0, arindale.blocking_flag, 1});
+        play->load(blocked);
+        use_bridge();
+        REQUIRE(play->moon_bridge() != nullptr);
+        CHECK(play->moon_bridge()->at() == 0);
+        CHECK(depart_to(arindale).empty());
+        CHECK(told(Notice::Kind::MoonBridgeBlocked) == 1);
+        CHECK(play->level() != nullptr);
     }
 }
 

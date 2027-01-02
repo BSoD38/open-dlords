@@ -238,8 +238,8 @@ private:
     using Names = std::map<std::uint32_t, std::string>;
 
     bool has_keyboard_focus() const {
-        return windows_.any() || is_held_by_conversation_ || is_at_lock_ || windows_.box() != nullptr ||
-               is_heraldry_page_open();
+        return windows_.any() || is_held_by_conversation_ || is_at_lock_ || is_at_moon_bridge_ ||
+               windows_.box() != nullptr || is_heraldry_page_open();
     }
     bool is_steam_question() const { return steam_version_ && windows_.box() != nullptr && windows_.box()->asks; }
     std::optional<odl::data::UiSkin> skin_of(Role role) const {
@@ -268,6 +268,7 @@ private:
     void show_text();
     void show_message_box();
     void show_lock(const Play::Lock& lock, Play& play);
+    void show_moon_bridge(const odl::rules::MoonBridgeChoice& choice, Play& play);
     // In ui_pages.cpp, for the pages with the game's own art: reads the art that `skins_` asks for, and adds the sprites
     // of the pages that are open, for a screen of `width` by `height` pixels.
     void load_pages(const Game& game);
@@ -563,7 +564,8 @@ private:
     void load_action_bar(const Game& game);
     // Only while the pointer is shown: without a window the mouse turns the player.
     bool action_bar_answers() const {
-        return steam_action_bar_ && is_open() && !is_page_open() && !is_at_lock_ && !is_held_by_conversation_;
+        return steam_action_bar_ && is_open() && !is_page_open() && !is_at_lock_ && !is_at_moon_bridge_ &&
+               !is_held_by_conversation_;
     }
     odl::ui::SteamActionBar::State shown_action_bar(const Play& play) const;
     void add_action_bar(const Play& play, float width, float height);
@@ -773,6 +775,7 @@ private:
     std::optional<std::uint32_t> searched_;
     std::size_t loot_page_ = 0;
     bool is_at_lock_ = false;
+    bool is_at_moon_bridge_ = false;
     bool settings_open_ = false;
     std::size_t lines_shown_ = 0;
     std::array<char, 32> name_{"Adventurer"};

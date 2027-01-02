@@ -9,7 +9,7 @@ namespace odl::simulation {
 // A line for the player about what has just happened to it.
 struct Notice {
     // `PackFull`: the item lies beside the player. `Discarded`: it was one duplicate too many. `Level` has the level
-    // in `amount`.
+    // in `amount`, and `MoonBridgeDestination` the row of the bridge in `SceneRules::moon_bridges`.
     enum class Kind : std::uint8_t {
         Item,
         Gold,
@@ -23,6 +23,9 @@ struct Notice {
         BonusPoints,
         SkillPoints,
         NewSpell,
+        MoonBridgeDestination,
+        MoonBridgeUnknown,
+        MoonBridgeBlocked,
     };
 
     Kind kind;

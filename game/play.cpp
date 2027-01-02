@@ -274,6 +274,7 @@ void Play::set_up(simulation::Simulation& simulation) {
 void Play::stand(Spot spot, bool snaps_to_ground) {
     end_search();
     leave_lock();
+    moon_bridge_.reset();
     if (level_ == nullptr) {
         // The props that can be stood on are loaded with their terrain blocks.
         overworld_->load_whole_view({spot.feet.x, spot.feet.y, spot.feet.z});
@@ -817,9 +818,10 @@ void Play::advance(float seconds, const Controls::Input& input) {
     simulation().set_goblin_mage_footsteps(input.goblin_mage_footsteps);
     simulation().set_attacks_break_props(input.attacks_break_props);
     // The conversations of the Collector's Edition and the locks of both versions run as pages do (1.5C `0043e300`,
-    // `0043f9c0`, Steam `004530d0`), but leave the random encounters alone.
-    simulation().hold_creatures(lock_ || (talk_ && !is_steam_ruled(data::RuleGroup::Conversation)));
-    simulation().pause_encounters(no_random_encounters_);
+    // `0043f9c0`, Steam `004530d0`), but leave the random encounters alone. The page of the Moon Bridge pauses these
+    // too (1.5C `004ecf40`, Steam `0050cf00`).
+    simulation().hold_creatures(lock_ || moon_bridge_ || (talk_ && !is_steam_ruled(data::RuleGroup::Conversation)));
+    simulation().pause_encounters(no_random_encounters_ || moon_bridge_);
     if (level_ != nullptr) {
         level_->advance(seconds, camera_position(), std::nullopt);
     } else {
@@ -842,6 +844,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
         const bool is_by_player = !lock_->attempt.automatic();
         conclude_lock(lock_->attempt.advance(seconds, random_), is_by_player);
     }
+    advance_moon_bridge(seconds);
     if (searched() == nullptr) {
         end_search();
     }
@@ -974,6 +977,9 @@ void Play::use(std::uint32_t prop) {
                                                    at->effect, at->level, at->jammed, game_.tables.scene_rules,
                                                    random_));
         simulation().player()->set_working_at_prop(true);
+    }
+    if (const auto bridge = simulation().take_moon_bridge()) {
+        moon_bridge_.emplace(game_.tables.scene_rules.moon_bridges, *bridge, character_);
     }
 }
 

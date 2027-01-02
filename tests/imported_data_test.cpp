@@ -1705,8 +1705,9 @@ TEST_CASE("SceneRules file") {
         constexpr std::size_t passages = 2 + 3 * 7 + 6 * 2;
         constexpr std::size_t spinners = 2 + 2 * 30;
         constexpr std::size_t force_areas = 2 + 6 * 52;
+        constexpr std::size_t moon_bridges = 1 + 6 * 25;
         CHECK(file.size() == start + (2 + 2 * hazard) + (2 + 3 * hazard) + 14 * 2 + (2 + 3 * 8) + (2 + 8 * 4) + 28 * 12 +
-                                 ladders + passages + spinners + force_areas);
+                                 ladders + passages + spinners + force_areas + moon_bridges);
         CHECK(SceneRules::parse(file) == rules);
     }
     SUBCASE("rejects other files, other versions and wrong sizes") {
@@ -1758,6 +1759,10 @@ TEST_CASE("SceneRules file") {
                 "scene rules: a passage that makes no sense");
         refused([](SceneRules& r) { r.passages.resize(257, r.passages[0]); },
                 "scene rules: a table with too many rows");
+        refused([](SceneRules& r) { r.moon_bridges[1].runes[2] = 9; },
+                "scene rules: a Moon Bridge that makes no sense");
+        refused([](SceneRules& r) { r.moon_bridges.resize(9, r.moon_bridges[1]); },
+                "scene rules: a Moon Bridge that makes no sense");
     }
 }
 

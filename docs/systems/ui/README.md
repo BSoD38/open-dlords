@@ -82,6 +82,7 @@ is whose look it has.
 | `Character` | `character` | The attributes and the skills, and raising them |
 | `Breath` | `breath` | How much breath the player has left under water |
 | `Lock` | `lock` | The lock or the trap that the player is at |
+| `MoonBridge` | `moon_bridge` | [The Moon Bridge](../moon-bridge.md) that the player is at |
 | `Compass` | `compass` | Where the player faces |
 | `MessageBox` | `message_box` | A question, or an error that the player is told of |
 | `Options` | `options` | [The settings and the keys](options.md#what-this-engine-does), from the main menu |

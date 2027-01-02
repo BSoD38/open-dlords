@@ -17,7 +17,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'R'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 4;
+constexpr std::uint32_t format_version = 5;
 
 template <typename Puzzle, typename Use>
 void for_each_place(Puzzle& chess, Use use) {
@@ -120,6 +120,13 @@ bool ForceArea::is_plausible() const {
     return false;
 }
 
+bool MoonBridge::is_plausible() const {
+    const bool is_on_terrain = level == formats::SceneBounds::terrain;
+    return is_on_terrain == (segment == 0) && (is_on_terrain || (level >= 1 && level <= formats::scene_max_level)) &&
+           prop.record() != 0 && prop.level() == (is_on_terrain ? 0U : static_cast<std::uint32_t>(level)) &&
+           std::ranges::all_of(runes, [](std::uint8_t rune) { return rune < rune_count; }) && is_finite(arrival);
+}
+
 void SceneRules::require_sense() const {
     if (std::max({pools.size(), fires.size(), beams.size(), door_sounds.size(), ladders.size(), passages.size(),
                   spinners.size(), force_areas.size()}) > max_rows) {
@@ -160,6 +167,9 @@ void SceneRules::require_sense() const {
     }
     if (!std::ranges::all_of(force_areas, &ForceArea::is_plausible)) {
         throw FormatError("scene rules: a force area that makes no sense");
+    }
+    if (moon_bridges.size() > max_moon_bridges || !std::ranges::all_of(moon_bridges, &MoonBridge::is_plausible)) {
+        throw FormatError("scene rules: a Moon Bridge that makes no sense");
     }
 }
 
@@ -234,6 +244,18 @@ SceneRules SceneRules::parse(std::span<const std::byte> file) {
         area.speed = reader.read<float>();
         area.radius = reader.read<float>();
         read_place(reader, area.point);
+    }
+    rules.moon_bridges.resize(reader.read<std::uint8_t>());
+    for (auto& bridge : rules.moon_bridges) {
+        bridge.segment = reader.read<std::uint8_t>();
+        bridge.level = reader.read<std::int16_t>();
+        bridge.blocking_flag = reader.read<std::uint8_t>();
+        bridge.prop.value = reader.read<std::uint32_t>();
+        for (auto& rune : bridge.runes) {
+            rune = reader.read<std::uint8_t>();
+        }
+        bridge.teaching_item = reader.read<std::uint16_t>();
+        read_place(reader, bridge.arrival);
     }
     if (!reader.at_end()) {
         throw FormatError("scene rules: more data than the tables take");
@@ -312,6 +334,18 @@ std::vector<std::byte> SceneRules::serialize() const {
         append_float(file, area.speed);
         append_float(file, area.radius);
         append_place(file, area.point);
+    }
+    append(file, moon_bridges.size(), 1);
+    for (const auto& bridge : moon_bridges) {
+        append(file, bridge.segment, 1);
+        append(file, static_cast<std::uint16_t>(bridge.level), 2);
+        append(file, bridge.blocking_flag, 1);
+        append(file, bridge.prop.value, 4);
+        for (const auto rune : bridge.runes) {
+            append(file, rune, 1);
+        }
+        append(file, bridge.teaching_item, 2);
+        append_place(file, bridge.arrival);
     }
     return file;
 }

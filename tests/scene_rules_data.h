@@ -44,6 +44,12 @@ inline odl::data::SceneRules test_scene_rules() {
          {62000.0F, -4000.0F, 69000.0F}},
         {12, 1, Kind::Repel, {-500.0F, -700.0F, 0.0F}, {500.0F, -100.0F, 900.0F}, 0, 0, 7000.0F, 5000.0F,
          {1.5F, -20.0F, 300.0F}}};
+    rules.moon_bridges = {{5, 2, 30, {200010}, {1, 2, 3}, 0, {2048.0F, 512.0F, 4096.0F}},
+                          {0, -1, 30, {70}, {4, 0, 8}, 0, {102400.0F, 0.0F, 51200.0F}},
+                          {0, -1, 0, {71}, {2, 4, 1}, 0, {204800.0F, 0.0F, 61440.0F}},
+                          {0, -1, 30, {72}, {8, 7, 6}, 0, {307200.0F, 0.0F, 71680.0F}},
+                          {0, -1, 30, {73}, {3, 1, 5}, 0, {409600.0F, 0.0F, 81920.0F}},
+                          {0, -1, 30, {74}, {6, 5, 7}, 450, {512000.0F, 0.0F, 92160.0F}}};
     return rules;
 }
 
@@ -53,7 +59,9 @@ struct TestSceneRulesImage {
     std::vector<std::byte> data;
 };
 
-inline TestSceneRulesImage build_scene_rules(std::uint32_t data_address, const odl::data::SceneRules& rules) {
+// Each row of the Moon Bridges has a name of `bridge_name_size` bytes: 32 in the Collector's Edition, none in Steam.
+inline TestSceneRulesImage build_scene_rules(std::uint32_t data_address, const odl::data::SceneRules& rules,
+                                             std::size_t bridge_name_size = 32) {
     ByteBuilder data;
     ByteBuilder code;
     const auto start_table = [&] {
@@ -176,6 +184,19 @@ inline TestSceneRulesImage build_scene_rules(std::uint32_t data_address, const o
         }
     }
     data.u32(0xFFFFFFFF);
+    end_table();
+
+    start_table();
+    for (const auto& bridge : rules.moon_bridges) {
+        data.u32(bridge.segment).u32(static_cast<std::uint32_t>(std::int32_t{bridge.level}));
+        data.u32(bridge.blocking_flag).u32(bridge.prop.value);
+        data.fill(bridge_name_size, 'x');
+        for (const auto rune : bridge.runes) {
+            data.u16(rune);
+        }
+        data.u16(bridge.teaching_item);
+        data.f32(bridge.arrival.x / 1024.0F).f32(bridge.arrival.y / 1024.0F).f32(bridge.arrival.z / 1024.0F);
+    }
     end_table();
     code.u8(0xC3);
     return {code.bytes, data.bytes};

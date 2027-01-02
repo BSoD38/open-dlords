@@ -151,8 +151,30 @@ struct ForceArea {
     bool operator==(const ForceArea&) const = default;
 };
 
+// A prop that takes a player to another of its kind: docs/systems/moon-bridge.md.
+struct MoonBridge {
+    static constexpr std::uint8_t rune_count = 9;
+
+    std::uint8_t segment = 0;
+    // From 1, and `formats::SceneBounds::terrain` on the overworld.
+    std::int16_t level = formats::SceneBounds::terrain;
+    // A state flag of segment 0: nobody arrives at the bridge while the flag is set. 0 for none.
+    std::uint8_t blocking_flag = 0;
+    // On the overworld the number of a placement.
+    formats::SceneObjectId prop;
+    // Each below `rune_count`: chosen in this order, the three runes lead to the bridge.
+    std::array<std::uint8_t, 3> runes{};
+    // Of D6ITEMS.DAT, 0 for none: a player who carries the item learns the bridge at any other bridge.
+    std::uint16_t teaching_item = 0;
+    // Where a player arrives, from the origin of the level.
+    formats::Vec3 arrival;
+
+    bool is_plausible() const;
+    bool operator==(const MoonBridge&) const = default;
+};
+
 // Tables used by event instructions, by the trap screen, by ladders, by the names of passages, by the props that
-// spin and by the areas that move the player. The importer takes them from the game executable.
+// spin, by the areas that move the player and by the Moon Bridges. The importer takes them from the game executable.
 struct SceneRules {
     static constexpr std::string_view file_name = "scene_rules.odl";
     static constexpr std::size_t trap_effects = 14;
@@ -161,6 +183,8 @@ struct SceneRules {
     static constexpr std::size_t max_rows = 256;
     static constexpr std::uint16_t last_sound = 1023;
     static constexpr std::size_t other_passage_strings = 6;
+    // A byte of the character has one bit for each: `rules::MoonBridgeChoice::known_bridges_quest`.
+    static constexpr std::size_t max_moon_bridges = 8;
 
     SourceId source;
     std::vector<Hazard> pools;
@@ -178,6 +202,7 @@ struct SceneRules {
     std::array<std::uint16_t, other_passage_strings> other_strings_of_passages{};
     std::vector<Spinner> spinners;
     std::vector<ForceArea> force_areas;
+    std::vector<MoonBridge> moon_bridges;
 
     static SceneRules parse(std::span<const std::byte> file);
     std::vector<std::byte> serialize() const;

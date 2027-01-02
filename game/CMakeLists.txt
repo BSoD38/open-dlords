@@ -4,6 +4,7 @@ add_library(odl_game
     films.cpp
     key_rows.cpp
     play.cpp
+    play_moon_bridge.cpp
     start_screen.cpp
     surrounding_sounds.cpp
     ui.cpp
