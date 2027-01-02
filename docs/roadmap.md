@@ -56,17 +56,22 @@ At the end of this phase the whole game can be played in either version.
 ### What works
 
 - **The world:** levels and a seamless overworld, [doors, switches, locks and traps](systems/scene-logic.md), events that
-  move doors, lifts and props, and [random encounters](systems/random-encounters.md).
+  move doors, lifts and props, [areas that carry, throw or pull the player](systems/force-areas.md), and [random
+  encounters](systems/random-encounters.md).
 - **The player:** [walking, jumping, swimming, climbing and ladders](systems/player-movement.md), with the moves of
   Athletics and the numbers of either version.
 - **Fighting:** [melee with combos, parries and shields](systems/combat/engine.md), bows and thrown weapons,
-  [spells](systems/spells.md), [statuses](systems/statuses.md), drowning and healing.
+  [spells](systems/spells.md), [statuses](systems/statuses.md), drowning and healing, and [the creatures that only one
+  weapon can hurt](systems/combat/immunities.md).
 - **Creatures:** they fight, leap, fly, swim, fall, steal, and [follow or fight other
   creatures](systems/creature-behaviour.md) when a script asks for it.
 - **Items:** [treasure](systems/treasure.md), [the pack and worn gear](systems/inventory.md), item wear, potions, scrolls, crystals,
   runes and reagents.
-- **Conversations:** [questions, replies and topics](systems/npc-scripts.md), and items, gold, quests and experience given by
-  scripts. The story can be played from the messenger at the start to the sewer under Fargrove.
+- **Conversations:** [questions, replies and topics](systems/npc-scripts.md), and items, gold, quests, experience,
+  attributes, heraldries and [classes](systems/character-growth.md#the-classes) given by scripts. A script also dresses,
+  turns and heals its NPC, and the world keeps what scripts remember. The game program
+  [says which instruction of a script it does not know](systems/npc-scripts.md#what-the-interpreter-does-not-know-yet).
+  The story can be played from the messenger at the start to the sewer under Fargrove.
 - **Saved games:** [several for each character](formats/engine-saves.md#the-files-of-the-saved-games), with a name, a time and
   a screenshot, and one autosave. They remember what happened in every segment. Saved games of the original can be
   loaded.
@@ -83,25 +88,10 @@ The order is roughly the order of the work.
 
 #### The story can be finished
 
-What stops the story was read in the scripts of the NPCs and in the events, and not seen in play.
+What the story needs was read in the scripts of the NPCs and in the events, and not seen in play.
 
-- [ ] **Galdryn's Horn** (item 115) does nothing, and the last fight only ends once it is blown. So the end of the game
-      cannot be reached
-- [ ] **NPC scripts:** giving attributes and heraldries, healing the NPC, the world's flags and timers, changing an
-      NPC's gear, turning the NPC at once, moving props, asking whether a player is fighting or in a given level, and
-      the riddle of script 84. Unknown instructions are skipped silently, so a quest can go wrong unnoticed
-      ([details](systems/npc-scripts.md#instructions))
-- [ ] **Bosses:** some can be hurt with one weapon only, and some not at all. Here every weapon hurts them
-      ([details](systems/combat/engine.md))
-- [ ] **Further classes**, which NPCs give ([details](systems/character-growth.md#the-classes))
-- [ ] **Areas** that lift, throw, pull or carry whoever is in them, and Levitation's slower fall
-      ([details](systems/player-movement.md#open-points))
-- [ ] **Events:** the changes of a prop other than showing and hiding it
-      ([details](systems/effects/carried-emitters.md#an-event-changes-a-prop)), the devices that turn a prop
-      ([details](systems/prop-animation.md#what-this-engine-does)), and the fixed rules of segment 45
-- [ ] **The five relics** that are placed in segment 12, and the awards for them
-- [ ] **Several levels at a time:** creatures that an event or a script sends to a level where the player is not
-      ([details](systems/random-encounters.md#what-this-engine-does))
+- [ ] **The Moon Bridge**, which takes the player from one of six places to another. The story goes through the Vale
+      of Ruin, and nothing else leads there
 
 #### Missing systems
 
@@ -112,11 +102,12 @@ What stops the story was read in the scripts of the NPCs and in the events, and 
 - [ ] **Time:** the clock stands still, so day and night do not change, and the spell Time Warp does nothing
 - [ ] **Resting** at fireplaces and campfires ([details](systems/statuses.md#resting))
 - [ ] **The map**, which fills in as the player explores, with the skill Scout ([details](formats/saved-games.md#the-maps))
-- [ ] **The Moon Bridge**, which takes the player from one of six places to another
 - [ ] **The Fountain of the Naga**, which changes who drinks from it
       ([details](formats/tables/data-tables.md#the-flags-of-a-prop))
 - [ ] **Stealing from NPCs**, their scripts' answers to it, and skill experience from thefts and spells
       ([details](systems/character-growth.md#the-skills))
+- [ ] **Several levels at a time:** creatures that an event or a script sends to a level where the player is not.
+      Nothing on the way of the story does that ([details](systems/random-encounters.md#what-this-engine-does))
 
 #### The fight
 
@@ -132,7 +123,8 @@ What stops the story was read in the scripts of the NPCs and in the events, and 
 
 #### Look, sound and options
 
-- [ ] **Fading:** corpses, thieves, summoned creatures and NPCs that fade in or out, and objects in the distance
+- [ ] **Fading:** corpses, thieves, summoned creatures and NPCs that fade in or out, props that an event fades, and
+      objects in the distance
 - [ ] **Status effects on the body:** flames, frost and stone. For Steam, also its own numbers for [the
       models](systems/effects/kinds.md#models) and for [the fog](formats/tables/segment-table.md#open-points) after a change of view distance
 - [ ] **Options that do nothing yet:** shadows, gamma, and in Steam the toon shader, the point-and-click mode, the

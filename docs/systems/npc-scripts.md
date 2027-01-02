@@ -480,7 +480,8 @@ player without a `Character` has none of these, and nothing is kept of them.
 - `setmbits`, `mbits`, `startwtimer`, `wtimer`, `setglobalflag` and `globalflag` keep [what belongs to the
   world](#what-the-world-keeps) beside the state flags (`WorldFlags::script_state`).
   - A [saved game](../formats/engine-saves.md) holds it, and it is taken from a saved game of the original.
-  - The timers count down with each step of the scene that is played.
+  - The timers count down with each step of the scene that is played. So they stand still [behind a
+    page](ui/message-box.md#pausing-in-this-engine), where those of the game go on.
   - Every NPC with a script forgets one of its bits after each ten seconds of its own, and not all of them in the same
     frame. An NPC that is dead or on another level of the segment forgets nothing.
 

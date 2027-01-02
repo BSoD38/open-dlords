@@ -605,3 +605,8 @@ except for the first two points in the list below. These things differ:
 ## Open points
 
 - Whether the loader of a segment (`0043a630`) draws anything while it loads.
+- A petrified player. The engine counts one in every area, where the game counts only a player whose condition is 0.
+  The fires of kinds 2 and 4 skip a petrified player here. Both were seen while the rules of segment 45 were read, and
+  neither has been followed up.
+- Four props of level 1 of segment 47 (objects 59, 14, 18 and 263) act on the player who uses them (`00460500`): two
+  heal and cure, and two give an effect that lasts 60 seconds. The engine does not have them.
