@@ -1,17 +1,25 @@
+#include "installs.h"
 #include "script_builder.h"
 
+#include "engine/formats/io.h"
+#include "engine/formats/npc_pak.h"
 #include "engine/level/gear.h"
 #include "engine/simulation/npc_script.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <functional>
+#include <iterator>
 #include <limits>
+#include <map>
 #include <optional>
 #include <random>
 #include <set>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -1381,4 +1389,73 @@ TEST_CASE("an NPC forgets one of its bits every ten seconds, but never the last 
     }
     CHECK(bits[26] == 0x80000000);
     CHECK(bits[27] == 0xFFFFFFFF);
+}
+
+TEST_CASE("an NPC's script notes once what the interpreter does not know, but not what does nothing in the game") {
+    constexpr std::uint8_t no_instruction = 0x7F;
+    constexpr std::uint8_t no_function = 0x3F;
+    ScriptBuilder builder;
+    for (int i = 0; i < 2; ++i) {
+        builder.then(no_instruction).then(SetFlag, {word(0), ScriptBuilder::call(no_function)});
+    }
+    // Training, the jail, a mark on the map, and whether the NPC trades.
+    builder.then(0x55, {1002, 100, 10}).then(0x57).then(0x58).then(0x5F, {1}).then(0x67, {40, 3}).then(0x3A, {1});
+    Running running(builder.then(SetMode, {-1}));
+    CHECK(running.mode_after(0.0F) == -1);
+    CHECK(running.script.take_unknown_keywords() == std::vector<std::string>{"instruction 127", "function 63"});
+    CHECK(running.script.take_unknown_keywords().empty());
+}
+
+// The list of what is left to build of the interpreter: take a keyword out of it with the case that knows it.
+RELEASE_TEST_CASE("game data: the scripts of the NPCs use these instructions and functions that the interpreter does "
+                  "not know") {
+    for (const auto& root : install_dirs<Release>()) {
+        // For each keyword, the number of scripts that use it.
+        std::map<std::string, std::size_t> expected{
+            {"actitem", 17},    {"checkclass", 13}, {"collide", 18},   {"equipitem", 14}, {"hellcompare", 1},
+            {"hellguess", 1},   {"hellorder", 1},   {"hellvalue", 1},  {"incombat", 17},  {"inventory", 17},
+            {"pcinbsp", 1},     {"propanimate", 7}, {"qclass", 13},    {"questclass", 13}, {"setclass", 13},
+            {"setdir", 3},      {"setpcdata", 96},  {"suicide", 1},    {"tradepc", 17},
+        };
+        if (std::string_view(Release::variable) == SteamEdition::variable) {
+            expected["pclevel"] = 12;
+        }
+        const auto scripts = formats::NpcPak::parse(formats::read_file(root / "NPCDATA.PAK"));
+        std::map<std::string, std::size_t> unknown;
+        for (std::size_t number = 1; number <= scripts.script_capacity(); ++number) {
+            std::set<std::string> unknown_here;
+            // Runs one instruction by itself, whatever the script does around it.
+            const auto run = [&](formats::NpcInstruction instruction) {
+                ScriptBuilder alone;
+                alone.code.push_back(std::move(instruction));
+                Running running(alone, 0, static_cast<std::int32_t>(number));
+                running.after(0.0F);
+                std::ranges::move(running.script.take_unknown_keywords(),
+                                  std::inserter(unknown_here, unknown_here.end()));
+            };
+            std::set<std::uint8_t> opcodes;
+            std::set<std::uint8_t> functions;
+            for (const auto& instruction : formats::disassemble_npc_script(scripts.bytecode(number))) {
+                if (opcodes.insert(instruction.opcode).second) {
+                    run(instruction);
+                }
+                for (const auto& operand : instruction.operands) {
+                    if (operand.kind == formats::NpcOperand::Kind::Call && functions.insert(operand.function).second) {
+                        run({0, 0, SetFlag, {word(0), operand}});
+                    }
+                }
+            }
+            for (const auto& name : unknown_here) {
+                ++unknown[name];
+            }
+        }
+        const auto listed = [](const std::map<std::string, std::size_t>& uses) {
+            std::string text;
+            for (const auto& [name, count] : uses) {
+                text += name + ' ' + std::to_string(count) + '\n';
+            }
+            return text;
+        };
+        CHECK(listed(unknown) == listed(expected));
+    }
 }

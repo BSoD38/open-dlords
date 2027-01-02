@@ -48,6 +48,7 @@ enum Opcode : std::uint8_t {
     TakeBackMessages = 0x33,
     SetPlayerBitWithOthers = 0x35,
     SetQuest = 0x37,
+    SetTrading = 0x3A,
     SetGreetingRange = 0x3D,
     SetGoodbyeRange = 0x3E,
     Goodbye = 0x3F,
@@ -64,17 +65,22 @@ enum Opcode : std::uint8_t {
     WithholdTopic = 0x52,
     OfferNoTopics = 0x53,
     OfferAgain = 0x54,
+    AddTrainingOption = 0x55,
+    ClearTrainingOptions = 0x57,
+    Train = 0x58,
     SideWith = 0x59,
     SetFacing = 0x5A,
     Greet = 0x5B,
     TeachTopic = 0x5C,
     Flee = 0x5D,
     PlayAction = 0x5E,
+    Jail = 0x5F,
     ClearConversation = 0x60,
     UrgentQuestion = 0x61,
     StartWorldTimer = 0x62,
     SetGlobalFlag = 0x63,
     ShowQuest = 0x66,
+    MarkMap = 0x67,
     Run = 0x68,
     SetBit = 0x69,
     Teleport = 0x6B,
@@ -852,7 +858,15 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
         }
         break;
     case PlaySound: commands_.emplace_back(Sound{operand(0)}); break;
-    default: break;
+    // Nothing in the game comes of these: docs/systems/npc-scripts.md, "Instructions that do nothing".
+    case AddTrainingOption:
+    case ClearTrainingOptions:
+    case Train:
+    case Jail:
+    case MarkMap:
+    // shortcut: whether the NPC trades is not kept, as only `tradepc` asks for it; keep it once NPCs trade.
+    case SetTrading: break;
+    default: note_unknown(formats::npc_opcode_name(instruction.opcode), "instruction", instruction.opcode); break;
     }
     return true;
 }
@@ -864,11 +878,21 @@ std::optional<std::size_t> NpcScript::index_of(std::int32_t offset) const {
                : std::nullopt;
 }
 
-std::int32_t NpcScript::value(const NpcOperand& operand, const Situation& situation) const {
+std::int32_t NpcScript::value(const NpcOperand& operand, const Situation& situation) {
     return operand.kind == NpcOperand::Kind::Call ? call(operand, situation) : operand.value;
 }
 
-std::int32_t NpcScript::call(const NpcOperand& function, const Situation& situation) const {
+void NpcScript::note_unknown(std::string_view keyword, std::string_view kind, std::uint8_t number) {
+    if (unknown_keywords_.contains(keyword)) {
+        return;
+    }
+    auto name = keyword.empty() ? std::string(kind) + ' ' + std::to_string(number) : std::string(keyword);
+    if (unknown_keywords_.insert(name).second) {
+        unreported_keywords_.push_back(std::move(name));
+    }
+}
+
+std::int32_t NpcScript::call(const NpcOperand& function, const Situation& situation) {
     const auto argument = [&](std::size_t i = 0) {
         return i < function.arguments.size() ? std::int32_t{function.arguments[i]} : 0;
     };
@@ -964,7 +988,9 @@ std::int32_t NpcScript::call(const NpcOperand& function, const Situation& situat
         return current_player_value(-1, [&](const data::Character& who) {
             return std::max<std::int32_t>(who.classes[index % who.classes.size()], 0);
         });
-    default: return 0;
+    default:
+        note_unknown(formats::npc_function_name(function.function), "function", function.function);
+        return 0;
     }
 }
 

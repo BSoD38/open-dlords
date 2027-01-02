@@ -197,6 +197,9 @@ public:
     std::int32_t take_experience() { return std::exchange(experience_, 0); }
     // What it has done to its NPC since the last call, in order.
     std::vector<Command> take_commands() { return std::exchange(commands_, {}); }
+    // The instructions and functions that it has met since the last call and that the interpreter does not know: the
+    // keyword of each, or its number for one without a keyword. Each is returned once.
+    std::vector<std::string> take_unknown_keywords() { return std::exchange(unreported_keywords_, {}); }
     // Has its NPC go somewhere, or no longer go there, as if the script had said so. Called for an event.
     void send_to(const std::optional<Destination>& where) { state_.orders.destination = where; }
     // Every action that it may ask for.
@@ -218,8 +221,9 @@ private:
     // Executes one instruction. False when it suspends the script.
     bool step(const formats::NpcInstruction& instruction, const Situation& situation);
     std::optional<std::size_t> index_of(std::int32_t offset) const;
-    std::int32_t value(const formats::NpcOperand& operand, const Situation& situation) const;
-    std::int32_t call(const formats::NpcOperand& function, const Situation& situation) const;
+    std::int32_t value(const formats::NpcOperand& operand, const Situation& situation);
+    std::int32_t call(const formats::NpcOperand& function, const Situation& situation);
+    void note_unknown(std::string_view keyword, std::string_view kind, std::uint8_t number);
     // The text of a message or keyword operand. Empty when the script does not have it.
     std::string_view text(const formats::NpcOperand& operand) const;
     // The script's keyword for a topic. Null without one: the script then has no answer.
@@ -249,6 +253,8 @@ private:
     std::vector<std::int32_t> given_;
     std::int32_t experience_ = 0;
     std::vector<Command> commands_;
+    std::set<std::string, std::less<>> unknown_keywords_;
+    std::vector<std::string> unreported_keywords_;
     // The seconds since the NPC last forgot one of its `mbits`.
     float forgetting_clock_ = 0;
     // How many of the oldest `ScriptState::overhead` are over.

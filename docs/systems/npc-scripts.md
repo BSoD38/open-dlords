@@ -417,10 +417,34 @@ player without a `Character` has none of these, and nothing is kept of them.
 
 The game shows the lines, the replies and the topics in [a window](../playing.md#the-windows).
 
-The engine still skips trade and training, what a script does to the player's body and classes, `equipitem` and
-`incombat`. `takeitem` takes the item that it names and no other item in its place. As in the game, `playsfx` follows
+`takeitem` takes the item that it names and no other item in its place. As in the game, `playsfx` follows
 the NPC, and the sound of `playefx` is at the place that its effect goes to (`004caed0`). How far a script has come is
 kept with [what became of its segment](../formats/engine-saves.md#what-became-of-a-segment).
+
+### What the interpreter does not know yet
+
+The interpreter skips an instruction that it does not know, and a function that it does not know gives 0. The game
+program says so on the standard error output, once for each script and keyword:
+
+```
+open-dlords: script 26 uses incombat, which the engine does not do yet
+```
+
+These are left, each with the number of scripts that use it:
+
+| | Instructions | Functions |
+|---|---|---|
+| The player's body and classes | `setpcdata` (96), `setclass` (13), `questclass` (13) | `qclass` (13), `checkclass` (13), `pclevel` (12, Steam only) |
+| The NPC itself | `collide` (18), `equipitem` (14), `propanimate` (7), `setdir` (3), `suicide` (1) | `incombat` (17), `pcinbsp` (1) |
+| Trade | `tradepc` (17) | `actitem` (17), `inventory` (17) |
+| The riddle of script 84 | | `hellorder`, `hellguess`, `hellcompare`, `hellvalue` |
+
+A test runs every instruction of every script of both versions and holds this list
+(`tests/simulation_npc_script_test.cpp`).
+
+Nothing is reported for [what does nothing in the game](#instructions-that-do-nothing): `addtrainop`, `cleartrainop`,
+`trainpc`, `jailhouse` and `maptag`. `tradeflag` is not reported either, although the engine does not keep it: every
+script sets it, and only `tradepc` asks for it. `fleenav` always gives −1.
 
 ## Open points
 

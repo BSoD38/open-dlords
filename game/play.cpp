@@ -872,6 +872,12 @@ void Play::listen(float seconds) {
         if (const auto quest = script->take_shown_quest()) {
             shown_quest_ = quest;
         }
+        for (const auto& keyword : script->take_unknown_keywords()) {
+            if (reported_keywords_.emplace(script->number(), keyword).second) {
+                game_.install.report("script " + std::to_string(script->number()) + " uses " + keyword +
+                                     ", which the engine does not do yet");
+            }
+        }
         for (auto& line : script->take_lines()) {
             using Kind = simulation::NpcScript::Line::Kind;
             if (line.kind == Kind::Cleared) {

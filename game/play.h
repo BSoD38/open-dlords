@@ -34,6 +34,7 @@
 #include <memory>
 #include <optional>
 #include <random>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -459,6 +460,8 @@ private:
     std::vector<odl::simulation::Notice> notices_;
     std::vector<odl::simulation::HitReport> hit_reports_;
     std::optional<std::int32_t> shown_quest_;
+    // The scripts and their instructions or functions that were reported as unknown to the interpreter.
+    std::set<std::pair<std::int32_t, std::string>> reported_keywords_;
     std::optional<std::uint32_t> shown_text_;
     std::vector<odl::simulation::Simulation::SoundStart> sounds_;
     std::uint32_t loads_ = 0;
