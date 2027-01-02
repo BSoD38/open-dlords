@@ -87,6 +87,8 @@ public:
     // Poison takes one hit point, which neither wakes nor staggers it.
     void take_poison_damage();
     void heal(std::int32_t hit_points);
+    // Its script kills it: it dies as by damage that nobody has done (1.5C `0041c600`, Steam `00428bb0`).
+    void kill();
     std::int32_t hit_points() const { return hit_points_; }
     std::int32_t max_hit_points() const { return max_hit_points_; }
     const rules::Fighter& fighter() const { return fighter_; }

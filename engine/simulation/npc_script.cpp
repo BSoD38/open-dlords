@@ -48,6 +48,7 @@ enum Opcode : std::uint8_t {
     AddToFlag = 0x2F,
     SubtractFromFlag = 0x30,
     TakeBackMessages = 0x33,
+    Suicide = 0x34,
     SetPlayerBitWithOthers = 0x35,
     SetQuest = 0x37,
     SetTrading = 0x3A,
@@ -848,6 +849,11 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
     case BeVulnerable: state_.orders.cannot_be_hurt = operand(0) != 0; break;
     case Flee: state_.orders.flees = operand(0) != 0; break;
     case Collide: state_.orders.collides = operand(0) != 0; break;
+    // 1.5C `0041c600`, Steam `00428bb0`.
+    case Suicide:
+        state_.orders.cannot_be_hurt = false;
+        kills_itself_ = true;
+        break;
     case SetFacing: {
         const auto facing = operand(0);
         state_.orders.facing = facing != no_facing ? std::optional(static_cast<float>(facing)) : std::nullopt;

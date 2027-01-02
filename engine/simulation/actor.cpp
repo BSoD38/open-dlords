@@ -529,6 +529,15 @@ void Actor::heal(std::int32_t hit_points) {
     }
 }
 
+void Actor::kill() {
+    if (life.dead()) {
+        return;
+    }
+    life.status_effects = {};
+    hit_points_ = 1;
+    lose(1000);
+}
+
 bool Actor::is_started() const {
     return animations_ != &no_animations;
 }

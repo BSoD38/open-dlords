@@ -638,6 +638,9 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
             if (items_ != nullptr) {
                 actor.wear(script->orders().equipped, *items_);
             }
+            if (script->take_suicide()) {
+                actor.kill();
+            }
         }
         launch_spells({&actor});
         if (const auto blood = actor.take_blood()) {

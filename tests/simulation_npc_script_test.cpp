@@ -1142,12 +1142,24 @@ TEST_CASE("an NPC's script puts an item on its NPC once, and takes it off again"
     CHECK(running.script.take_unknown_keywords().empty());
 }
 
-TEST_CASE("an NPC's script makes its NPC solid or passable") {
+TEST_CASE("an NPC's script makes its NPC solid or passable, and kills it") {
+    constexpr std::uint8_t is_safe = 0x45;
     constexpr std::uint8_t collides = 0x78;
-    Running running(ScriptBuilder().then(collides, {0}).then(Delay, {1000}).then(collides, {1}));
+    constexpr std::uint8_t dies = 0x34;
+    Running running(ScriptBuilder()
+                        .then(is_safe, {1})
+                        .then(collides, {0})
+                        .then(Delay, {1000})
+                        .then(collides, {1})
+                        .then(dies));
     CHECK(!running.script.orders().collides);
     CHECK(running.after(0.0F).collides == false);
+    CHECK(!running.script.take_suicide());
+    CHECK(running.script.orders().cannot_be_hurt);
     CHECK(running.after(1.1F).collides == true);
+    CHECK(running.script.take_suicide());
+    CHECK(!running.script.take_suicide());
+    CHECK(!running.script.orders().cannot_be_hurt);
     CHECK(running.script.take_unknown_keywords().empty());
 }
 
@@ -1626,7 +1638,7 @@ RELEASE_TEST_CASE("game data: the scripts of the NPCs use these instructions and
             {"actitem", 17},    {"checkclass", 13}, 
             {"incombat", 17},  {"inventory", 17},
             {"qclass", 13},    {"questclass", 13}, {"setclass", 13},
-            {"setdir", 3},      {"suicide", 1},     {"tradepc", 17},
+            {"setdir", 3},      {"tradepc", 17},
         };
         if (std::string_view(Release::variable) == SteamEdition::variable) {
             expected["pclevel"] = 12;

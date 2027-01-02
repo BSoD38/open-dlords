@@ -291,7 +291,7 @@ conversation, and is expected for messages and trade.
 | `facedir(n)`, `setdir(n)` | `facedir` sets the facing that the NPC returns to, and `setdir` sets its facing now |
 | `setfade(n)` | 0 fades the NPC out until it is unseen. A non-zero value makes it unseen at once and then fades it in |
 | `vanish(n)` | Removes the NPC; suspends |
-| `suicide` | Kills the NPC |
+| `suicide` | Kills the NPC. It makes the NPC vulnerable, ends its statuses, leaves it 1 hit point and then deals it 1,000 points of damage that nobody has done (`0041c600`, Steam `00428bb0`). So the NPC dies as by any other damage, with its voice, its fall and [what it leaves](treasure.md#what-the-dead-leave). Only script 102 uses it |
 | `playanim(n)` | Plays an animation on the NPC |
 | `propanimate(tag)(bsp)(anim)` | Has a prop play one of the [eight actions](prop-animation.md#actions) (`0053c930`, Steam `0056fb50`). The prop is the object `bsp × 100000 + tag`, [as an event names it](../formats/tables/scene-tables.md#values-the-tables-share): `tag` is the number of the prop's record among the objects of its level and `bsp` the slot of that level. A `bsp` of 0 means the terrain's placement with that number in segment 0, and the first level elsewhere. Nothing happens when there is no such prop or it has no model. Scripts ask for 18, 20, 22, 23 and 24, for the talking heads |
 | `playefx(effect)(sound)(spell)`, `playsfx(sound)` | Play an effect or a sound at the NPC. The effect goes from the NPC's feet to three quarters of its height; no script names a spell |
@@ -459,6 +459,7 @@ player without a `Character` has none of these, and nothing is kept of them.
   can put on are loaded when the NPC is, so that nothing is loaded in play. A [saved game](../formats/engine-saves.md)
   has what the script has put on.
 - `collide` makes the NPC solid or passable, and a saved game keeps which.
+- `suicide` kills the NPC, as in the game.
 - `teleport` puts the NPC elsewhere in the level, and `playefx` shows the effect on it. Bosses move from place to place
   that way, and the [chessmen](event-instructions.md#the-chessmen) come to their board. No NPC goes to another level of
   the segment yet.
@@ -532,7 +533,7 @@ These are left, each with the number of scripts that use it:
 | | Instructions | Functions |
 |---|---|---|
 | The player's classes | `setclass` (13), `questclass` (13) | `qclass` (13), `checkclass` (13), `pclevel` (12, Steam only) |
-| The NPC itself | `setdir` (3), `suicide` (1) | `incombat` (17) |
+| The NPC itself | `setdir` (3) | `incombat` (17) |
 | Trade | `tradepc` (17) | `actitem` (17), `inventory` (17) |
 
 A test runs every instruction of every script of both versions and holds this list

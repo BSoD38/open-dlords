@@ -2698,10 +2698,11 @@ struct WorldWithTreasure : World {
 
 } // namespace
 
-TEST_CASE("what its script puts on an NPC is worn, drawn and in its hand, until the script takes it off") {
+TEST_CASE("what its script puts on an NPC is worn, drawn and in its hand, and falls when the script kills the NPC") {
     constexpr std::uint8_t delays = 0x21;
     constexpr std::uint8_t sets_greeting_range = 0x3D;
     constexpr std::uint8_t equips = 0x6A;
+    constexpr std::uint8_t dies = 0x34;
     WorldWithTreasure world;
     const std::int32_t sword = world.sword;
     world.items.items[world.sword - 1U].reach = 700;
@@ -2718,7 +2719,10 @@ TEST_CASE("what its script puts on an NPC is worn, drawn and in its hand, until 
                             .then(delays, {1000})
                             .then(equips, {sword, 1})
                             .then(delays, {1000})
-                            .then(equips, {sword, 0});
+                            .then(equips, {sword, 0})
+                            .then(delays, {1000})
+                            .then(equips, {sword, 1})
+                            .then(dies);
     const auto added = world.simulation->add_creature(npc, kind, simulation::NpcScript(script.code, 0), world.actions,
                                                       &world.items.item(world.fist));
     REQUIRE(added);
@@ -2740,6 +2744,9 @@ TEST_CASE("what its script puts on an NPC is worn, drawn and in its hand, until 
     CHECK(actor.creature.weapon == world.fist);
     CHECK(actor.weapon_item() == &world.items.item(world.fist));
     CHECK(world.ground_items().empty());
+    world.live(1.0F);
+    CHECK(actor.life.dead());
+    CHECK(std::ranges::count(world.ground_items(), world.sword) == 1);
 }
 
 TEST_CASE("a container drops its treasure before it as it opens, where the player picks it up") {
