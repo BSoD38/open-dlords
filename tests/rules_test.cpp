@@ -1323,6 +1323,46 @@ TEST_CASE("a player of the Steam release gains levels, which bring points, and b
     CHECK(character.skill_experience.at(1) <= 4);
 }
 
+TEST_CASE("an NPC may start a player on a class that has a slot left, and in the Collector's Edition only a player "
+          "with the attributes and the skills of the class") {
+    const auto collectors_rules = test_character_rules(false);
+    const auto steam_rules = test_character_rules(true);
+    const odl::rules::Growth collectors(false, collectors_rules);
+    const odl::rules::Growth steam(true, steam_rules);
+    odl::data::Character character;
+    character.classes = {1, 0, -5, 0, 0};
+    // What the invented class 6 asks for, less a point of Honor.
+    character.attributes = {20, 5, 30, 0, 15, 44};
+    character.skills = {{1, 3}, {2, 6}, {4, 7}, {6, 2}};
+
+    CHECK(!collectors.can_take_class(character, 2, 3, 6));
+    CHECK(steam.can_take_class(character, 2, 3, 6));
+    character.carried.push_back({.item = 40, .worn = true});
+    character.carried[0].make = odl::data::ItemMake{1, 1, {{Attribute::Honor + 1, 1}}};
+    CHECK(collectors.can_take_class(character, 2, 3, 6));
+    character.skills[4] = 6;
+    CHECK(!collectors.can_take_class(character, 2, 3, 6));
+    // Class 4 asks for nothing, and there is no class 9.
+    CHECK(collectors.can_take_class(character, 1, 1, 4));
+    CHECK(!collectors.can_take_class(character, 1, 1, 9));
+    CHECK(steam.can_take_class(character, 1, 1, 9));
+
+    // A slot with a class or with the open quest for a class is not free.
+    for (const auto* growth : {&collectors, &steam}) {
+        CAPTURE(growth->is_steam_version());
+        CHECK(!growth->can_take_class(character, 0, 2, 4));
+        CHECK(!growth->can_take_class(character, 2, 2, 4));
+        CHECK(growth->can_take_class(character, 2, 3, 4));
+        CHECK(!growth->can_take_class(character, 2, 5, 4));
+    }
+
+    CHECK(steam.ability_of_class(1) == 952);
+    CHECK(steam.ability_of_class(4) == 955);
+    CHECK(steam.ability_of_class(5) == 0);
+    CHECK(steam.ability_of_class(0) == 0);
+    CHECK(collectors.ability_of_class(1) == 0);
+}
+
 TEST_CASE("the harder a hit, the worse and the longer its target staggers, by the measure of each release") {
     using odl::rules::CombatRules;
     using odl::rules::DamageTaken;

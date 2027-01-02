@@ -102,7 +102,7 @@ the numbers come from.
 | `name` | In UTF-8, as is all text in the file |
 | `race`, `is_female` | The race, 0 to 7, and the sex |
 | `look`, `is_right_handed` | [The skin, the hair style and the hair colour](../systems/monsters-and-items.md#the-looks-of-a-player-character), each from 0, and the hand. In a file without the keys all three are 0 and the character is left-handed |
-| `classes` | The five places for a class, in the order the classes were taken: 0 for none, and below 0 while the quest for the class is open |
+| `classes` | The five [slots for a class](../systems/character-growth.md#the-classes): 0 for none, and below 0 while the quest for the class is open |
 | `heraldries` | The numbers of the heraldries that the character has |
 | `heraldry_offer` | The rank of [the offer of heraldries](../systems/ui/new-character.md#the-heraldry-in-play) that an NPC has made and the player has not chosen from yet. None in a file without the key |
 | `attributes` | Strength, intellect, dexterity, agility, vitality and honor, without what gear adds |

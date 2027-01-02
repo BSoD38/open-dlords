@@ -26,8 +26,8 @@ struct PlayerFrame {
     // `name` as the frame has it: every word with a capital for its first letter and small letters after it
     // (steam `004a2210`), both in UTF-8. The letters are those of the character codes of the game.
     static std::string shown_name(std::string_view name);
-    // The class whose icon the frame has, of the classes of a player in the order taken: a class number from 1, or 0 or
-    // less for none.
+    // The class whose icon the frame has, of the classes of a player by slot: a class number from 1, or 0 or less for
+    // none.
     static int shown_class(std::span<const std::int8_t> classes);
     // The icon of class `number`, from 1, in the texture of `class_icons_file`.
     static Rect class_icon(std::size_t number);
@@ -43,7 +43,7 @@ struct PlayerFrame {
         // Each byte is a character code of the game.
         std::string_view name{};
         int level = 0;
-        // In the order taken, 0 for none.
+        // By slot, 0 for none.
         std::span<const std::int8_t> classes{};
         int hit_points = 0;
         int max_hit_points = 0;

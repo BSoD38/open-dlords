@@ -131,7 +131,8 @@ struct Character {
     Look look;
     // A right-handed player is drawn mirrored.
     bool is_right_handed = false;
-    // In the order taken, 0 for none, and below 0 while the quest for one is open.
+    // By slot, 0 for none, and below 0 while the quest for one is open. The scripts put the first class in slot 0,
+    // another of the first four in slot 1, those of the second tier in slots 2 and 3 and one of the third in slot 4.
     std::array<std::int8_t, class_slots> classes{};
     // One bit for each.
     std::uint64_t heraldries = 0;

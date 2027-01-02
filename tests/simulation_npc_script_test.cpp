@@ -1,8 +1,10 @@
+#include "character_rules_data.h"
 #include "installs.h"
 #include "script_builder.h"
 
 #include "engine/formats/io.h"
 #include "engine/formats/npc_pak.h"
+#include "engine/formats/text.h"
 #include "engine/level/gear.h"
 #include "engine/simulation/npc_script.h"
 
@@ -1094,6 +1096,64 @@ TEST_CASE("an NPC's script heals its NPC, changes an attribute of the player by 
     CHECK(std::get<NpcScript::Heal>(commands[1]).hit_points == 5);
 }
 
+TEST_CASE("an NPC's script starts a player on a class and gives it, and asks what a slot holds and who may take one") {
+    constexpr std::uint8_t give_class = 0x76;
+    constexpr std::uint8_t start_class_quest = 0x77;
+    constexpr std::uint8_t class_in_slot = 0x04;
+    constexpr std::uint8_t standing_or_level = 0x11;
+    constexpr std::uint8_t class_quest_in_slot = 0x32;
+    constexpr std::uint8_t can_take_class = 0x33;
+    const auto keep = [](std::int32_t player_flag, std::uint8_t function, std::vector<std::int16_t> arguments = {}) {
+        return std::vector{word(player_flag), ScriptBuilder::call(function, std::move(arguments))};
+    };
+    const auto script = ScriptBuilder()
+                            .then(SetPlayerFlag, keep(4, can_take_class, {2, 3, 6}))
+                            .then(SetPlayerFlag, keep(5, can_take_class, {2, 3, 7}))
+                            .then(start_class_quest, {2, 6})
+                            // A slot that holds a class or an open quest stays as it is.
+                            .then(start_class_quest, {2, 7})
+                            .then(give_class, {2, 7})
+                            .then(SetPlayerFlag, keep(0, class_in_slot, {2}))
+                            .then(SetPlayerFlag, keep(1, class_quest_in_slot, {2}))
+                            .then(give_class, {2, 6})
+                            .then(give_class, {1, 3})
+                            .then(give_class, {1, 2})
+                            .then(give_class, {5, 2})
+                            .then(SetPlayerFlag, keep(2, class_quest_in_slot, {2}))
+                            .then(SetPlayerFlag, keep(3, standing_or_level))
+                            .then(SetPlayerFlag, keep(6, can_take_class, {2, 2, 6}))
+                            .then(SetPlayerFlag, keep(7, class_in_slot, {5}));
+    const auto met = [&](Running& running) -> const auto& {
+        running.sheet.classes = {4, 0, 0, 0, 0};
+        running.sheet.level = 12;
+        // What the invented class 6 asks for in the Collector's Edition. Class 7 asks for more Dexterity.
+        running.sheet.attributes = {20, 5, 30, 0, 15, 45};
+        running.sheet.skills = {{1, 3}, {2, 6}, {4, 7}, {6, 2}};
+        running.meet();
+        running.after(0.0F);
+        return running.script.state().player_flags;
+    };
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        const auto character_rules = test_character_rules(steam);
+        Running running(script);
+        running.script.set_growth_rules(rules::Growth(steam, character_rules));
+        const auto& kept = met(running);
+        CHECK(running.sheet.classes == std::array<std::int8_t, data::Character::class_slots>{4, 3, 6, 0, 0});
+        CHECK(kept == std::array<std::int32_t, 8>{-6, 6, 0, steam ? 12 : 0, 1, steam ? 1 : 0, 0, 0});
+        // The ability of one of the first four classes in Steam, which the player is told of as of any item.
+        CHECK(running.script.take_given() == (steam ? std::vector<std::int32_t>{954} : std::vector<std::int32_t>{}));
+        CHECK(running.sheet.carries(954) == steam);
+        CHECK(running.script.take_lines().empty());
+    }
+
+    Running without_rules(script);
+    const auto& kept = met(without_rules);
+    CHECK(without_rules.sheet.classes == std::array<std::int8_t, data::Character::class_slots>{4, 3, 6, 0, 0});
+    CHECK(kept == std::array<std::int32_t, 8>{-6, 6, 0, 0, 0, 0, 0, 0});
+    CHECK(without_rules.script.take_given().empty());
+}
+
 TEST_CASE("an NPC's script asks whether a player is in a level") {
     constexpr std::uint8_t is_player_in_level = 0x2E;
     const auto answer = [](std::optional<std::int32_t> player_level) {
@@ -1639,6 +1699,67 @@ RELEASE_TEST_CASE("game data: the riddle of script 84 takes an attribute point f
     }
 }
 
+RELEASE_TEST_CASE("game data: the keeper of the Hall of Weapons starts a member of the guild on the Knight, and gives "
+                  "the class once its quest is done") {
+    constexpr std::int32_t keeper = 64;
+    constexpr std::size_t member_quest = 22;
+    constexpr std::size_t knight_quest = 24;
+    const bool steam = std::string_view(Release::variable) == SteamEdition::variable;
+    const auto character_rules = test_character_rules(steam);
+    for (const auto& root : install_dirs<Release>()) {
+        const auto pak = formats::NpcPak::parse(formats::read_file(root / "NPCDATA.PAK"));
+        ScriptBuilder script;
+        script.code = formats::disassemble_npc_script(pak.bytecode(keeper));
+        Running running(script, 0, keeper, {pak.messages(keeper), pak.keywords(keeper)});
+        running.script.set_growth_rules(rules::Growth(steam, character_rules));
+        auto& sheet = running.sheet;
+        sheet.classes = {1, 0, 0, 0, 0};
+        sheet.quests[member_quest] = 1;
+        // Steam asks for level 10, the Collector's Edition for what the class asks for: here the invented class 5.
+        sheet.level = 10;
+        sheet.attributes = {20, 5, 25, 0, 15, 45};
+        sheet.skills = {{1, 3}, {2, 5}, {4, 7}, {5, 2}};
+        running.player = NpcScript::Player{1000.0F, true, true, &sheet};
+        const auto read_on = [&] {
+            for (int i = 0; i < 32 && running.script.needs_reading() && running.script.replies().empty(); ++i) {
+                running.script.read_on();
+                running.after(0.0F);
+            }
+        };
+        const auto speak = [&] {
+            REQUIRE(running.script.speak(*running.player));
+            running.after(0.0F);
+            read_on();
+        };
+        const auto offers_knight = [&] {
+            return std::ranges::any_of(running.script.topics(sheet), [](const Topic& topic) {
+                return topic.kind == Topic::Kind::Offered && formats::same_ignoring_case(topic.text, "KNIGHT CLASS");
+            });
+        };
+
+        running.after(0.0F);
+        speak();
+        REQUIRE(offers_knight());
+        running.script.ask("KNIGHT CLASS");
+        running.after(0.0F);
+        read_on();
+        // Whether to go on the quest.
+        REQUIRE(running.script.replies().size() == 2);
+        running.script.answer(0);
+        running.after(0.0F);
+        read_on();
+        CHECK(sheet.classes[2] == -5);
+        CHECK(sheet.quests[knight_quest] == 1);
+
+        // The death of the knight's foe settles the quest.
+        sheet.quests[knight_quest] = 2;
+        speak();
+        CHECK(!offers_knight());
+        CHECK(sheet.classes[2] == 5);
+        CHECK(sheet.quests[knight_quest] == 3);
+    }
+}
+
 TEST_CASE("an NPC's script notes once what the interpreter does not know, but not what does nothing in the game") {
     constexpr std::uint8_t no_instruction = 0x7F;
     constexpr std::uint8_t no_function = 0x3F;
@@ -1659,15 +1780,7 @@ RELEASE_TEST_CASE("game data: the scripts of the NPCs use these instructions and
                   "not know") {
     for (const auto& root : install_dirs<Release>()) {
         // For each keyword, the number of scripts that use it.
-        std::map<std::string, std::size_t> expected{
-            {"actitem", 17},    {"checkclass", 13}, 
-            {"inventory", 17},
-            {"qclass", 13},    {"questclass", 13}, {"setclass", 13},
-            {"tradepc", 17},
-        };
-        if (std::string_view(Release::variable) == SteamEdition::variable) {
-            expected["pclevel"] = 12;
-        }
+        std::map<std::string, std::size_t> expected{{"actitem", 17}, {"inventory", 17}, {"tradepc", 17}};
         const auto scripts = formats::NpcPak::parse(formats::read_file(root / "NPCDATA.PAK"));
         std::map<std::string, std::size_t> unknown;
         for (std::size_t number = 1; number <= scripts.script_capacity(); ++number) {

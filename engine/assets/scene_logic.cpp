@@ -2,6 +2,7 @@
 
 #include "engine/formats/npc_script.h"
 #include "engine/formats/text.h"
+#include "engine/rules/growth.h"
 #include "engine/simulation/actor.h"
 
 #include <algorithm>
@@ -47,11 +48,13 @@ std::optional<simulation::NpcScript> npc_script(const Install& install, const Ta
         };
         const bool has_record = tables.characters && kind.npc < tables.characters->count();
         const auto gold = has_record ? formats::NpcRecord::parse(tables.characters->record(kind.npc)).gold : 0U;
-        return simulation::NpcScript(
+        simulation::NpcScript script(
             formats::disassemble_npc_script(tables.scripts->bytecode(kind.npc)),
             static_cast<std::int32_t>(creature.instance), kind.npc,
             {in_utf8(tables.scripts->messages(kind.npc)), in_utf8(tables.scripts->keywords(kind.npc))},
             static_cast<std::int32_t>(std::min(gold, 0x7FFFFFFFU)));
+        script.set_growth_rules(rules::Growth(install.is_steam_version(), tables.character_rules));
+        return script;
     } catch (const std::exception& error) {
         install.report("the script of monster " + std::to_string(creature.kind) + ": " + error.what());
         return std::nullopt;

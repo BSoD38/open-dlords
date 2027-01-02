@@ -99,6 +99,8 @@ enum Opcode : std::uint8_t {
     SetPlayerFlag = 0x73,
     AddToPlayerFlag = 0x74,
     SubtractFromPlayerFlag = 0x75,
+    GiveClass = 0x76,
+    StartClassQuest = 0x77,
     Collide = 0x78,
     OfferHeraldry = 0x7B,
     Fly = 0x7C,
@@ -114,6 +116,7 @@ enum Function : std::uint8_t {
     WorldFlag = 0x0A,
     HasItem = 0x0B,
     Gold = 0x0D,
+    StandingOrLevel = 0x11,
     IsAtDestination = 0x13,
     IsLinked = 0x14,
     Mode = 0x15,
@@ -135,6 +138,8 @@ enum Function : std::uint8_t {
     PartyRange = 0x2F,
     Timer = 0x30,
     PlayerFlag = 0x31,
+    ClassQuestInSlot = 0x32,
+    CanTakeClass = 0x33,
     Bit = 0x34,
     ShuffledDigits = 0x35,
     DigitAtPlace = 0x36,
@@ -690,6 +695,25 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
         }
         break;
     case ChangeStat: change_stat(operand(0), operand(1), operand(2), character); break;
+    // 1.5C `004caed0`, Steam `004e8950`: a class goes into an empty slot, and a class that is given also into the
+    // slot that holds its open quest. The ability that comes with it makes no line of the conversation.
+    case GiveClass:
+    case StartClassQuest:
+        if (const auto slot = static_cast<std::uint32_t>(operand(0));
+            character != nullptr && slot < character->classes.size()) {
+            const bool is_given = instruction.opcode == GiveClass;
+            const auto number = static_cast<std::int8_t>(operand(1));
+            auto& held = character->classes[slot];
+            if (held != 0 && !(is_given && held == -number)) {
+                break;
+            }
+            held = is_given ? number : static_cast<std::int8_t>(-number);
+            if (const auto ability = is_given && growth_ ? growth_->ability_of_class(number) : 0; ability != 0) {
+                character->give(ability);
+                given_.push_back(ability);
+            }
+        }
+        break;
     case Fade: state_.orders.unseen = operand(0) == 0; break;
     case Vanish: state_.orders.gone = true; return false;
     case Delay: wait(*next_, static_cast<float>(operand(0)) / 1000.0F); return false;
@@ -1083,10 +1107,26 @@ std::int32_t NpcScript::call(const NpcOperand& function, const Situation& situat
     case Gender:
         return current_player_value(argument(), [](const data::Character& who) { return who.is_female ? 1 : 0; });
     case Race: return current_player_value(argument(), [](const data::Character& who) { return who.race; });
+    // Below 0 while the quest for the class is open (1.5C `004c9610`, Steam `004e4870`).
     case ClassInSlot:
         return current_player_value(-1, [&](const data::Character& who) {
-            return std::max<std::int32_t>(who.classes[index % who.classes.size()], 0);
+            return index < who.classes.size() ? int{who.classes[index]} : 0;
         });
+    case ClassQuestInSlot:
+        return current_player_value(-1, [&](const data::Character& who) {
+            return index < who.classes.size() ? std::max(-who.classes[index], 0) : 0;
+        });
+    case CanTakeClass:
+        return growth_ && character != nullptr &&
+                       growth_->can_take_class(*character, index, static_cast<std::uint32_t>(argument(1)),
+                                               static_cast<std::uint32_t>(argument(2)))
+                   ? 1
+                   : 0;
+    // The player's level in the Steam version (`004e4870`). In the Collector's Edition the player's standing with
+    // the NPC, from -100 to 100 (`004c9610`).
+    // shortcut: the standing is not kept and is 0, as no instruction of a shipped script changes it; keep it once a
+    // mod uses instructions 0x1E and 0x1F.
+    case StandingOrLevel: return growth_ && growth_->is_steam_version() && character != nullptr ? character->level : 0;
     // The riddle of script 84 keeps the order that it drew and the player's answers in two player flags: a decimal
     // digit for each answer, the first one in the ones' place (1.5C `004c9610`, Steam `004e4870`).
     case ShuffledDigits: {

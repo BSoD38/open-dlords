@@ -123,6 +123,39 @@ bool Growth::may_have(const data::Character& character, std::size_t skill) const
     return !rules_->skills[skill].is_class_only || std::ranges::any_of(classes_of(character), is_class_skill);
 }
 
+bool Growth::can_take_class(const data::Character& character, std::size_t slot, std::size_t other_slot,
+                            std::size_t class_number) const {
+    const auto is_empty = [&](std::size_t each) {
+        return each < character.classes.size() && character.classes[each] == 0;
+    };
+    if (!is_empty(slot) && !is_empty(other_slot)) {
+        return false;
+    }
+    if (steam_version_) {
+        return true;
+    }
+    if (class_number >= rules_->classes.size()) {
+        return false;
+    }
+    const auto& asked = rules_->classes[class_number];
+    for (std::size_t attribute = 0; attribute < asked.min_attributes.size(); ++attribute) {
+        if (attribute_in_use(character, static_cast<data::Attribute>(attribute)) < asked.min_attributes[attribute]) {
+            return false;
+        }
+    }
+    return std::ranges::all_of(asked.min_skills, [&](const data::CharacterClass::MinSkill& min) {
+        return skill_of(character, min.skill) >= min.level;
+    });
+}
+
+std::int32_t Growth::ability_of_class(std::int32_t class_number) const {
+    constexpr std::int32_t first_ability = 952;
+    constexpr std::int32_t last_class_with_ability = 4;
+    return steam_version_ && class_number >= 1 && class_number <= last_class_with_ability
+               ? first_ability + class_number - 1
+               : 0;
+}
+
 std::optional<int> Growth::price_of_skill(const data::Character& character, std::size_t skill) const {
     if (skill >= rules_->skills.size() || rules_->skills[skill].group == data::SkillGroup::Hidden) {
         return std::nullopt;

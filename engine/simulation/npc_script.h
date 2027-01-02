@@ -4,6 +4,7 @@
 #include "engine/data/segment_state.h"
 #include "engine/formats/npc_script.h"
 #include "engine/formats/vec3.h"
+#include "engine/rules/growth.h"
 #include "engine/simulation/world_flags.h"
 
 #include <array>
@@ -45,8 +46,8 @@ struct Fellow {
 };
 
 // The script of an NPC that talks: docs/systems/npc-scripts.md. Its texts are UTF-8.
-// shortcut: every instruction about trade, training, classes and the player's body is skipped; replace this with the
-// full interpreter once there are more players.
+// shortcut: every instruction about trade, training and the player's body is skipped; replace this with the full
+// interpreter once there are more players.
 class NpcScript {
 public:
     struct Texts {
@@ -133,6 +134,9 @@ public:
         state_.gold = gold;
     }
 
+    // The rules of the version in play for the classes that an NPC gives. Without them no player may take a class
+    // and `pclevel` gives 0. The tables of `growth` have to outlive the script.
+    void set_growth_rules(const rules::Growth& growth) { growth_ = growth; }
     void update(float seconds, const Situation& situation);
     // The player speaks to the NPC. False when they are out of reach or it does not listen.
     bool speak(const Player& player);
@@ -268,6 +272,7 @@ private:
     Texts texts_;
     std::int32_t instance_ = 0;
     std::int32_t number_ = 0;
+    std::optional<rules::Growth> growth_;
     // The index of the next instruction, while it runs.
     std::optional<std::size_t> next_;
     std::optional<std::uint16_t> spell_;

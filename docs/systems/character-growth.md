@@ -303,11 +303,82 @@ is counted in the attack. There is no penalty for gear that asks for more than t
 
 ## The classes
 
-A player has up to five classes, kept in the order in which the player took them. In the Collector's Edition, each class
-requires six attributes and some skills ([the table](../formats/tables/character-tables.md#classes)). A script checks
-these requirements with [`checkclass`](npc-scripts.md). A class gives no bonus to any number. It only makes skills
-cheaper, and allows the player to start the skills that belong to classes. In Steam, `checkclass` only checks that there
-is a free place for a class, and the scripts ask for a level of 10 or 20 instead.
+A player has up to five classes. Each has its slot, and the scripts of the NPCs say which:
+
+| Slot | Class |
+|---|---|
+| 0 | The class that the character was made with |
+| 1 | Another of the first four classes |
+| 2 and 3 | Two classes of the second tier |
+| 4 | One class of the third tier |
+
+A slot holds the number of a class, 0 for none, or a number below 0: the class whose quest is open.
+
+In the Collector's Edition, each class requires six attributes and some skills ([the
+table](../formats/tables/character-tables.md#classes)). A script checks these requirements with
+[`checkclass`](npc-scripts.md#expression-functions). A class gives no bonus to any number. It only makes skills cheaper,
+and allows the player to start the skills that belong to classes. In Steam, `checkclass` only checks that there is a
+free slot for a class, and the scripts ask for a level of 10 or 20 instead. A class whose quest is open counts for
+nothing yet: not for the price of a skill (`004eb180`), and not for the hit points in Steam (`004fd890`).
+
+### How an NPC gives a class
+
+Every class but the first comes from an NPC, and takes a quest. Sir Nil-Galand of the Hall of Weapons (script 64) gives
+the Knight, class 5, in this way in both versions:
+
+1. The NPC offers the topic of the class to a member of its guild, as long as slot 2 or slot 3 is empty and neither
+   holds the Knight.
+2. In Steam, the NPC turns away a player below level 10, which it reads with `pclevel`. A class of the third tier takes
+   level 20.
+3. `checkclass(2)(3)(5)` says whether the player may take the class, by the rules above.
+4. The NPC asks whether the player takes up the quest. On a yes, `questclass` opens the quest for the class in slot 2,
+   or in slot 3 if slot 2 is taken, and the quest value of the class becomes 1.
+5. The death of the monster of that quest [makes the value 2](event-instructions.md#quests).
+6. When the player speaks to the NPC again, the NPC makes the value 3 and `setclass` gives the class: the slot that held
+   the open quest now holds the class.
+
+The game shows and plays nothing when a quest for a class opens or when the class is given (`004caed0`, Steam
+`004e8950`): the player has what the NPC says. The pages of the character show a class whose quest is open in grey. In
+Steam, each of the first four classes also brings its ability, items 952 to 955, and the player is told of it as of any
+other item. After a class of the third tier, the script gives a heraldry.
+
+The player needs no trade and no training on the way to any class.
+
+### Which NPC gives which class
+
+The NPCs go in pairs, and both NPCs of a pair open the quests and give the classes of the second and third tier.
+Staroxia is alone and asks for no level in Steam.
+
+The first NPC of a pair also takes players into its guild. A player whose first class is not the class of the guild
+gets that class in slot 1: the quest for it opens when the player joins, and the class is given when the initiation is
+done. The second NPC of the pair gives the Fighter and the Rogue, and either NPC gives the Mage and the Adept. Slot 1
+takes one class, so only the first such guild gives its class.
+
+The number of the script is behind the name of the NPC, and the number of the class behind its name.
+
+| NPCs | Slot | Collector's Edition | Steam |
+|---|---|---|---|
+| Staroxia (1) | 4 | Shadow Lord (34) | as in the Collector's Edition |
+| Grunmeir (14), Sir Nil-Galand (64) | 1 | Fighter (1) | as in the Collector's Edition |
+| | 2 or 3 | Knight (5), Marauder (6) | Knight (5), Battlemage (8), Paladin (10), Hunter (11) |
+| | 4 | Lord (20), Deathlord (21) | Lord (20), Deathlord (21), Crusader (25), Rangerlord (26) |
+| Aleister (16), Rianne The Wiccan (66) | 1 | Mage (2) | as in the Collector's Edition |
+| | 2 or 3 | Sorcerer (7), Battlemage (8) | Sorcerer (7), Battlemage (8), Trickster (12), Warlock (23) |
+| | 4 | Wizard (22), Warlock (23) | Deathlord (21), Wizard (22), Necromancer (39), Illusionist (40) |
+| Seer Paulus (17), Orlan Drey (65) | 1 | Adept (3) | as in the Collector's Edition |
+| | 2 or 3 | Celestial (9), Paladin (10) | Celestial (9), Paladin (10), Warlock (23), Druid (35) |
+| | 4 | Stargazer (24), Crusader (25) | Stargazer (24), Crusader (25), Cabalist (27), Necromancer (39) |
+| Deliah Irons (60), Mundruff (90) | 1 | Rogue (4) | as in the Collector's Edition |
+| | 2 or 3 | Hunter (11), Trickster (12) | Hunter (11), Trickster (12), Druid (35), Nightblade (36) |
+| | 4 | Rangerlord (26), Cabalist (27) | Rangerlord (26), Cabalist (27), Illusionist (40), Assassin (41) |
+| Yoshi Tamaka (56), Master Ahn-Po (61) | 2 or 3 | Samurai (13), Imperial (14), Shugenja (15), Monk (16), Budoka (17) | Samurai (13), Shugenja (15), Monk (16), Budoka (17) |
+| | 4 | Hatamoto (28), Warlord (29), Kenjasai (30), Shaolei Master (31), Ninjalord (32) | Warlord (28), Kenjasai (30), Dragonlord (31), Ninjalord (32) |
+| Elvithra Malvolin (58), Lady Chana (62) | 2 or 3 | Valkyrie (18), Enchantress (19) | Valkyrie (18), Enchantress (19), Bladewitch (38) |
+| | 4 | War Witch (33) | War Witch (33), War Angel (42) |
+
+Three numbers are another class in Steam: 28 is the Warlord, 29 the Warmonger and 31 the Dragonlord. In Steam, which
+classes of the second tier an NPC offers also depends on the player's first two classes: Sir Nil-Galand offers the
+Battlemage to a Mage.
 
 ## The heraldries
 
@@ -399,6 +470,8 @@ type](../formats/tables/body-table.md#the-body-types) of his race and sex (`004d
 - It tells the price of an attribute and of a skill, and whether the player may buy it.
 - It gives the skill experience of a melee hit or a missile of the player that does damage.
 - It gives [the award of a relic](scene-logic.md#what-this-engine-does).
+- It tells whether [an NPC may start the player on a class](#how-an-npc-gives-a-class), and which ability comes with a
+  class in Steam. The [scripts of the NPCs](npc-scripts.md#what-this-engine-does) open the quest and give the class.
 
 The game program works the level out as each original does: in every frame in Steam, and when the character page opens
 in the Collector's Edition. The player [is told of](inventory.md#what-this-engine-does) the experience of each frame.
@@ -429,6 +502,8 @@ Differences from the game:
   which only three other classes may take up.
 - Collector's Edition: the code can sell attributes, skills and heraldries back (`004eb170`, `004eb290`, `004eb2b0`),
   but no button leads there.
+- Both: script 64 can take a player into the guild of the fighters and script 60 can end the initiation of a thief, but
+  nothing in either script leads there.
 - Both: the character sheet counts The Tiger's parry twice, but the fight counts it once.
 - Both: the kit of the thief names an amount of 50 for its weapon to throw, and the record of that weapon a quantity of
   100. The item is not stackable and [nothing uses it up](combat/missiles.md#how-a-player-shoots-and-throws). So the

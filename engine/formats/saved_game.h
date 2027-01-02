@@ -80,7 +80,7 @@ struct SavedGame {
         std::uint8_t skin = 0;
         std::uint8_t hair_style = 0;
         std::uint8_t hair_colour = 0;
-        std::array<std::int8_t, 5> classes{}; // in the order taken; negative while the class's quest is not done
+        std::array<std::int8_t, 5> classes{}; // by slot; negative while the class's quest is not done
         std::int16_t condition = 0;
         std::array<Attribute, 6> attributes;
         std::int16_t hit_points = 0;

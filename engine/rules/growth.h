@@ -64,6 +64,16 @@ public:
     // Whether the player may learn the skill at all, by its classes.
     bool may_have(const data::Character& character, std::size_t skill) const;
 
+    bool is_steam_version() const { return steam_version_; }
+    // Whether an NPC may start the player on a class that goes into either of two slots of `Character::classes`: one
+    // of the two has to be empty. The Collector's Edition also asks for the attributes, with the gear, and the skills
+    // of the class (`004c9610`). The Steam version asks for nothing more (`004e4870`).
+    bool can_take_class(const data::Character& character, std::size_t slot, std::size_t other_slot,
+                        std::size_t class_number) const;
+    // The item that comes with a class from an NPC, 0 for none: in the Steam version the ability of each of the first
+    // four classes (`004e8950`).
+    std::int32_t ability_of_class(std::int32_t class_number) const;
+
 private:
     bool steam_version_;
     const data::CharacterRules* rules_;

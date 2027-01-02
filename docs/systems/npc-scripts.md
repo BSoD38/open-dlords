@@ -38,7 +38,7 @@ Not every instruction accepts every value.
 | `pflag` | player character, per NPC number | 32 bits | What the player character has done with this NPC |
 | standing | player character, per NPC number | i8, −100…100 | Read by `pclevel` in 1.5C only |
 | `qflag` | player character | 256 × i8 | Quest progress |
-| class slots | player character | 5 × i8 | A negative value is a class the NPC is still questing for |
+| class slots | player character | 5 × i8 | A class, 0 for none, or below 0 the class whose quest is open. [Which slot holds what](character-growth.md#the-classes) |
 | `wflag` | world, per region ("spoke") | 64 × 256 × i8 | |
 | `globalflag` | world | 256 × i32 | |
 | `wtimer` | world | 32 timers | Set in seconds, held in milliseconds. [They run in any segment](#what-the-world-keeps) |
@@ -256,8 +256,8 @@ conversation, and is expected for messages and trade.
 | `takegold(n)` | Takes up to `n` gold, limited by what the NPC has, and adds it to the NPC's. A line of the conversation names the amount |
 | `expbonus(who)(n)` | Awards experience. A negative `who` means the current player character, 0 means every player, and a positive value means the current player's group |
 | `setpcdata(who)(field)(v)` | Changes a stat of the NPC or of a player character. Field 1 changes hit points by `v` (0 gives back all that are missing), 2 maximum hit points, 3 raises attribute `v`, 4 lowers attribute `v` by 1, 5 grants heraldry `v`, 6 removes heraldry `v`, 9 raises skill `v` by one level. `who` −2 is the NPC itself, which is how scripts heal their NPC. −1, −3 and −4 are all the current player character: −1 raises an attribute by 1, −4 raises it by 5, and −3 raises it by 1 without [a line of the conversation](ui/conversation.md#what-a-line-says). Here −3 is not the target. An attribute stays between 1 and 1000, and a gain or loss that changes nothing makes no line. The scripts of the game use field 1 on the NPC itself with 0, 1 or 5, fields 3 and 4 with attribute 5 (and script 84 with the attribute that a `cflag` names), and field 5 |
-| `setclass(slot)(class)` | Gives the class if the slot is empty or holds that class as a pending quest. Steam also gives an ability item for classes 1–4 |
-| `questclass(slot)(class)` | Marks the class as pending in an empty slot |
+| `setclass(slot)(class)` | Gives the class if the slot is empty or holds the open quest for that class. Nothing is shown or heard (`004caed0`, Steam `004e8950`). Steam also gives the ability of a class from 1 to 4, as any item is given: the player gets the usual notice, and the conversation no line |
+| `questclass(slot)(class)` | Opens the quest for the class: an empty slot gets the number of the class, below 0. Nothing is shown or heard |
 | `heraldry(n)` | Opens [the screen where the player picks a new heraldry](ui/new-character.md#the-choice-of-a-heraldry-in-play) and goes on at once (`004aa9a0`, `004e8380`; Steam `004c4c10`). `n`, 1 or 2 in scripts, is the rank of [the offer](character-growth.md#the-heraldries) (`004d8840`, Steam `004f4a10`) |
 | `jailhouse(n)` | [Nothing](#instructions-that-do-nothing) |
 
@@ -327,10 +327,10 @@ Three things that scripts ask for lead nowhere in the Collector's Edition:
 | `wflag(spoke)(n)`, `globalflag(n)`, `wtimer(n)` | World state. `wtimer` gives [the milliseconds left](#what-the-world-keeps) |
 | `random(n)` | A random number from 0 to `n` − 1 |
 | `gender(who)`, `race(who)` | The gender or race of an NPC |
-| `class(slot)` | The current player character's class in a slot, 0–4 |
-| `qclass(slot)` | The class pending in that slot, or 0 |
-| `checkclass(slotA)(slotB)(class)` | 1 when the current player character may take the class. In 1.5C, one of the two slots has to be free, all six attributes have to meet the class minimums and the skill requirements of the class have to be met. In Steam, only one of the two slots has to be free |
-| `pclevel` | 1.5C: the current player character's standing with this NPC, −100…100. Steam: the current player character's NPC level |
+| `class(slot)` | What the current player character has in a slot, 0–4: the class, 0 for none, or below 0 the class whose quest is open. 0 for any other slot (`004c9610`, Steam `004e4870`) |
+| `qclass(slot)` | The class whose quest is open in that slot, as a number above 0, or 0 |
+| `checkclass(slotA)(slotB)(class)` | 1 when the current player character may take the class. In 1.5C, one of the two slots has to be empty, all six attributes have to meet the class minimums and the skill requirements of the class have to be met. The attributes count with what the gear adds. In Steam, only one of the two slots has to be empty, and the class is not looked at. A slot with an open quest is not empty |
+| `pclevel` | 1.5C: the current player character's standing with this NPC, −100…100. Only instructions `0x1E` and `0x1F`, which no shipped script uses, and a message of the network change it, so it stays 0 (`004c9610`). Steam: the current player character's level (`004e4d49`) |
 | `gold(who)` | Gold of the NPC (−2), of a player character (−1, 0–7), or of the target when that is a player character (−3); 0 for any other creature |
 | `hpnts(who)` | Current hit points of [whom](#how-arguments-name-a-creature) `who` names |
 | `haveitem(item)`, `partyhaveitem(item)` | Whether the current player character, or anyone taking part, has the item |
@@ -454,6 +454,11 @@ player without a `Character` has none of these, and nothing is kept of them.
   `race` and `class` read and write that sheet. `showquest` says which quest to show.
 - `heraldry` writes its offer into that sheet too, where it stays until [the player has
   chosen](ui/new-character.md#the-heraldry-in-play).
+- `questclass` and `setclass` write [the classes](character-growth.md#how-an-npc-gives-a-class) of that sheet, and
+  `qclass` reads them. `checkclass` goes by the version in play (`rules::Growth::can_take_class`), and so does the
+  ability that comes with a class in Steam: the player is told of it as of any other item, and it goes into the book.
+  `pclevel` is the player's level in Steam. In the Collector's Edition it is 0, because the engine does not keep the
+  standing.
 - `setfade` makes the NPC unseen or seen at once. While it is unseen, it is not drawn, is in nobody's way and cannot be
   spoken to.
 - `dropitem` puts the item beside the NPC, in the same way as [what the dead drop](treasure.md#what-the-dead-leave).
@@ -542,8 +547,6 @@ These are left, each with the number of scripts that use it:
 
 | | Instructions | Functions |
 |---|---|---|
-| The player's classes | `setclass` (13), `questclass` (13) | `qclass` (13), `checkclass` (13), `pclevel` (12, Steam only) |
-| The NPC itself |  |  |
 | Trade | `tradepc` (17) | `actitem` (17), `inventory` (17) |
 
 A test runs every instruction of every script of both versions and holds this list
