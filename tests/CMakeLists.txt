@@ -212,6 +212,7 @@ if(TARGET odl_render)
         render_sprite_test.cpp
         render_terrain_test.cpp
         drawn_scene_test.cpp
+        film_test.cpp
         game_play_test.cpp
         game_scene_test.cpp
         key_rows_test.cpp

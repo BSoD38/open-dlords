@@ -1,5 +1,6 @@
 #include "audio.h"
 #include "controls.h"
+#include "films.h"
 #include "play.h"
 #include "start_screen.h"
 #include "ui.h"
@@ -10,6 +11,7 @@
 #include "engine/formats/text.h"
 #include "engine/importer/settings_import.h"
 #include "engine/platform/cursor.h"
+#include "engine/platform/film.h"
 #include "engine/platform/overlay.h"
 #include "engine/platform/window.h"
 #include "engine/ui/pointer_file.h"
@@ -337,10 +339,31 @@ std::optional<int> play(const Options& options, LoadedGame& loaded) {
         play.set_encounters(static_cast<int>(settings.options.random_encounters),
                             static_cast<int>(settings.options.monster_difficulty));
     };
-    ui.set_before_a_new_game(before_a_game);
+    const auto play_films = [&](const Films& films) {
+        const auto files = film_files(game, films.films);
+        if (files.empty()) {
+            return;
+        }
+        game_audio.fall_silent();
+        const float volume = static_cast<float>(settings.options.master_volume) / 100.0F;
+        for (const auto& file : files) {
+            bool is_escaped = false;
+            or_say_why_not([&] { is_escaped = !platform::play_film(file, {window, device, target, overlay}, volume); });
+            if (is_escaped && films.escape_ends_all) {
+                break;
+            }
+        }
+    };
+    ui.set_before_a_new_game([&] {
+        play_films({.films = {Film::Story}});
+        before_a_game();
+    });
     play.set_on_leaving_a_segment([&] { ui.autosave(play); });
     if (!start.save && !start.level) {
         ui.open_main_menu();
+        if (!options.frames) {
+            play_films({.films = {Film::PublisherLogo, Film::DeveloperLogo, Film::Intro}});
+        }
     }
     const auto load = [&](const std::filesystem::path& file) {
         before_a_game();
@@ -492,6 +515,7 @@ std::optional<int> play(const Options& options, LoadedGame& loaded) {
         if (const auto heard = ui.take_volume_sound()) {
             game_audio.play_sound(heard->number, heard->bus);
         }
+        play_films(ui.take_films());
         if (const auto file = ui.take_chosen_save()) {
             load(*file);
         }

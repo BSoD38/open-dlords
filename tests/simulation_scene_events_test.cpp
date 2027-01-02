@@ -1973,6 +1973,7 @@ TEST_CASE("an event stops healing until another allows it, and the end of the ga
     CHECK(!scene.running->game_is_over());
     scene.change(3);
     CHECK(scene.running->game_is_over());
+    CHECK(scene.running->ends_with_films());
     scene.start_again();
     CHECK(!scene.running->game_is_over());
     for (const std::int32_t type : {2, 3}) {
@@ -1981,5 +1982,6 @@ TEST_CASE("an event stops healing until another allows it, and the end of the ga
         other.start();
         other.change(1);
         CHECK(other.running->game_is_over());
+        CHECK(other.running->ends_with_films() == (type == 2));
     }
 }

@@ -1,10 +1,11 @@
 # Third-party notices
 
-open-dlords contains no third-party code. What is built from it does, five libraries and a
+open-dlords contains no third-party code. What is built from it does, six libraries and a
 font that CMake brings in: the [Vulkan Memory Allocator](#vulkan-memory-allocator) in the
 renderer, [JSON for Modern C++](#json-for-modern-c) wherever the engine's settings are read,
 [Dear ImGui](#dear-imgui) in the game and the viewer, [stb_truetype](#stb_truetype) and
-[Alegreya](#alegreya) in the UI, and [miniaudio](#miniaudio) for the sound.
+[Alegreya](#alegreya) in the UI, [miniaudio](#miniaudio) for the sound, and
+[libbink](#libbink) for the films of the game.
 
 The decoders for the two packings of Granny files,
 `engine/formats/gr2_oodle0.cpp` and `engine/formats/gr2_oodle1.cpp`, were written for
@@ -357,4 +358,39 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+## libbink
+
+<https://github.com/raynorpat/libbink>
+
+It reads the films of the game, which are Bink videos. It is a port of the Bink decoder of
+[FFmpeg](https://ffmpeg.org), and no code of the makers of Bink. It is not in this
+repository: CMake fetches commit `73d884f`, and compiles its decoder, unchanged, into the
+game. It is under the GNU Lesser General Public License 2.1 or later, whose text is the file
+`LICENSE` of the library and at <https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html>.
+Whoever passes on a built copy of open-dlords passes on that text with it, and says where the
+source of the library is.
+
+```
+Bink video decoder
+Copyright (c) 2006-2007 Konstantin Shishkov
+Copyright (c) 2007-2008 Peter Ross
+
+Bink Audio decoder
+Copyright (c) 2007-2011 Peter Ross (pross@xvid.org)
+Copyright (c) 2009 Daniel Verkamp (daniel@drv.nu)
+
+Bink DSP routines
+Copyright (c) 2009 Konstantin Shishkov
+
+This library is free software; you can redistribute it and/or
+modify it under the terms of the GNU Lesser General Public
+License as published by the Free Software Foundation; either
+version 2.1 of the License, or (at your option) any later version.
+
+This library is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+Lesser General Public License for more details.
 ```

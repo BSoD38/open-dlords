@@ -192,19 +192,31 @@ four entries that work:
 
 The menus look and move as in the games, but for these:
 
-- MULTIPLAYER, and TUTORIAL in Steam, are grey and answer nothing.
+- MULTIPLAYER is grey and answers nothing. So is TUTORIAL in Steam when its film is missing.
 - The version is that of this program, as in "open-dlords 0.0.1". In the Collector's Edition it stands a little higher,
   at 2, 548, clear of the logo below it. Steam's line with the copyright and the three logos of libraries are left out.
 - The menu of the Collector's Edition keeps its shape on a screen of any size, with black strips beside it or above and
   below it.
-- No films play when the menu is left alone.
 
 `ui::MainMenu` (`engine/ui/main_menu.h`) and `ui::SteamMainMenu` (`engine/ui/steam_main_menu.h`) draw the menus and say
 what a click is on. `game/ui_main_menu.cpp` reads their art when the program starts and keeps it, and does what the
 player has chosen. The menu of the Collector's Edition tells that only once its portcullis is up, and begins anew each
 time the player is back.
 
-With `--load` or `--level` the program goes straight into play.
+**The films** play at all the times [that the table names](#the-films), with the same two keys. These things are not as in
+the games:
+
+- A film grows with the screen, in both versions: it is as large as on the menu screens of 800 × 600 and 1,280 × 1,024.
+- The main volume of the settings holds for the films too.
+- A game of the Collector's Edition with both folders plays the tutorial of Steam, when it has Steam's menu.
+- With `--frames` no films play at the start.
+
+A film takes over the program until it ends. `platform::play_film` (`engine/platform/film.h`) shows it and plays its
+sound. The picture follows the sound, and when the computer is too slow it leaves out pictures. `platform::FilmFile`
+reads the Bink file with [libbink](../../../THIRD_PARTY_NOTICES.md#libbink). `film_files` (`game/films.h`) knows the names
+of the films in each version.
+
+With `--load` or `--level` the program goes straight into play, without the films.
 
 **These lead back to the menu:**
 
@@ -233,8 +245,7 @@ loaded game keeps nothing of the one before. Besides the place, the time, the fl
 The difficulty of the monsters and the option for the random encounters are those of the settings when the game begins
 or is loaded.
 
-**Not there yet:** the network game, and the films with the credits and the tutorial, as the engine has no decoder for
-Bink videos.
+**Not there yet:** the network game.
 
 ## Open points
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "controls.h"
+#include "films.h"
 #include "key_rows.h"
 #include "play.h"
 #include "ui_held_item.h"
@@ -158,6 +159,8 @@ public:
     bool types_a_name() const { return menu_.typed || (shows_new_character() && new_character_->typed); }
     // The file of the saved game that the player has chosen since the last call.
     std::optional<std::filesystem::path> take_chosen_save() { return std::exchange(chosen_save_, std::nullopt); }
+    // The films to play now, which the player has asked for, or the end of the game, or a main menu left alone.
+    Films take_films() { return std::exchange(films_, {}); }
     // To be called once a saved game is loaded: the window that it was chosen in stays open until then.
     void close_window() { forget_the_game(); }
     // Opens the message box. Once it has closed, `answered` gets the answer.
@@ -429,6 +432,7 @@ private:
         return (main_menu_ || steam_main_menu_) && windows_.window() == Role::MainMenu;
     }
     void advance_the_main_menu(float seconds);
+    void wait_for_the_films(float seconds);
     void add_main_menu(float width, float height);
     void press_the_main_menu(float x, float y);
     // Opens what the menu has closed for. Once the player is back, the menu of the Collector's Edition begins anew.
@@ -881,10 +885,13 @@ private:
     // There when the Collector's Edition's part shows the main menu, and when Steam's does.
     std::optional<odl::ui::MainMenu> main_menu_;
     std::optional<odl::ui::SteamMainMenu> steam_main_menu_;
-    // shortcut: what the engine does not have is grey; take it out once there are network games and films.
+    // shortcut: what the engine does not have is grey; take it out once there are network games.
     odl::ui::MainMenu::State main_menu_state_{.unavailable = {odl::ui::MainMenuEntry::Multiplayer}};
     odl::ui::SteamMainMenu::State steam_main_menu_state_{
         .unavailable = {odl::ui::MainMenuEntry::Multiplayer, odl::ui::MainMenuEntry::Tutorial}};
+    // How long the main menu has been open without a click.
+    float seconds_without_a_click_ = 0;
+    Films films_;
     // There once the version's own part has shown the making of a new character.
     std::optional<NewCharacter> new_character_;
     // There once the version's own part has shown the settings.

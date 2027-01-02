@@ -229,6 +229,8 @@ public:
     std::int32_t max_breath() const;
     // An event has ended the game.
     bool is_over() { return events() != nullptr && events()->game_is_over(); }
+    // Whether it ends with the film of the end and the credits.
+    bool ends_with_films() { return events() != nullptr && events()->ends_with_films(); }
     // What the player can put on and use. A dead player does nothing of what follows. `place` is an index into
     // `Character::carried`.
     const odl::rules::Inventory& inventory() const { return inventory_; }

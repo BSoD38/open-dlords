@@ -74,6 +74,16 @@ void Ui::advance_the_main_menu(float seconds) {
     }
 }
 
+// 1.5C `00448400`, steam `0045a210`.
+void Ui::wait_for_the_films(float seconds) {
+    if (windows_.window() != Role::MainMenu || windows_.box() != nullptr || settings_open_) {
+        seconds_without_a_click_ = 0;
+    } else if ((seconds_without_a_click_ += seconds) > (steam_version_ ? 60.0F : 52.0F)) {
+        seconds_without_a_click_ = 0;
+        films_ = {.films = {Film::Credits, Film::Intro, Film::Story}, .escape_ends_all = true};
+    }
+}
+
 void Ui::add_main_menu(float width, float height) {
     if (main_menu_) {
         main_menu_->add(sprites_, main_menu_state_, width, height);
@@ -109,6 +119,7 @@ void Ui::follow_the_main_menu() {
     case NewGame: create_character(); break;
     case LoadGame: choose_a_save(OpenWindows::list_before_a_game); break;
     case Options: open_options(); break;
+    case Tutorial: films_ = {.films = {Film::Tutorial}}; break;
     case Exit: quit(); break;
     default: break;
     }

@@ -1,6 +1,7 @@
 add_library(odl_game
     audio.cpp
     controls.cpp
+    films.cpp
     key_rows.cpp
     play.cpp
     start_screen.cpp

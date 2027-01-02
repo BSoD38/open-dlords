@@ -65,6 +65,13 @@ void GameAudio::silence_the_play() {
     surrounding_sounds_ = {};
 }
 
+void GameAudio::fall_silent() {
+    silence_the_play();
+    mixer_->stop(audio::Bus::Music);
+    music_.heard = music_.interrupted = {};
+    music_.music.stopped();
+}
+
 void GameAudio::start(const simulation::Simulation::SoundStart& started) {
     if (started.door && started.ends_the_movement) {
         if (const auto moving = door_voices_.find(*started.door); moving != door_voices_.end()) {

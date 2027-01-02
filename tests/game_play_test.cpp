@@ -7579,6 +7579,23 @@ RELEASE_TEST_CASE("game data: the program goes from the main menu into a game an
         CHECK(escape());
         CHECK(press_in(ui, SDL_SCANCODE_I, *play));
         CHECK(ui.in_the_menu());
+
+        // The films come once nobody has clicked for a while.
+        const float patience = is_steam_version ? 60.0F : 52.0F;
+        ui.advance(patience - 1.0F, *play);
+        SDL_Event click{};
+        click.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        ui.handle(click, *play);
+        ui.advance(patience - 1.0F, *play);
+        CHECK(ui.take_films().films.empty());
+        ui.advance(2.0F, *play);
+        const auto idle = ui.take_films();
+        CHECK(idle.films == std::vector{Film::Credits, Film::Intro, Film::Story});
+        CHECK(idle.escape_ends_all);
+        CHECK(film_files(game, idle.films).size() == 3);
+        ui.advance(2.0F, *play);
+        CHECK(ui.take_films().films.empty());
+
         press(main_menu, "Options");
         overlay.begin_frame();
         ui.show_settings(data::Settings(), window.get());
@@ -7654,6 +7671,10 @@ RELEASE_TEST_CASE("game data: the program goes from the main menu into a game an
         }
         CHECK(play->is_over());
         CHECK(ui.in_the_menu());
+        const auto end = ui.take_films();
+        CHECK(end.films == std::vector{Film::End, Film::Credits});
+        CHECK(!end.escape_ends_all);
+        CHECK(film_files(game, end.films).size() == 2);
         press(main_menu, "New Game");
         begin();
         CHECK(begun == 3);
@@ -7740,6 +7761,14 @@ RELEASE_TEST_CASE("game data: the main menu of either version leads by clicks to
             CHECK(light_of(opened, 560, static_cast<std::size_t>(menu.exit) - 20, 160, 40) > 0);
             click(menu.multiplayer);
             CHECK(ui.sounds().take().empty());
+            if (menu.skin == data::UiSkin::Steam) {
+                constexpr float tutorial = 580;
+                click(tutorial);
+                CHECK(ui.take_films().films == std::vector{Film::Tutorial});
+                CHECK(ui.in_the_menu());
+            }
+            CHECK(film_files(game, {Film::Tutorial}).size() == (game.install.is_steam_version() ? 1 : 0));
+            CHECK(film_files(game, {Film::PublisherLogo, Film::DeveloperLogo, Film::Intro}).size() == 3);
 
             std::ranges::for_each(menu.to_a_new_game, click);
             CHECK(is_open("A new character"));

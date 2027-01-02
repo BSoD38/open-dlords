@@ -32,6 +32,8 @@ public:
     void advance(float seconds, Play& play, bool in_the_menu);
     // Plays a sound effect without a place, by its number in MONSOUND.DAT.
     void play_sound(std::int32_t number, odl::audio::Bus bus);
+    // Stops the play and the music for a film. The music starts again with the next call of `advance`.
+    void fall_silent();
 
 private:
     // A sound that stays with a creature, given by its number.

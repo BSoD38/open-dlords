@@ -32,8 +32,8 @@ cmake --preset dev
 cmake --build --preset dev
 ```
 
-CMake downloads the other libraries: Dear ImGui, stb_truetype, two files of the Alegreya font, and, unless they are
-installed, the Vulkan Memory Allocator, JSON for Modern C++ and doctest. If `ccache` and `mold` are installed, they
+CMake downloads the other libraries: Dear ImGui, stb_truetype, libbink, two files of the Alegreya font, and, unless they
+are installed, the Vulkan Memory Allocator, JSON for Modern C++ and doctest. If `ccache` and `mold` are installed, they
 make later builds faster.
 
 ## Playing

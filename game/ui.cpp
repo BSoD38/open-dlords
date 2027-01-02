@@ -330,6 +330,9 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
       renderer_(device, render_pass), device_(&device), render_pass_(render_pass), colour_format_(colour_format),
       portrait_target_(device, VkExtent2D{scene::portrait_size, scene::portrait_size}, colour_format),
       screenshots_(device, screenshot_size, colour_format) {
+    if (!film_files(game, {Film::Tutorial}).empty()) {
+        steam_main_menu_state_.unavailable.erase(ui::MainMenuEntry::Tutorial);
+    }
     set_skins(game, std::move(skins));
 }
 
@@ -501,6 +504,7 @@ void Ui::advance(float seconds, const Play& play) {
     if (shows_main_menu()) {
         advance_the_main_menu(seconds);
     }
+    wait_for_the_films(seconds);
     if (stopped) {
         return;
     }
@@ -681,6 +685,9 @@ bool Ui::toggle(Role window, std::size_t page, Play& play) {
 bool Ui::handle(const SDL_Event& event, Play& play, Controls::Action action) {
     const bool had_mouse = is_open();
     const bool had_keys = takes_keys();
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+        seconds_without_a_click_ = 0;
+    }
     if (windows_.box() == nullptr && !ImGui::GetIO().WantTextInput &&
         (use_a_menu_key(event, play) || use_a_key_for_the_new_character(event))) {
         return true;
@@ -757,9 +764,11 @@ void Ui::press_quick_slot(std::size_t slot, Play& play) {
 }
 
 void Ui::show(Play& play) {
-    // shortcut: the film of the end and the credits are left out; play them once the engine plays films.
     if (play.is_over() && !in_the_menu()) {
         open_main_menu();
+        if (play.ends_with_films()) {
+            films_ = {.films = {Film::End, Film::Credits}};
+        }
     }
     tell_hits(play);
     // The plain windows are drawn over the sprites, so they wait for the box to close.

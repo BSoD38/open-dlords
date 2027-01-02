@@ -336,6 +336,8 @@ public:
     bool stops_healing() const { return stops_healing_; }
     // An event has ended the game.
     bool game_is_over() const { return game_is_over_; }
+    // Whether it ends with the film of the end and the credits.
+    bool ends_with_films() const { return ends_with_films_; }
     // Moves the player as an event does.
     void move_player(const Teleport& teleport) { player_teleport_ = teleport; }
     std::optional<Teleport> take_player_teleport() { return std::exchange(player_teleport_, std::nullopt); }
@@ -480,6 +482,7 @@ private:
     bool heals_player_ = false;
     bool stops_healing_ = false;
     bool game_is_over_ = false;
+    bool ends_with_films_ = false;
     std::vector<data::SegmentState::Beam> beams_;
     std::vector<data::SegmentState::PlacedItem> placed_items_;
     std::array<data::SegmentState::Chessman, data::ChessPuzzle::men> chessmen_{};

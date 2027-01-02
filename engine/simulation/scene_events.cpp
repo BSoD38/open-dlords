@@ -1044,7 +1044,7 @@ void SceneEvents::set_game_status(Trigger& trigger, const EventScripts::Instruct
     enum Status : std::int32_t { StopsHealing = 1, Over = 2, OverWithoutFilm = 3 };
     switch (operand_of(trigger, instruction, 0)) {
     case StopsHealing: stops_healing_ = operand_of(trigger, instruction, 1) != 0; break;
-    case Over:
+    case Over: game_is_over_ = ends_with_films_ = true; break;
     case OverWithoutFilm: game_is_over_ = true; break;
     default: break;
     }
@@ -1422,7 +1422,7 @@ SceneEvents::Trigger* SceneEvents::run_until_call(Trigger& trigger, const Actor&
             break;
         case EventScripts::GiveToPlayer: give(trigger, instruction, actor); break;
         case EventScripts::SetGameStatus: set_game_status(trigger, instruction); break;
-        case EventScripts::EndGame: game_is_over_ = true; break;
+        case EventScripts::EndGame: game_is_over_ = ends_with_films_ = true; break;
         case EventScripts::WalkProp:
             if (operand(0) > 0) {
                 auto& prop = prop_with(object_of(operand(0)));

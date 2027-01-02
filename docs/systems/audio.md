@@ -36,7 +36,8 @@ single address means that the routine was only looked up in the Collector's Edit
 | Music | `DL_Theme.mp3` | 15 MP3, 8 to 215 seconds |
 
 The WAV files are mono 16-bit PCM at 11,025 or 22,050 Hz, except one file at 44,100 Hz and three in IMA ADPCM.
-`DL_Theme.mp3` is an MP3 stream in a RIFF container. The films are Bink and are not covered by this page.
+`DL_Theme.mp3` is an MP3 stream in a RIFF container. The films are Bink and have [their own
+sound](ui/main-menu.md#the-films).
 
 A sound is named by its **cue**, which is its number in [`MONSOUND.DAT`](../formats/tables/data-tables.md#sound-list-monsounddat).
 The two versions have the same 742 cues. The one difference is that cue 529 is resident in Steam.
@@ -676,7 +677,6 @@ this table (`0052e0b0`). A new segment or another game does not reset the last t
 `rules::Music` makes these choices. Each frame, `GameAudio` tells it about the game (`Simulation::fighting`,
 `Play::loads`) and about the mixer. Differences from the game:
 
-- There are no films yet to stop the music.
 - A game loaded during play stops the music and starts a track of its segment. The original can
   only load from the main menu, with the theme in between.
 - The combat timer starts anew with each game. In Steam nothing resets it, so the music of a victory can play in the

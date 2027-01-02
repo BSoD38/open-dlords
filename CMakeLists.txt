@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(open-dlords VERSION 0.0.1 LANGUAGES CXX)
+project(open-dlords VERSION 0.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -96,6 +96,21 @@ if(ODL_BUILD_VIEWER)
     )
     target_include_directories(odl_imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
     target_link_libraries(odl_imgui PUBLIC Vulkan::Vulkan SDL3::SDL3)
+    # Only the decoder is built. `src` has no build files, which keeps CMake from those of the whole library.
+    FetchContent_Declare(libbink
+        GIT_REPOSITORY https://github.com/raynorpat/libbink.git
+        GIT_TAG 73d884f45b0d6c360dd806a32e2c59766d7d34e1
+        SOURCE_SUBDIR src
+    )
+    FetchContent_MakeAvailable(libbink)
+    add_library(odl_bink STATIC
+        ${libbink_SOURCE_DIR}/src/bink.c
+        ${libbink_SOURCE_DIR}/src/bink_audio.c
+        ${libbink_SOURCE_DIR}/src/bink_bits.c
+        ${libbink_SOURCE_DIR}/src/bink_dsp.c
+        ${libbink_SOURCE_DIR}/src/bink_video.c
+    )
+    target_include_directories(odl_bink SYSTEM PUBLIC ${libbink_SOURCE_DIR}/src)
 endif()
 
 add_subdirectory(engine)

@@ -53,6 +53,8 @@ public:
     explicit Music(bool steam_version) : steam_version_(steam_version) {}
 
     std::vector<Order> advance(float seconds, const Moment& now, std::minstd_rand& random);
+    // The caller has stopped the music. The next call of `advance` starts a track again.
+    void stopped() { fall_silent(); }
     bool in_a_fight() const { return fight_left_ > 0; }
     bool is_steam_version() const { return steam_version_; }
 

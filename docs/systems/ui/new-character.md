@@ -401,8 +401,8 @@ heraldries. The screen itself keeps nothing else. A window of a heraldry that is
 for is done in `game/ui_new_character.cpp`, for both by the same functions where the versions agree. The screens are as in
 the games, but for these:
 
-- There is no film and no file of heroes yet. So the game begins right after PLAY, and a hero that was made in the
-  Collector's Edition is there on step 0 only until the program ends.
+- There is no file of heroes yet. So a hero that was made in the Collector's Edition is there on step 0 only until the
+  program ends.
 - The screen reads its art when it opens for the first time, and the models are in memory from the start. Another race
   is there in the next frame: loading it takes 1 to 3 ms.
 - Each press on the arrow of the hand gives the other hand, also after another race.

@@ -73,6 +73,7 @@ At the end of this phase the whole game can be played in either version.
   music](systems/audio.md).
 - **Main menu:** [a new game, saved games, options and quitting](systems/ui/main-menu.md#what-this-engine-does), in the
   look of either version.
+- **Films:** [the logos, the intro, the story, the end, the credits and the tutorial](systems/ui/main-menu.md#the-films).
 - **The interface:** [see below](#the-interface).
 
 ### What is left
@@ -99,13 +100,11 @@ At the end of this phase the whole game can be played in either version.
       play ([details](systems/character-growth.md#what-this-engine-does))
 - [ ] **Status effects on the body:** flames, frost and stone. For Steam, also its own numbers for [the
       models](systems/effects/kinds.md#models) and for [the fog](formats/tables/segment-table.md#open-points) after a change of view distance
-- [ ] **Events:** the film at the end ([details](systems/event-instructions.md#what-this-engine-does)), and creatures that
-      an event sends to a level where the player is not
+- [ ] **Events:** creatures that an event sends to a level where the player is not
       ([details](systems/random-encounters.md#what-this-engine-does))
 - [ ] **Saved games:** NPCs and what they carry, saving under a name, and an autosave
 - [ ] **Sound:** what waits for other systems, such as shops, mounts and the time spell
       ([details](systems/audio.md#what-is-done-and-what-is-not))
-- [ ] **Video playback**
 - [ ] **More than one player character**
 - [ ] **[Multiplayer](systems/multiplayer.md)** between copies of this engine
 

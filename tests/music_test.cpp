@@ -100,6 +100,16 @@ TEST_CASE("music: the Collector's Edition repeats its theme in the menu, and has
     CHECK(listener.after() == collectors_theme);
 }
 
+TEST_CASE("music: a film that stops the theme is followed by it at once") {
+    for (const bool steam_version : {false, true}) {
+        Listener listener(steam_version, 0);
+        listener.now.in_the_menu = true;
+        const auto starts = listener.after();
+        listener.music.stopped();
+        CHECK(listener.ends() == starts);
+    }
+}
+
 TEST_CASE("music: Steam's theme fades out when play begins, and the track of the segment follows at once") {
     Listener listener(true, 4);
     listener.now.in_the_menu = true;

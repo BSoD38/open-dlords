@@ -35,7 +35,7 @@ Steam](systems/ui/README.md#what-this-engine-does) in a game of the Collector's 
 | `--import-dir <dir>` | Where to keep the imported data |
 | `--device <name>` | Which GPU to use, by a part of its name |
 | `--validate` | Checks every Vulkan call with the validation layer |
-| `--frames <n>` | Quits after that many frames |
+| `--frames <n>` | Quits after that many frames, and leaves out the films at the start |
 
 ### The start screen
 
@@ -54,6 +54,16 @@ command line are used for that start only, and do not change your choice.
 To change the main game later, press **change the main game...** at the top of [the window that Pause or MORE
 opens](#settings). It works from the main menu only, so that you do not lose a game that you are playing. The start
 screen opens with your folders filled in, and Play starts the version that you pick.
+
+### The films
+
+Before the main menu you see the logos and the intro, and before a new game the story. The end of the game and the credits
+are films too. If you leave the main menu alone for about a minute, it plays the credits, the intro and the story.
+
+- **Escape** ends a film. Each film at the start needs its own Escape.
+- **Space** stops a film and lets it go on.
+
+[The page of the main menu](systems/ui/main-menu.md#the-films) lists them all.
 
 ## Keys
 
