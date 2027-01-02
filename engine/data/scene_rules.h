@@ -86,8 +86,35 @@ struct Passage {
     bool operator==(const Passage&) const = default;
 };
 
-// Tables used by event instructions, by the trap screen, by ladders and by the names of passages. The importer takes
-// them from the game executable.
+// A prop that spins for as long as a state flag of its segment is set. It speeds up, slows down, stops on a quarter
+// turn and stays open for a while: then it can be used, and it launches an effect from each of its sockets.
+struct Spinner {
+    static constexpr std::size_t max_sockets = 3;
+
+    std::uint8_t segment = 0;
+    formats::SceneObjectId prop;
+    // A state flag of the segment. With 0 the prop always spins.
+    std::uint8_t flag = 0;
+    // What it launches: the kind of effect, the sound of MONSOUND.DAT and the first number of the spell's record, each
+    // 0 for none.
+    std::uint8_t effect = 0;
+    std::uint16_t sound = 0;
+    std::uint16_t spell = 0;
+    // In milliseconds: it spins for `spin_time` and for up to `extra_spin_time` more, and is open for `open_time`.
+    std::uint32_t spin_time = 0;
+    std::uint32_t extra_spin_time = 0;
+    std::uint32_t open_time = 0;
+    // In units of angle a second, 1024 to a full turn.
+    float top_speed = 0;
+    // Numbers of `AttachmentTable::sockets`, 0 for none.
+    std::array<std::uint8_t, max_sockets> sockets{};
+
+    bool is_plausible() const;
+    bool operator==(const Spinner&) const = default;
+};
+
+// Tables used by event instructions, by the trap screen, by ladders, by the names of passages and by the props that
+// spin. The importer takes them from the game executable.
 struct SceneRules {
     static constexpr std::string_view file_name = "scene_rules.odl";
     static constexpr std::size_t trap_effects = 14;
@@ -111,6 +138,7 @@ struct SceneRules {
     // The strings of D6STRING.DAT that replace those of some passages by the flags of their segment, from number 1:
     // docs/formats/tables/scene-tables.md.
     std::array<std::uint16_t, other_passage_strings> other_strings_of_passages{};
+    std::vector<Spinner> spinners;
 
     static SceneRules parse(std::span<const std::byte> file);
     std::vector<std::byte> serialize() const;

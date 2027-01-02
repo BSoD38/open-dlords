@@ -254,6 +254,22 @@ struct LevelState {
         bool operator==(const Spawned&) const = default;
     };
 
+    // A prop that spins: see `SceneRules::spinners`.
+    struct Spinner {
+        // Its number among the objects of the level.
+        std::uint32_t prop = 0;
+        // In units of angle, 1024 to a full turn, and in those a second.
+        float heading = 0;
+        float speed = 0;
+        // Until it slows down to stop, or until it closes.
+        float seconds_left = 0;
+        bool is_open = false;
+        // It is slow enough to stop on the next quarter turn.
+        bool is_stopping = false;
+
+        bool operator==(const Spinner&) const = default;
+    };
+
     // Level number in its segment, from 1; 0 is the overworld.
     std::size_t number = 0;
     // Only the doors that are not shut, and the waypoints that differ from their state with every door shut.
@@ -266,6 +282,7 @@ struct LevelState {
     // The placed items that have been picked up, numbered the same way.
     std::vector<std::uint32_t> taken;
     std::vector<Dropped> dropped;
+    std::vector<Spinner> spinners;
 
     bool operator==(const LevelState&) const = default;
 };

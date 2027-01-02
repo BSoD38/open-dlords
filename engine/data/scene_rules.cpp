@@ -17,7 +17,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'R'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 3;
+constexpr std::uint32_t format_version = 4;
 
 template <typename Puzzle, typename Use>
 void for_each_place(Puzzle& chess, Use use) {
@@ -97,9 +97,14 @@ bool Passage::is_plausible() const {
            prop.level() <= static_cast<std::uint32_t>(formats::scene_max_level);
 }
 
+bool Spinner::is_plausible() const {
+    return prop.record() != 0 && sound <= SceneRules::last_sound && spin_time > 0 && open_time > 0 &&
+           std::isfinite(top_speed) && top_speed > 0;
+}
+
 void SceneRules::require_sense() const {
-    if (std::max({pools.size(), fires.size(), beams.size(), door_sounds.size(), ladders.size(), passages.size()}) >
-        max_rows) {
+    if (std::max({pools.size(), fires.size(), beams.size(), door_sounds.size(), ladders.size(), passages.size(),
+                  spinners.size()}) > max_rows) {
         throw FormatError("scene rules: a table with too many rows");
     }
     if (!is_plausible(pools, pool_kinds) || !is_plausible(fires, fire_kinds)) {
@@ -131,6 +136,9 @@ void SceneRules::require_sense() const {
     if (!std::all_of(passages.begin(), passages.end(), [](const Passage& passage) { return passage.is_plausible(); }) ||
         std::ranges::count(other_strings_of_passages, 0) != 0) {
         throw FormatError("scene rules: a passage that makes no sense");
+    }
+    if (!std::all_of(spinners.begin(), spinners.end(), [](const Spinner& spinner) { return spinner.is_plausible(); })) {
+        throw FormatError("scene rules: a prop that spins and makes no sense");
     }
 }
 
@@ -176,6 +184,22 @@ SceneRules SceneRules::parse(std::span<const std::byte> file) {
     }
     for (auto& string : rules.other_strings_of_passages) {
         string = reader.read<std::uint16_t>();
+    }
+    rules.spinners = read_count<Spinner>(reader);
+    for (auto& spinner : rules.spinners) {
+        spinner.segment = reader.read<std::uint8_t>();
+        spinner.prop.value = reader.read<std::uint32_t>();
+        spinner.flag = reader.read<std::uint8_t>();
+        spinner.effect = reader.read<std::uint8_t>();
+        spinner.sound = reader.read<std::uint16_t>();
+        spinner.spell = reader.read<std::uint16_t>();
+        spinner.spin_time = reader.read<std::uint32_t>();
+        spinner.extra_spin_time = reader.read<std::uint32_t>();
+        spinner.open_time = reader.read<std::uint32_t>();
+        spinner.top_speed = reader.read<float>();
+        for (auto& socket : spinner.sockets) {
+            socket = reader.read<std::uint8_t>();
+        }
     }
     if (!reader.at_end()) {
         throw FormatError("scene rules: more data than the tables take");
@@ -225,6 +249,22 @@ std::vector<std::byte> SceneRules::serialize() const {
     }
     for (const auto string : other_strings_of_passages) {
         append(file, string, 2);
+    }
+    append(file, spinners.size(), 2);
+    for (const auto& spinner : spinners) {
+        append(file, spinner.segment, 1);
+        append(file, spinner.prop.value, 4);
+        append(file, spinner.flag, 1);
+        append(file, spinner.effect, 1);
+        append(file, spinner.sound, 2);
+        append(file, spinner.spell, 2);
+        append(file, spinner.spin_time, 4);
+        append(file, spinner.extra_spin_time, 4);
+        append(file, spinner.open_time, 4);
+        append_float(file, spinner.top_speed);
+        for (const auto socket : spinner.sockets) {
+            append(file, socket, 1);
+        }
     }
     return file;
 }

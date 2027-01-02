@@ -101,7 +101,7 @@ These ask for an action:
 | A prop that breaks when the player strikes it | `0053b420` | The second model, then 19 |
 | An opened or broken prop of a saved game | `0053b3e0` | The second model, then 20 |
 | An event | `004575d0` | The action that the trigger names, or the second model and 19 |
-| [A device that turns a prop](effects/carried-emitters.md#what-else-sends-a-change), three props of segment 46 | `0045f560` | 19 as it stops on a quarter turn, 21 three seconds later |
+| [A prop that spins](effects/carried-emitters.md#a-prop-that-spins), three props of segment 46 | `0045f560`, Steam `0046e790` | 19 as it stops before a quarter turn, 21 three seconds later |
 
 [Switches](scene-logic.md#switches) and their rings are explained on the scene logic page.
 

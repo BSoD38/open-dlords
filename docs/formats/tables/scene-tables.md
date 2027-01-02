@@ -402,19 +402,36 @@ the executable:
 | [The places of the chessmen](../../systems/event-instructions.md#the-chessmen) | `00611e98` | `00756348` | 28 positions of three floats: 4 where the men start, 8 for the party, 4 squares for each of the men |
 | [The ladders](../../systems/player-movement.md#ladders) | `00604d60` | `00754ca8` | 22 rows of 60 bytes; −1 ends them |
 | [The names of passages](#the-names-of-passages) | `006052c8` | `00755210` | 96 rows of 12 bytes; −1 ends them |
+| [The props that spin](../../systems/effects/carried-emitters.md#a-prop-that-spins) | `00612030` | `007564e0` | 3 rows of 52 bytes; −1 ends them |
 
 Apart from the sounds of doors, the two versions have the same rows. The importer finds each table by the shape of its
 rows, and takes it only where the code holds its address. It writes all of the tables to `scene_rules.odl`. It stops at
 an executable in which one of the tables is missing or could be in two places.
 
 The file starts as every [imported file](../README.md) does, with the magic `ODLR`. Then come the pools and the fires,
-the symbols, the beams, the sounds of doors, the places, the ladders and the passages. Each table except the symbols and
-the places starts with the number of its rows as a u16.
+the symbols, the beams, the sounds of doors, the places, the ladders, the passages and the props that spin. Each table
+except the symbols and the places starts with the number of its rows as a u16.
 
 - A ladder is its segment and the number of its props as a byte each, the props as a u32 each, and its three places as
   three floats each.
 - A passage is its segment as a byte, its prop as a u32 and its string as a u16.
 - After the passages come the six other strings as a u16 each.
+- A prop that spins is its segment as a byte, its prop as a u32, its state flag and the kind of its effect as a byte
+  each, its sound and its spell as a u16 each, its three times as a u32 each, its top speed as a float and its three
+  sockets as a byte each.
+
+A row of the props that spin holds, in 4 bytes each:
+
+| Offset | Holds |
+|---|---|
+| 0 | The segment |
+| 4 | The prop, as an object id |
+| 8 | The state flag of the segment: the prop spins while it is set |
+| 12 | What the prop launches: the kind of effect, the sound and the spell |
+| 24 | How long it spins before it slows down, and the most that chance adds to that, in milliseconds |
+| 32 | How long it stays open, in milliseconds |
+| 36 | Its top speed as a float, in units of angle a second, 1,024 to a full turn |
+| 40 | Three [sockets](attachment-table.md) that it launches from, 0 for none |
 
 A row of the ladders holds, in 4 bytes each:
 

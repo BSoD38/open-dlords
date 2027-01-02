@@ -258,18 +258,37 @@ units in its record, placed once in `DLShadowRuinsB97`.
 
 Three routines send change 3, and none of the three sends change 1.
 
-- **A device that turns a prop** (`0045f560`). A table of the executable (`00612030`, 13 numbers a record) names three
-  props of segment 46 with a state flag each. While its flag is set, a device spins up to 2,048 units of angle a second
-  for 5 to 10 seconds, slows to 256 and stops on a quarter turn. There it plays action 19, sends change 3 with the value
-  0 so that the prop can be used, and launches [effect 136](launching.md#props-and-places) from three bones of the model
-  with sound 19 and spell 18 (`004545a0`). Three seconds later it plays action 21 and sends the value 1. The routines
-  that set the devices up give the prop object flags `0x20000` and `0x40000` (`0045f410`, `0045f490`).
+- **[A prop that spins](#a-prop-that-spins)** (`0045f560`), as it opens and as it shuts.
 - **A trap that is an ambush** (`0053be80`): where the trap's record names no treasure and the prop has a model, the
   trap sends the value 1 to the prop, plays action 19 and the prop's sound (`0053b210`) and spawns the monster
   (`00465340`).
 - **A switch that shows the key it took** (`00454d50`). With switch flag `0x08`, a switch that goes on with a key makes
   that key item at the bone `GemBase` of its prop (`0053d650`) and sends the value 1 for the item, so that nobody picks
   it up. The switch removes the item when it goes off (`004546e0`).
+
+### A prop that spins
+
+Three props of the maze of segment 46 spin, stop and open by turns. The player can use one only while it is open, and
+using it with its key stops it for good. Each time one opens, it shoots from three of its heads.
+
+A [table of the executable](../../formats/tables/scene-tables.md#tables-of-the-executable) names the three props with a
+state flag each. When the segment is loaded, each prop is made impossible to use (`0045f410`, `0045f490`; Steam
+`00474680`, `0046e6b0`). Then, in every frame in which its flag is set (`0045f7d0`, `0045f560`; Steam `0046ea70`,
+`0046e790`):
+
+1. It spins. Its speed goes towards 2,048 units of angle a second, by the share of the difference that the frame is of
+   a second. This lasts 5 to 10 seconds, and for the first time 0 to 5.
+2. It slows down, towards 256 units a second in the same way. Once it is under 1.1 times that, it stops as soon as it
+   is within the turn of one frame before a quarter turn. It is not put on the quarter turn.
+3. It opens: it plays action 19, change 3 with the value 0 lets it be used, and it launches
+   [effect 136](launching.md#props-and-places) with sound 19 and spell 18 from each of its three sockets (`004545a0`).
+   The sockets are 7, 8 and 9, the bones `EmitBase`, `NostrilBaseA` and `NostrilBaseB`. Each effect goes 2,048 units
+   level from its bone, a quarter turn further round from the heading of the prop for each socket.
+4. Three seconds later it shuts: it plays action 21, change 3 with the value 1 makes it impossible to use, and it
+   spins again.
+
+A prop whose flag is clear stays as it is, open or shut. In segment 46, the area where the player arrives sets the flags
+of two of the props, and a switch on each prop clears its flag when the player uses it with the key.
 
 ### An event changes a prop
 
@@ -322,6 +341,9 @@ the emitters again one by one: the gates are the way the level opens up.
   an emitter, change 1 stops and starts the emitter; for any other it shows and hides the
   prop. A prop that its record hides starts with its emitter stopped, and an event can start
   it.
+- `odl::simulation::spin` turns [a prop that spins](#a-prop-that-spins) by its row of `data::SceneRules::spinners`,
+  and `Simulation::turn_spinners` turns the prop, opens and shuts it and launches its effects. The speeds are the
+  game's at any frame rate. Where each prop is in its round is in the saved game.
 - An item in a level's object file is placed with no flags. So nothing here calls `level::level_item_position`, the rule
   of the item maker's flags, for a level.
 
@@ -347,7 +369,7 @@ Not there:
 
 ## Open points
 
-- The Steam counterparts of the three routines that send change 3.
+- The Steam counterparts of the trap and of the switch that send change 3.
 - What sends Steam's changes 10 and 11, besides the routine that has stars rise over a [body that holds
   something](../treasure.md#what-the-dead-leave) (`0056e3e0`, called from `004ac0a0`), which goes through change 10.
 - What object flag `0x4000` does, and what field `+0xf0` of an object is.

@@ -1696,6 +1696,12 @@ TEST_CASE("extract_scene_rules") {
         auto unknown_segment = rules;
         unknown_segment.passages[1].segment = 64;
         refused(unknown_segment, "the passages");
+        auto never_open = rules;
+        never_open.spinners[1].open_time = 0;
+        refused(never_open, "the props that spin");
+        auto on_no_level = rules;
+        on_no_level.spinners[0].prop.value = 4;
+        refused(on_no_level, "the props that spin");
         auto far_string = rules;
         far_string.passages[1].string = 3756;
         refused(far_string, "the passages");

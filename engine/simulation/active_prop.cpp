@@ -50,6 +50,7 @@ void ActiveProp::put(const formats::Vec3& position, const std::optional<formats:
     prop.transform = model::put_at(prop.transform, position, angles);
     prop.position = position;
     prop.angles = angles.value_or(prop.angles);
+    changed_ = true;
     for (auto* model : {&made_.model, made_.second_model ? &*made_.second_model : nullptr}) {
         if (model != nullptr && model->sphere) {
             model->sphere->centre = model->sphere->centre + by;

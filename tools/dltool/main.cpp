@@ -596,6 +596,18 @@ int cmd_scene_rules(std::span<const std::string> args) {
     for (const auto& passage : rules.passages) {
         std::cout << "  " << int{passage.segment} << '\t' << passage.prop.value << '\t' << passage.string << '\n';
     }
+    std::cout << "props that spin:\n";
+    for (const auto& spinner : rules.spinners) {
+        std::cout << "  segment " << int{spinner.segment} << "\tprop " << spinner.prop.value << "\tflag "
+                  << int{spinner.flag} << "\teffect " << int{spinner.effect} << "\tsound " << spinner.sound
+                  << "\tspell " << spinner.spell << "\tspins " << spinner.spin_time << " to "
+                  << spinner.spin_time + spinner.extra_spin_time << " ms at up to " << spinner.top_speed
+                  << " a second\topen " << spinner.open_time << " ms\tsockets";
+        for (const auto socket : spinner.sockets) {
+            std::cout << ' ' << int{socket};
+        }
+        std::cout << '\n';
+    }
     std::cout << "other strings of passages:";
     for (const auto string : rules.other_strings_of_passages) {
         std::cout << ' ' << string;

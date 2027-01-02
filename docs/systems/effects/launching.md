@@ -385,7 +385,7 @@ and [launch the effect as they run](../event-instructions.md#effects-sounds-and-
 Opcode 94 takes an effect too and launches nothing as it runs. Three routines launch the effect that a record of theirs
 names, on a timer (`0045cec0`, `0045f260`, `0045f560`). The first routine is that of the
 [spawners](../event-instructions.md#spawners) of opcode 94. The records of the third are [a table of the
-executable](carried-emitters.md#what-else-sends-a-change), three devices of segment 46 that launch kind 136. It is not
+executable](carried-emitters.md#a-prop-that-spins), three props of segment 46 that spin and launch kind 136. It is not
 known what fills the records of the other two.
 
 The triggers of the game name eight kinds: 113 and 121 with opcode 38, 33 and 123 with 78,

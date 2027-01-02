@@ -97,6 +97,7 @@ void Simulation::resume(data::LevelState state) {
     }
     remembered_ = std::move(state.creatures);
     remembered_broken_ = std::move(state.broken);
+    spinners_ = std::move(state.spinners);
     remembered_spawned_ = std::move(state.spawned);
     for (const auto& spawned : remembered_spawned_) {
         // A saved game can say anything. An encounter adds a few tenths.
@@ -142,6 +143,7 @@ data::LevelState Simulation::state() const {
         }
     }
     state.broken.insert(state.broken.end(), remembered_broken_.begin(), remembered_broken_.end());
+    state.spinners = spinners_;
     ground_items_.put_into(state);
     return state;
 }
@@ -588,6 +590,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
         apply_event_outcome(now);
         apply_events_to_player(seconds);
     }
+    turn_spinners(seconds, now);
     update_summoned(seconds);
     update_all_statuses(seconds);
     fellows_.clear();

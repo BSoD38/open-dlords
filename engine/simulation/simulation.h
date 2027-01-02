@@ -39,6 +39,7 @@
 #include <random>
 #include <set>
 #include <span>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -187,10 +188,14 @@ public:
     // and doors that crush make no sound.
     void set_voices(const rules::CreatureVoices& voices) { voices_ = voices; }
     // Sets what the pools and the fires of the events do. The rules have to outlive this object. Without this call
-    // these do nothing, and nobody climbs the ladders of the segment.
-    void set_scene_rules(const data::SceneRules& rules, std::size_t segment = 0) {
+    // these do nothing, nobody climbs the ladders of the segment and none of its props spins. `socket_names` are
+    // `data::AttachmentTable::sockets`, which have to outlive this object too: a prop that spins launches nothing
+    // from a socket without a name.
+    void set_scene_rules(const data::SceneRules& rules, std::size_t segment = 0,
+                         std::span<const std::string> socket_names = {}) {
         scene_rules_ = &rules;
         segment_ = segment;
+        socket_names_ = socket_names;
     }
     // Sets the sounds and the dust of the animations, by whether the segment has terrain. The table has to outlive this
     // object. Without this call the animations are silent.
@@ -706,6 +711,8 @@ private:
     void start_door_sound(const level::MovingDoors::Leg& leg);
     // What the events did to the player in this update.
     void apply_events_to_player(float seconds);
+    // Turns the props of `data::SceneRules::spinners` that are on this level.
+    void turn_spinners(float seconds, double now);
     void fully_heal_player();
     void apply_hazard_to_player(const SceneEvents::Exposure& exposure, float seconds);
     // Damage at the feet of the player: no guard blocks it, and it pushes nobody. Returns what the resistance has left.
@@ -853,6 +860,8 @@ private:
     // What `sync_placed_items` has put into `ground_items_`.
     std::vector<data::SegmentState::PlacedItem> placed_items_;
     std::vector<std::uint32_t> remembered_broken_;
+    std::vector<data::LevelState::Spinner> spinners_;
+    std::span<const std::string> socket_names_;
     std::optional<PlayerCharacter> player_;
     Steering steering_;
     struct Charge {

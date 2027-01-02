@@ -20,6 +20,7 @@ using data::Hazard;
 using data::Ladder;
 using data::Passage;
 using data::SceneRules;
+using data::Spinner;
 using formats::ByteReader;
 using formats::FormatError;
 using formats::Vec3;
@@ -264,6 +265,49 @@ std::optional<Passages> read_passages(ByteReader& reader) {
     return std::nullopt;
 }
 
+// 1.5C `00612030`, Steam `007564e0`.
+std::optional<std::vector<Spinner>> read_spinners(ByteReader& reader) {
+    constexpr std::uint32_t max_time = 600'000;
+    constexpr std::uint32_t max_socket = 63;
+    std::vector<Spinner> spinners;
+    while (spinners.size() < SceneRules::max_rows) {
+        const auto segment = reader.read<std::uint32_t>();
+        if (segment == end_of_rows) {
+            return spinners.empty() ? std::nullopt : std::optional(spinners);
+        }
+        Spinner spinner;
+        spinner.prop.value = reader.read<std::uint32_t>();
+        const auto flag = reader.read<std::uint32_t>();
+        const auto effect = reader.read<std::uint32_t>();
+        const auto sound = reader.read<std::uint32_t>();
+        const auto spell = reader.read<std::uint32_t>();
+        spinner.spin_time = reader.read<std::uint32_t>();
+        spinner.extra_spin_time = reader.read<std::uint32_t>();
+        spinner.open_time = reader.read<std::uint32_t>();
+        spinner.top_speed = reader.read<float>();
+        bool fits = segment > 0 && segment < data::SegmentTable::segment_count && spinner.prop.level() > 0 &&
+                    spinner.prop.level() <= static_cast<std::uint32_t>(formats::scene_max_level) && flag <= 0xFF &&
+                    effect > 0 && effect <= 0xFF && sound <= SceneRules::last_sound && spell <= 0xFFFF &&
+                    std::max({spinner.spin_time, spinner.extra_spin_time, spinner.open_time}) <= max_time;
+        for (auto& socket : spinner.sockets) {
+            const auto number = reader.read<std::uint32_t>();
+            fits = fits && number <= max_socket;
+            socket = static_cast<std::uint8_t>(number);
+        }
+        if (!fits || !spinner.is_plausible() || spinner.top_speed != std::trunc(spinner.top_speed) ||
+            spinner.top_speed > 65536.0F) {
+            return std::nullopt;
+        }
+        spinner.segment = static_cast<std::uint8_t>(segment);
+        spinner.flag = static_cast<std::uint8_t>(flag);
+        spinner.effect = static_cast<std::uint8_t>(effect);
+        spinner.sound = static_cast<std::uint16_t>(sound);
+        spinner.spell = static_cast<std::uint16_t>(spell);
+        spinners.push_back(spinner);
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 SceneRules extract_scene_rules(const PeImage& image) {
@@ -279,6 +323,7 @@ SceneRules extract_scene_rules(const PeImage& image) {
     auto passages = find_table(image, "scene rules", "the passages", read_passages);
     rules.passages = std::move(passages.rows);
     rules.other_strings_of_passages = passages.other_strings;
+    rules.spinners = find_table(image, "scene rules", "the props that spin", read_spinners);
     rules.require_sense();
     return rules;
 }

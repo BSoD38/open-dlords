@@ -2105,6 +2105,68 @@ TEST_CASE("a prop that an event takes out of the way stops nobody, and the scene
     CHECK(std::set(changed.begin(), changed.end()) == std::set<std::uint32_t>{1, 2});
 }
 
+TEST_CASE("a prop that spins while its flag is set stops before a quarter turn, opens, launches and shuts again") {
+    World world;
+    world.start();
+    data::SceneRules rules;
+    // It spins for half a second at up to 512 units of angle a second, and is open for a second.
+    rules.spinners = {{static_cast<std::uint8_t>(segment), {this_level * 100000 + 1}, 9, 30, 41, 0, 500, 0, 1000,
+                       512.0F, {1, 0, 0}}};
+    const std::vector<std::string> sockets{"", "bone"};
+    world.simulation->set_scene_rules(rules, segment, sockets);
+    world.simulation->add_props(std::vector{world.prop(1)});
+    const auto& spinner = world.simulation->props()[0];
+    const auto heading = [&] { return spinner.prop().angles.y; };
+
+    world.live(1.0F);
+    CHECK(heading() == 0.0F);
+    CHECK(!world.simulation->is_usable(1));
+
+    world.flags.set(segment, 9, 1);
+    world.live(0.4F);
+    CHECK(heading() > 0.0F);
+    CHECK(!spinner.on());
+    CHECK(!world.simulation->walked_props().empty());
+    for (int frames = 0; frames < 600 && !spinner.on(); ++frames) {
+        world.live(frame);
+    }
+    REQUIRE(spinner.on());
+    CHECK(world.simulation->is_usable(1));
+    const float stopped_at = heading();
+    const float left_to_quarter = 256.0F - std::fmod(stopped_at, 256.0F);
+    CHECK(left_to_quarter <= 256.0F * frame + 1.0F);
+    CHECK(std::ranges::count(world.simulation->take_sounds(), 41, &simulation::Simulation::SoundStart::number) == 1);
+    world.live(frame);
+    const auto launches = world.simulation->effect_launches();
+    REQUIRE(launches.size() == 1);
+    CHECK(launches[0].kind == 30);
+    // A quarter turn round from where the prop looks, 2,048 units away.
+    const float towards = (stopped_at + 256.0F) * std::numbers::pi_v<float> / 512.0F;
+    CHECK((launches[0].to - launches[0].from).x == doctest::Approx(2048.0F * std::sin(towards)).epsilon(0.001));
+    CHECK((launches[0].to - launches[0].from).z == doctest::Approx(2048.0F * std::cos(towards)).epsilon(0.001));
+    CHECK(heading() == stopped_at);
+
+    const auto state = world.simulation->state();
+    REQUIRE(state.spinners.size() == 1);
+    CHECK(state.spinners[0].is_open);
+    world.simulation.emplace(world.bsp, world.waypoints, level::MovingDoors{}, this_level, world.flags, &*world.events);
+    world.simulation->set_scene_rules(rules, segment, sockets);
+    world.simulation->resume(state);
+    world.simulation->add_props(std::vector{world.prop(1)});
+    world.live(frame);
+    const auto& resumed = world.simulation->props()[0];
+    CHECK(resumed.on());
+    CHECK(resumed.prop().angles.y == stopped_at);
+
+    world.live(1.1F);
+    CHECK(!resumed.on());
+    CHECK(!world.simulation->is_usable(1));
+    world.flags.set(segment, 9, 0);
+    const float left_at = resumed.prop().angles.y;
+    world.live(0.5F);
+    CHECK(resumed.prop().angles.y == left_at);
+}
+
 TEST_CASE("an isle of shadow that goes round a point carries the player who stands on it") {
     constexpr std::int32_t first = this_level * 100000;
     constexpr Vec3 centre{-4000, 160, 0};

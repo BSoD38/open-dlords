@@ -262,6 +262,46 @@ RELEASE_TEST_CASE("game data: a level scene stops the emitters of nine gates of 
     }
 }
 
+RELEASE_TEST_CASE("game data: the three props of the maze that spin open to be used and launch their effect") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root);
+        constexpr std::size_t segment = 46;
+        const auto& spinners = game.tables.scene_rules.spinners;
+        REQUIRE(spinners.size() == 3);
+        render::OffscreenTarget target(*graphics, target_size);
+        scene::LevelScene scene(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
+        scene::SegmentLogic logic(game.install, segment);
+        scene.load(game.levels.load(assets::LevelPlace{segment, 1}), 0.0F, &logic);
+        std::set<std::uint32_t> opened;
+        std::ptrdiff_t launched = 0;
+        // A spinner speeds up for at most 5 s, and then takes at most 6 s to slow down and to stop.
+        for (int frame = 0; frame < 30 * 12; ++frame) {
+            scene.advance(1.0F / 30.0F, {}, std::nullopt);
+            if (frame == 0) {
+                for (const auto& spinner : spinners) {
+                    CHECK(!scene.simulation().is_usable(spinner.prop.record()));
+                    logic.flags().set(segment, spinner.flag, 1);
+                }
+            }
+            for (const auto& spinner : spinners) {
+                if (scene.simulation().is_usable(spinner.prop.record())) {
+                    opened.insert(spinner.prop.record());
+                }
+            }
+            launched += std::ranges::count(scene.simulation().effect_launches(), spinners[0].effect,
+                                           &simulation::Simulation::EffectLaunch::kind);
+        }
+        CHECK(opened.size() == 3);
+        // From each of three sockets.
+        CHECK(launched >= 9);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE(
     "game data: two isles and a crystal of the shadow ruins go round as an event says, and an isle carries "
     "the player") {

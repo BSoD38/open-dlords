@@ -27,6 +27,7 @@ odl_module(simulation
         sides.cpp
         simulation.cpp
         spawners.cpp
+        spinners.cpp
         spells.cpp
         spell_flights.cpp
         spoken_lines.cpp

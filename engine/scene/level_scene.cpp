@@ -547,7 +547,7 @@ void LevelScene::start(float doors, SegmentLogic* logic, const data::LevelState*
     if (tables_ != nullptr) {
         simulation_->set_combat_rules(rules::CombatRules(steam_version_, difficulty_), tables_->items);
         simulation_->set_spell_rules(tables_->spells, tables_->character_rules);
-        simulation_->set_scene_rules(tables_->scene_rules, place ? place->segment : 0);
+        simulation_->set_scene_rules(tables_->scene_rules, place ? place->segment : 0, tables_->attachments.sockets);
         const auto* settings = place ? &tables_->segments.segment(place->segment).settings : nullptr;
         simulation_->set_animation_sounds(tables_->animation_sounds,
                                           settings != nullptr && *settings && (*settings)->terrain);

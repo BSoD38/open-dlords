@@ -32,6 +32,8 @@ inline odl::data::SceneRules test_scene_rules() {
                      {0, {{55}}, {70000.0F, 0.0F, 80000.0F}, {70000.0F, 5000.0F, 80000.0F}, {70000.0F, 5000.0F, 81000.0F}}};
     rules.passages = {{0, {61}, 3504}, {33, {100009}, 3500}, {33, {1500002}, 3511}};
     rules.other_strings_of_passages = {3502, 3501, 3503, 3505, 3510, 3506};
+    rules.spinners = {{7, {200004}, 12, 30, 41, 6, 4000, 2000, 1500, 512.0F, {3, 0, 5}},
+                      {7, {200009}, 0, 31, 0, 0, 100, 0, 200, 64.0F, {1, 2, 3}}};
     return rules;
 }
 
@@ -127,6 +129,18 @@ inline TestSceneRulesImage build_scene_rules(std::uint32_t data_address, const o
     }
     for (std::size_t i = 0; i < rules.other_strings_of_passages.size(); ++i) {
         data.u32(99).u32(static_cast<std::uint32_t>(i + 1)).u32(rules.other_strings_of_passages[i] - 3500U);
+    }
+    data.u32(0xFFFFFFFF);
+    end_table();
+
+    start_table();
+    for (const auto& spinner : rules.spinners) {
+        data.u32(spinner.segment).u32(spinner.prop.value).u32(spinner.flag).u32(spinner.effect).u32(spinner.sound);
+        data.u32(spinner.spell).u32(spinner.spin_time).u32(spinner.extra_spin_time).u32(spinner.open_time);
+        data.f32(spinner.top_speed);
+        for (const auto socket : spinner.sockets) {
+            data.u32(socket);
+        }
     }
     data.u32(0xFFFFFFFF);
     end_table();
