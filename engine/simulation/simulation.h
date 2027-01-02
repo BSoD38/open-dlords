@@ -309,7 +309,7 @@ public:
     // The Moon Bridge that the player has come to by `use`: a row of `SceneRules::moon_bridges`.
     std::optional<std::size_t> take_moon_bridge() { return std::exchange(moon_bridge_, std::nullopt); }
     // Launches the effect of a departure from that bridge, with its sound. Returns where the later sound of the
-    // departure comes from. At a bridge in a level there is neither: docs/systems/moon-bridge.md.
+    // departure comes from.
     std::optional<formats::Vec3> launch_moon_bridge_effect(std::size_t bridge);
     bool can_break(std::uint32_t object) const;
     // The player picks up an item on the ground, by its id in `items()`, or takes one item from the corpse of a

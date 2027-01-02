@@ -493,8 +493,8 @@ for other spells speaks from group 5 too (`0042479d`).
 | A change of segment with a flag of the code set | 61 on the player | `004447e6` | |
 
 A departure from [a Moon Bridge](moon-bridge.md#the-departure) plays cue 63 as its effect is launched, and cue 60 two
-seconds later (`004ea922`, Steam `0050c94d`). Both come from the top of the effect, which in Fargrove is too far from
-the player to be heard.
+seconds later (`004ea922`, Steam `0050c94d`). Both come from the top of the effect. In the game that is too far from
+the player to be heard in Fargrove. Here it is [at the bridge](moon-bridge.md#what-this-engine-does).
 
 ### Interface
 

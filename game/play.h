@@ -471,7 +471,7 @@ private:
     std::optional<std::size_t> searched_;
     std::optional<Lock> lock_;
     std::optional<odl::rules::MoonBridgeChoice> moon_bridge_;
-    // Where the second sound of a departure from a Moon Bridge comes from. None at a bridge in a level.
+    // Where the second sound of a departure from a Moon Bridge comes from.
     std::optional<odl::formats::Vec3> moon_bridge_sound_place_;
     std::vector<odl::simulation::Notice> notices_;
     std::vector<odl::simulation::HitReport> hit_reports_;

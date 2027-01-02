@@ -150,7 +150,9 @@ Not as in the game:
 - The page closes when the player dies. What the game does then was not read.
 - Escape leaves the page of Steam too, which reads no key in the game: [a fault that is not
   copied](../original-faults.md#already-better-here).
-- In a level the engine launches no effect and plays no sound, where the game has them out of sight and hearing.
+- In a level the effect and the two sounds are at the bridge, as on the overworld: the engine counts the place from
+  the origin of the level. The game has them out of sight and hearing in Fargrove: [a fault that is not
+  copied](../original-faults.md#already-better-here).
 - On the overworld the foot of the effect is 512 above the floor that is nearest to the player's height, which can be
   the top of the prop. The game sets the point down from far under the ground.
 - The messages 5010 and 5153 and the shared knowledge of a party are not built, as the engine has one player.

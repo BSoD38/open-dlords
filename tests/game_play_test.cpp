@@ -2311,25 +2311,41 @@ RELEASE_TEST_CASE("game data: in the play scene a player with the Moonstone lear
             play->use_interaction_target();
             play->advance(frame, {});
         };
-        // Picks the runes of a bridge and waits for the departure to end. Returns its sounds in their order.
+        // The sounds of a departure in their order, and whether its effect was launched. Each counts only within 8192
+        // units of the player.
+        struct Departure {
+            std::vector<std::int32_t> heard;
+            bool is_effect_shown = false;
+
+            bool operator==(const Departure&) const = default;
+        };
+        // Picks the runes of a bridge and waits for the departure to end.
         const auto depart_to = [&](const data::MoonBridge& bridge) {
             for (const auto rune : bridge.runes) {
                 play->pick_rune(rune);
             }
+            const auto feet = play->player().movement.feet();
+            const auto is_near = [&](const formats::Vec3& place) { return length(place - feet) < 8192.0F; };
             play->activate_moon_bridge();
             REQUIRE(play->moon_bridge() != nullptr);
             CHECK(play->moon_bridge()->is_departing());
-            std::vector<std::int32_t> heard;
+            Departure departure;
             for (int i = 0; i < 120 && play->moon_bridge() != nullptr; ++i) {
                 play->advance(1.0F / 30.0F, {});
                 for (const auto& sound : play->take_sounds()) {
-                    if (sound.number == 60 || sound.number == 63) {
-                        heard.push_back(sound.number);
+                    if ((sound.number == 60 || sound.number == 63) && sound.from && is_near(*sound.from)) {
+                        departure.heard.push_back(sound.number);
                     }
                 }
+                departure.is_effect_shown =
+                    departure.is_effect_shown ||
+                    (play->effects() != nullptr &&
+                     std::ranges::any_of(play->effects()->launched(), [&](const effects::Effect& effect) {
+                         return effect.kind.number == 121 && is_near(effect.position);
+                     }));
             }
             CHECK(play->moon_bridge() == nullptr);
-            return heard;
+            return departure;
         };
 
         // On the bridge of Arindale, facing its middle. The player knows the bridge of Fargrove.
@@ -2350,7 +2366,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player with the Moonstone lear
         REQUIRE(play->moon_bridge() != nullptr);
         CHECK(play->moon_bridge()->at() == 1);
         CHECK(play->character().quests[rules::MoonBridgeChoice::known_bridges_quest] == 0b11);
-        CHECK(depart_to(fargrove) == std::vector<std::int32_t>{63, 60});
+        CHECK(depart_to(fargrove) == Departure{{63, 60}, true});
         CHECK(told(Notice::Kind::MoonBridgeDestination) == 1);
         REQUIRE(play->level() != nullptr);
         CHECK(play->level()->place ==
@@ -2358,14 +2374,14 @@ RELEASE_TEST_CASE("game data: in the play scene a player with the Moonstone lear
         const auto feet = play->player().movement.feet();
         CHECK(std::hypot(feet.x - fargrove.arrival.x, feet.z - fargrove.arrival.z) < 1.0F);
 
-        // In a level a departure has neither its effect nor its sounds.
+        // A departure in a level has its effect and its sounds at the bridge too.
         auto blocked = play->save();
         blocked.flags.push_back({0, arindale.blocking_flag, 1});
         play->load(blocked);
         use_bridge();
         REQUIRE(play->moon_bridge() != nullptr);
         CHECK(play->moon_bridge()->at() == 0);
-        CHECK(depart_to(arindale).empty());
+        CHECK(depart_to(arindale) == Departure{{63, 60}, true});
         CHECK(told(Notice::Kind::MoonBridgeBlocked) == 1);
         CHECK(play->level() != nullptr);
     }

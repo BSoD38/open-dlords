@@ -119,8 +119,8 @@ Each of these would be a setting too.
 
 ## Already better here
 
-These shortcomings of the interface are not copied, in either version, and there is no setting for them. Some of
-the windows are not built yet, so check this list when they are.
+These shortcomings of the interface and of the Moon Bridges are not copied, in either version, and there is no setting
+for them. Some of the windows are not built yet, so check this list when they are.
 
 - Behind a page or a menu only the decisions of the creatures stop: one that was running runs on the spot, missiles fly
   on, and poison and fire still hurt. Here the whole world stops
@@ -148,6 +148,9 @@ the windows are not built yet, so check this list when they are.
   complete before the old one goes ([details](systems/ui/message-box.md#every-use-of-it)).
 - The mouse pointer is 32 pixels wide on every screen. Here it grows with the screen
   ([details](systems/ui/hud.md#the-mouse-pointer)).
+- A departure from the Moon Bridge of Fargrove has its effect and its two sounds some 229,000 units away from the
+  bridge, where nobody sees or hears them: inferred from the code. Here they are at the bridge
+  ([details](systems/moon-bridge.md#the-departure)).
 
 ## Planned for multiplayer
 

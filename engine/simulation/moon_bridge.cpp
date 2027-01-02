@@ -32,15 +32,15 @@ bool Simulation::use_moon_bridge(std::uint32_t object) {
     return true;
 }
 
-// 1.5C `004ea740`, Steam `0050c740`. The game takes the place as the table has it, without the origin of the level, so
-// in a level the effect and its sounds are too far away to be seen or heard.
+// 1.5C `004ea740`, Steam `0050c740`. The game leaves out the origin of the level, which puts the effect and its sounds
+// far from a bridge in a level. Here they are at the bridge.
 std::optional<Vec3> Simulation::launch_moon_bridge_effect(std::size_t bridge) {
     constexpr std::uint8_t effect = 121;
     constexpr std::int32_t sound = 63;
     constexpr float ground_reach = 4096.0F;
     constexpr float above_ground = 512.0F;
     constexpr float rise = 1024.0F;
-    if (level_ != overworld_level || !player_ || scene_rules_ == nullptr) {
+    if (!player_ || scene_rules_ == nullptr) {
         return std::nullopt;
     }
     auto from = scene_rules_->moon_bridges.at(bridge).arrival;
