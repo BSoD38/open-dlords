@@ -195,7 +195,7 @@ RELEASE_TEST_CASE("game data: the recordings of what the NPCs say are found by t
         const auto scripts = formats::NpcPak::parse(formats::read_file(root / "NPCDATA.PAK"));
         std::size_t lines = 0;
         std::size_t recorded = 0;
-        for (std::size_t script = 0; script < scripts.script_capacity(); ++script) {
+        for (std::size_t script = 1; script <= scripts.script_capacity(); ++script) {
             std::set<std::int32_t> said;
             for (const auto& instruction : formats::disassemble_npc_script(scripts.bytecode(script))) {
                 const auto name = formats::npc_opcode_name(instruction.opcode);
