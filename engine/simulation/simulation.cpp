@@ -1826,7 +1826,8 @@ void Simulation::run_events(float seconds, const std::optional<Target>& player) 
                         return (actor.life.gone() || actor.life.dead()) && actor.creature.object == id.record();
                     }));
         },
-        player_character());
+        player_character(),
+        player_ && player_->dead() ? std::optional(player_->to_target().middle()) : std::nullopt);
     update_spawners(seconds, occupants);
 }
 

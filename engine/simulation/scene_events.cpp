@@ -51,6 +51,17 @@ constexpr std::int32_t is_taken = 50;
 constexpr std::int32_t are_men_placed = 67;
 } // namespace chess
 
+// Two rules of the shadow ruins that are in no table. Flag 137, which shows a gate, is set once flags 126 and 136 are
+// (1.5C `0045c090`, Steam `00472d60`). The areas under the isles, 255 to 266, count a player in any condition
+// (1.5C `0045c170`, Steam `00472e50`).
+namespace shadow_ruins {
+constexpr std::int32_t segment = chess::segment;
+constexpr std::int32_t gate_is_shown = 137;
+constexpr std::int32_t gate_conditions[] = {126, 136};
+constexpr std::size_t first_area_below = 255;
+constexpr std::size_t last_area_below = 266;
+} // namespace shadow_ruins
+
 // The changes that an event makes to a prop (1.5C `004a7f90`, Steam `004c20d0`).
 namespace prop_change {
 constexpr std::int32_t show = 1;
@@ -320,7 +331,8 @@ void SceneEvents::begin(data::Character* character) {
 }
 
 void SceneEvents::update(float seconds, std::int32_t level, std::span<const Occupant> occupants,
-                         const std::function<bool(SceneObjectId)>& gone, data::Character* character) {
+                         const std::function<bool(SceneObjectId)>& gone, data::Character* character,
+                         const std::optional<Vec3>& dead_player) {
     begin(character);
     seconds_ = seconds;
     level_ = level;
@@ -329,7 +341,7 @@ void SceneEvents::update(float seconds, std::int32_t level, std::span<const Occu
     walk_props(seconds);
     fade_props(seconds);
     pass_time(seconds);
-    test_areas(occupants);
+    test_areas(occupants, dead_player);
     test_specials(gone);
     follow_flags();
 }
@@ -349,12 +361,21 @@ bool SceneEvents::is_occupied(std::int32_t area, std::span<const Occupant> occup
     });
 }
 
-void SceneEvents::test_areas(std::span<const Occupant> occupants) {
+void SceneEvents::test_areas(std::span<const Occupant> everybody, const std::optional<Vec3>& dead_player) {
+    std::vector<Occupant> with_dead_player;
+    if (dead_player && segment_ == shadow_ruins::segment) {
+        with_dead_player.assign(everybody.begin(), everybody.end());
+        with_dead_player.push_back({*dead_player, std::nullopt});
+    }
     for (std::size_t i = 0; i < tables_.bounds.areas.size(); ++i) {
         auto& area = tables_.bounds.areas[i];
         if (!area.active) {
             continue;
         }
+        const bool counts_dead_player = !with_dead_player.empty() && area.watch == SceneBounds::Watch::Player &&
+                                        i + 1 >= shadow_ruins::first_area_below &&
+                                        i + 1 <= shadow_ruins::last_area_below;
+        const auto occupants = counts_dead_player ? std::span<const Occupant>(with_dead_player) : everybody;
         const auto is_inside = [&](const Occupant& occupant) { return inside(area, occupant); };
         if (area.trigger <= 0) {
             const bool occupied = std::ranges::any_of(occupants, is_inside);
@@ -401,6 +422,10 @@ void SceneEvents::test_specials(const std::function<bool(SceneObjectId)>& gone) 
 
 void SceneEvents::follow_flags() {
     using Condition = SceneTriggers::Condition;
+    if (segment_ == shadow_ruins::segment && flag(shadow_ruins::gate_is_shown) == 0 &&
+        std::ranges::all_of(shadow_ruins::gate_conditions, [&](std::int32_t each) { return flag(each) != 0; })) {
+        set_flag(shadow_ruins::gate_is_shown, 1);
+    }
     for (std::size_t i = 0; i < tables_.triggers.triggers.size(); ++i) {
         auto& trigger = tables_.triggers.triggers[i];
         const auto now = flag(trigger.state);

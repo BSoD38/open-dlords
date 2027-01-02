@@ -542,7 +542,9 @@ A door of opcode 47 goes as far as it does in the game at 35 ms a frame, at any 
 sends to another level stays where it is.
 
 Two rules of segment 45 are in the game's code and in no table: flag 137 is set once 126 and 136 are, and
-[some areas](#areas) count a player whatever the player's condition. Neither rule is there.
+[some areas](#areas) count a player whatever the player's condition. `SceneEvents` has both. The areas are the ones
+far under the isles, and their trigger is a [fire that kills](event-instructions.md#pools-and-fires): so the fire also finds a player who is dead
+already, and puts the body at the start of the first level, as it does for one whom it kills.
 
 ## The Steam version
 

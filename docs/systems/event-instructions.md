@@ -479,8 +479,7 @@ drawn. Not as in the game:
 `Simulation::fully_heal_player` does the healing of a gift. Opcode 109 stops `Simulation::heal` and the cures of a
 player. Not as in the game:
 
-- A pool of kind 0 does not bring back the dead, and a player who dies of the burning
-  between two turns of fire 5 is not carried away.
+- A pool of kind 0 does not bring back the dead.
 - No shield stops the damage of a pool or a fire. The game asks for the way from the player's feet to those same feet,
   so in the game a raised shield stops the damage for a player who happens to look one certain way.
 - A gift of type 1 gives nothing, because the code works out the maximum hit points of a player from the player's sheet.

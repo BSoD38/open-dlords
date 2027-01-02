@@ -56,7 +56,7 @@ void Simulation::fully_heal_player() {
 
 // 1.5C `00456200` and `004564c0`, Steam `0046a830` and `0046ef20`.
 void Simulation::apply_hazard_to_player(const SceneEvents::Exposure& exposure, float seconds) {
-    if (scene_rules_ == nullptr || !status_rules_ || !player_ || player_->character == nullptr || player_->dead()) {
+    if (scene_rules_ == nullptr || !status_rules_ || !player_ || player_->character == nullptr) {
         return;
     }
     const auto& rows = exposure.is_fire ? scene_rules_->fires : scene_rules_->pools;
@@ -64,6 +64,10 @@ void Simulation::apply_hazard_to_player(const SceneEvents::Exposure& exposure, f
         return;
     }
     const auto& hazard = rows[static_cast<std::size_t>(exposure.row)];
+    // Only a fire that kills does anything to the dead: see `incinerate_player`.
+    if (player_->dead() && !(exposure.is_fire && hazard.kind == data::FireKills)) {
+        return;
+    }
     auto& on = player_->character->status_effects;
     // shortcut: a pool that heals does not bring back the dead; have it do so once anything can.
     const bool restores = !exposure.is_fire && hazard.kind == data::PoolHeals;
@@ -161,7 +165,9 @@ void Simulation::burn_player(int amount) {
 
 void Simulation::incinerate_player() {
     constexpr int damage = 32;
-    hurt({}, damage, std::nullopt, false, false);
+    if (!player_->dead()) {
+        hurt({}, damage, std::nullopt, false, false);
+    }
     if (!player_->dead()) {
         status_rules_->burn(
             player_->character->status_effects, being_of({}),
@@ -169,9 +175,7 @@ void Simulation::incinerate_player() {
             std::nullopt, random_);
         return;
     }
-    // The place is in the game's code.
-    // shortcut: one who dies of the burning in between stays where it fell; carry it there too once the dead can be
-    // brought back.
+    // The place is in the game's code, for the dead of the shadow ruins, whatever they died of.
     constexpr std::int32_t shadow_ruins = 45;
     if (events_->segment() == shadow_ruins) {
         events_->move_player({std::nullopt, 1, {27392.0F, 256.0F, -19712.0F}, true});

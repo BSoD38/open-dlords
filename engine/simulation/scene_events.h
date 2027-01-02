@@ -278,9 +278,11 @@ public:
 
     // Advances by `seconds`. `level` is the number of the level that the occupants are on, or `SceneBounds::terrain`.
     // `gone` tells whether a creature is dead or no longer there. `character`, here and below, is that of the player,
-    // whose quests events ask for and set. Without it, they do neither.
+    // whose quests events ask for and set. Without it, they do neither. `dead_player` is where a player lies who is
+    // not among the occupants, and who counts in a few areas all the same.
     void update(float seconds, std::int32_t level, std::span<const Occupant> occupants,
-                const std::function<bool(formats::SceneObjectId)>& gone, data::Character* character = nullptr);
+                const std::function<bool(formats::SceneObjectId)>& gone, data::Character* character = nullptr,
+                const std::optional<formats::Vec3>& dead_player = std::nullopt);
     // The player character uses a prop. The first use rolls the record that the trap table has for the prop (1.5C
     // `0053be80`, Steam `0056f0b0`): one that is left without an effect is dealt with at once, as is any for a player
     // with the key of the prop's switch. Otherwise a lock or a trap waits in `take_attempt` at each use until
@@ -366,7 +368,7 @@ public:
 private:
     using Trigger = formats::SceneTriggers::Trigger;
 
-    void test_areas(std::span<const Occupant> occupants);
+    void test_areas(std::span<const Occupant> occupants, const std::optional<formats::Vec3>& dead_player);
     void test_specials(const std::function<bool(formats::SceneObjectId)>& gone);
     void follow_flags();
     bool inside(const formats::SceneBounds::Area& area, const Occupant& occupant) const;

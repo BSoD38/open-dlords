@@ -1213,6 +1213,40 @@ TEST_CASE("an event takes a prop out of the way, and fades it by 64 of 255 a sec
     CHECK(transparency(door) == 96);
 }
 
+TEST_CASE("in the shadow ruins a flag is set once two others are, and the areas 255 to 266 count a dead player") {
+    constexpr std::int32_t shadow_ruins = 45;
+    for (const auto in_segment : {segment, shadow_ruins}) {
+        CAPTURE(in_segment);
+        Scene scene;
+        // The areas 254, 255, 266 and 267 set the flags 1 to 4.
+        for (int number = 1; number <= 267; ++number) {
+            scene.area(number == 254 ? 1 : number == 255 ? 2 : number == 266 ? 3 : number == 267 ? 4 : 5, 0);
+        }
+        scene.running.emplace(in_segment, scene.tables, scene.scripts, scene.flags);
+        const auto flag = [&](std::int32_t number) { return scene.flags.get(in_segment, number); };
+        const auto update = [&](const std::optional<formats::Vec3>& dead_player) {
+            scene.running->update(
+                0.0F, this_level, {}, [](SceneObjectId) { return false; }, nullptr, dead_player);
+        };
+
+        update(formats::Vec3{50, 50, 50});
+        const int counted = in_segment == shadow_ruins ? 1 : 0;
+        CHECK(flag(1) == 0);
+        CHECK(flag(2) == counted);
+        CHECK(flag(3) == counted);
+        CHECK(flag(4) == 0);
+        update(std::nullopt);
+        CHECK(flag(2) == 0);
+
+        scene.flags.set(in_segment, 126, 1);
+        update(std::nullopt);
+        CHECK(flag(137) == 0);
+        scene.flags.set(in_segment, 136, 1);
+        update(std::nullopt);
+        CHECK(flag(137) == counted);
+    }
+}
+
 TEST_CASE("an event sends a prop on a walk, from where it is or from where its walk would end") {
     Scene scene;
     // 30 up at 10 a second.

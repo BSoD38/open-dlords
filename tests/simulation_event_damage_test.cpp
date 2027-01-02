@@ -179,6 +179,8 @@ TEST_CASE("the fire under the shadow ruins consumes who falls into it and has th
     for (const auto in_segment : {segment, shadow_ruins}) {
         CAPTURE(in_segment);
         Haunted world;
+        // The fire is in area 255, the first of those that count the dead in the shadow ruins.
+        world.logic.tables.bounds.areas.resize(254);
         world.logic.advance_near(start, 1000.0F, EventScripts::ActAsFire, {data::FireKills, -1, 0, 0, 0, 0});
         world.begin(in_segment);
         world.field->live(frame);
@@ -196,6 +198,9 @@ TEST_CASE("the fire under the shadow ruins consumes who falls into it and has th
             CHECK(moved->level == 1);
             CHECK(moved->position == Vec3{27392.0F, 256.0F, -19712.0F});
         }
+        // The fire finds one who lies dead in it as well.
+        world.field->live(0.3F);
+        CHECK(world.events->take_player_teleport().has_value() == (in_segment == shadow_ruins));
     }
 }
 
