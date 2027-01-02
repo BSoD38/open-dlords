@@ -472,6 +472,7 @@ void Simulation::open_doors(bool open) {
 }
 
 void Simulation::step(float seconds, double now, const std::optional<Target>& player) {
+    flags_->pass_time(seconds);
     move_doors(seconds);
     const auto started_at = player_ ? player_->movement.feet() : Vec3{};
     if (player_) {

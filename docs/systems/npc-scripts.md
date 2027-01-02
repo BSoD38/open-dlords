@@ -34,14 +34,14 @@ Not every instruction accepts every value.
 | `bflag` | this NPC | 32 bits | |
 | `tflag` | this NPC | 4 timers | Set in seconds, held in milliseconds |
 | `cflag` | this NPC, per player character | 8 × i32 | |
-| `mbits` | NPC number | 32 bits | Shared by every instance of the same NPC number |
+| `mbits` | NPC number | 32 bits | Shared by every instance of the same NPC number. [The NPC forgets them](#what-the-world-keeps) |
 | `pflag` | player character, per NPC number | 32 bits | What the player character has done with this NPC |
 | standing | player character, per NPC number | i8, −100…100 | Read by `pclevel` in 1.5C only |
 | `qflag` | player character | 256 × i8 | Quest progress |
 | class slots | player character | 5 × i8 | A negative value is a class the NPC is still questing for |
 | `wflag` | world, per region ("spoke") | 64 × 256 × i8 | |
 | `globalflag` | world | 256 × i32 | |
-| `wtimer` | world | 32 timers | Set in seconds, held in milliseconds |
+| `wtimer` | world | 32 timers | Set in seconds, held in milliseconds. [They run in any segment](#what-the-world-keeps) |
 
 Each NPC also has:
 
@@ -50,6 +50,28 @@ Each NPC also has:
 - a facing direction;
 - the player character who provoked it;
 - which player characters are "linked" to it, which means that they are taking part in the current exchange.
+
+### What the world keeps
+
+`mbits`, `globalflag` and `wtimer` are kept for the whole world, whichever segment is loaded. The routine that runs the
+scripts in every frame of play also looks after them (`004d0d80`; Steam `004ed1c0`). Both versions do the same.
+
+- **`mbits` are what an NPC remembers for a while.** Scripts only ever set these bits, mostly after a remark, so that
+  the NPC does not make the same remark again at once. The game clears them. Every ten seconds, each creature with a
+  script that is in the world forgets one of the bits 0 to 30 of its NPC number, picked at random. So several NPCs of
+  one number forget that much faster, and a bit lasts some five minutes with one NPC. Bit 31 is never forgotten, and no
+  script uses it. The bits of an NPC number that nobody in the loaded segment has stay as they are.
+- **`wtimer` counts down in every frame of play**, in any segment, during a conversation and behind a page. `wtimer`
+  gives the milliseconds that a timer has left. That is 0 for a timer that was never started or has run out. Eleven
+  scripts, those of the guards, share timer 0. As script 26 has it: the guard who stops a wanted player starts the timer
+  with 30 seconds, and a guard who meets that player while it runs attacks without a question. Script 123 uses timer 3.
+- **`globalflag` keeps its value** until a script sets another one. Scripts 26 and 28 note in flags 1 and 3 that their
+  guard has seen Aleister's letter (item 117), and scripts 27 and 38 in flags 2 and 4 that theirs has seen Davenmor's
+  orders (item 130). From then on the guard lets anybody pass, with the item or without. Script 69 takes turns between
+  three greetings with flag 5.
+
+`setmbits`, `startwtimer` and `setglobalflag` do nothing for a number that is out of range. `wtimer` and `globalflag`
+give 0 for such a number, and `mbits` uses the low five bits of its number.
 
 ## How a script runs
 
@@ -180,7 +202,7 @@ conversation, and is expected for messages and trade.
 | `setbflag(n)(v)` | Sets or clears bit `n` of `bflag` |
 | `settflag(n)(seconds)` | Starts timer `n` (0–3) |
 | `setcflag(n)(v)`, `addcflag`, `subcflag` | The current player character's `cflag[n]`, n in 0–7 |
-| `setmbits(n)(v)` | Sets or clears bit `n` of `mbits` |
+| `setmbits(n)(v)` | Sets or clears bit `n` (0–31) of `mbits`. Scripts only set |
 | `setpflag(n)(v)` | Sets or clears the current player character's `pflag` bit for this NPC |
 | `partysetpflag(n)(v)` | The same for every active player character |
 | `setnpcpflag(npc)(n)(v)` | The current player character's `pflag` bit for another NPC; −2 is this one |
@@ -265,7 +287,7 @@ Three things that scripts ask for lead nowhere in the Collector's Edition:
 | `npcpflag(npc)(n)` | The current player character's bit for another NPC |
 | `qflag(who)(q)` | A quest value |
 | `partyqflag(q)(v)` | With `v` 0, the result is 1 when no player character has started quest `q`. With any other `v`, it is 1 when any player's value equals `v` |
-| `wflag(spoke)(n)`, `globalflag(n)`, `wtimer(n)` | World state |
+| `wflag(spoke)(n)`, `globalflag(n)`, `wtimer(n)` | World state. `wtimer` gives [the milliseconds left](#what-the-world-keeps) |
 | `random(n)` | A random number from 0 to `n` − 1 |
 | `gender(who)`, `race(who)` | The gender or race of an NPC |
 | `class(slot)` | The current player character's class in a slot, 0–4 |
@@ -367,6 +389,12 @@ player without a `Character` has none of these, and nothing is kept of them.
   that way, and the [chessmen](event-instructions.md#the-chessmen) come to their board. No NPC goes to another level of
   the segment yet.
 - An attack of the player's [tells the NPC](#who-is-told-of-an-attack), and does nothing else to an NPC with `bflag` 2.
+- `setmbits`, `mbits`, `startwtimer`, `wtimer`, `setglobalflag` and `globalflag` keep [what belongs to the
+  world](#what-the-world-keeps) beside the state flags (`WorldFlags::script_state`).
+  - A [saved game](../formats/engine-saves.md) holds it, and it is taken from a saved game of the original.
+  - The timers count down with each step of the scene that is played.
+  - Every NPC with a script forgets one of its bits after each ten seconds of its own, and not all of them in the same
+    frame. An NPC that is dead or on another level of the segment forgets nothing.
 
 - `qa` and `priorityqa` hand over the question as a line, together with its replies. The script is suspended until the
   player has picked a reply; reading on is not an answer. The picked reply becomes a line of the player's, as a topic

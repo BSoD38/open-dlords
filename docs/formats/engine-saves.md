@@ -49,6 +49,9 @@ original cannot read the engine's saved games, and making it do so is not a goal
   "flags": [
     { "segment": 7, "number": 12, "value": 1 }
   ],
+  "npc_bits": [{ "script": 26, "bits": 24 }],
+  "global_flags": [{ "number": 1, "value": 1 }],
+  "world_timers": [{ "number": 0, "seconds": 12.5 }],
   "segments": [
     {
       "number": 7,
@@ -85,6 +88,7 @@ original cannot read the engine's saved games, and making it do so is not a goal
 | `players` | The players. The player who is played comes first. `position` is in world units, measured from the origin of the level, or on the overworld from its corner. `heading` has 1024 to a full turn |
 | `character` | [What the player is, has and knows](#the-character-of-a-player). A player without this key gets the character that a new game starts with |
 | `flags` | The [state flags](../systems/scene-logic.md) that are not 0 |
+| `npc_bits`, `global_flags`, `world_timers` | [What the scripts of NPCs keep for the world](../systems/npc-scripts.md#what-the-world-keeps), each entry that is not 0: the `mbits` of the NPCs with the script of a number, a `globalflag` by its number, and the seconds that a `wtimer` has left. A key without entries is left out, and a file without a key has none |
 | `segments` | [What became of each segment](#what-became-of-a-segment) that the player has been in. Every other segment is as the game's files have it. In a file without the key, that is true of all segments |
 
 ## The character of a player
@@ -230,7 +234,8 @@ An older file does not have these three keys:
 
 - the player who is played, with the position and the heading;
 - the day and the time of day;
-- the state flags.
+- the state flags;
+- what the scripts of NPCs keep for the world: `mbits`, `globalflag` and `wtimer`.
 
 The level is the first level of the segment [whose footprint](tables/segment-table.md) holds the position.
 

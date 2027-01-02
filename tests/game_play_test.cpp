@@ -1328,6 +1328,19 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         CHECK(sent_away());
         // "Be off with you!" does not wait for what he was saying.
         CHECK(heard.size() == guard_sound_count + 1);
+
+        // What the scripts of NPCs remember for the world is in a saved game, and its timers run on in play.
+        auto remembering = play->save();
+        remembering.script_state.npc_bits[26] = 8;
+        remembering.script_state.global_flags[1] = 1;
+        remembering.script_state.timers[31] = 30.0F;
+        play->load(remembering);
+        wait();
+        const auto remembered = play->save().script_state;
+        CHECK(remembered.npc_bits[26] == 8);
+        CHECK(remembered.global_flags[1] == 1);
+        CHECK(remembered.timers[31] < 30.0F);
+        CHECK(remembered.timers[31] > 29.0F);
         CHECK(graphics->validation_messages() == 0);
     }
 }

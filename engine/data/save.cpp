@@ -103,6 +103,25 @@ std::int32_t read_number(const Json& json, const char* key, std::int32_t max_val
     return static_cast<std::int32_t>(std::clamp<std::int64_t>(json.value(key, std::int64_t{0}), 0, max_value));
 }
 
+// Writes the values that are not 0, each with its index under `index_key`. No key when all are 0.
+template <typename Value, std::size_t Count>
+void write_sparse(Json& file, const char* key, const char* index_key, const char* value_key,
+                  const std::array<Value, Count>& values) {
+    for (std::size_t i = 0; i < Count; ++i) {
+        if (values[i] != Value{}) {
+            file[key].push_back({{index_key, i}, {value_key, values[i]}});
+        }
+    }
+}
+
+template <typename Value, std::size_t Count>
+void read_sparse(const Json& file, const char* key, const char* index_key, const char* value_key,
+                 std::array<Value, Count>& values) {
+    for (const auto& entry : file.value(key, Json::array())) {
+        values[checked_index(entry.at(index_key), Count, key)] = entry.at(value_key).template get<Value>();
+    }
+}
+
 } // namespace
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Save::Flag, segment, number, value)
@@ -740,6 +759,11 @@ Save Save::parse(std::span<const std::byte> json, const ItemTable* items) {
         save.hour = file.at("hour").get<float>();
         save.players = file.at("players").get<std::vector<Player>>();
         save.flags = file.at("flags").get<std::vector<Flag>>();
+        read_sparse(file, "npc_bits", "script", "bits", save.script_state.npc_bits);
+        read_sparse(file, "global_flags", "number", "value", save.script_state.global_flags);
+        for (auto& timers = save.script_state.timers; const auto& timer : file.value("world_timers", Json::array())) {
+            timers[checked_index(timer.at("number"), timers.size(), "world_timers")] = read_time(timer, "seconds");
+        }
         save.segments = file.value("segments", std::vector<SegmentState>());
         if (save.players.empty() || !std::ranges::all_of(save.players, is_somewhere)) {
             throw formats::FormatError("saved game: its players are nowhere");
@@ -802,6 +826,10 @@ Save Save::from_original(const formats::SavedGame& game, const SegmentTable& seg
                                   static_cast<std::int32_t>(i % formats::SavedGame::flags_per_segment), value});
         }
     }
+    save.script_state.npc_bits = game.character_bits;
+    save.script_state.global_flags = game.global_flags;
+    std::ranges::transform(game.timers_ms, save.script_state.timers.begin(),
+                           [](std::int32_t ms) { return static_cast<float>(std::max(ms, 0)) / 1000.0F; });
     forget_impossible_slots(save);
     return save;
 }
@@ -824,6 +852,9 @@ std::string Save::serialize() const {
     file["hour"] = hour;
     file["players"] = players;
     file["flags"] = flags;
+    write_sparse(file, "npc_bits", "script", "bits", script_state.npc_bits);
+    write_sparse(file, "global_flags", "number", "value", script_state.global_flags);
+    write_sparse(file, "world_timers", "number", "seconds", script_state.timers);
     // Last, so that a list of saved games can stop reading before them.
     file["segments"] = json_of(segments);
     return file.dump(2) + '\n';

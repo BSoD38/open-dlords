@@ -651,6 +651,7 @@ data::Save Play::save() {
             }
         }
     }
+    save.script_state = flags_.script_state;
     save.segments = segments_now();
     return save;
 }
@@ -674,6 +675,7 @@ void Play::load(const data::Save& save) {
     for (const auto& flag : save.flags) {
         flags_.set(flag.segment, flag.number, flag.value);
     }
+    flags_.script_state = save.script_state;
     segments_ = save.segments;
     day_ = save.day;
     hour_ = save.hour;

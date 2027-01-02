@@ -4,6 +4,7 @@
 #include "engine/data/item_table.h"
 #include "engine/data/segment_state.h"
 #include "engine/data/segment_table.h"
+#include "engine/data/shared_script_state.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/saved_game.h"
 #include "engine/formats/vec3.h"
@@ -58,6 +59,7 @@ struct Save {
     // The first character is the player. Never empty.
     std::vector<Player> players{1};
     std::vector<Flag> flags;
+    SharedScriptState script_state;
     // The segments that the player has been in. All others are as in the game's files.
     std::vector<SegmentState> segments;
 

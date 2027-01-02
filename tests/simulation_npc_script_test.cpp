@@ -6,6 +6,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <bit>
 #include <functional>
 #include <limits>
 #include <optional>
@@ -83,6 +84,9 @@ enum Opcode : std::uint8_t {
     SetBit = 0x69,
     GoToPosition = 0x6E,
     SetTimer = 0x72,
+    SetNpcBit = 0x47,
+    StartWorldTimer = 0x62,
+    SetGlobalFlag = 0x63,
 };
 
 struct Running {
@@ -1313,4 +1317,68 @@ TEST_CASE("an NPC's script has it side with the player, or stay with the first c
     CHECK(!follows_after(-417));
     CHECK(follows_after(1) == level::player_number);
     CHECK(!follows_after(0));
+}
+
+TEST_CASE("an NPC's script keeps bits for the NPCs of its number, and flags and timers for the world") {
+    Running writer(ScriptBuilder()
+                       .then(SetNpcBit, {3, 1})
+                       .then(SetNpcBit, {5, 1})
+                       .then(SetNpcBit, {5, 0})
+                       .then(SetNpcBit, {32, 1})
+                       .then(SetGlobalFlag, {255, -7})
+                       .then(SetGlobalFlag, {256, 1})
+                       .then(StartWorldTimer, {31, 30})
+                       .then(StartWorldTimer, {32, 30}),
+                   0, 26);
+    writer.after(0.0F);
+    auto& world = writer.flags;
+    data::SharedScriptState kept;
+    kept.npc_bits[26] = 8;
+    kept.global_flags[255] = -7;
+    kept.timers[31] = 30.0F;
+    CHECK(world.script_state == kept);
+
+    // What a function gives the script of an NPC of that number, in the same world.
+    const auto answer = [&](std::int32_t number, std::uint8_t function, std::int16_t argument) {
+        Running reader(ScriptBuilder().then(SetFlag, {word(0), ScriptBuilder::call(function, {argument})}), 0,
+                       number);
+        reader.flags = world;
+        reader.after(0.0F);
+        return reader.script.state().flags[0];
+    };
+    constexpr std::uint8_t npc_bit = 0x24;
+    constexpr std::uint8_t world_timer = 0x2B;
+    constexpr std::uint8_t global_flag = 0x2C;
+    CHECK(answer(26, npc_bit, 3) == 1);
+    CHECK(answer(26, npc_bit, 5) == 0);
+    // Only the low five bits of the number count.
+    CHECK(answer(26, npc_bit, 35) == 1);
+    CHECK(answer(27, npc_bit, 3) == 0);
+    CHECK(answer(27, global_flag, 255) == -7);
+    CHECK(answer(27, global_flag, 254) == 0);
+    CHECK(answer(27, global_flag, 256) == 0);
+    CHECK(answer(27, global_flag, -1) == 0);
+    // A timer is read in milliseconds, and one that never started or has run out is 0.
+    CHECK(answer(27, world_timer, 31) == 30000);
+    CHECK(answer(27, world_timer, 30) == 0);
+    CHECK(answer(27, world_timer, 32) == 0);
+    world.pass_time(12.5F);
+    CHECK(answer(27, world_timer, 31) == 17500);
+    world.pass_time(20.0F);
+    CHECK(answer(27, world_timer, 31) == 0);
+}
+
+TEST_CASE("an NPC forgets one of its bits every ten seconds, but never the last of them") {
+    Running running(ScriptBuilder().then(End), 0, 26);
+    auto& bits = running.flags.script_state.npc_bits;
+    bits[26] = bits[27] = 0xFFFFFFFF;
+    running.after(10.0F);
+    CHECK(bits[26] == 0xFFFFFFFF);
+    running.after(0.5F);
+    CHECK(std::popcount(bits[26]) == 31);
+    for (int i = 0; i < 1000; ++i) {
+        running.after(10.5F);
+    }
+    CHECK(bits[26] == 0x80000000);
+    CHECK(bits[27] == 0xFFFFFFFF);
 }

@@ -295,6 +295,41 @@ TEST_CASE("a saved game of this engine comes back from its JSON as it was") {
     CHECK(parsed(json) == save);
 }
 
+TEST_CASE("a saved game keeps what the scripts of NPCs remember for the world, and takes it from one of the original") {
+    Save save;
+    save.script_state.npc_bits[159] = 0x80000008;
+    save.script_state.global_flags[255] = -7;
+    save.script_state.timers[31] = 12.5F;
+    const auto json = save.serialize();
+    CHECK(parsed(json) == save);
+    // A world without any is written as a saved game from before they were kept.
+    for (const auto* key : {"npc_bits", "global_flags", "world_timers"}) {
+        CHECK(Save().serialize().find(key) == std::string::npos);
+    }
+    const auto changed = [&](std::string_view old, std::string_view fresh) {
+        auto other = json;
+        const auto at = other.find(old);
+        REQUIRE(at != std::string::npos);
+        return other.replace(at, old.size(), fresh);
+    };
+    CHECK_THROWS_AS(parsed(changed(R"("script": 159)", R"("script": 160)")), FormatError);
+    CHECK_THROWS_AS(parsed(changed(R"("number": 255)", R"("number": 256)")), FormatError);
+    CHECK_THROWS_AS(parsed(changed(R"("number": 31)", R"("number": 32)")), FormatError);
+    CHECK(parsed(changed(R"("seconds": 12.5)", R"("seconds": 1e39)")).script_state.timers[31] == 1e6F);
+    CHECK(parsed(changed(R"("seconds": 12.5)", R"("seconds": -1)")).script_state.timers[31] == 0.0F);
+
+    auto game = original(0, {500000, 0, 600000});
+    game.character_bits[26] = 8;
+    game.global_flags[1] = 1;
+    game.timers_ms[0] = 12500;
+    game.timers_ms[1] = -4;
+    odl::data::SharedScriptState kept;
+    kept.npc_bits[26] = 8;
+    kept.global_flags[1] = 1;
+    kept.timers[0] = 12.5F;
+    CHECK(Save::from_original(game, two_levels(), {}).script_state == kept);
+}
+
 TEST_CASE("a saved game from before there were characters has players without one") {
     const auto save = parsed(R"({"version": 1, "release": "collectors", "segment": 0, "level": 0, "hour": 9.5,
         "players": [{"position": {"x": 1.0, "y": 2.0, "z": 3.0}, "heading": 512.0}], "flags": []})");

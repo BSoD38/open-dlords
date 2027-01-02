@@ -54,6 +54,7 @@ enum Opcode : std::uint8_t {
     SetBitOfParty = 0x40,
     GiveExperience = 0x43,
     BeVulnerable = 0x45,
+    SetNpcBit = 0x47,
     Talk = 0x48,
     Blurb = 0x4D,
     StartMessage = 0x4E,
@@ -71,6 +72,8 @@ enum Opcode : std::uint8_t {
     PlayAction = 0x5E,
     ClearConversation = 0x60,
     UrgentQuestion = 0x61,
+    StartWorldTimer = 0x62,
+    SetGlobalFlag = 0x63,
     ShowQuest = 0x66,
     Run = 0x68,
     SetBit = 0x69,
@@ -108,8 +111,11 @@ enum Function : std::uint8_t {
     PlayerBitWithOthers = 0x20,
     Quest = 0x21,
     QuestOfParty = 0x22,
+    NpcBit = 0x24,
     IsAlly = 0x29,
     WayToFlee = 0x2A,
+    WorldTimer = 0x2B,
+    GlobalFlag = 0x2C,
     Instance = 0x2D,
     PartyRange = 0x2F,
     Timer = 0x30,
@@ -170,6 +176,9 @@ constexpr float position_unit = range_unit / 10.0F;
 // A script that executes this many instructions without a wait continues in the next update.
 constexpr int max_run_steps = 1000;
 constexpr std::int32_t sword_of_flame = 258;
+// An NPC forgets one of its `mbits` 0 to 30 this often, in seconds (1.5C `004d0d80`, Steam `004ed1c0`).
+constexpr float forgetting_interval = 10.0F;
+constexpr std::size_t forgettable_bits = 31;
 
 std::int32_t wrapped(std::int64_t number) { return static_cast<std::int32_t>(static_cast<std::uint32_t>(number)); }
 
@@ -208,6 +217,10 @@ void NpcScript::update(float seconds, const Situation& situation) {
     }
     if (state_.orders.gone) {
         return;
+    }
+    if ((forgetting_clock_ += seconds) > forgetting_interval) {
+        forgetting_clock_ = 0.0F;
+        situation.flags.npc_bits(number_) &= ~(1U << random_below(situation.random, forgettable_bits));
     }
     if (auto& target = situation.behaviour.target; target) {
         if (const auto* whom = fellow(situation, *target); whom == nullptr || !whom->alive) {
@@ -517,6 +530,7 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
     };
     const auto jump = [&](std::int32_t offset) { next_ = index_of(offset); };
     auto& behaviour = situation.behaviour;
+    auto& shared = situation.flags.script_state;
     auto* character = character_of(situation);
     switch (instruction.opcode) {
     case formats::npc_opcode_end: return false;
@@ -689,6 +703,22 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
     case AddToPlayerFlag: *player_flag() = wrapped(std::int64_t{*player_flag()} + operand(1)); break;
     case SubtractFromPlayerFlag: *player_flag() = wrapped(std::int64_t{*player_flag()} - operand(1)); break;
     case SetWorldFlag: situation.flags.set(operand(0), operand(1), operand(2)); break;
+    // 1.5C `004caed0`, Steam `004e8950`: a number out of range changes nothing.
+    case SetNpcBit:
+        if (const auto number = operand(0); number >= 0 && number < 32) {
+            set_bit(situation.flags.npc_bits(number_));
+        }
+        break;
+    case StartWorldTimer:
+        if (const auto number = static_cast<std::uint32_t>(operand(0)); number < shared.timers.size()) {
+            shared.timers[number] = static_cast<float>(operand(1));
+        }
+        break;
+    case SetGlobalFlag:
+        if (const auto number = static_cast<std::uint32_t>(operand(0)); number < shared.global_flags.size()) {
+            shared.global_flags[number] = operand(1);
+        }
+        break;
     case HandleEvent:
         if (const auto event = static_cast<std::uint32_t>(operand(0)); event < state_.handlers.size()) {
             state_.handlers[event] = index_of(operand(1));
@@ -850,6 +880,7 @@ std::int32_t NpcScript::call(const NpcOperand& function, const Situation& situat
     const auto* character = character_of(situation);
     const auto* self = fellow(situation, situation.number);
     const auto& behaviour = situation.behaviour;
+    const auto& shared = situation.flags.script_state;
     const auto* target = behaviour.target ? fellow(situation, *behaviour.target) : nullptr;
     // What a number says of a player character or of a creature: the player that the NPC deals with, the NPC itself,
     // its target, or one by its number. 0 for somebody who is not there.
@@ -910,6 +941,11 @@ std::int32_t NpcScript::call(const NpcOperand& function, const Situation& situat
     // The argument -1 means any player.
     case IsLinked: return state_.linked && argument() <= 0 ? 1 : 0;
     case WorldFlag: return situation.flags.get(argument(0), argument(1));
+    case NpcBit: return static_cast<std::int32_t>((situation.flags.npc_bits(number_) >> (index % 32U)) & 1U);
+    // In milliseconds. 0 for a timer that does not run, and for a number out of range.
+    case WorldTimer:
+        return index < shared.timers.size() ? static_cast<std::int32_t>(shared.timers[index] * 1000.0F) : 0;
+    case GlobalFlag: return index < shared.global_flags.size() ? shared.global_flags[index] : 0;
     case PlayerFlag: return state_.player_flags[index % state_.player_flags.size()];
     case Instance: return instance_;
     case Timer: return static_cast<std::int32_t>(state_.timers[index % state_.timers.size()] * 1000.0F);

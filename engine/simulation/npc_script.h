@@ -249,6 +249,8 @@ private:
     std::vector<std::int32_t> given_;
     std::int32_t experience_ = 0;
     std::vector<Command> commands_;
+    // The seconds since the NPC last forgot one of its `mbits`.
+    float forgetting_clock_ = 0;
     // How many of the oldest `ScriptState::overhead` are over.
     std::size_t expired_overhead_count_ = 0;
     data::ScriptState state_;
