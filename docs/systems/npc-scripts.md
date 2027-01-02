@@ -396,7 +396,20 @@ These rules differ, and a reimplementation has to switch them with the rule set:
 
 Both versions start that timer in the same three places, for the player of the pair: when a strike meets somebody
 (`00426d60`, Steam `0042b0d0`), when a missile does (`00428ba0`, Steam `0042d9b0`), and when a spell is cast at somebody
-(`00422e30`, Steam `00433a50`).
+(`00422e30`, Steam `00433a50`). A strike and a cast start it before anything is rolled. So does a missile in Steam. In
+the Collector's Edition a missile starts it after its first roll, so a missile that the parry of its target stops
+starts nothing.
+
+The timer belongs to the player, and `incombat` is not all that reads it:
+
+| | Reads the timer |
+|---|---|
+| Collector's Edition | [The rest](statuses.md#resting), which it ends (`004e8bd0`). Nothing else |
+| Steam | [The healing by itself](statuses.md#healing-by-itself), which it stops (`00447db0`). [The mana](spells.md#learning-mana-and-cooldowns), which comes back a fifth as fast (`00444e80`). Sneak, which cannot begin (`004f9ed0` for its quick slot, `00433a50`). The messages of a network game carry it |
+
+So 20 seconds is how long a script and the rest take a player of the Collector's Edition to be fighting. Healing
+there goes on during a fight, and it has no mana and no Sneak. The music of a fight has [a timer of its
+own](audio.md#music) in Steam.
 
 Smaller differences:
 
@@ -472,7 +485,9 @@ player without a `Character` has none of these, and nothing is kept of them.
 - `suicide` kills the NPC, as in the game. `fightfoe` has the NPC of script 102 [show the effect of the
   Rod](combat/immunities.md#what-this-engine-does) at once.
 - `incombat` goes by the version in play: 20 seconds after the player has last fought in the Collector's Edition, 5
-  seconds in the Steam version.
+  seconds in the Steam version. `PlayerCharacter` counts both times. Each starts as its version starts it, so a missile
+  that the parry stops starts only the 5 seconds. What else reads the 5 seconds is of Steam: the mana, Sneak, and the
+  healing by [the rules of Steam](rulesets.md), also in a game of the Collector's Edition.
 - `teleport` puts the NPC elsewhere in the level, and `playefx` shows the effect on it. Bosses move from place to place
   that way, and the [chessmen](event-instructions.md#the-chessmen) come to their board. No NPC goes to another level of
   the segment yet.

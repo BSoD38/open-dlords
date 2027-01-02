@@ -136,11 +136,16 @@ public:
     void break_off();
     Casting& casting() { return casting_; }
     const Casting& casting() const { return casting_; }
-    // Whether it has attacked or cast at somebody, or somebody at it, a moment ago. Other damage does not count.
+    // Whether it has attacked or cast at somebody, or somebody at it, in the last 5 s. Other damage does not count.
+    // This is the timer of the Steam version (`03412360`), which only rules of that version read: mana, Sneak and
+    // the healing by itself.
     bool in_combat() const { return combat_timer_ > 0.0F; }
-    void enter_combat() {
+    // A missile that the parry of its target stops starts no timer in the Collector's Edition (`00428ba0`).
+    void enter_combat(bool is_parried_missile = false) {
         combat_timer_ = combat_timeout;
-        long_combat_timer_ = long_combat_timeout;
+        if (!is_parried_missile) {
+            long_combat_timer_ = long_combat_timeout;
+        }
     }
     // Whether `incombat` of an NPC's script has it in combat: as `in_combat`, but for 20 s by the rules of the
     // Collector's Edition (the timer at `0315e5a0`). The Steam version has 5 s (`03412360`).

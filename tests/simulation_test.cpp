@@ -4280,6 +4280,61 @@ TEST_CASE("the player shoots the arrow of its bow at the foe ahead until that is
     }
 }
 
+TEST_CASE("an arrow that the parry stops starts the 5 seconds of combat of Steam, and not the 20 of the Collector's "
+          "Edition") {
+    for (const bool is_parried : {true, false}) {
+        CAPTURE(is_parried);
+        WorldWithTreasure world;
+        const std::uint16_t bow = world.sword;
+        const std::uint16_t arrow = world.altar;
+        auto& shoots = world.items.items[bow - 1U];
+        shoots.kind = 2;
+        shoots.range = 16384;
+        shoots.projectile_item = arrow;
+        auto& flies = world.items.items[arrow - 1U];
+        flies.category = data::ItemRecord::Ammunition;
+        flies.damage = {0, 0, 1};
+        flies.range = 12288;
+        world.character.attributes[data::Dexterity] = 60;
+        world.character.attributes[data::Agility] = 20;
+        world.character.carried = {{bow, 1, true}};
+        world.character.ranged_in_hand = true;
+        world.moves = lasting_second({0, 1, 9, 11, 12, 61, 62});
+        world.begin(false);
+        auto& player = *world.simulation->player();
+
+        auto made = creature_at(-2000, 0, 1);
+        made.position.z = player.movement.feet().z + 2000.0F;
+        auto kind = monster();
+        kind.speed = 0;
+        kind.hit_points = {0, 0, 10000};
+        // The parry stops 94 arrows of a hundred, or 4.
+        kind.defences[0] = static_cast<std::int16_t>(is_parried ? 30000 : 0);
+        const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions);
+        REQUIRE(added);
+        world.simulation->actors()[*added].start(world.moves, 300.0F, world.now);
+
+        const double from = world.now;
+        while (!player.in_combat() || player.is_in_combat_for_script(false) == is_parried) {
+            simulation::Steering steering;
+            steering.strikes = true;
+            world.simulation->set_steering(steering);
+            world.live(frame);
+            REQUIRE(world.now - from < 60.0);
+        }
+        CHECK(player.is_in_combat_for_script(true));
+
+        world.live(3.0F);
+        player.enter_combat();
+        world.live(6.0F, 0.5F);
+        CHECK(!player.in_combat());
+        CHECK(!player.is_in_combat_for_script(true));
+        CHECK(player.is_in_combat_for_script(false));
+        world.live(15.0F, 0.5F);
+        CHECK(!player.is_in_combat_for_script(false));
+    }
+}
+
 TEST_CASE("without a foe the player throws where it looks, keeps its weapons, and cannot pick up what it threw") {
     for (const bool steam : {false, true}) {
         CAPTURE(steam);

@@ -273,7 +273,10 @@ Neither version has hunger. The Collector's Edition has no mana: its code sets t
 
 **In the Collector's Edition** a player rests by using a fireplace, a campfire or a firestone. Every player within 4,096
 of it rests too. The player sits down, and time runs 120 times as fast for 24 hours of the game clock (a minute). The
-rest ends sooner if the player ends it or somebody is hit.
+rest ends sooner if the player ends it, or if one of those who rest comes to fight: the rest empties [the timer that
+`incombat` reads](npc-scripts.md#differences-between-the-versions) of each of them as it begins, and ends once any of
+these timers runs (`004e8bd0`). So a strike that meets one of them ends it, whether it hurts or not, and other damage
+does not.
 
 Everything goes on at that faster pace: healing, poison, statuses and charges. Resting gives no other healing. In a
 network game an encounter comes one time in three each hour. The code means to refuse the same fire for an hour, but it

@@ -1154,7 +1154,7 @@ bool Simulation::land_on(Actor& target, const Missile& missile) {
     if (creature != nullptr) {
         retaliate(target, *creature);
     } else {
-        player_->enter_combat();
+        player_->enter_combat(result->outcome == Outcome::Parried);
         reward_attack(result->outcome, flying.skill, target);
     }
     return result->outcome == Outcome::Hit || result->outcome == Outcome::Blocked;
@@ -1180,7 +1180,7 @@ bool Simulation::land_on_player(const Missile& missile) {
     auto result = combat_rules_->resolve_missile(
         attack.attacker, attack.weapon, attack.target,
         length(feet - actor.creature.position) - static_cast<float>(flying.range), actor.random());
-    player_->enter_combat();
+    player_->enter_combat(result.outcome == Outcome::Parried);
     // A missile wears a shield and armour in the Steam release alone (`0042d9b0`; 1.5C `00428ba0` wears neither).
     if (combat_rules_->is_steam_version()) {
         wear_player_equipment(result);
