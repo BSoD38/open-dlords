@@ -239,17 +239,18 @@ TEST_CASE("the simulation has the creatures that act, and the others stand in no
     world.start();
     auto dead = creature_at(-200, 0, 1);
     dead.dead = true;
-    auto unseen = creature_at(-200, 0, 2);
-    unseen.unseen = true;
     auto hiding = creature_at(-1000, 0, 3);
     hiding.hides = true;
     hiding.dormant = true;
+    // Its kind is not drawn, and it acts as any other creature.
+    auto unseen = creature_at(-2500, 0, 2);
+    unseen.unseen = true;
     auto& simulation = *world.simulation;
     CHECK(!simulation.add_creature(dead, monster(), std::nullopt, world.actions));
-    CHECK(!simulation.add_creature(unseen, monster(), std::nullopt, world.actions));
     CHECK(simulation.add_creature(hiding, monster(), std::nullopt, world.actions) == 0);
     CHECK(simulation.add_creature(creature_at(-1500, 0, 4), monster(), std::nullopt, world.actions) == 1);
-    REQUIRE(simulation.actors().size() == 2);
+    CHECK(simulation.add_creature(unseen, monster(), std::nullopt, world.actions) == 2);
+    REQUIRE(simulation.actors().size() == 3);
 
     const auto is_blocked_at = [&](float x) {
         return !simulation.obstacles().around(1, {50.0F, 1600.0F}, creature_at(x, 0, 0).position, 100.0F, 0.0F).empty();
@@ -257,6 +258,7 @@ TEST_CASE("the simulation has the creatures that act, and the others stand in no
     CHECK(!is_blocked_at(-200));
     CHECK(!is_blocked_at(-1000));
     CHECK(is_blocked_at(-1500));
+    CHECK(is_blocked_at(-2500));
 
     SUBCASE("one that comes out of the ground is in the way from then on") {
         CHECK(!simulation.actors()[0].is_seen());

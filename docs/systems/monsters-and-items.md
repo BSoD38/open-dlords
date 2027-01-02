@@ -37,8 +37,12 @@ That routine
 | `0x20` | A monster that hides does not come out by itself (`0048edc0`), only by an event |
 | `0x40` | Lets a monster hide where there is no terrain |
 
-A monster whose record has flag `0x40` is spawned but not shown. The second option byte becomes the creature's instance
-number (`00492b60`). The instance number tells apart the characters that share one script (`myinstance`) and picks the
+A monster whose record has flag `0x40` is spawned but not shown (`0047dff0`). It is a creature like any other: it
+follows its script and can be spoken to. Three records have the flag, and flag `0x20` with it: the NPCs that speak for
+the [talking heads](npc-scripts.md#the-npc-itself) of the overworld.
+
+The second option byte becomes the creature's instance number (`00492b60`). The instance number tells apart the
+characters that share one script (`myinstance`) and picks the
 [pose of a statue](creature-behaviour.md#which-creatures-are-active).
 
 The overworld's list is read by another routine (`00530c70`), which spawns its monsters by the same spawning routine

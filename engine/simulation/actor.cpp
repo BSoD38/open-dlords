@@ -57,7 +57,7 @@ std::set<std::uint8_t> animations_of(const level::Creature& creature, bool walks
 
 } // namespace
 
-bool acts(const level::Creature& creature) { return !creature.unseen && !creature.dead; }
+bool acts(const level::Creature& creature) { return !creature.dead; }
 
 Actor::Actor(const level::Creature& which, const formats::MonsterRecord& kind, std::optional<NpcScript> script,
              const data::ActionTable& actions)

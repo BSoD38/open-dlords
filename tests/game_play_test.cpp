@@ -5763,6 +5763,36 @@ RELEASE_TEST_CASE("game data: in the play scene the ballista of the sewer throws
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene the head of The Watcher talks when a player comes near, by the script "
+                  "of an NPC that is not drawn") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const LoadedGame game(root);
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        auto save = play->save();
+        // Before the Tomb of Souls, whose head is placement 267 of the terrain.
+        save.players.front().position = {1332224.0F, 0.0F, 1744758.0F};
+        play->load(save);
+        const auto head = [&]() -> const simulation::ActiveProp* {
+            const auto props = std::as_const(*play).simulation().props();
+            const auto found = std::ranges::find(props, 267U, [](const auto& prop) { return prop.prop().object; });
+            return found != props.end() ? &*found : nullptr;
+        };
+        REQUIRE(head() != nullptr);
+        CHECK(!head()->on());
+        for (float waited = 0.0F; !head()->on(); waited += frame) {
+            REQUIRE(waited < 20.0F);
+            play->advance(frame, {});
+        }
+        CHECK(head()->playing() != nullptr);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a goblin mage throws its missiles at a player who comes near") {
     constexpr std::size_t goblin_mage = 452;
     for (const auto& root : install_dirs<Release>()) {
