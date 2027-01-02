@@ -128,6 +128,10 @@ enum Function : std::uint8_t {
     Timer = 0x30,
     PlayerFlag = 0x31,
     Bit = 0x34,
+    ShuffledDigits = 0x35,
+    DigitAtPlace = 0x36,
+    DifferingDigits = 0x37,
+    DigitOfPlayerFlag = 0x38,
 };
 
 // The events that a script has handlers for: a player's attack has hit the NPC, the player has walked away, the player
@@ -985,6 +989,10 @@ std::int32_t NpcScript::call(const NpcOperand& function, const Situation& situat
                    ? std::int32_t{character->quests[static_cast<std::size_t>(number)]}
                    : 0;
     };
+    // The player flag that an argument names.
+    const auto player_flag = [&](std::size_t i) {
+        return state_.player_flags[static_cast<std::uint32_t>(argument(i)) % state_.player_flags.size()];
+    };
     switch (function.function) {
     case Flag: return state_.flags[index % state_.flags.size()];
     case RandomBelow:
@@ -1036,6 +1044,48 @@ std::int32_t NpcScript::call(const NpcOperand& function, const Situation& situat
         return current_player_value(-1, [&](const data::Character& who) {
             return std::max<std::int32_t>(who.classes[index % who.classes.size()], 0);
         });
+    // The riddle of script 84 keeps the order that it drew and the player's answers in two player flags: a decimal
+    // digit for each answer, the first one in the ones' place (1.5C `004c9610`, Steam `004e4870`).
+    case ShuffledDigits: {
+        // The game's buffers hold 32 digits.
+        const auto count = static_cast<std::size_t>(std::clamp(argument(), 0, 32));
+        std::array<bool, 32> is_drawn{};
+        std::uint32_t digits = 0;
+        std::uint32_t place = 1;
+        for (std::size_t drawn = 0; drawn < count;) {
+            const auto digit = random_below(situation.random, count);
+            if (!std::exchange(is_drawn[digit], true)) {
+                digits += static_cast<std::uint32_t>(digit + 1) * place;
+                place *= 10;
+                ++drawn;
+            }
+        }
+        return wrapped(digits);
+    }
+    case DigitAtPlace: {
+        auto digit = static_cast<std::uint32_t>(argument(1));
+        // From 32 places on, nothing of the digit is left in the 32 bits of the game's number.
+        for (auto places = std::min(player_flag(0), 32); places > 0; --places) {
+            digit *= 10;
+        }
+        return wrapped(digit);
+    }
+    // Only the digits of the first number are gone through.
+    case DifferingDigits: {
+        std::int32_t count = 0;
+        for (auto left = player_flag(0), right = player_flag(1); left != 0; left /= 10, right /= 10) {
+            count += left % 10 != right % 10 ? 1 : 0;
+        }
+        return count;
+    }
+    // The places are counted from 1.
+    case DigitOfPlayerFlag: {
+        auto digits = player_flag(0);
+        for (auto place = argument(1); place > 1; --place) {
+            digits /= 10;
+        }
+        return digits % 10;
+    }
     default:
         note_unknown(formats::npc_function_name(function.function), "function", function.function);
         return 0;

@@ -310,7 +310,38 @@ Three things that scripts ask for lead nowhere in the Collector's Edition:
 | `isally` | 1 when the NPC is allied with a player |
 | `pcinbsp(n)` | 1 when a player character is inside level `n` |
 | `fleenav(who)` | A navigation point leading away from that NPC, or −1 |
-| `hellorder(n)`, `hellguess(c)(d)`, `hellcompare(a)(b)`, `hellvalue(c)(pos)` | Helpers for a combination puzzle: a random ordering of the digits 1…`n`, and digit-wise operations on `cflag` values |
+| `hellorder(n)`, `hellguess(c)(d)`, `hellcompare(a)(b)`, `hellvalue(c)(pos)` | The four functions of [the riddle of script 84](#the-riddle-of-script-84) |
+
+### The riddle of script 84
+
+Voraatus, the NPC of script 84 in the Tomb of Souls (segment 48), gives item 313 to a player who names five tortures in
+the order that he has drawn. Four functions exist for this riddle alone. They keep numbers as decimal digits in the
+`cflag` values that the NPC has for the player character. Both versions have the same four functions (`004c9610`, Steam
+`004e4870`) and the same script.
+
+1. The player asks about the topic of the bargain and says yes twice. The script then draws the order:
+   `setcflag(4) hellorder(5)`.
+2. The script asks five questions, each with the same five replies. The replies stand for the digits 1 to 5. The script
+   adds each answer to `cflag` 5 with `hellguess`, and repeats what the player has named so far with `hellvalue`.
+3. After the fifth answer, `hellcompare(4)(5)` counts the answers that are out of their place.
+   - With none out of place, the script gives item 313, unless a player already has that item. The script sets its
+     `flag` 11, and gives no second item.
+   - Otherwise the script says how many answers were right. The player loses one attribute point for each answer out
+     of place. Each point comes off Strength, Intellect, Dexterity, Agility or Vitality, picked at random, and the
+     script says which (`random(5)`, `setpcdata(-3)(4)`). Then the script asks the five questions again. The order
+     stays the same, so the player finds it by trying.
+4. A player who asks about the bargain again and says yes twice gets a new order.
+
+| Function | Result |
+|---|---|
+| `hellorder(n)` | A number of `n` decimal digits: each of the digits 1 to `n` once, in a random order. The digit that is drawn first is in the ones' place. 0 for an `n` below 1 |
+| `hellguess(c)(d)` | `d` × 10 to the power of `cflag` `c`. `cflag` `c` counts the answers from 0, so this puts the digit `d` at the place of the answer |
+| `hellcompare(a)(b)` | How many decimal digits of `cflag` `a` differ from the digit of `cflag` `b` at the same place. Only the digits of `cflag` `a` are gone through |
+| `hellvalue(c)(pos)` | The decimal digit of `cflag` `c` at place `pos`. Place 1 is the ones' place |
+
+The order and the answers are `cflag` values. So they belong to the NPC and to one player character, and a saved game
+holds them with [the rest of the script's state](#what-a-saved-game-stores). A player may name one torture more than
+once.
 
 ## Differences between the versions
 
@@ -420,6 +451,9 @@ player without a `Character` has none of these, and nothing is kept of them.
   - The nearest foe is the nearest provoked creature in sight that is no ally: level and facing are not weighed.
   - An NPC that `pcally` makes stay with a creature [follows
     it](creature-behaviour.md#staying-with-another-creature).
+- `hellorder`, `hellguess`, `hellcompare` and `hellvalue` give what they give in the game, so [the riddle of script
+  84](#the-riddle-of-script-84) has one right answer. The order is drawn with the engine's own random numbers. The
+  `cflag` values that hold the riddle are part of the script's state, which a saved game keeps.
 
 The game shows the lines, the replies and the topics in [a window](../playing.md#the-windows).
 
@@ -443,7 +477,6 @@ These are left, each with the number of scripts that use it:
 | The player's classes | `setclass` (13), `questclass` (13) | `qclass` (13), `checkclass` (13), `pclevel` (12, Steam only) |
 | The NPC itself | `collide` (18), `equipitem` (14), `propanimate` (7), `setdir` (3), `suicide` (1) | `incombat` (17), `pcinbsp` (1) |
 | Trade | `tradepc` (17) | `actitem` (17), `inventory` (17) |
-| The riddle of script 84 | | `hellorder`, `hellguess`, `hellcompare`, `hellvalue` |
 
 A test runs every instruction of every script of both versions and holds this list
 (`tests/simulation_npc_script_test.cpp`).

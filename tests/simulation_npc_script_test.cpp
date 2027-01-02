@@ -15,6 +15,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <random>
 #include <set>
@@ -1433,6 +1434,115 @@ TEST_CASE("an NPC forgets one of its bits every ten seconds, but never the last 
     CHECK(bits[27] == 0xFFFFFFFF);
 }
 
+TEST_CASE("an NPC's script draws an order of digits, and counts the digits of an answer that are out of their place") {
+    constexpr std::uint8_t shuffled_digits = 0x35;
+    constexpr std::uint8_t digit_at_place = 0x36;
+    constexpr std::uint8_t differing_digits = 0x37;
+    constexpr std::uint8_t digit_of_player_flag = 0x38;
+    // What a function gives while the player flags 0 and 1 have these values.
+    const auto answer = [](std::array<std::int32_t, 2> player_flags, std::uint8_t function,
+                           std::vector<std::int16_t> arguments) {
+        Running running(ScriptBuilder()
+                            .then(SetPlayerFlag, {0, player_flags[0]})
+                            .then(SetPlayerFlag, {1, player_flags[1]})
+                            .then(SetPlayerFlag, {word(7), ScriptBuilder::call(function, std::move(arguments))}));
+        running.after(0.0F);
+        return running.script.state().player_flags[7];
+    };
+    auto drawn = std::to_string(answer({}, shuffled_digits, {5}));
+    std::ranges::sort(drawn);
+    CHECK(drawn == "12345");
+    CHECK(answer({}, shuffled_digits, {0}) == 0);
+    // The digit of an answer, moved up by as many places as player flag 0 says.
+    CHECK(answer({0}, digit_at_place, {0, 4}) == 4);
+    CHECK(answer({2}, digit_at_place, {0, 4}) == 400);
+    // The second and the fourth digit differ.
+    CHECK(answer({31425, 35415}, differing_digits, {0, 1}) == 2);
+    CHECK(answer({31425, 31425}, differing_digits, {0, 1}) == 0);
+    CHECK(answer({0, 31425}, differing_digits, {0, 1}) == 0);
+    // From the right, counted from 1.
+    CHECK(answer({31425}, digit_of_player_flag, {0, 1}) == 5);
+    CHECK(answer({31425}, digit_of_player_flag, {0, 4}) == 1);
+    CHECK(answer({31425}, digit_of_player_flag, {0, 6}) == 0);
+}
+
+RELEASE_TEST_CASE("game data: the riddle of script 84 takes an attribute point for each answer out of its place, and "
+                  "gives its item for the right order") {
+    constexpr std::int32_t riddler = 84;
+    constexpr std::int32_t prize = 313;
+    for (const auto& root : install_dirs<Release>()) {
+        const auto pak = formats::NpcPak::parse(formats::read_file(root / "NPCDATA.PAK"));
+        ScriptBuilder script;
+        script.code = formats::disassemble_npc_script(pak.bytecode(riddler));
+        Running running(script, 0, riddler, {pak.messages(riddler), pak.keywords(riddler)});
+        // The flag that wakes him.
+        running.flags.set(48, 9, 1);
+        running.sheet.attributes = {10, 10, 10, 10, 10, 10};
+        running.player = NpcScript::Player{1000.0F, true, true, &running.sheet};
+        const auto read_on = [&] {
+            for (int i = 0; i < 32 && running.script.needs_reading() && running.script.replies().empty(); ++i) {
+                running.script.read_on();
+                running.after(0.0F);
+            }
+        };
+        const auto reply = [&](std::size_t number) {
+            running.script.answer(number);
+            running.after(0.0F);
+            read_on();
+        };
+        const auto order = [&] { return running.script.state().player_flags[4]; };
+        // The reply to each of the five questions that is right, but for two that are swapped.
+        const auto answer = [&](bool swaps_two) {
+            std::array<std::size_t, 5> replies{};
+            auto digits = order();
+            for (auto& each : replies) {
+                each = static_cast<std::size_t>(digits % 10 - 1);
+                digits /= 10;
+            }
+            if (swaps_two) {
+                std::swap(replies[1], replies[3]);
+            }
+            for (const auto each : replies) {
+                REQUIRE(running.script.replies().size() == 5);
+                reply(each);
+            }
+        };
+        const auto attribute_points = [&] {
+            return std::accumulate(running.sheet.attributes.begin(), running.sheet.attributes.end(), 0);
+        };
+
+        // He answers once the flag has brought him out, which his own flag 5 tells.
+        for (int i = 0; i < 8 && running.script.state().flags[5] == 0; ++i) {
+            running.after(0.6F);
+        }
+        REQUIRE(running.script.state().flags[5] == 1);
+        REQUIRE(running.script.speak(*running.player));
+        running.after(0.0F);
+        read_on();
+        const auto topics = running.script.topics(running.sheet);
+        REQUIRE(!topics.empty());
+        REQUIRE(topics.front().kind == Topic::Kind::Offered);
+        running.script.ask(topics.front().text);
+        running.after(0.0F);
+        read_on();
+        // Whether to pay the price, and whether to accept the bargain.
+        reply(0);
+        reply(0);
+        const auto drawn = order();
+        CHECK(drawn >= 12345);
+        CHECK(drawn <= 54321);
+
+        answer(true);
+        CHECK(attribute_points() == 58);
+        CHECK(!running.sheet.carries(prize));
+        // The order stays for the next try.
+        CHECK(order() == drawn);
+        answer(false);
+        CHECK(attribute_points() == 58);
+        CHECK(running.sheet.carries(prize));
+    }
+}
+
 TEST_CASE("an NPC's script notes once what the interpreter does not know, but not what does nothing in the game") {
     constexpr std::uint8_t no_instruction = 0x7F;
     constexpr std::uint8_t no_function = 0x3F;
@@ -1454,8 +1564,8 @@ RELEASE_TEST_CASE("game data: the scripts of the NPCs use these instructions and
     for (const auto& root : install_dirs<Release>()) {
         // For each keyword, the number of scripts that use it.
         std::map<std::string, std::size_t> expected{
-            {"actitem", 17},    {"checkclass", 13}, {"collide", 18},   {"equipitem", 14}, {"hellcompare", 1},
-            {"hellguess", 1},   {"hellorder", 1},   {"hellvalue", 1},  {"incombat", 17},  {"inventory", 17},
+            {"actitem", 17},    {"checkclass", 13}, {"collide", 18},   {"equipitem", 14},
+            {"incombat", 17},  {"inventory", 17},
             {"pcinbsp", 1},     {"propanimate", 7}, {"qclass", 13},    {"questclass", 13}, {"setclass", 13},
             {"setdir", 3},      {"suicide", 1},     {"tradepc", 17},
         };
