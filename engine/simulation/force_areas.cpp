@@ -53,7 +53,7 @@ void carry_towards(PlayerMovement& movement, const Vec3& to, float speed, float 
 
 } // namespace
 
-// 1.5C `0045d520`, Steam `0046c640`.
+// 1.5C `0045d520`, Steam `0046c640`. A fall with Levitation: 1.5C `005419f0`, Steam `00575b10`.
 void Simulation::apply_forces_to_player(float seconds) {
     // Within this of its waypoint a throw ends, and beyond `max_throw` of it too.
     constexpr float throw_end = 1024.0F;
@@ -68,6 +68,8 @@ void Simulation::apply_forces_to_player(float seconds) {
 
     auto& movement = player_->movement;
     PlayerMovement::Forces forces;
+    forces.levitates =
+        player_->character != nullptr && player_->character->status_effects.has(data::Status::Levitates);
     const float pulled_for = std::exchange(pull_seconds_, 0.0F);
     if (scene_rules_ == nullptr || player_->dead()) {
         movement.set_forces(forces);

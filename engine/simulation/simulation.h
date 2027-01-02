@@ -715,7 +715,7 @@ private:
     void apply_events_to_player(float seconds);
     // Turns the props of `data::SceneRules::spinners` that are on this level.
     void turn_spinners(float seconds, double now);
-    // What the `data::SceneRules::force_areas` of this level do to the player in this update.
+    // What Levitation and the `data::SceneRules::force_areas` of this level do to the player in this update.
     void apply_forces_to_player(float seconds);
     void fully_heal_player();
     void apply_hazard_to_player(const SceneEvents::Exposure& exposure, float seconds);

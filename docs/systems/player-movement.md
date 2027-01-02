@@ -106,7 +106,8 @@ drop after t seconds = C × 4/3 × t³
 high, or 1170 from a run. While the player rises, the speed eases towards the speed of the jump. After that it eases
 towards nothing. If the head hits something, the jump ends and a fall begins.
 
-[Force areas](force-areas.md) carry a player, throw a player and change how a player falls in them.
+With the status Levitation a fall without a jump has a `C` of 5325, so it is less than half as fast (`005419f0`). A jump
+keeps its own `C`. [Force areas](force-areas.md) carry a player, throw a player and change how a player falls in them.
 
 A player can jump from the ground and from up to 256 above it. In the air the player steps up onto anything that is no
 more than 384 above their feet.
@@ -348,7 +349,8 @@ Not as in the game:
 A player that falls out of a level, through a crack between two of its walls, is put back where they last stood after
 65,536 units.
 
-The [force areas](force-areas.md#what-this-engine-does) act on the player in every update, before the player moves.
+A player with the status Levitation falls by the `C` of the [movement rules](rulesets.md) that are played. The
+[force areas](force-areas.md#what-this-engine-does) act on the player in every update, before the player moves.
 
 ## Going from level to level
 
@@ -396,6 +398,7 @@ They are built the same way. The slide on steep ground and the move of a body al
 | `C` of a jump from a run | 2662 | 2662 |
 | `C` of a jump back | 4096 | 3481 |
 | `C` of a fall | 12288 | 8192 in a level, and 2048 on the overworld |
+| `C` of a fall with Levitation | 5325 | 2662 in a level and on the overworld alike, which on the overworld is faster than a fall without the spell |
 | A jump without a key | Goes ahead at 2688 | Goes straight up |
 | A jump to the side | A hop that rises by 512 a second and takes Athletics 1 | A jump like one from a run: it rises by 3200, goes to the side at 2765, or 4659 at a run, and takes no skill. The body is turned to that side as it is on foot |
 | A flip backwards | Goes at 3840 and takes Athletics 4 | Goes at 5760 and takes Athletics 5 (`004064b0`) |
@@ -458,5 +461,6 @@ not ease back when a player sets off.
 - Whether the Steam version has the same slope of the overworld, and the same depth of water where a
   player starts to swim.
 - Which creatures lose 1000 to a door.
-- Levitation, which makes a fall less than half as fast (a `C` of 5325). The engine only takes the cost
-  of the fall away.
+- What else Levitation does. In water a levitating player rises by 500 a second until their feet are just under the
+  surface, unless the player dives, and on foot the player hovers with other actions than those of walking (`00490760`,
+  `005419f0`). The engine has the slower fall, takes the cost of the fall away, and does nothing else.

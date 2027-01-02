@@ -64,7 +64,7 @@ spells](spells.md#statuses).
 | 27 | Rune Shield | Blocks as a shield does | |
 | 28 | Spitting Shield | The same, and hurts whoever hits it | 20 seconds |
 | 29 | Anti-Magic Shield | The same against spells | 20 seconds |
-| 30 | Levitation, Shadowlord | Falls less than half as fast | |
+| 30 | Levitation, Shadowlord | A [fall without a jump](player-movement.md#jumps-and-falls) is less than half as fast, and a third as fast in Steam | |
 | 31 | Nobody | Nothing | Flash, 10 seconds: a cast takes 500 ms |
 
 Being hurt ends none of the statuses. Death ends them all, and so does Divine Cure. When a creature gets a status that

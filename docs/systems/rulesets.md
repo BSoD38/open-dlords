@@ -7,7 +7,7 @@ each group.
 
 | Group | What it covers | What it needs from the other version |
 |---|---|---|
-| `movement` | [The speeds, the jumps, the rolls, the swimming and the way the keys turn the player](player-movement.md#the-steam-version), and the [downdraft](force-areas.md#the-six-kinds) | Nothing |
+| `movement` | [The speeds, the jumps, the rolls, the swimming and the way the keys turn the player](player-movement.md#the-steam-version), the fall with Levitation and the [downdraft](force-areas.md#the-six-kinds) | Nothing |
 | `survival` | [What a fall costs](statuses.md#falls), and [how long the player can hold the breath](statuses.md#under-water) | Nothing |
 | `healing` | [The hit points that a player gets back by itself](statuses.md#healing-by-itself), and what stops that | Nothing |
 | `encounters` | [How many creatures a random encounter brings, how strong they are and of which monsters](random-encounters.md#the-steam-version) | Its folder, for the rules of the Collector's Edition in a game of Steam |

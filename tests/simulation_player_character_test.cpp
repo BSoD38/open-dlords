@@ -423,6 +423,21 @@ TEST_CASE("a player of the Steam release leaps to a side as from a run, and fall
     CHECK(falls(false, outdoors, overworld) == doctest::Approx(falls(false, in_level, world.paths)));
 }
 
+TEST_CASE("a player that levitates falls less than half as fast, and a third as fast by the rules of Steam") {
+    const World world({ground});
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        const auto fallen = [&](bool levitates) {
+            auto player = world.player_at({0, 4000, 0}, 0.0F, steam);
+            player.set_forces({.levitates = levitates});
+            run(player, {}, world.paths, 0.5F);
+            return 4000.0F - player.feet().y;
+        };
+        const float share = steam ? 2662.4F / 8192.0F : 5324.8F / 12288.0F;
+        CHECK(fallen(true) / fallen(false) == doctest::Approx(share).epsilon(0.01));
+    }
+}
+
 TEST_CASE("a player with the Athletics for it rolls for a second, and nothing pushes it meanwhile") {
     using simulation::Roll;
     const World world({ground, box({100, 0, -4000}, {200, 200, 4000})});

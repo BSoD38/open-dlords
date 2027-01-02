@@ -175,6 +175,8 @@ struct PlayerMovement::Numbers {
     int backflip_athletics;
     float fall_drop;
     float overworld_fall_drop;
+    // In a level and on the overworld alike.
+    float levitation_drop;
     float ledge_hand_height;
     float ledge_rise_pull;
 };
@@ -215,6 +217,7 @@ constexpr PlayerMovement::Numbers PlayerMovement::numbers_of_collectors{
     .backflip_athletics = 4,
     .fall_drop = simulation::fall_drop,
     .overworld_fall_drop = simulation::fall_drop,
+    .levitation_drop = 5324.8F,
     .ledge_hand_height = 128.0F,
     .ledge_rise_pull = 1433.6F,
 };
@@ -255,6 +258,7 @@ constexpr PlayerMovement::Numbers PlayerMovement::numbers_of_steam{
     .backflip_athletics = 5,
     .fall_drop = 8192.0F,
     .overworld_fall_drop = 2048.0F,
+    .levitation_drop = 2662.4F,
     .ledge_hand_height = 64.0F,
     .ledge_rise_pull = 358.4F,
 };
@@ -747,6 +751,8 @@ void PlayerMovement::fly(float seconds, const Paths& paths) {
         drop = whirl_drop;
     } else if (jump_) {
         drop = jump_->drag;
+    } else if (forces_.levitates) {
+        drop = numbers_->levitation_drop;
     }
     const float climb = (jump_ ? jump_->rise * seconds : 0.0F) - drop_between(drop, from, airborne_seconds_);
     const auto moved = climbed(paths, body_, feet_, climb, max_airborne_step_height);

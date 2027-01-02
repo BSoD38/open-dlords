@@ -106,6 +106,8 @@ public:
     }
     // What acts on it from outside, until it is set again.
     struct Forces {
+        // The spell Levitation slows its fall.
+        bool levitates = false;
         // A force area carries it: it neither moves by itself nor falls.
         bool is_carried = false;
         // A whirl holds it up: it falls and comes down from a jump far more slowly.
