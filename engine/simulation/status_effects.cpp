@@ -1,6 +1,7 @@
 #include "engine/simulation/hit_effects.h"
 #include "engine/simulation/simulation.h"
 
+#include "engine/rules/attack_exceptions.h"
 #include "engine/rules/dice.h"
 #include "engine/rules/spells.h"
 
@@ -98,10 +99,35 @@ Simulation::Attack Simulation::adjusted_by_statuses(Attack attack) {
 }
 
 std::optional<rules::AttackResult> Simulation::resolve(const Attack& attack, const std::optional<float>& beyond) {
+    using Outcome = rules::AttackException::Outcome;
     auto& target = *attack.on.actor;
+    const auto* script = target.life.script();
+    const auto by = side(attack.by).number;
+    // The game tests first whether the creature can be hit at all.
+    const auto exception = script == nullptr || script->can_be_struck()
+                               ? rules::attack_exception({.script = script != nullptr ? script->number() : 0,
+                                                          .monster = target.creature.kind,
+                                                          .item = items_->number_of(attack.item),
+                                                          .is_by_player = attack.by.actor == nullptr,
+                                                          .is_missile = attack.missile})
+                               : rules::AttackException{};
+    if (exception.outcome != Outcome::Usual) {
+        if (exception.outcome == Outcome::Noticed) {
+            target.life.be_struck(by);
+        }
+        return std::nullopt;
+    }
+    if (exception.flag) {
+        flags_->set(events_ != nullptr ? events_->segment() : 0, *exception.flag, 1);
+    }
+    auto attacker = attack.attacker;
+    auto weapon = attack.weapon;
+    if (exception.is_empowered) {
+        combat_rules_->empower(attacker, weapon);
+    }
     const int before = target.hit_points();
-    auto result = target.be_struck(*combat_rules_, attack.attacker, attack.weapon, attack.target, beyond,
-                                   side(attack.by).number);
+    auto result = target.be_struck(*combat_rules_, attacker, weapon, attack.target, beyond, by,
+                                   exception.hurts_protected);
     if (result) {
         result->lost = before - target.hit_points();
         if (result->lost > 0) {

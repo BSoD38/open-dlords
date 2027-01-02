@@ -68,11 +68,12 @@ public:
     bool take_shot() { return life.take_shot(); }
     // An attack hits it: that of a player, which provokes it, or of the creature with the number `by`. `defender`: its
     // `fighter()` with its guard and what its status effects change. `beyond`: the attack is a missile, which met it
-    // this far past its range, in world units. Nothing when it cannot be hit.
+    // this far past its range, in world units. Nothing when it cannot be hit. `hurts_protected`: as for
+    // `ActingCreature::be_struck`.
     std::optional<rules::AttackResult> be_struck(const rules::CombatRules& combat_rules, const rules::Fighter& attacker,
                                                  const rules::Weapon& weapon, const rules::Fighter& defender,
                                                  const std::optional<float>& beyond = std::nullopt,
-                                                 std::uint32_t by = level::player_number);
+                                                 std::uint32_t by = level::player_number, bool hurts_protected = false);
     // Takes damage that a guard cannot block, as from a spell or a fire. Returns the hit points lost. `felt`: it
     // staggers as if nothing had hurt it a moment ago.
     int be_hurt(std::int32_t damage, bool is_by_player, bool felt = false, bool bleeds = true);

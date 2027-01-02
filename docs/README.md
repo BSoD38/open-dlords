@@ -27,7 +27,8 @@ the code, read [the parts of the code](code-parts.md) and then the page of the s
 
 - [Combat](systems/combat/README.md), with pages on [swings, the guard and combos](systems/combat/swings.md), [the moves of each body
   type](systems/combat/moves.md), [shooting and throwing](systems/combat/missiles.md), [what a hit
-  does](systems/combat/damage.md), [Steam's rules](systems/combat/steam.md) and [this engine](systems/combat/engine.md)
+  does](systems/combat/damage.md), [immunities](systems/combat/immunities.md), [Steam's rules](systems/combat/steam.md)
+  and [this engine](systems/combat/engine.md)
 - [Spells](systems/spells.md)
 - [Statuses, healing and death](systems/statuses.md)
 

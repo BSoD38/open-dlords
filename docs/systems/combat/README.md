@@ -11,6 +11,7 @@ running games.
 | [The moves of each body type](moves.md) | A reference table of every attack of every creature |
 | [Shooting and throwing](missiles.md) | Bows, thrown weapons and how missiles fly |
 | [What a hit does](damage.md) | Damage, stagger, knockback, added effects, area damage and wear |
+| [Immunities](immunities.md) | The creatures that attacks cannot hurt, or that one item alone hurts |
 | [Combat in the Steam version](steam.md) | Where its rules differ |
 | [Combat in this engine](engine.md) | What is built, and what still differs from the game |
 

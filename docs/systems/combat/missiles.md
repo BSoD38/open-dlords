@@ -18,6 +18,8 @@ A missile's hit works like an attack, with these changes:
   nothing either, but vines count. The other things that are wrong with the target count as in an attack.
 - **The damage is the roll alone.** Strength, the damage of the gear, statuses, the type of the target and Backstab add
   nothing. The only addition is the 25 % of The Hunter.
+- A missile flies on through [four NPCs](immunities.md) as if they were not there, and a player's missile through
+  monster 659.
 - Beyond 2,048 units the aim is off by up to ((distance − 2,048) − 512 × k) / 8 on each axis. Here k is twice the skill
   for a player, and the level + 2 for a creature.
 

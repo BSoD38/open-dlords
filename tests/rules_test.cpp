@@ -3,6 +3,7 @@
 #include "character_rules_data.h"
 #include "treasure_data.h"
 
+#include "engine/rules/attack_exceptions.h"
 #include "engine/rules/collectors_rules.h"
 #include "engine/rules/combat.h"
 #include "engine/rules/creature_moves.h"
@@ -2454,6 +2455,110 @@ TEST_CASE("the death of a few monsters settles quests, some of them others in th
     }
     CHECK(quests_of(673, false) == std::vector{63});
     CHECK(quests_of(673, true) == std::vector{63, 86, 87});
+}
+
+TEST_CASE("a few creatures are kept from attacks, and two of them are weak to one item") {
+    using odl::rules::attack_exception;
+    using Exception = odl::rules::AttackException;
+    using enum Exception::Outcome;
+    const Exception usual{};
+    CHECK(attack_exception({.script = 45, .monster = 658, .item = 214, .is_by_player = true}) == usual);
+    // Monster 659 is kept from players alone.
+    CHECK(attack_exception({.monster = 659, .is_by_player = true}).outcome == Ignored);
+    CHECK(attack_exception({.monster = 659, .is_by_player = true, .is_missile = true}).outcome == Ignored);
+    CHECK(attack_exception({.monster = 659}) == usual);
+    for (const bool is_by_player : {false, true}) {
+        for (const bool is_missile : {false, true}) {
+            CAPTURE(is_by_player);
+            CAPTURE(is_missile);
+            const auto on = [&](std::int32_t script, std::size_t item = 0) {
+                return attack_exception(
+                    {.script = script, .item = item, .is_by_player = is_by_player, .is_missile = is_missile});
+            };
+            CHECK(on(15).outcome == Ignored);
+            CHECK(on(43).outcome == (is_missile ? Ignored : is_by_player ? Noticed : Usual));
+            CHECK(on(52, 214).outcome == (is_missile ? Ignored : Noticed));
+            CHECK(on(44, 215).outcome == (is_missile ? Ignored : Noticed));
+            CHECK(on(44, 214) == (is_missile ? Exception{.outcome = Ignored}
+                                             : Exception{.is_empowered = true, .hurts_protected = true}));
+            CHECK(on(46, 214) == usual);
+            CHECK(on(46, 215) == (is_missile ? usual : Exception{.is_empowered = true, .flag = 125}));
+        }
+    }
+}
+
+TEST_CASE("the one item that a creature is weak to strikes better and does twice the damage") {
+    using Outcome = odl::rules::AttackResult::Outcome;
+    odl::rules::Fighter player;
+    player.is_player = true;
+    const odl::rules::Fighter creature;
+    const odl::rules::Weapon club{{0, 0, 100}, 0, 1};
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        const odl::rules::CombatRules combat_rules(steam);
+        auto empowered = player;
+        auto doubled = club;
+        combat_rules.empower(empowered, doubled);
+        // Each version reads its own.
+        CHECK((steam ? empowered.skill - player.skill : empowered.strike - player.strike) == 10);
+        int hits = 0;
+        for (unsigned seed = 1; seed <= 200; ++seed) {
+            std::minstd_rand random(seed);
+            std::minstd_rand same_random(seed);
+            const auto plain = combat_rules.resolve_attack(player, club, creature, random);
+            const auto twice = combat_rules.resolve_attack(player, doubled, creature, same_random);
+            REQUIRE(twice.outcome == plain.outcome);
+            if (plain.outcome == Outcome::Hit) {
+                ++hits;
+                CHECK(twice.force == 2 * plain.force);
+            }
+        }
+        CHECK(hits > 0);
+    }
+}
+
+TEST_CASE("monster 611 takes from a half of a strike or a missile up to all of it, in the Collector's Edition alone") {
+    using Outcome = odl::rules::AttackResult::Outcome;
+    odl::rules::Fighter player;
+    player.is_player = true;
+    player.strike = 20;
+    odl::rules::Fighter other;
+    other.kind = 610;
+    odl::rules::Fighter shaduroth;
+    shaduroth.kind = 611;
+    const odl::rules::Weapon club{{0, 0, 100}, 0, 1};
+    for (const bool steam : {false, true}) {
+        for (const bool missile : {false, true}) {
+            CAPTURE(steam);
+            CAPTURE(missile);
+            const odl::rules::CombatRules combat_rules(steam);
+            const auto resolve = [&](const odl::rules::Fighter& target, unsigned seed) {
+                std::minstd_rand random(seed);
+                return missile ? combat_rules.resolve_missile(player, club, target, 0.0F, random)
+                               : combat_rules.resolve_attack(player, club, target, random);
+            };
+            int least = 100;
+            int most = 0;
+            for (unsigned seed = 1; seed <= 300; ++seed) {
+                const auto whole = resolve(other, seed);
+                const auto taken = resolve(shaduroth, seed);
+                REQUIRE(taken.outcome == whole.outcome);
+                if (steam) {
+                    CHECK(taken.damage == whole.damage);
+                } else if (whole.outcome == Outcome::Hit) {
+                    CHECK(whole.damage == 100);
+                    least = std::min(least, taken.damage);
+                    most = std::max(most, taken.damage);
+                }
+            }
+            if (!steam) {
+                CHECK(least >= 50);
+                CHECK(least < 55);
+                CHECK(most > 95);
+                CHECK(most < 100);
+            }
+        }
+    }
 }
 
 TEST_CASE("a player gets a whole stack or a whole purse, and with Alchemy more of a reagent where the release has it") {

@@ -1338,6 +1338,61 @@ TEST_CASE("a creature that nothing hurts throws sparks from the player's hits, a
     }
 }
 
+TEST_CASE("only item 214 hurts the NPC of script 44, and a strike with item 215 on the NPC of script 46 sets flag 125 "
+          "of the segment") {
+    constexpr std::uint8_t cannot_be_hurt = 0x45;
+    constexpr std::int32_t rod_has_struck = 125;
+    struct Strikes {
+        std::int32_t script;
+        std::int32_t item;
+        bool hurts;
+        bool sets_flag;
+    };
+    for (const bool steam : {false, true}) {
+        for (const auto& strikes : {Strikes{44, 214, true, false}, Strikes{44, 215, false, false},
+                                    Strikes{46, 214, true, false}, Strikes{46, 215, true, true}}) {
+            CAPTURE(steam);
+            CAPTURE(strikes.script);
+            CAPTURE(strikes.item);
+            World world;
+            world.start();
+            data::ItemTable items;
+            items.items.resize(215);
+            for (auto& item : items.items) {
+                item.category = data::ItemRecord::Weapon;
+                item.reach = 1536;
+                item.damage = {0, 0, 50};
+            }
+            world.simulation->set_combat_rules(rules::CombatRules(steam), items);
+            auto place = creature_at(-2000, 0, 0).position;
+            place.z += 1200.0F;
+            world.simulation->set_player({30, place, 512.0F, world.actions});
+            data::Character character;
+            character.hit_points = 20;
+            character.attributes[data::Dexterity] = 200;
+            character.carried = {{.item = strikes.item, .worn = true}};
+            world.simulation->player()->character = &character;
+            auto kind = monster();
+            kind.speed = 0;
+            kind.hit_points = {0, 0, 5000};
+            const auto script = ScriptBuilder().then(cannot_be_hurt, {strikes.script == 44 ? 1 : 0});
+            const auto added =
+                world.simulation->add_creature(creature_at(-2000, 0, 1), kind,
+                                               simulation::NpcScript(script.code, 0, strikes.script), world.actions);
+            REQUIRE(added);
+            for (int i = 0; i < 300; ++i) {
+                simulation::Steering steering;
+                steering.strikes = true;
+                world.simulation->set_steering(steering);
+                world.live(frame);
+            }
+            const auto& struck = world.simulation->actors()[*added];
+            CHECK((struck.hit_points() < struck.max_hit_points()) == strikes.hurts);
+            CHECK(world.flags.get(segment, rod_has_struck) == (strikes.sets_flag ? 1 : 0));
+        }
+    }
+}
+
 TEST_CASE("the attacks of the player hit the creature ahead until it is dead, which earns experience") {
     using PlaybackMode = data::ActionTable::PlaybackMode;
     World world;

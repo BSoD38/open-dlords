@@ -227,7 +227,7 @@ So a resistance of 40 % takes off 20 to 39 %. Three things are special:
 
 - Damage without a type is not resisted.
 - Status 23 lets nothing through.
-- Nothing that a player does damages monster 659.
+- Nothing that a player does damages [monster 659](immunities.md).
 
 **Drain Life** gives a player hit points back when the player does damage. The chance is 10 + skill × damage percent.
 The player gets back 1 + random below the skill, a third of the damage + 1 at the most. Steam adds random below the

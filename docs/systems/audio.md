@@ -487,7 +487,7 @@ for other spells speaks from group 5 too (`0042479d`).
 | Being brought back to life | 34 on the player | `00419c3f` | `004271d4` |
 | The Collector's Edition only readies an attack spell, and casts it at the next click | 25 on the player | `00424558` | – |
 | Effect 120 over monster 425 as it dies | 61 | `00419764` | |
-| Item 215 in the hand of monster type 102, which finds no creature of type 103 | 41 after 0.7 s | `0042c121` | `00437a40` |
+| Item 215 in the hand of NPC 102, as it launches effect 21 at NPC 103 | 41 after 0.7 s | `0042c121` | `00437a40` |
 | A fountain that heals; one that gives immunity to fire | 52; 55, on the player | `00460748`, `00460804` | |
 | An area that moves the player | a number in its table | `0045d50c` | |
 | A change of segment with a flag of the code set | 61 on the player | `004447e6` | |

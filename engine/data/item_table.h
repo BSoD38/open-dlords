@@ -188,6 +188,8 @@ struct ItemTable {
 
     std::size_t count() const { return items.size(); }
     const ItemRecord& item(std::size_t number) const;
+    // The number of a record of this table, and 0 for a record that is not in it.
+    std::size_t number_of(const ItemRecord& item) const;
 
     static ItemTable parse(std::span<const std::byte> file);
     std::vector<std::byte> serialize() const;

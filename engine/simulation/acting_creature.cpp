@@ -856,7 +856,7 @@ std::optional<float> ActingCreature::foe_distance(const Target& player, float he
     return is_one ? std::optional(away + aside) : std::nullopt;
 }
 
-bool ActingCreature::be_struck(std::uint32_t by) {
+bool ActingCreature::be_struck(std::uint32_t by, bool hurts_protected) {
     const bool is_by_player = by == level::player_number;
     const bool struck = !script_ || script_->can_be_struck();
     // The script is told of every attack when the creature cannot be hit, and of the attack that provokes it.
@@ -874,7 +874,7 @@ bool ActingCreature::be_struck(std::uint32_t by) {
         flee_timer_.reset();
         is_running_off_ = false;
     }
-    if (!can_be_hurt()) {
+    if (!(hurts_protected ? !dead() && !gone() : can_be_hurt())) {
         return false;
     }
     wake();

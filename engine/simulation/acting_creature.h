@@ -321,7 +321,8 @@ public:
                                       const Paths& paths) const;
     // An attack of the creature or player with this number hits it. A hit by a player is reported to its script and
     // turns it hostile to the player, unless it cannot be hit (1.5C `0041cdc0`). False when the hit does no damage.
-    bool be_struck(std::uint32_t by = level::player_number);
+    // `hurts_protected`: the hit does damage to a creature that nothing else can hurt.
+    bool be_struck(std::uint32_t by = level::player_number, bool hurts_protected = false);
 
     // Whoever counts their time changes them.
     data::StatusEffects status_effects;

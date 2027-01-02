@@ -140,6 +140,8 @@ When a player's attack hits a living NPC that has a script, it raises event 0 (`
   From then on the player is the one who provoked it, until `passive`. This also applies to an NPC that `vulnerable`
   protects from damage.
 
+The code of an attack also names [five NPCs](combat/immunities.md) that it treats apart.
+
 The handler is all that an NPC with `bflag` 2 does about an attack. The handler of the messenger of the opening has him
 say that he means no harm.
 

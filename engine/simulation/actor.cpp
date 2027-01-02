@@ -306,9 +306,9 @@ void Actor::resume(const data::CreatureState& was) {
 std::optional<rules::AttackResult> Actor::be_struck(const rules::CombatRules& combat_rules,
                                                     const rules::Fighter& attacker, const rules::Weapon& weapon,
                                                     const rules::Fighter& defender, const std::optional<float>& beyond,
-                                                    std::uint32_t by) {
+                                                    std::uint32_t by, bool hurts_protected) {
     const bool spared = life.script() != nullptr && !life.script()->can_be_struck();
-    if (!life.be_struck(by)) {
+    if (!life.be_struck(by, hurts_protected)) {
         return spared ? std::nullopt : std::optional(rules::AttackResult{rules::AttackResult::Outcome::Absorbed});
     }
     const auto result = beyond ? combat_rules.resolve_missile(attacker, weapon, defender, *beyond, random_)

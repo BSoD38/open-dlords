@@ -3,6 +3,7 @@
 #include "engine/data/imported_file.h"
 
 #include <concepts>
+#include <functional>
 
 namespace odl::data {
 
@@ -121,6 +122,13 @@ const ItemRecord& ItemTable::item(std::size_t number) const {
         throw FormatError("item table: no such item");
     }
     return items[number - 1];
+}
+
+std::size_t ItemTable::number_of(const ItemRecord& item) const {
+    const std::less<const ItemRecord*> is_before;
+    const auto* first = items.data();
+    const bool is_in_table = !items.empty() && !is_before(&item, first) && is_before(&item, first + items.size());
+    return is_in_table ? static_cast<std::size_t>(&item - first) + 1 : 0;
 }
 
 ItemTable ItemTable::parse(std::span<const std::byte> file) {

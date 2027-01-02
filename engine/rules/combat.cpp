@@ -103,8 +103,17 @@ AttackResult resolve_collectors_attack(const Fighter& attacker, const Weapon& we
         return {AttackResult::Outcome::Absorbed, 0, damage, 0, on_armour};
     }
     damage += kung_fu_damage(attacker, random);
+    if (weapon.doubles_damage) {
+        damage *= 2;
+    }
     if (!attacker.is_player && target.is_player && damage > 1) {
         damage -= below(random, 2);
+    }
+    // Monster 611 takes from a half of the damage up to all of it, from a missile too (`00428ba0`).
+    constexpr std::size_t shaduroth = 611;
+    if (!target.is_player && target.kind == shaduroth) {
+        const int half = damage / 2;
+        damage = half + below(random, half);
     }
     damage = std::max(damage, 0);
     return {AttackResult::Outcome::Hit, damage, damage, 0, on_armour};
@@ -281,6 +290,9 @@ AttackResult resolve_steam_attack(const CombatRules& rules, const Fighter& attac
     }
     damage += damage * attacker.damage_bonus_percent / 100.0;
     damage += kung_fu_damage(attacker, random);
+    if (weapon.doubles_damage) {
+        damage *= 2.0;
+    }
     bool critical = false;
     if (attacker.weakened) {
         damage *= 0.75;
@@ -935,6 +947,11 @@ AttackResult CombatRules::resolve_attack(const Fighter& attacker, const Weapon& 
                                          std::minstd_rand& random) const {
     return steam_version_ ? resolve_steam_attack(*this, attacker, weapon, target, random)
                           : resolve_collectors_attack(attacker, weapon, target, random);
+}
+
+void CombatRules::empower(Fighter& attacker, Weapon& weapon) const {
+    attacker = with_style(attacker, {.strike = steam_version_ ? 10 : 5});
+    weapon.doubles_damage = true;
 }
 
 AttackResult CombatRules::resolve_missile(Fighter attacker, const Weapon& missile, const Fighter& target, float beyond,
