@@ -68,7 +68,8 @@ At the end of this phase the whole game can be played in either version.
 - **Conversations:** [questions, replies and topics](systems/npc-scripts.md), and items, gold, quests and experience given by
   scripts. The story can be played from the messenger at the start to the sewer under Fargrove.
 - **Saved games:** [several for each character](formats/engine-saves.md#the-files-of-the-saved-games), with a name, a time and
-  a screenshot. They remember what happened in every segment. Saved games of the original can be loaded.
+  a screenshot, and one autosave. They remember what happened in every segment. Saved games of the original can be
+  loaded.
 - **Sound:** [footsteps, voices, attacks, spells, doors, props, events, the interface, ambience, speech and
   music](systems/audio.md).
 - **Main menu:** [a new game, saved games, options and quitting](systems/ui/main-menu.md#what-this-engine-does), in the
@@ -78,49 +79,91 @@ At the end of this phase the whole game can be played in either version.
 
 ### What is left
 
-- [ ] **Shops:** buying, selling and training, with [the stock of the
-      shops](systems/treasure.md#shop-stock) ([details](systems/npc-scripts.md#trade-and-training))
+The order is roughly the order of the work.
+
+#### The story can be finished
+
+What stops the story was read in the scripts of the NPCs and in the events, and not seen in play.
+
+- [ ] **Galdryn's Horn** (item 115) does nothing, and the last fight only ends once it is blown. So the end of the game
+      cannot be reached
+- [ ] **NPC scripts:** giving attributes and heraldries, healing the NPC, the world's flags and timers, changing an
+      NPC's gear, turning the NPC at once, moving props, asking whether a player is fighting or in a given level, and
+      the riddle of script 84. Unknown instructions are skipped silently, so a quest can go wrong unnoticed
+      ([details](systems/npc-scripts.md#instructions))
+- [ ] **Bosses:** some can be hurt with one weapon only, and some not at all. Here every weapon hurts them
+      ([details](systems/combat/engine.md))
+- [ ] **Further classes**, which NPCs give ([details](systems/character-growth.md#the-classes))
+- [ ] **Areas** that lift, throw, pull or carry whoever is in them, and Levitation's slower fall
+      ([details](systems/player-movement.md#open-points))
+- [ ] **Events:** the changes of a prop other than showing and hiding it
+      ([details](systems/effects/carried-emitters.md#an-event-changes-a-prop)), the devices that turn a prop
+      ([details](systems/prop-animation.md#what-this-engine-does)), and the fixed rules of segment 45
+- [ ] **The five relics** that are placed in segment 12, and the awards for them
+- [ ] **Several levels at a time:** creatures that an event or a script sends to a level where the player is not
+      ([details](systems/random-encounters.md#what-this-engine-does))
+
+#### Missing systems
+
+- [ ] **Shops:** buying, selling, repairing and identifying, with [the stock of the
+      shops](systems/treasure.md#shop-stock) and the prices of items ([details](systems/npc-scripts.md#trade-and-training))
+- [ ] **Death:** coming back to life, the items and the spell Resurrection that do it, and the count of kills and deaths
+      ([details](systems/statuses.md#death-and-coming-back))
 - [ ] **Time:** the clock stands still, so day and night do not change, and the spell Time Warp does nothing
-- [ ] **Death and rest:** resting, coming back from death, and the spell Resurrection
-- [ ] **The map**, which fills in as the player explores ([details](formats/saved-games.md#the-maps))
-- [ ] **NPC scripts:** giving attributes and heraldries, healing the NPC, further classes, the world's flags and timers,
-      changing an NPC's gear, turning the NPC at once, moving props, asking whether a player is fighting or in a given
-      level, and the riddle of script 84. Unknown instructions are skipped silently, so a quest can go wrong
-      unnoticed ([details](systems/npc-scripts.md#instructions))
-- [ ] **Melee skills:** Sneak, Backstab, Critical Strike, Inflict Wounds and Crushing Blow
+- [ ] **Resting** at fireplaces and campfires ([details](systems/statuses.md#resting))
+- [ ] **The map**, which fills in as the player explores, with the skill Scout ([details](formats/saved-games.md#the-maps))
+- [ ] **The Moon Bridge**, which takes the player from one of six places to another
+- [ ] **The Fountain of the Naga**, which changes who drinks from it
+      ([details](formats/tables/data-tables.md#the-flags-of-a-prop))
+- [ ] **Stealing from NPCs**, their scripts' answers to it, and skill experience from thefts and spells
+      ([details](systems/character-growth.md#the-skills))
+
+#### The fight
+
+- [ ] **Skills:** Sneak, Backstab, Critical Strike, Inflict Wounds, Crushing Blow and the killing blow
       ([details](systems/combat/engine.md))
-- [ ] **Bows and throwing:** the arrow in the player's hand, and missiles that stick in their target
-      ([details](systems/combat/engine.md))
-- [ ] **Creatures:** the text and the fade when a creature steals, and fighting other creatures without a
-      script asking for it ([details](systems/creature-behaviour.md#what-this-engine-does))
-- [ ] **Items:** revival, ammunition, repairs, the texts of items, what gear adds to critical hits, power and influence,
-      and items that fly to where they fall ([details](systems/treasure.md#what-this-engine-does))
-- [ ] **Stealing from NPCs**, and their scripts' answers to it ([details](systems/character-growth.md#the-skills))
-- [ ] **Levelling:** further classes, skill experience from deeds other than fighting, and awards and heraldries won in
-      play ([details](systems/character-growth.md#what-this-engine-does))
+- [ ] **Heraldries and gear:** the heraldries add nothing to attacks and parries yet, and the bonuses of gear to critical
+      hits, power and influence count for nothing
+- [ ] **Bows and throwing:** the arrow in the player's hand, missiles that stick in their target and stay in a saved
+      game, and ammunition ([details](systems/combat/engine.md))
+- [ ] **Creatures:** the text when a creature steals, and fighting other creatures without a script asking for it
+      ([details](systems/creature-behaviour.md#what-this-engine-does))
+- [ ] **Items** that fly to where they fall ([details](systems/treasure.md#what-this-engine-does))
+
+#### Look, sound and options
+
+- [ ] **Fading:** corpses, thieves, summoned creatures and NPCs that fade in or out, and objects in the distance
 - [ ] **Status effects on the body:** flames, frost and stone. For Steam, also its own numbers for [the
       models](systems/effects/kinds.md#models) and for [the fog](formats/tables/segment-table.md#open-points) after a change of view distance
-- [ ] **Events:** creatures that an event sends to a level where the player is not
-      ([details](systems/random-encounters.md#what-this-engine-does))
-- [ ] **Saved games:** NPCs and what they carry, saving under a name, and an autosave
-- [ ] **Sound:** what waits for other systems, such as shops, mounts and the time spell
+- [ ] **Options that do nothing yet:** shadows, gamma, and in Steam the toon shader, the point-and-click mode, the
+      shield block mode and the auto-swap of weapons ([details](systems/ui/options.md#what-this-engine-does))
+- [ ] **Steam's camera.** A game of Steam uses the camera of the Collector's Edition ([details](systems/camera.md#open-points))
+- [ ] **Sound:** what waits for other systems, such as shops and the time spell
       ([details](systems/audio.md#what-is-done-and-what-is-not))
+
+#### Several players
+
 - [ ] **More than one player character**
-- [ ] **[Multiplayer](systems/multiplayer.md)** between copies of this engine
+- [ ] **[Multiplayer](systems/multiplayer.md)** between copies of this engine, with its lobby, its chat and the frames of
+      the other players
+
+#### Before it is done
+
+- [ ] **Play both versions from start to end.** Nobody has yet
+- [ ] **Windows and macOS.** The build is only set up for Linux so far
 
 ### The interface
 
-Each part of [the interface](systems/ui/README.md) can be shown in the look of either version. Until a part is built, a
-[plain window](playing.md#the-windows) stands in for it.
+Each part of [the interface](systems/ui/README.md) can be shown in the look of either version. A [plain
+window](playing.md#the-windows) can stand in for most parts.
 
-| | In the game | Read, not built yet |
-|---|---|---|
-| Both versions | [Pack, worn gear, character](systems/ui/pages.md), [lock and trap screen](systems/ui/lock-screen.md), [message box](systems/ui/message-box.md), [mouse pointer](systems/ui/hud.md#the-mouse-pointer), [quest log and letters](systems/ui/quests.md), [conversation, and what an NPC says in passing](systems/ui/conversation.md), [main menu](systems/ui/main-menu.md), [menu in play](systems/ui/menus.md), [new character](systems/ui/new-character.md), [heraldries offered in play](systems/ui/new-character.md#the-heraldry-in-play), [options and keys](systems/ui/options.md) | |
-| Collector's Edition | [Status bar](systems/ui/player-frame.md), [compass](systems/ui/hud.md#the-compass), [message bar](systems/ui/notices.md), [quick keys](systems/ui/quick-slots.md), [page of the mouse, help](systems/ui/options.md), [load screen](systems/ui/menus.md#the-load-screen-here) | |
-| Steam | [Player frame, breath meter](systems/ui/player-frame.md), [target](systems/ui/hud.md#the-target-frame-here), [notices, combat text](systems/ui/notices.md), [action bar, cast bar](systems/ui/quick-slots.md), [loot, spellbook](systems/ui/loot-and-spells.md), [saving by itself](systems/ui/menus.md#when-steam-saves-by-itself) | |
+| | In the game |
+|---|---|
+| Both versions | [Pack, worn gear, character](systems/ui/pages.md), [lock and trap screen](systems/ui/lock-screen.md), [message box](systems/ui/message-box.md), [mouse pointer](systems/ui/hud.md#the-mouse-pointer), [quest log and letters](systems/ui/quests.md), [conversation, and what an NPC says in passing](systems/ui/conversation.md), [main menu](systems/ui/main-menu.md), [menu in play](systems/ui/menus.md), [new character](systems/ui/new-character.md), [heraldries offered in play](systems/ui/new-character.md#the-heraldry-in-play), [options and keys](systems/ui/options.md) |
+| Collector's Edition | [Status bar](systems/ui/player-frame.md), [compass](systems/ui/hud.md#the-compass), [message bar](systems/ui/notices.md), [quick keys](systems/ui/quick-slots.md), [page of the mouse, help](systems/ui/options.md), [load screen](systems/ui/menus.md#the-load-screen-here) |
+| Steam | [Player frame, breath meter](systems/ui/player-frame.md), [target](systems/ui/hud.md#the-target-frame-here), [notices, combat text](systems/ui/notices.md), [action bar, cast bar](systems/ui/quick-slots.md), [loot, spellbook](systems/ui/loot-and-spells.md), [saving by itself](systems/ui/menus.md#when-steam-saves-by-itself) |
 
-- [ ] Build the parts that were read
-- [ ] Read and build the rest: the map and the shop
+- [ ] The parts of the missing systems: the shop, the map, the Moon Bridge, resting and the lobby
 
 ## Phase 4: beyond the original
 
