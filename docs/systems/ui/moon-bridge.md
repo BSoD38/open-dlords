@@ -211,6 +211,25 @@ of that player count.
 
 In Steam the loop of the page is `0050c740`, which `00506c90` draws.
 
+## What this engine does
+
+`ui::MoonBridgePage` (`engine/ui/moon_bridge_page.h`) draws [the page of the Collector's
+Edition](#the-page-of-the-collectors-edition) as sprites, in the middle of the screen and scaled by the height of the
+screen over 600. It draws from a plain account of what the player has done at the bridge (`MoonBridgePage::State`):
+
+- the name and the three runes of the bridge here, and of the bridge of the list,
+- which runes the dial shows, and which of them the player has chosen,
+- whether the wait is under way.
+
+It has every piece of [the table](#where-everything-goes), in the order of the game. A rune that the game does not
+have is left out.
+
+`MoonBridgePage::pressed` says what a place of the screen is for: an arrow of the list, a rune of the dial that is
+shown and not chosen, or the cross. Nothing answers during the wait. The cross is lit while the pointer is on it and
+the cross answers.
+
+The game program does not show this part yet.
+
 ## Open points
 
 - Nothing on this page was compared with the running game.

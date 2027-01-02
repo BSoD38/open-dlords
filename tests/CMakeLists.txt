@@ -117,6 +117,7 @@ add_executable(odl_tests
     ui_marked_text_test.cpp
     ui_message_bar_test.cpp
     ui_message_box_test.cpp
+    ui_moon_bridge_page_test.cpp
     ui_mouse_page_test.cpp
     ui_name_box_test.cpp
     ui_options_page_test.cpp
