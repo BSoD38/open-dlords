@@ -178,9 +178,11 @@ list says otherwise. Behind some of them [the world stands still](systems/ui/mes
   Escape or its cross, or the body is empty.
 - **A lock or a trap.** The game shows [the lock screen](systems/ui/lock-screen.md) of its version. The plain window has the same
   [attempt](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap) as text and buttons.
-- **A Moon Bridge.** With the Moonstone in your pack, use the platform while you stand on it. A plain window shows the
-  [bridges that you know](systems/moon-bridge.md) and their runes. Pick the three runes of a bridge to travel there. In
-  a game of Steam, press Activate after the third rune.
+- **A Moon Bridge.** With the Moonstone in your pack, use the platform while you stand on it. The game shows [the
+  page of the Moon Bridge](systems/ui/moon-bridge.md) of its version, with the [bridges that you
+  know](systems/moon-bridge.md) and their runes. Pick the three runes of a bridge to travel there. On the page of
+  Steam, press Activate after the third rune. The plain window has the same choice as text and buttons, and in a game
+  of Steam it has Activate too.
 - **Questions and errors.** The game shows [the message box](systems/ui/message-box.md#what-this-engine-does-with-a-box) of its version.
 
 Some things are on the screen without a window:

@@ -51,6 +51,7 @@
 #include "engine/ui/steam_loot_window.h"
 #include "engine/ui/steam_main_menu.h"
 #include "engine/ui/steam_message_box.h"
+#include "engine/ui/steam_moon_bridge_page.h"
 #include "engine/ui/steam_notices.h"
 #include "engine/ui/steam_quest_log.h"
 #include "engine/ui/steam_spellbook.h"
@@ -292,7 +293,7 @@ private:
     // In ui_moon_bridge.cpp, for the page of the Moon Bridge.
     void load_moon_bridge_page(const Game& game);
     bool is_moon_bridge_page_open(const Play& play) const {
-        return play.moon_bridge() != nullptr && moon_bridge_page_;
+        return play.moon_bridge() != nullptr && (moon_bridge_page_ || steam_moon_bridge_page_);
     }
     void add_moon_bridge_page(const Play& play, float width, float height);
     void press_moon_bridge_page(float x, float y, Play& play);
@@ -839,8 +840,9 @@ private:
     // There when the Collector's Edition's part shows a lock or a trap, and when Steam's does.
     std::optional<odl::ui::LockScreen> lock_screen_;
     std::optional<odl::ui::SteamLockScreen> steam_lock_screen_;
-    // There when the Collector's Edition's part shows the Moon Bridge.
+    // There when the Collector's Edition's part shows the Moon Bridge, and when Steam's does.
     std::optional<odl::ui::MoonBridgePage> moon_bridge_page_;
+    std::optional<odl::ui::SteamMoonBridgePage> steam_moon_bridge_page_;
     // There when the Collector's Edition's part shows the character.
     std::optional<odl::ui::CharacterPage> character_page_;
     // The icon of an item for each icon number: in one texture in a game of the Collector's Edition, on the three

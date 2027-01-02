@@ -52,13 +52,13 @@ std::optional<SDL_FPoint> Ui::cursor_place(const Play& play, VkExtent2D screen) 
     if (play.lock() != nullptr && lock_screen_) {
         return to_collectors_screen(middle, ui::CollectorsLayout::height - 128.0F);
     }
-    if (is_moon_bridge_page_open(play)) {
+    if (play.moon_bridge() != nullptr && moon_bridge_page_) {
         return to_collectors_screen(right * 0.75F - 100.0F, halfway);
     }
     if (play.talk() != nullptr && conversation_page_) {
         return to_collectors_screen(right - 56.0F, 379.0F);
     }
-    if (!steam_version_) {
+    if (!steam_version_ && !is_moon_bridge_page_open(play)) {
         return std::nullopt;
     }
     return SDL_FPoint{width / 2.0F + 150.0F * steam.across, height / 2.0F};

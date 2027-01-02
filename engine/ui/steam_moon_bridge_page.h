@@ -15,7 +15,7 @@
 namespace odl::ui {
 
 // The page of a Moon Bridge of the Steam version, a panel in the middle of the screen (steam `0050c740`, drawn by
-// `00506c90`): docs/systems/ui/moon-bridge-steam.md.
+// `00506c90`): docs/systems/ui/moon-bridge.md.
 struct SteamMoonBridgePage {
     using Bridge = MoonBridgePage::Bridge;
     static constexpr std::size_t rune_count = MoonBridgePage::rune_count;

@@ -65,10 +65,11 @@ a bridge that the player knows. Each rune can be picked once.
 | Keys | Escape and the key that jumps close the page | None |
 
 During a departure the page stays open and reads no press and no key. The page of the Collector's Edition is drawn
-as before, with its three runes lit.
+as before, with its three runes lit. The page of Steam is drawn as before too, with its three picked runes, and
+nothing is lit under the pointer.
 
-[The page of the Moon Bridge](ui/moon-bridge.md) has where everything is on the page of the Collector's Edition, its
-art, and what each click does.
+[The page of the Moon Bridge](ui/moon-bridge.md) has where everything is on the page of each version, its art, and
+what each click does.
 
 ## The departure
 
@@ -131,8 +132,8 @@ These parts were read but concern a game with several players only:
 - While the choice is open, `Play` holds the creatures and pauses the random encounters, and time passes. The role is
   not one of the pages that [stop the world](ui/message-box.md#pausing-in-this-engine). At the end of the departure
   `Play` tells the player and moves the player, in the same segment or to another.
-- The [role](ui/README.md) `MoonBridge` of the UI shows the choice, with [the page of the Collector's
-  Edition](ui/moon-bridge.md#what-this-engine-does) or with the plain window. The plain window has the bridge at
+- The [role](ui/README.md) `MoonBridge` of the UI shows the choice, with [the page of either
+  version](ui/moon-bridge.md#what-this-engine-does) or with the plain window. The plain window has the bridge at
   hand, the destination with its two buttons, the nine runes by their numbers from 1, and LEAVE. In a game of the
   Collector's Edition the plain window departs with the third rune. In a game of Steam it has ACTIVATE and CLEAR.
 - Escape and the key that jumps leave the page, unless the skin of Steam shows it.
@@ -156,7 +157,6 @@ Not as in the game:
 ## Open points
 
 - What sets and clears flag 60 of segment 0.
-- What the page of Steam draws during a departure.
 - Whether a player of Steam can walk away from the bridge behind the page, and what then happens at the end of the
   departure.
 - Whether the effect and the sounds in Fargrove are really out of reach: the place was computed, not seen.

@@ -48,6 +48,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -123,6 +124,24 @@ data::Save before_trapped_chest(const Game& game, data::Save save) {
     const float heading_radians = stands.heading * 6.2831853F / 1024.0F;
     const formats::Vec3 ahead{std::sin(heading_radians), 0.0F, std::cos(heading_radians)};
     stands.position = chest->position - ahead * 1500.0F;
+    return save;
+}
+
+// The player of `save` is on the Moon Bridge of Arindale with the Moonstone, facing its middle, and knows the bridges
+// of Fargrove and of the third row.
+data::Save on_arindale_bridge(const Game& game, data::Save save) {
+    const auto& bridges = game.tables.scene_rules.moon_bridges;
+    REQUIRE(bridges.size() == 6);
+    const auto placements = assets::overworld_files(game.install).placements();
+    const auto prop = std::ranges::find(placements, static_cast<std::int32_t>(bridges[1].prop.value),
+                                        &formats::TerrainPlacement::id);
+    REQUIRE(prop != placements.end());
+    auto& stands = save.players.front();
+    REQUIRE(stands.character);
+    stands.position = prop->position - formats::Vec3{0.0F, 0.0F, 1500.0F};
+    stands.heading = 0.0F;
+    stands.character->quests[rules::MoonBridgeChoice::known_bridges_quest] = 0b101;
+    stands.character->carried.push_back({.item = 118});
     return save;
 }
 
@@ -2413,23 +2432,8 @@ RELEASE_TEST_CASE("game data: the page of the Moon Bridge of the Collector's Edi
             REQUIRE(play->moon_bridge() != nullptr);
         };
 
-        // On the bridge of Arindale with the Moonstone, facing its middle. The player knows the bridges of Fargrove
-        // and of the third row.
-        const auto& bridges = game.tables.scene_rules.moon_bridges;
-        REQUIRE(bridges.size() == 6);
-        const auto& fargrove = bridges[0];
-        const auto placements = assets::overworld_files(game.install).placements();
-        const auto prop = std::ranges::find(placements, static_cast<std::int32_t>(bridges[1].prop.value),
-                                            &formats::TerrainPlacement::id);
-        REQUIRE(prop != placements.end());
-        auto save = play->save();
-        auto& stands = save.players.front();
-        REQUIRE(stands.character);
-        stands.position = prop->position - formats::Vec3{0.0F, 0.0F, 1500.0F};
-        stands.heading = 0.0F;
-        stands.character->quests[rules::MoonBridgeChoice::known_bridges_quest] = 0b101;
-        stands.character->carried.push_back({.item = 118});
-        play->load(save);
+        play->load(on_arindale_bridge(game, play->save()));
+        const auto& fargrove = game.tables.scene_rules.moon_bridges[0];
         play->advance(frame, {});
         const int without_page = frame_light();
         CHECK(!ui.is_open());
@@ -2475,6 +2479,146 @@ RELEASE_TEST_CASE("game data: the page of the Moon Bridge of the Collector's Edi
         drawn();
         pressed_at(278.0F, 29.0F);
         CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
+        REQUIRE(play->moon_bridge() != nullptr);
+        for (int i = 0; i < 120 && play->moon_bridge() != nullptr; ++i) {
+            play->advance(1.0F / 30.0F, {});
+        }
+        CHECK(play->moon_bridge() == nullptr);
+        REQUIRE(play->level() != nullptr);
+        CHECK(play->level()->place ==
+              assets::LevelPlace{fargrove.segment, static_cast<std::size_t>(fargrove.level)});
+        drawn();
+        CHECK(!ui.is_open());
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: the page of the Moon Bridge of Steam reads no key, closes at its cross and at LEAVE, "
+                  "turns to the bridges that a player knows, takes the picks back at CLEAR, and ACTIVATE takes the "
+                  "player to Fargrove") {
+    // A game of the Collector's Edition has the page when the player has given Steam's folder and asks for it.
+    const auto steam_dirs = install_dirs<SteamEdition>();
+    if (steam_dirs.empty()) {
+        return;
+    }
+    const bool is_steam_version = std::is_same_v<Release, SteamEdition>;
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        const std::unique_ptr<SDL_Window, void (*)(SDL_Window*)> window(
+            SDL_CreateWindow("", 1280, 1024, SDL_WINDOW_HIDDEN), SDL_DestroyWindow);
+        REQUIRE(window != nullptr);
+        const LoadedGame game(root, is_steam_version ? std::filesystem::path() : steam_dirs.front());
+        // As large as Steam's layout, where the panel of 380 by 433 pixels has its corner at 450, 296.
+        render::OffscreenTarget target(*graphics, {1280, 1024}, VK_FORMAT_B8G8R8A8_UNORM);
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        platform::Overlay overlay(window.get(), *graphics, target.render_pass());
+        data::UiChoice skins;
+        if (!is_steam_version) {
+            skins.parts = {{data::UiRole::MoonBridge, data::UiSkin::Steam}};
+        }
+        Ui ui(game, *graphics, target.render_pass(), skins, VK_FORMAT_B8G8R8A8_UNORM);
+        const auto drawn = [&] {
+            overlay.begin_frame();
+            ui.show(*play);
+            ImGui::Render();
+            CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
+            return target.render([&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                                 {0.0F, 0.0F, 0.0F, 1.0F});
+        };
+        // At a place of the panel, from its corner.
+        const auto pressed_at = [&](float x, float y) {
+            for (const bool is_down : {true, false}) {
+                SDL_Event event{};
+                event.type = is_down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+                event.button.windowID = SDL_GetWindowID(window.get());
+                event.button.button = SDL_BUTTON_LEFT;
+                event.button.down = is_down;
+                event.button.x = 450.0F + x;
+                event.button.y = 296.0F + y;
+                overlay.handle(event);
+                ui.handle(event, *play);
+            }
+        };
+        const auto light_at = [&](std::size_t x, std::size_t y, std::size_t width, std::size_t height) {
+            return light_of(drawn(), 450 + x, 296 + y, width, height);
+        };
+        // The first of the three frames over the dial, which has the first picked rune.
+        const auto frame_light = [&] { return light_at(107, 179, 56, 56); };
+        // The buttons are 112 by 26, at 225 across and every 26 down from 288: ACTIVATE, CLEAR and LEAVE.
+        const auto clear_light = [&] { return light_at(225, 314, 112, 26); };
+        // A rune is 38 by 38 on the dial, every 54 from 51, 251.
+        const auto press_rune = [&](std::uint8_t rune) {
+            pressed_at(static_cast<float>(70 + 54 * (rune % 3)), static_cast<float>(270 + 54 * (rune / 3)));
+        };
+        const auto use_bridge = [&] {
+            play->advance(frame, {});
+            REQUIRE(play->interaction_target().prop);
+            play->use_interaction_target();
+            play->advance(frame, {});
+            REQUIRE(play->moon_bridge() != nullptr);
+            drawn();
+        };
+
+        play->load(on_arindale_bridge(game, play->save()));
+        const auto& fargrove = game.tables.scene_rules.moon_bridges[0];
+        use_bridge();
+        CHECK(ui.is_open());
+        const auto place = ui.cursor_place(*play, target.extent());
+        REQUIRE(place);
+        CHECK(place->x == 790.0F);
+        CHECK(place->y == 512.0F);
+        CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
+        REQUIRE(play->moon_bridge() != nullptr);
+        // The cross.
+        pressed_at(332.0F, 40.0F);
+        CHECK(play->moon_bridge() == nullptr);
+        drawn();
+        CHECK(!ui.is_open());
+
+        use_bridge();
+        pressed_at(281.0F, 353.0F);
+        CHECK(play->moon_bridge() == nullptr);
+
+        // The arrows at the two sides of the listed name.
+        use_bridge();
+        pressed_at(82.0F, 150.0F);
+        CHECK(play->moon_bridge()->shown() == 0);
+        pressed_at(295.0F, 150.0F);
+        pressed_at(295.0F, 150.0F);
+        CHECK(play->moon_bridge()->shown() == 2);
+
+        // ACTIVATE waits for three runes. CLEAR is lit under the pointer.
+        const int empty_frame = frame_light();
+        press_rune(fargrove.runes[0]);
+        CHECK(frame_light() != empty_frame);
+        press_rune(fargrove.runes[0]);
+        pressed_at(281.0F, 301.0F);
+        CHECK(std::ranges::equal(play->moon_bridge()->picked(), std::span(fargrove.runes).first(1)));
+        CHECK(!play->moon_bridge()->is_departing());
+        const int unlit_clear = clear_light();
+        pressed_at(281.0F, 327.0F);
+        CHECK(play->moon_bridge()->picked().empty());
+        CHECK(frame_light() == empty_frame);
+        CHECK(clear_light() != unlit_clear);
+
+        for (const auto rune : fargrove.runes) {
+            press_rune(rune);
+        }
+        CHECK(std::ranges::equal(play->moon_bridge()->picked(), fargrove.runes));
+        CHECK(!play->moon_bridge()->is_departing());
+        pressed_at(281.0F, 301.0F);
+        REQUIRE(play->moon_bridge() != nullptr);
+        CHECK(play->moon_bridge()->is_departing());
+
+        // Nothing answers during the departure.
+        drawn();
+        pressed_at(332.0F, 40.0F);
+        pressed_at(281.0F, 353.0F);
         REQUIRE(play->moon_bridge() != nullptr);
         for (int i = 0; i < 120 && play->moon_bridge() != nullptr; ++i) {
             play->advance(1.0F / 30.0F, {});
