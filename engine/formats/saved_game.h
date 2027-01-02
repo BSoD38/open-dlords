@@ -92,6 +92,7 @@ struct SavedGame {
         std::int32_t banked_experience = 0; // Steam release only: not yet turned into skill points
         std::int32_t skill_points = 0; // Collector's Edition: these are also spent on attributes
         std::int32_t attribute_points = 0;
+        std::int32_t relic_awards = 0; // the awards of segment 12 that it has had
         std::int16_t level = 0;
         std::array<Skill, 64> skills{}; // by skill number
         Fatigue repair_fatigue; // Collector's Edition only

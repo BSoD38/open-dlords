@@ -684,6 +684,8 @@ private:
     void start_find_sound(const formats::Vec3& from);
     // The player blows Galdryn's Horn, which it can use now.
     void blow_horn();
+    // Gives the player the award that world flag 11 of segment 12 asks for, and clears the flag.
+    void give_relic_award();
     // The swings, shots and throws that are due, and the falls of giants.
     void play_attack_sounds(Combatant by);
     // `by_magic`: the attack does more than its damage.

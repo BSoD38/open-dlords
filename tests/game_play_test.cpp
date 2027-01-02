@@ -3192,6 +3192,83 @@ RELEASE_TEST_CASE("game data: in the play scene the horn that is blown beside th
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene a pedestal of Talendor takes Galdryn's Horn and shows it, the Visage "
+                  "brings the award of the relic, and a saved game has all of it") {
+    constexpr std::int32_t shrine = 12;
+    constexpr std::int32_t horn = 115;
+    constexpr std::uint32_t pedestal = 4;
+    constexpr std::int32_t horn_placed = 3;
+    constexpr std::int32_t award_due = 11;
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const LoadedGame game(root);
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        auto save = play->save();
+        save.segment = shrine;
+        save.level = 1;
+        play->load(save);
+        REQUIRE(play->level() != nullptr);
+        const auto& simulation = std::as_const(*play).simulation();
+        {
+            const auto& props = play->level()->props.props;
+            const auto stand = std::ranges::find(props, pedestal, &level::PlacedProp::object);
+            REQUIRE(stand != props.end());
+            // Before the pedestal, where it faces.
+            auto& stands = save.players.front();
+            stands.heading = std::fmod(stand->angles.y + 512.0F, 1024.0F);
+            const float faces = stands.heading * 6.2831853F / 1024.0F;
+            stands.position = stand->position - formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 1200.0F;
+            stands.character->carried.push_back({horn, 1, false});
+        }
+        play->load(save);
+        play->advance(0.5F, {});
+        const auto before = play->character();
+        const auto shown_horns = [&] {
+            return std::ranges::count_if(simulation.items().all(), [&](const auto& item) {
+                return item.held_by == pedestal && item.ground_item.item == horn;
+            });
+        };
+        REQUIRE(play->interaction_target().prop == pedestal);
+        play->use_interaction_target();
+        play->advance(frame, {});
+        CHECK(play->flags().get(shrine, horn_placed) == 1);
+        CHECK(!play->character().carries(horn));
+        CHECK(shown_horns() == 1);
+
+        // The script of the Visage asks for the award.
+        for (int steps = 0; steps < 20 && play->character().relic_awards == 0; ++steps) {
+            play->advance(0.25F, {});
+        }
+        // A level of Steam turns its bank into skill points.
+        const auto worth = [&](const data::Character& character) {
+            return game.install.is_steam_version() ? character.bank + 1000 * character.level * character.points
+                                                   : character.points;
+        };
+        const auto& after = play->character();
+        CHECK(after.relic_awards == 1);
+        CHECK(play->flags().get(shrine, award_due) == 0);
+        CHECK(worth(after) == worth(before) + 25000);
+        CHECK(after.experience == before.experience);
+        for (std::size_t attribute = 0; attribute < after.attributes.size(); ++attribute) {
+            CHECK(after.attributes[attribute] == before.attributes[attribute] + 3);
+        }
+
+        const auto saved = play->save();
+        play->load(saved);
+        for (int steps = 0; steps < 12; ++steps) {
+            play->advance(0.25F, {});
+        }
+        CHECK(play->flags().get(shrine, horn_placed) == 1);
+        CHECK(shown_horns() == 1);
+        CHECK(!play->character().carries(horn));
+        CHECK(play->character().relic_awards == 1);
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a player drops an item, identifies one and mends one, and a saved game has "
                   "it") {
     for (const auto& root : install_dirs<Release>()) {

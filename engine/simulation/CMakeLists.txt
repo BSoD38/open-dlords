@@ -22,6 +22,7 @@ odl_module(simulation
         player_character.cpp
         player_movement.cpp
         prop_animation.cpp
+        relic_awards.cpp
         scene_events.cpp
         sides.cpp
         simulation.cpp

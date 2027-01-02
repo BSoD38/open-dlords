@@ -26,6 +26,7 @@ struct SheetLayout {
     std::size_t skill_points;
     std::size_t level;
     std::size_t skills;
+    std::size_t relic_awards;
     std::size_t pack;
     std::size_t pack_places;
 };
@@ -53,7 +54,7 @@ constexpr Layout collectors{
     .terrain_offsets = 0x328,
     .terrain_sizes = 0x330,
     .sheet_size = 0x8094,
-    .sheet = {.gold = 0xA9, .experience = 0xAD, .skill_points = 0xB1, .level = 0xB5, .skills = 0xEF, .pack = 0x844, .pack_places = 256},
+    .sheet = {.gold = 0xA9, .experience = 0xAD, .skill_points = 0xB1, .level = 0xB5, .skills = 0xEF, .relic_awards = 0x7C4, .pack = 0x844, .pack_places = 256},
     .statuses = 0x78,
     .creature_kind = 0xC8,
     .creature_body = 0x12C,
@@ -68,7 +69,7 @@ constexpr Layout steam{
     .terrain_offsets = 0x340,
     .terrain_sizes = 0x360,
     .sheet_size = 0xBABE,
-    .sheet = {.gold = 0xBB, .experience = 0xBF, .skill_points = 0xC7, .level = 0xCF, .skills = 0x109, .pack = 0x85E, .pack_places = 405},
+    .sheet = {.gold = 0xBB, .experience = 0xBF, .skill_points = 0xC7, .level = 0xCF, .skills = 0x109, .relic_awards = 0x7DE, .pack = 0x85E, .pack_places = 405},
     .statuses = 0x120,
     .creature_kind = 0x1E0,
     .creature_body = 0x160,
@@ -402,6 +403,7 @@ SavedGame::Member read_sheet(std::span<const std::byte> bytes, const Layout& lay
     member.experience = read_at<std::int32_t>(sheet, layout.sheet.experience);
     member.skill_points = read_at<std::int32_t>(sheet, layout.sheet.skill_points);
     member.level = read_at<std::int16_t>(sheet, layout.sheet.level);
+    member.relic_awards = read_at<std::int32_t>(sheet, layout.sheet.relic_awards);
     sheet.seek(layout.sheet.skills);
     for (auto& skill : member.skills) {
         skill.level = sheet.read<std::int32_t>();

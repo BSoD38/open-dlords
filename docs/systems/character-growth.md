@@ -364,10 +364,10 @@ others it has depends on how far the player's quests have come: quest value 22, 
 Warrior and The Night Walker. Rank 2 can add four more: The Justiciar, The Conjurer, The Healer and The Thief. The
 heraldries from number 18 on come only by name: from a script's `setpcdata`, an event or a trainer.
 
-**The awards.** A player can take five awards in a scene of their own (`0045d1e0`, message `004aa5f0`; Steam
-`004fe1c0`). Each of the first four gives 25,000 × its number in points, and +3 on every attribute. The fifth award and
-any after it give nothing. In the Collector's Edition, these points do not count towards the level. In Steam, they go to
-the bank.
+**The awards.** A player gets an award for each of [the relics of Talendor](scene-logic.md#the-relics-of-talendor)
+that is put on its pedestal. Each of the first four awards gives 25,000 × its number in points, and +3 on every
+attribute. The fifth award and any after it give nothing. In the Collector's Edition, these points are points to spend
+and do not count towards the level. In Steam, they go to the bank.
 
 ## What this engine does
 
@@ -398,6 +398,7 @@ type](../formats/tables/body-table.md#the-body-types) of his race and sex (`004d
 - It works the level out and gives what a level brings.
 - It tells the price of an attribute and of a skill, and whether the player may buy it.
 - It gives the skill experience of a melee hit or a missile of the player that does damage.
+- It gives [the award of a relic](scene-logic.md#what-this-engine-does).
 
 The game program works the level out as each original does: in every frame in Steam, and when the character page opens
 in the Collector's Edition. The player [is told of](inventory.md#what-this-engine-does) the experience of each frame.
@@ -417,7 +418,7 @@ Differences from the game:
 
 - Skill experience comes from attacks, from missiles, from a trap that is disarmed and from a repair. It does not come
   from a spell or a theft.
-- There is no trainer and no award. During play the player gets a heraldry from `heraldry(n)` or an event, not from
+- There is no trainer. During play the player gets a heraldry from `heraldry(n)` or an event, not from
   `setpcdata`.
 - Most skills do nothing yet. [The fight](combat/engine.md) says which skills count in a fight, and the skills also
   decide [what a player may put on](inventory.md).

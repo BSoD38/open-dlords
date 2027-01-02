@@ -166,11 +166,12 @@ std::vector<std::byte> sheet(const Sizes& sizes, bool with_mana) {
         put(bytes, 0xBB, ByteBuilder().i32(700).i32(8125).i32(9).i32(3).i32(4).i16(5).bytes);
         put(bytes, 0x85E + 404 * 0x30, ByteBuilder().i16(12).u16(5).i32(80).i32(3).f32(2.5F).i32(3000).i32(1500).u16(4)
                                        .i16(2).i16(7).i16(20).fill(6, 0).i16(30).i16(-4).fill(6, 0).bytes);
+        put(bytes, 0x7DE, ByteBuilder().i32(2).bytes);
         put(bytes, 0x550E, ByteBuilder().i32(1).i32(404).i32(12).i32(0).i32(5).i32(60).i32(1).i32(-1).i32(237).bytes);
         put(bytes, 0x550E + 23 * 12, ByteBuilder().i32(1).i32(3).i32(99).i32(1).i32(4).i32(98).bytes);
     } else {
         put(bytes, 0xA9, ByteBuilder().i32(700).i32(8125).i32(3).i16(5).bytes);
-        put(bytes, 0x7C8, ByteBuilder().i32(11).i32(12000).i32(4).i32(5000).bytes);
+        put(bytes, 0x7C4, ByteBuilder().i32(2).i32(11).i32(12000).i32(4).i32(5000).bytes);
         put(bytes, 0x844 + 255 * 0x14, ByteBuilder().i16(12).u16(5).i32(80).i32(3).f32(2.5F).bytes);
     }
     return bytes;
@@ -332,6 +333,7 @@ TEST_CASE("a saved game of either release is read to its last byte") {
         CHECK(member.identify_fatigue.points == (is_steam ? 0 : 4));
         CHECK(member.identify_fatigue.clock_ms == (is_steam ? 0 : 5000));
         CHECK(member.attribute_points == (is_steam ? 4 : 0));
+        CHECK(member.relic_awards == 2);
         CHECK(member.level == 5);
         CHECK(member.position == Vec3{6, 0, 8});
         CHECK(member.heading == 1280.0F);

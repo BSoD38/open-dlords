@@ -393,6 +393,7 @@ sound stays with it (category 1). "At" a place means category 4.
 | A container opens | [its own](../formats/tables/data-tables.md#props-d6propdat), and 64 | At the container | `0053b8cb`, `0053b8d7` | `0056eaa0` |
 | A broken prop, a dead creature, its corpse as it goes, or the script of an NPC drops something | 64, once for all items | At the prop or the item | `0053b7da`, `0053e03b`, `0053e15d`, `0053e261` | `0056e2c8` |
 | The player reaches a new level | 34 | On the player | – | `0050aaac` |
+| The player gets [an award of Talendor](scene-logic.md#the-relics-of-talendor): one of the first four, and any later one | 34, 38 | At the player | `004ecf18`, `004eceda` | `004fe23a`, `004fe205` |
 
 - Damage of the types poison and gas has no sound of its own, and neither has the damage of a wound that bleeds.
 - The sounds of a container and of what is dropped have the distances of a prop (category 10): full within 1,024 units
@@ -489,7 +490,6 @@ for other spells speaks from group 5 too (`0042479d`).
 | Item 215 in the hand of monster type 102, which finds no creature of type 103 | 41 after 0.7 s | `0042c121` | `00437a40` |
 | A fountain that heals; one that gives immunity to fire | 52; 55, on the player | `00460748`, `00460804` | |
 | An area that moves the player | a number in its table | `0045d50c` | |
-| The events that are in the code of segment 12: four times, and then the last | 34, 38 | `004ecf18`, `004eceda` | `004fe205`, `004fe23a` |
 | A change of segment with a flag of the code set | 61 on the player | `004447e6` | |
 | The moon bridge | 60 | `004ea922` | `0050c94d` |
 

@@ -21,6 +21,9 @@ public:
     // Gives a living player its share of a kill or of another award (1.5C `0049b4b0`, Steam `004ad750`). Returns the
     // experience that it gains.
     std::int32_t earn(data::Character& character, std::int32_t worth) const;
+    // Counts one more award for a relic of segment 12 and gives it to the player, alive or dead (1.5C `004ece90` and
+    // `004aa5f0`, Steam `004fe1c0` and `004c4860`). Returns whether it gave anything, which the first four do.
+    bool give_relic_award(data::Character& character) const;
     // Sets the level that the player's experience has reached and gives what each new level brings. Returns the number
     // of levels gained. The Collector's Edition does this when the character page opens (`004ec760`), the Steam
     // release in every frame (`0050aa10`), where it also turns the banked experience into skill points.

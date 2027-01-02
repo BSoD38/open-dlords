@@ -396,7 +396,8 @@ routine as a spell, and do not ask for kind 102.
 **An NPC script** launches an effect at its NPC with [one of its commands](../npc-scripts.md). Every script of the game
 that does this names kind 123.
 
-**Three levels** have code of their own that launches kinds 96, 121, 123 and 125.
+**Three levels** have code of their own that launches kinds 96, 121, 123 and 125. Kinds 96 and 125 are those of
+[the awards of Talendor](../scene-logic.md#the-relics-of-talendor).
 
 ## Other causes
 

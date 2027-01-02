@@ -557,6 +557,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
         update_breath(seconds);
     }
     if (events_ != nullptr) {
+        give_relic_award();
         run_events(seconds, player);
         apply_event_outcome(now);
         apply_events_to_player(seconds);

@@ -379,6 +379,9 @@ void to_json(Json& json, const Character& character) {
     json["experience"] = character.experience;
     json["bank"] = character.bank;
     json["points"] = character.points;
+    if (character.relic_awards != 0) {
+        json["relic_awards"] = character.relic_awards;
+    }
     json["attribute_points"] = character.attribute_points;
     json["hit_points"] = character.hit_points;
     json["mana"] = character.mana;
@@ -454,6 +457,7 @@ void from_json(const Json& json, Character& character) {
     json.at("experience").get_to(character.experience);
     character.bank = json.value("bank", 0);
     json.at("points").get_to(character.points);
+    character.relic_awards = read_number(json, "relic_awards");
     json.at("attribute_points").get_to(character.attribute_points);
     json.at("hit_points").get_to(character.hit_points);
     json.at("mana").get_to(character.mana);
@@ -590,6 +594,7 @@ Character character_of(const formats::SavedGame::Member& member, const ItemTable
         }
     }
     character.points = member.skill_points;
+    character.relic_awards = std::clamp(member.relic_awards, 0, max_number);
     character.attribute_points = member.attribute_points;
     character.hit_points = member.hit_points;
     character.mana = member.mana;

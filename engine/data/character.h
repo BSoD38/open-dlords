@@ -148,6 +148,8 @@ struct Character {
     std::int32_t bank = 0;
     // To spend: on anything in the Collector's Edition, on skills in the Steam release.
     std::int32_t points = 0;
+    // The awards for the relics of segment 12 that the player has had, with those that gave nothing.
+    std::int32_t relic_awards = 0;
     // Only the Steam release has these and mana.
     std::int32_t attribute_points = 0;
     std::int32_t hit_points = 0;

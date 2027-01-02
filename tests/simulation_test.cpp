@@ -1217,6 +1217,81 @@ TEST_CASE("the horn calls one creature in two segments, once and while a flag is
     }
 }
 
+TEST_CASE("flag 11 of segment 12 gives the player the award of a relic, which is worth more each time and nothing "
+          "from the fifth on") {
+    using Sound = simulation::Simulation::SoundStart;
+    using Effect = simulation::Simulation::EffectLaunch;
+    constexpr std::int32_t shrine = 12;
+    constexpr std::int32_t award_due = 11;
+    const auto character_rules = test_character_rules();
+    const data::ItemTable items;
+    struct Place {
+        std::int32_t segment;
+        bool steam;
+    };
+    for (const auto& at : {Place{shrine, false}, Place{shrine, true}, Place{segment, false}}) {
+        CAPTURE(at.segment);
+        CAPTURE(at.steam);
+        World world;
+        world.events.emplace(at.segment, world.tables, world.scripts, world.flags);
+        world.simulation.emplace(world.bsp, world.waypoints, level::MovingDoors{}, this_level, world.flags,
+                                 &*world.events);
+        auto& simulation = *world.simulation;
+        simulation.set_combat_rules(rules::CombatRules(at.steam), items);
+        simulation.set_growth_rules(rules::Growth(at.steam, character_rules));
+        simulation.set_player({30, creature_at(-2000, 0, 0).position, 512.0F, world.actions});
+        auto& player = *simulation.player();
+        const auto animations = lasting_second({0, 1, 9, 11});
+        player.start(animations, world.now);
+        data::Character character;
+        character.hit_points = 10;
+        character.attributes = {10, 11, 12, 13, 14, 15};
+        player.character = &character;
+        if (at.segment != shrine) {
+            world.flags.set(shrine, award_due, 1);
+            world.flags.set(at.segment, award_due, 1);
+            world.live(frame);
+            CHECK(world.flags.get(shrine, award_due) == 1);
+            CHECK(world.flags.get(at.segment, award_due) == 1);
+            CHECK(character.relic_awards == 0);
+            continue;
+        }
+
+        std::int32_t paid = 0;
+        for (int number = 1; number <= 6; ++number) {
+            CAPTURE(number);
+            const bool gives = number <= 4;
+            world.flags.set(shrine, award_due, 1);
+            simulation.take_sounds();
+            world.live(frame);
+            CHECK(world.flags.get(shrine, award_due) == 0);
+            CHECK(character.relic_awards == number);
+            paid += gives ? 25000 * number : 0;
+            CHECK((at.steam ? character.bank : character.points) == paid);
+            CHECK((at.steam ? character.points : character.bank) == 0);
+            CHECK(character.experience == 0);
+            CHECK(character.attributes[data::Strength] == 10 + 3 * std::min(number, 4));
+            CHECK(character.attributes[data::Honor] == 15 + 3 * std::min(number, 4));
+            const auto feet = player.movement.drawn_feet();
+            const auto heard = simulation.take_sounds();
+            const auto cue = std::ranges::find(heard, gives ? 34 : 38, &Sound::number);
+            REQUIRE(cue != heard.end());
+            CHECK(std::ranges::count(heard, gives ? 38 : 34, &Sound::number) == 0);
+            CHECK(cue->from == feet);
+            CHECK(!cue->creature);
+            world.live(frame);
+            const auto launched = simulation.effect_launches();
+            const auto shown = std::ranges::find(launched, gives ? 96 : 125, &Effect::kind);
+            REQUIRE(shown != launched.end());
+            CHECK(std::ranges::count(launched, gives ? 125 : 96, &Effect::kind) == 0);
+            const auto chest = feet + Vec3{0, 0.75F * player.movement.body().height, 0};
+            CHECK(shown->from == chest);
+            CHECK(shown->to == chest);
+            CHECK(shown->creature == level::player_number);
+        }
+    }
+}
+
 TEST_CASE("a creature that nothing hurts throws sparks from the player's hits, and one that cannot be hit throws "
           "none") {
     constexpr std::uint8_t cannot_be_hurt = 0x45;

@@ -383,6 +383,58 @@ the player has been in, [what became of it](../formats/saved-games.md#the-state-
 and overrides the tables: the areas, switches and triggers are as the player left them. The state flags of every segment
 stay as they were.
 
+## The relics of Talendor
+
+Segment 12 is the shrine of Talendor. It has five pedestals, one for each of the five relics of the story. A relic that
+a player puts on its pedestal stays there, and every player of the game gets an award for it. The pedestals work by the
+tables of the segment. The award is a rule in the code of the game, and no table has it.
+
+**Placing a relic.** The pedestals are the props 4 to 8 of the level. Each has a [switch](#switches) with a key item and
+a state flag:
+
+| Prop | Key item | State flag |
+|---|---|---|
+| 4 | 115, [Galdryn's Horn](inventory.md#galdryns-horn) | 3 |
+| 5 | 215, a rod | 4 |
+| 6 | 305, a shield | 5 |
+| 7 | 277, robes | 6 |
+| 8 | 309, a ring | 7 |
+
+The five switches have the flags `0x02` and `0x08`, and are marked `once`. A player who uses a pedestal with its relic
+in the pack loses the relic. The relic shows on the pedestal, the state flag is set, and the pedestal is disabled. Flag
+13 turns the five switches off (triggers 18 to 22), and the relics go from the pedestals.
+
+**Asking for the award.** [Script 9](npc-scripts.md) runs the NPC that speaks in the shrine. For each of the flags 3 to 7
+that is set, the script moves its NPC over that pedestal once, and sets flag 11 of the segment.
+
+**The award.** In each update of the scene logic, before the areas are scanned, the game looks at flag 11 in segment 12
+(`0045d1e0` and `004ece90`, Steam `0046c410` and `004fe1c0`). When the flag is set, the game clears it and gives an
+award to every player character that is in the game, alive or dead. The two versions differ only in where the points
+go.
+
+Each player character counts its own awards, and [a saved game keeps the count](../formats/saved-games.md#the-character-sheet)
+with the character. What an award gives goes by that count and not by the relic:
+
+| Award | Gives | Effect | Cue |
+|---|---|---|---|
+| The first to the fourth | 25,000 points × the count, and 3 on each of the six attributes | Kind 96 | 34 |
+| The fifth and any later one | Nothing | Kind 125 | 38 |
+
+So the four awards give 25,000, 50,000, 75,000 and 100,000 points, whatever the order of the relics. A character that
+joins later starts with the first award.
+
+- **The points** do not count towards [the level](character-growth.md) in either version. In the Collector's Edition
+  they are points to spend. In Steam they go to the bank, which buys skill points.
+- **The attributes** go up in both of their numbers, the one in use and the one without gear. Steam then works the sheet
+  out again (`004c4860`). The Collector's Edition does not (`004aa5f0`). *Inferred:* there the most hit points stay
+  as they were until the sheet is worked out next, as when the character page opens (`004ec760`).
+- **The effect** is [put at the body](effects/launching.md#hits-and-what-they-do) of the player character, three quarters
+  up, and stays with it (`0041b340`). The sound is at the position of the player character, in
+  [category 4](audio.md#categories).
+- The rule shows no text. The lines about the award are those of script 9.
+- In a network game the host runs the rule, and sends each award to the machine of its player as message `0xE5`
+  (`004aa6a0`, Steam `004c4950`).
+
 ## What this engine does
 
 `odl::simulation::SceneEvents` runs the logic of one segment, on whichever of its levels the player is: the areas, the
@@ -469,6 +521,13 @@ stays jammed and has gone off as often as before when the player comes back or a
 The keys of [the switches](#switches) follow the rules above, for the player character. A switch that lacks its key
 stays as it is. `SceneEvents::take_notices` tells the player that a key is asked for, used or given back, as the game
 does. A key that a switch holds is one of `odl::simulation::GroundItems` that nobody can pick up.
+
+The pedestals of [the relics of Talendor](#the-relics-of-talendor) are such switches. `Simulation::give_relic_award`
+(`engine/simulation/relic_awards.cpp`) answers flag 11, and `rules::Growth::give_relic_award` gives the award to the
+player character. The award goes by the version that is played, as
+[the growth of a character](rulesets.md#what-the-settings-do-not-change) does. `data::Character::relic_awards` is the
+count of the awards. It is in [a saved game](../formats/engine-saves.md#the-character-of-a-player), and a saved game of
+the original gives its count. The most hit points follow the attributes at once, in the Collector's Edition too.
 
 Events that call each other in a circle end after 4,096 instructions. No file has such events.
 

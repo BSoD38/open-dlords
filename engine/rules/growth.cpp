@@ -46,6 +46,21 @@ std::int32_t Growth::earn(data::Character& character, std::int32_t worth) const 
     return paid;
 }
 
+bool Growth::give_relic_award(data::Character& character) const {
+    constexpr std::int32_t last_that_gives = 4;
+    constexpr std::int32_t points_per_award = 25000;
+    constexpr int attribute_gain = 3;
+    const auto number = ++character.relic_awards;
+    if (number > last_that_gives) {
+        return false;
+    }
+    (steam_version_ ? character.bank : character.points) += number * points_per_award;
+    for (auto& attribute : character.attributes) {
+        attribute = static_cast<std::int16_t>(attribute + attribute_gain);
+    }
+    return true;
+}
+
 int Growth::level_up(data::Character& character) const {
     if (is_dead(character)) {
         return 0;

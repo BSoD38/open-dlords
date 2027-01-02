@@ -110,6 +110,7 @@ the numbers come from.
 | `skill_experience` | For each skill that has any, the experience that the character has towards its next level. None in a file without the key |
 | `level`, `experience` | |
 | `points` | Points to spend: on anything in the Collector's Edition, on skills in Steam |
+| `relic_awards` | The [awards of Talendor](../systems/scene-logic.md#the-relics-of-talendor) that the character has had. 0 in a file without the key |
 | `attribute_points`, `mana` | Used by Steam, 0 in the Collector's Edition |
 | `mana_clock` | The seconds that count towards [the next point of mana](../systems/spells.md#learning-mana-and-cooldowns). 0 in a file without the key |
 | `bank` | Used by Steam: experience that has not bought a skill point yet. 0 in a file without the key |

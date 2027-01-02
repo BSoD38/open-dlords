@@ -330,6 +330,17 @@ TEST_CASE("a saved game keeps what the scripts of NPCs remember for the world, a
     CHECK(Save::from_original(game, two_levels(), {}).script_state == kept);
 }
 
+TEST_CASE("a saved game keeps how many relic awards a character has had, and takes it from one of the original") {
+    auto save = some_save();
+    CHECK(count_of(save.serialize(), "\"relic_awards\"") == 0);
+    save.players.front().character->relic_awards = 3;
+    CHECK(parsed(save.serialize()) == save);
+
+    auto game = original(0, {500000, 0, 600000});
+    game.members[1].relic_awards = 2;
+    CHECK(Save::from_original(game, two_levels(), {}).players[0].character->relic_awards == 2);
+}
+
 TEST_CASE("a saved game from before there were characters has players without one") {
     const auto save = parsed(R"({"version": 1, "release": "collectors", "segment": 0, "level": 0, "hour": 9.5,
         "players": [{"position": {"x": 1.0, "y": 2.0, "z": 3.0}, "heading": 512.0}], "flags": []})");
