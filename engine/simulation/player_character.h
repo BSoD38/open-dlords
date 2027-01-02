@@ -135,7 +135,15 @@ public:
     const Casting& casting() const { return casting_; }
     // Whether it has attacked or cast at somebody, or somebody at it, a moment ago. Other damage does not count.
     bool in_combat() const { return combat_timer_ > 0.0F; }
-    void enter_combat() { combat_timer_ = combat_timeout; }
+    void enter_combat() {
+        combat_timer_ = combat_timeout;
+        long_combat_timer_ = long_combat_timeout;
+    }
+    // Whether `incombat` of an NPC's script has it in combat: as `in_combat`, but for 20 s by the rules of the
+    // Collector's Edition (the timer at `0315e5a0`). The Steam version has 5 s (`03412360`).
+    bool is_in_combat_for_script(bool is_steam_version) const {
+        return (is_steam_version ? combat_timer_ : long_combat_timer_) > 0.0F;
+    }
     // Whether it has lost hit points a moment ago, by anything but poison.
     bool recently_damaged() const { return recent_damage_timer_ > 0.0F; }
     // Whether damage has hurt or killed it since the last call, or an attack that did none has staggered it. Poison
@@ -175,6 +183,7 @@ public:
 
 private:
     static constexpr float combat_timeout = 5.0F;
+    static constexpr float long_combat_timeout = 20.0F;
 
     // None for a player without a character.
     const data::StatusEffects& status_effects() const;
@@ -234,6 +243,7 @@ private:
     float combo_timer_ = 0;
     float busy_timer_ = 0;
     float combat_timer_ = 0;
+    float long_combat_timer_ = 0;
     float recent_damage_timer_ = 0;
     bool is_in_pain_ = false;
     Casting casting_;

@@ -507,9 +507,10 @@ void ActingCreature::follow_script(float seconds, const Surroundings& around, co
         return !sent_away && (sent_to ? walk_.distance_to(*sent_to) : walk_.left_to_go()) <= range;
     };
     const auto& player = around.player();
-    const auto player_in_script = player ? std::optional(NpcScript::Player{player_seen_.distance, player_seen_.in_sight,
-                                                                           notices(player_seen_), player->character})
-                                         : std::nullopt;
+    const auto player_in_script =
+        player ? std::optional(NpcScript::Player{player_seen_.distance, player_seen_.in_sight, notices(player_seen_),
+                                                 player->character, player->in_combat})
+               : std::nullopt;
     const auto sees = [&](const Fellow& other) {
         return around.paths.sees(position(), body_height_, other.feet, other.height);
     };

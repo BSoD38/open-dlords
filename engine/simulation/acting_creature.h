@@ -45,6 +45,8 @@ struct Target {
     std::uint32_t number = level::player_number;
     // The radius in its record. That of `body` is smaller, and 0 for one that nothing collides with.
     float record_radius = 512.0F;
+    // For a player character: `PlayerCharacter::is_in_combat_for_script`.
+    bool in_combat = false;
 
     // The position at a creature's eye height, and the one halfway up the body.
     formats::Vec3 eyes() const { return {feet.x, feet.y + Walk::eye_height, feet.z}; }

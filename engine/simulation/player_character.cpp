@@ -508,6 +508,7 @@ void PlayerCharacter::update(float seconds, double now, const Steering& steering
     ready_timer_ -= seconds;
     busy_timer_ -= seconds;
     combat_timer_ -= seconds;
+    long_combat_timer_ -= seconds;
     recent_damage_timer_ -= seconds;
     casting_.update(seconds);
     if (swing_timer_ > 0.0F) {

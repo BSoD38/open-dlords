@@ -124,6 +124,7 @@ enum Function : std::uint8_t {
     Quest = 0x21,
     QuestOfParty = 0x22,
     NpcBit = 0x24,
+    InCombat = 0x28,
     IsAlly = 0x29,
     WayToFlee = 0x2A,
     WorldTimer = 0x2B,
@@ -1048,6 +1049,8 @@ std::int32_t NpcScript::call(const NpcOperand& function, const Situation& situat
                                     : of(argument(), [](const data::Character& who) { return who.gold; },
                                          [](const Fellow&) { return 0; });
     case IsAlly: return behaviour.ally ? 1 : 0;
+    // The argument -1 means the current player.
+    case InCombat: return situation.player && situation.player->in_combat && argument() <= 0 ? 1 : 0;
     case TargetRange:
         return target != nullptr && self != nullptr
                    ? static_cast<std::int32_t>(length(target->feet - self->feet) / range_unit)

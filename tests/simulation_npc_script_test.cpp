@@ -1168,6 +1168,22 @@ TEST_CASE("an NPC's script makes its NPC solid or passable, has it attack and ki
     CHECK(running.script.take_unknown_keywords().empty());
 }
 
+TEST_CASE("an NPC's script asks whether the player is in combat") {
+    constexpr std::uint8_t in_combat = 0x28;
+    for (const bool fights : {false, true}) {
+        CAPTURE(fights);
+        Running running(ScriptBuilder()
+                            .when(ScriptBuilder::call(in_combat, {-1}), 0, 1)
+                            .go_to(3)
+                            .then(SetMode, {-1})
+                            .then(End));
+        running.meet();
+        running.player->in_combat = fights;
+        CHECK(running.mode_after(0.0F) == (fights ? -1 : Behaviour::roaming));
+        CHECK(running.script.take_unknown_keywords().empty());
+    }
+}
+
 TEST_CASE("an NPC's script has it fade until it is unseen, and come back") {
     Running running(ScriptBuilder().then(Fade, {0}).then(Delay, {1000}).then(Fade, {1}));
     CHECK(!running.script.orders().unseen);
@@ -1641,7 +1657,7 @@ RELEASE_TEST_CASE("game data: the scripts of the NPCs use these instructions and
         // For each keyword, the number of scripts that use it.
         std::map<std::string, std::size_t> expected{
             {"actitem", 17},    {"checkclass", 13}, 
-            {"incombat", 17},  {"inventory", 17},
+            {"inventory", 17},
             {"qclass", 13},    {"questclass", 13}, {"setclass", 13},
             {"setdir", 3},      {"tradepc", 17},
         };

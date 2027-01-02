@@ -362,6 +362,7 @@ void Simulation::update(float seconds, double now, const std::optional<Target>& 
         auto alive = player_ && !player_->dead() ? std::optional(player_->to_target()) : std::nullopt;
         if (alive) {
             alive->talks = is_in_conversation();
+            alive->in_combat = player_->is_in_combat_for_script(combat_rules_ && combat_rules_->is_steam_version());
         }
         is_in_conversation_ = std::ranges::any_of(actors_, [](const Actor& actor) {
             const auto* script = actor.life.script();

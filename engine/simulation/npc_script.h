@@ -104,6 +104,8 @@ public:
         bool noticed = false;
         // The player's character sheet. Without it the player has nothing, and nothing about them is stored.
         data::Character* character = nullptr;
+        // See `PlayerCharacter::is_in_combat_for_script`.
+        bool in_combat = false;
     };
 
     struct Situation {

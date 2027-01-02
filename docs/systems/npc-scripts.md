@@ -341,7 +341,7 @@ Three things that scripts ask for lead nowhere in the Collector's Edition:
 | `targetrange`, `pcrange` | Distance to the target, or to the current player character; 1000 when there is none |
 | `atdest(range)` | 1 when the NPC is within `range` world units of its destination, as seen from above |
 | `pclink(who)` | 1 when that player character is linked to the NPC and able to act; −1 asks about anyone |
-| `incombat(who)` | 1 when that player character is in combat |
+| `incombat(who)` | 1 while that player character is [in combat](#differences-between-the-versions): for a time after an attack, a missile or a spell between the player and a creature. −1 asks about the current player. The 17 scripts that use it all ask `incombat(-1)`, and look for a target of their own while it is 1 |
 | `isally` | 1 when the NPC is allied with a player |
 | `pcinbsp(n)` | 1 when a player character is inside level `n`: within the level's footprint, with the levels of the segment counted from 1 (`00417580`, Steam `0041d2f0`). Script 49 keeps its creature idle with it until a player enters the creature's level |
 | `fleenav(who)` | A navigation point leading away from that NPC, or −1 |
@@ -392,6 +392,11 @@ These rules differ, and a reimplementation has to switch them with the rule set:
 | `pclevel` | Standing with this NPC; no 1.5C script uses it | Character level. Twelve Steam scripts use it to require level 10 or 20 before a class quest |
 | `checkclass` | Free slot, attribute minimums and skill requirements | Free slot only; the level test above takes the place of the other requirements |
 | `setclass` with class 1–4 | Sets the class | Also gives item 952 (Charge), 953 (Flash), 954 (Divine Aura) or 955 (Sneak), which exist only in the Steam item list |
+| `incombat` | 1 for 20 seconds after the player and a creature have fought (the timer at `0315e5a0`) | 1 for 5 seconds (`03412360`) |
+
+Both versions start that timer in the same three places, for the player of the pair: when a strike meets somebody
+(`00426d60`, Steam `0042b0d0`), when a missile does (`00428ba0`, Steam `0042d9b0`), and when a spell is cast at somebody
+(`00422e30`, Steam `00433a50`).
 
 Smaller differences:
 
@@ -461,6 +466,8 @@ player without a `Character` has none of these, and nothing is kept of them.
 - `collide` makes the NPC solid or passable, and a saved game keeps which.
 - `suicide` kills the NPC, as in the game. `fightfoe` has the NPC of script 102 [show the effect of the
   Rod](combat/immunities.md#what-this-engine-does) at once.
+- `incombat` goes by the version in play: 20 seconds after the player has last fought in the Collector's Edition, 5
+  seconds in the Steam version.
 - `teleport` puts the NPC elsewhere in the level, and `playefx` shows the effect on it. Bosses move from place to place
   that way, and the [chessmen](event-instructions.md#the-chessmen) come to their board. No NPC goes to another level of
   the segment yet.
@@ -528,7 +535,7 @@ The interpreter skips an instruction that it does not know, and a function that 
 program says so on the standard error output, once for each script and keyword:
 
 ```
-open-dlords: script 26 uses incombat, which the engine does not do yet
+open-dlords: script 14 uses tradepc, which the engine does not do yet
 ```
 
 These are left, each with the number of scripts that use it:
@@ -536,7 +543,7 @@ These are left, each with the number of scripts that use it:
 | | Instructions | Functions |
 |---|---|---|
 | The player's classes | `setclass` (13), `questclass` (13) | `qclass` (13), `checkclass` (13), `pclevel` (12, Steam only) |
-| The NPC itself | `setdir` (3) | `incombat` (17) |
+| The NPC itself | `setdir` (3) |  |
 | Trade | `tradepc` (17) | `actitem` (17), `inventory` (17) |
 
 A test runs every instruction of every script of both versions and holds this list
