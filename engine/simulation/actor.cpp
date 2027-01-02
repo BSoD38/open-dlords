@@ -217,6 +217,10 @@ void Actor::take_magic_weapon(const data::ItemRecord& weapon) {
         return;
     }
     magic_weapon_ = weapon.charge_type;
+    // It never attacks by itself: only `fightfoe` of its script has it shoot.
+    if (kind_.chances.strike <= 0) {
+        return;
+    }
     const float takes =
         weapon.ammunition_kind != 0 ? static_cast<float>(weapon.use_time_ms) / 1000.0F : default_use_seconds;
     const float min_range =

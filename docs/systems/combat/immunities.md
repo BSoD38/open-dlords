@@ -89,10 +89,11 @@ longer stops fighting, and he dies like any monster. He has 1,500 hit points and
 Shaduroth is monster 611 and NPC 103. None of the rules above is about him: the player's own attacks kill him.
 
 His script keeps him safe with bit 2 and `vulnerable(1)` while he and Volgar (monster 610, NPC 102) talk in the last
-scene. Near the end Volgar attacks him for two seconds with the Rod of Divinity, which [shows an
-effect](../effects/launching.md#weapons-and-items) and does nothing. Shaduroth casts spell 128 at Volgar, and Volgar
-drops items 115, 277 and 309 and dies by his own script. Then the script of Shaduroth clears bit 2 and `vulnerable`, and
-he attacks the player. Galdryn, NPC 104, fights him too once the horn has freed Galdryn.
+scene. Volgar has the Rod of Divinity in his hand, which his script puts there as it starts. Near the end that script
+has him attack Shaduroth at once (`fightfoe`): the Rod [shows an effect](../effects/launching.md#weapons-and-items) and
+does nothing, and the script goes on two seconds later. Shaduroth casts spell 128 at Volgar, and Volgar drops items 115,
+277 and 309 and dies by his own script (`suicide`), which lets the Rod fall. Then the script of Shaduroth clears bit 2
+and `vulnerable`, and he attacks the player. Galdryn, NPC 104, fights him too once the horn has freed Galdryn.
 
 **In the Collector's Edition** a strike or a missile takes less off Shaduroth: half of the damage, plus random below
 that half (`00426d60`, `00428ba0`). Steam has no such rule.
@@ -104,10 +105,15 @@ strike and every missile that reaches a creature, from the player or from anothe
 `odl::rules::CombatRules::empower` makes a strike that of the one item. The rule of monster 611 is in the attack of the
 Collector's Edition. The healing is [`setpcdata`](../npc-scripts.md#what-this-engine-does) in the script interpreter.
 
+Volgar of the last scene has the Rod in his hand by `equipitem`. When `fightfoe` has him attack,
+`odl::simulation::Simulation::magic_shot_of` makes the shot of the Rod the effect of kind 21 on Shaduroth, which hurts
+nobody. `suicide` kills him, and the Rod falls as what any dead creature held does.
+
 Not as in the game:
 
 - A weapon that is made against the type of its target gets nothing for it. Only the two items above do.
-- The effect that the Rod shows in Volgar's hand is not launched. The last scene was not tried in play.
+- The last scene was not tried in play from its beginning to its end. Tests hold its parts: the Rod in Volgar's hand,
+  its effect on Shaduroth, and a death by `suicide` that lets fall what the script has put on.
 
 ## Where it is in the code of the games
 

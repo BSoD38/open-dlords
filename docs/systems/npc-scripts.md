@@ -278,7 +278,7 @@ conversation, and is expected for messages and trade.
 | `ignore(n)` | A non-zero value makes the NPC ignore others and drops its target, so that it [notices](creature-behaviour.md#noticing) nobody |
 | `passive` | Forgets who provoked it and drops its target |
 | `attack` | The NPC turns hostile to the current player character |
-| `fightfoe` | Picks a foe and engages |
+| `fightfoe` | Takes the current player character for its target when the NPC has none, and attacks the target at once, by the routine that every attack of a creature starts with (`0042cbb0`, Steam `004389d0`). Only script 102 uses it, for [the Rod of Divinity](combat/immunities.md#shaduroth) |
 | `findtarget(a)(range)` | Picks a target. `a` 0 prefers the current player, then the nearest one. A positive `a` picks the nearest creature of that kind, −1 the nearest foe and −2 whoever attacked the NPC. For 0 and for a kind (`004c9100`), the candidates are all that are within the range, alive and well, seen or not. If the NPC's current target is among them, the NPC keeps it. When nobody matches, the NPC keeps the target that it had, in or out of the range. The nearest foe (`00494f20`) is a creature that the NPC sees, that is no ally of a player character, and that either has no script or is provoked. It is picked by distance, level and facing. Looking for a foe drops a player character as the target. Values below −2 take a different path, which has not been read |
 | `castspell(spell)` | Casts at the current target. The spell comes from the creature's pool, like any spell of that creature (`004caed0`) |
 | `pcally(n)` | A positive `n` makes the NPC an ally of the current player character, and 0 makes it nobody's ally. A negative `n` makes the NPC [stay with](creature-behaviour.md#staying-with-another-creature) the first living creature of kind `−n` (not the nearest one) and makes it nobody's ally (`004caed0`) |
@@ -459,7 +459,8 @@ player without a `Character` has none of these, and nothing is kept of them.
   can put on are loaded when the NPC is, so that nothing is loaded in play. A [saved game](../formats/engine-saves.md)
   has what the script has put on.
 - `collide` makes the NPC solid or passable, and a saved game keeps which.
-- `suicide` kills the NPC, as in the game.
+- `suicide` kills the NPC, as in the game. `fightfoe` has the NPC of script 102 [show the effect of the
+  Rod](combat/immunities.md#what-this-engine-does) at once.
 - `teleport` puts the NPC elsewhere in the level, and `playefx` shows the effect on it. Bosses move from place to place
   that way, and the [chessmen](event-instructions.md#the-chessmen) come to their board. No NPC goes to another level of
   the segment yet.
@@ -516,6 +517,8 @@ kept with [what became of its segment](../formats/engine-saves.md#what-became-of
 - Item 936 does not change the face of its bearer, so the NPC of script 50 looks the same after it.
 - A shield that a script puts on never wears. A weapon that shoots magic stays what the NPC shoots with after the
   script has taken it off.
+- `fightfoe` attacks at once only with a weapon that shoots magic. An NPC with another weapon attacks when it is its
+  turn to, as after `findtarget`.
 
 No script of the game shows any of these but the face.
 

@@ -1142,7 +1142,7 @@ TEST_CASE("an NPC's script puts an item on its NPC once, and takes it off again"
     CHECK(running.script.take_unknown_keywords().empty());
 }
 
-TEST_CASE("an NPC's script makes its NPC solid or passable, and kills it") {
+TEST_CASE("an NPC's script makes its NPC solid or passable, has it attack and kills it") {
     constexpr std::uint8_t is_safe = 0x45;
     constexpr std::uint8_t collides = 0x78;
     constexpr std::uint8_t dies = 0x34;
@@ -1151,12 +1151,17 @@ TEST_CASE("an NPC's script makes its NPC solid or passable, and kills it") {
                         .then(collides, {0})
                         .then(Delay, {1000})
                         .then(collides, {1})
+                        .then(FightFoe)
                         .then(dies));
     CHECK(!running.script.orders().collides);
     CHECK(running.after(0.0F).collides == false);
+    CHECK(!running.script.take_attack());
     CHECK(!running.script.take_suicide());
     CHECK(running.script.orders().cannot_be_hurt);
+    running.meet();
     CHECK(running.after(1.1F).collides == true);
+    CHECK(running.script.take_attack());
+    CHECK(!running.script.take_attack());
     CHECK(running.script.take_suicide());
     CHECK(!running.script.take_suicide());
     CHECK(!running.script.orders().cannot_be_hurt);

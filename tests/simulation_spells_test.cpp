@@ -627,6 +627,67 @@ TEST_CASE("a magic weapon shoots its spell in the hand of the player and of a cr
     CHECK(other.happens_within(3.0F, [&] { return other.character.hit_points < 100000; }));
 }
 
+TEST_CASE("item 215 in the hand of the NPC of script 102 shows effect 21 on the NPC of script 103 once its script has "
+          "it attack, hurts nobody, and is only heard without that NPC") {
+    constexpr std::uint16_t rod = 215;
+    constexpr std::uint8_t delays = 0x21;
+    constexpr std::uint8_t equips = 0x6A;
+    constexpr std::uint8_t fights_foe = 0x2B;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        const auto add_bearer = [&](Battle& battle) {
+            battle.items.items.resize(rod);
+            auto& shoots = battle.items.items[rod - 1U];
+            shoots.category = ItemRecord::Weapon;
+            shoots.kind = 3;
+            shoots.charge_type = 6;
+            return ScriptBuilder().then(equips, {rod, 1}).then(delays, {1000}).then(fights_foe);
+        };
+        const auto add = [&](Battle& battle, std::uint32_t number, std::int32_t script_number,
+                             const ScriptBuilder& script, const Vec3& feet) {
+            level::Creature creature;
+            creature.kind = monster;
+            creature.position = feet;
+            creature.number = number;
+            formats::MonsterRecord kind;
+            kind.hit_points = {0, 0, 1000};
+            REQUIRE(battle.simulation->add_creature(
+                creature, kind, simulation::NpcScript(script.code, 0, script_number), battle.actions));
+        };
+        Battle battle(steam);
+        add(battle, first, 102, add_bearer(battle), start + ahead);
+        add(battle, second, 103, ScriptBuilder().then(delays, {60000}), start + ahead + Vec3{3000.0F, 0.0F, 0.0F});
+        battle.live(0.5F);
+        const auto whole = battle.hit_points_of(second);
+        CHECK(battle.actor(first).creature.weapon == rod);
+        CHECK(battle.actor(first).magic_weapon() == 6);
+        std::optional<simulation::Simulation::EffectLaunch> shown;
+        const auto is_shown = [&] {
+            for (const auto& launch : battle.simulation->effect_launches()) {
+                if (launch.kind == 21) {
+                    shown = launch;
+                }
+            }
+            return shown.has_value();
+        };
+        CHECK(!battle.happens_within(1.0F, is_shown));
+        REQUIRE(battle.happens_within(1.0F, is_shown));
+        CHECK(shown->creature == second);
+        CHECK(shown->source == first);
+        CHECK(battle.heard({41}).size() == 1);
+        CHECK(battle.target_of(first) == second);
+        battle.live(2.0F);
+        CHECK(battle.hit_points_of(second) == whole);
+        CHECK(battle.character.hit_points == 100000);
+
+        Battle alone(steam);
+        add(alone, first, 102, add_bearer(alone), start + ahead);
+        alone.live(2.5F);
+        CHECK(alone.heard({4, 41}).size() == 1);
+        CHECK(alone.simulation->spell_flights().empty());
+    }
+}
+
 TEST_CASE("a magic weapon of the Steam version shoots at the target only, and that of the Collector's Edition at the foe "
           "ahead") {
     for (const bool steam : {false, true}) {

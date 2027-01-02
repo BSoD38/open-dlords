@@ -249,8 +249,9 @@ The missile starts at the weapon and is aimed as the missile of a spell is. A sh
 
 The same routine has one case of its own (`0042c121`, Steam `00437a40`). Item 215 in the hand of the creature with NPC
 number 102 launches kind 21, without a spell, 0.7 s later and with sound 41. The missile flies at the last creature of
-the level that has NPC number 103. With no such creature the routine only queues a sound, whose number was not read.
-[The last scene](../combat/immunities.md#shaduroth) is where this happens.
+the level that has NPC number 103, which becomes the target of the bearer. With no such creature the routine only
+queues sound 4 for 0.7 s later. [The last scene](../combat/immunities.md#shaduroth) is where this happens, when the
+script of NPC 102 has him attack with [`fightfoe`](../npc-scripts.md#the-npc-itself).
 
 **An item that is invoked** casts its spell through the routine above (`00424070`). An item with 1 for [its
 invoking](../../formats/tables/item-table.md) is special, and only [the horn](../inventory.md#galdryns-horn) is one:

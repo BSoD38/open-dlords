@@ -795,10 +795,12 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
             behaviour.target.reset();
         }
         break;
+    // 1.5C `004caed0`, Steam `004e8950`: it attacks at once.
     case FightFoe:
         if (!behaviour.target) {
             behaviour.has_target = situation.player.has_value();
         }
+        attacks_ = behaviour.has_target || behaviour.target;
         break;
     case CastSpell:
         if (behaviour.has_target || behaviour.target) {

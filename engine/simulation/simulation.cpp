@@ -638,6 +638,12 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
             if (items_ != nullptr) {
                 actor.wear(script->orders().equipped, *items_);
             }
+            // shortcut: `fightfoe` has it attack at once (1.5C `0042cbb0`) only with a weapon that shoots magic, as
+            // script 102, the only one with `fightfoe`, does; have it strike too once a script fights hand to hand.
+            if (const auto shot = script->take_attack() ? magic_shot_of(actor) : std::nullopt) {
+                actor.casts_on.reset();
+                actor.life.cast(*shot);
+            }
             if (script->take_suicide()) {
                 actor.kill();
             }
@@ -798,14 +804,12 @@ void Simulation::clear_target_after_kill(Combatant by, const Actor& struck) {
 
 void Simulation::fire_missile(std::size_t shooter, const std::optional<Target>& target) {
     auto& actor = actors_[shooter];
-    if (const auto cast =
-            rules::weapon_cast(actor.magic_weapon(), {.steam_version = combat_rules_->is_steam_version(),
-                                                      .body_type = actor.creature.body_type})) {
+    if (const auto cast = magic_shot_of(actor)) {
         actor.casts_on.reset();
         actor.life.casting().begin(*cast);
         return;
     }
-    if (!target) {
+    if (!target || actor.magic_weapon() != 0) {
         return;
     }
     Missile missile;
@@ -813,6 +817,31 @@ void Simulation::fire_missile(std::size_t shooter, const std::optional<Target>& 
     missile.ground_item.item = actor.missile();
     launch(std::move(missile), actor.missile() == actor.creature.ranged_weapon, side_of(actor).chest(),
            target->feet + Vec3{0.0F, 0.75F * target->body.height, 0.0F}, actor.level() + 2);
+}
+
+// 1.5C `0042bd10`, Steam `00437a40`.
+std::optional<rules::Cast> Simulation::magic_shot_of(Actor& actor) {
+    constexpr std::int32_t rod_bearer = 102;
+    constexpr std::int32_t rod_target = 103;
+    constexpr std::uint16_t rod = 215;
+    auto cast = rules::weapon_cast(
+        actor.magic_weapon(),
+        {.steam_version = combat_rules_->is_steam_version(), .body_type = actor.creature.body_type});
+    const auto* script = actor.life.script();
+    if (!cast || script == nullptr || script->number() != rod_bearer || actor.creature.weapon != rod) {
+        return cast;
+    }
+    // `0042c121`: the Rod in the hand of this NPC shows its effect on the last creature of the other NPC.
+    const auto struck = std::find_if(actors_.rbegin(), actors_.rend(), [](const Actor& other) {
+        return other.life.script() != nullptr && other.life.script()->number() == rod_target;
+    });
+    if (struck == actors_.rend()) {
+        cast->launches = {{.after = 0.7F, .sound = 4}};
+        return cast;
+    }
+    actor.life.set_target(struck->creature.number);
+    cast->launches = {{.effect = 21, .after = 0.7F, .sound = 41}};
+    return cast;
 }
 
 // 1.5C `0042cbb0`, Steam `004389d0`. One that cannot shoot with a magic weapon strikes with it.

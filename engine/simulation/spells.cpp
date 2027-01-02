@@ -330,7 +330,7 @@ void Simulation::launch_spell(Combatant by, const rules::Launch& launch) {
     using At = rules::Launch::At;
     const auto caster = side(by);
     start_sound(launch.sound, caster.chest());
-    if (launch.spell == 0) {
+    if (launch.spell == 0 && launch.effect == 0) {
         return;
     }
     const auto friendly = by.actor != nullptr ? find_combatant(by.actor->casts_on) : std::nullopt;

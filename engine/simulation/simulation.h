@@ -575,6 +575,8 @@ private:
     void clear_target_after_kill(Combatant by, const Actor& struck);
     // The missile of a creature leaves its hand, towards `target` (1.5C `0044ae80`, Steam `0045d0a0`).
     void fire_missile(std::size_t shooter, const std::optional<Target>& target);
+    // The cast of a shot of its magic weapon. Nothing without such a weapon.
+    std::optional<rules::Cast> magic_shot_of(Actor& actor);
     // The same for the player: at its target or the foe ahead, or without one where the player looks.
     void fire_player_missile();
     // A missile starts at `from`, aimed at `to`. Beyond 2,048 world units the aim strays, less for a higher
