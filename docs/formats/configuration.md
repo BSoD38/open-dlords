@@ -378,9 +378,9 @@ and `saves`. `odl::data::Settings` reads and writes it:
   - `goblin_mage_footsteps`: the goblin mage, [body type 155](tables/animation-sounds.md#what-is-in-it), makes footsteps.
   - `attacks_break_props`: every melee hit of the player that meets no creature breaks the crate or barrel in front, [if
     the weapon reaches it](../systems/prop-animation.md#with-the-fix).
-- `rules` says whose rules the player wants, `collectors` or `steam`, for each of the groups `movement`, `encounters`,
-  `locks`, `loot`, `conversation` and `music`. See [the rules of either version](../systems/rulesets.md). A group that is left out follows the
-  version in play. A group or a version that the engine does not have is an error.
+- `rules` says whose rules the player wants, `collectors` or `steam`, for each of the groups `movement`, `survival`,
+  `encounters`, `locks`, `loot`, `conversation` and `music`. See [the rules of either version](../systems/rulesets.md).
+  A group that is left out follows the version in play. A group or a version that the engine does not have is an error.
 - `ui` says which skins the player wants for the [parts of the UI](../systems/ui/README.md): `skin` for all of them,
   and under `parts` a skin for a single role.
   - A skin is `plain`, `collectors`, `steam` or `custom`. `custom` is for a part of this engine's own.

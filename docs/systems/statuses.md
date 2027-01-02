@@ -424,8 +424,8 @@ Some statuses and conditions change how a target is picked (`004957e0`, `00494f2
 
 ## What this engine does
 
-**Breath and drowning.** [Holding the breath and drowning](#under-water) works by the rules of each version
-(`Simulation::breathe`, `PlayerCharacter::breathe`).
+**Breath and drowning.** [Holding the breath and drowning](#under-water) works by the rules of the version that the
+player sets for [the group `survival`](rulesets.md) (`rules::CombatRules::max_breath`, `PlayerCharacter::breathe`).
 
 - A Steam game shows the spent breath [on the player frame](ui/player-frame.md#the-breath-meter-of-steam), as the game
   does, or in a plain line where the settings ask for another part for the vitals.
@@ -444,8 +444,8 @@ Not as in the game: items 9998 and 9999, which lengthen the breath, add nothing,
 for 5 seconds in Steam, as an attack does. The fix is off unless the player turns it on, and changes nothing in the
 Collector's Edition. Not as in the game: another level of the same segment empties the healing clock too.
 
-**Falls.** [What a fall costs a player](#falls) works by the rules of each version (`rules::CombatRules::fall_damage`,
-`PlayerCharacter::land_after`).
+**Falls.** [What a fall costs a player](#falls) works by the rules of the version that the player sets for [the group
+`survival`](rulesets.md) (`rules::CombatRules::fall_damage`, `PlayerCharacter::land_after`).
 
 **Difficulty.** [The strength of a creature](#difficulty-and-monster-strength) follows the option `monster_difficulty` of
 [`settings.json`](../formats/configuration.md#what-this-engine-does). `rules::CombatRules::strength_of_a_creature`

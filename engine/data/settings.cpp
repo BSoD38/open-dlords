@@ -85,8 +85,8 @@ const std::vector<DefaultKeys>& default_keys() {
 }
 
 constexpr std::array<std::string_view, game_version_count> version_names{"collectors", "steam"};
-constexpr std::array<std::string_view, rule_group_count> rule_group_names{"movement", "encounters", "locks", "loot",
-                                                                          "conversation", "music"};
+constexpr std::array<std::string_view, rule_group_count> rule_group_names{
+    "movement", "survival", "encounters", "locks", "loot", "conversation", "music"};
 constexpr std::array<std::string_view, 4> skin_names{"plain", "collectors", "steam", "custom"};
 constexpr std::array<std::string_view, ui_role_count> role_names{
     "vitals",        "notices",     "overhead_texts", "conversation", "loot",   "main_menu",

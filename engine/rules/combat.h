@@ -223,6 +223,9 @@ class CombatRules {
 public:
     explicit CombatRules(bool steam_version, int difficulty = 1);
     bool is_steam_version() const { return steam_version_; }
+    // Whether falls and breath go by the rules of Steam. Until this is called they go by the version of the
+    // constructor, whose skill numbers the character has in any case.
+    void survive_as_in(bool steam_version) { steam_survival_ = steam_version; }
     // What the difficulty multiplies a creature by before anything is drawn or added.
     float difficulty() const { return difficulty_; }
     Skills skills() const { return steam_version_ ? Skills{46, 25, 17, 43, 32} : Skills{1, 34, 11, 22, 18}; }
@@ -301,7 +304,7 @@ public:
     // The damage a player takes from landing `height` below the highest point of its fall, and how it staggers from it
     // (1.5C `0048f860`, Steam `004a6c20`).
     std::int32_t fall_damage(const data::Character& character, float height, std::minstd_rand& random) const;
-    Stagger stagger_of_a_fall() const { return {Stagger::Severity::Heavy, steam_version_ ? 1.4F : 1.5F}; }
+    Stagger stagger_of_a_fall() const { return {Stagger::Severity::Heavy, steam_survival_ ? 1.4F : 1.5F}; }
     Weapon weapon(const data::ItemRecord& item, const std::optional<data::ItemMake>& make = std::nullopt,
                   const std::optional<std::int32_t>& condition = std::nullopt) const;
     // A creature's hit points: `rolled` is from its record's dice.
@@ -383,6 +386,7 @@ private:
     float delay_after(double of_the_attack_ms, const formats::MonsterRecord& kind, float strength) const;
 
     bool steam_version_;
+    bool steam_survival_ = steam_version_;
     float difficulty_;
 };
 

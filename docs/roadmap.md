@@ -124,8 +124,9 @@ Each part of [the interface](systems/ui/README.md) can be shown in the look of e
 
 ## Phase 4: beyond the original
 
-- [ ] **Mix the versions freely.** Movement, random encounters, locks, loot and music can already follow
-      either version's rules ([details](systems/rulesets.md)). Combat, spells and levelling cannot yet
+- [ ] **Mix the versions freely.** Movement, falls and breath, random encounters, locks, loot, conversations and music
+      can already follow either version's rules ([details](systems/rulesets.md)). Combat, spells and levelling cannot
+      yet
 - [ ] **Fix the original's faults**, each with a setting. [The list](original-faults.md) says what is wrong and what is
       fixed so far
 - [ ] **See further on the overworld.** The viewer can already draw the ground and the water to any distance. Still to

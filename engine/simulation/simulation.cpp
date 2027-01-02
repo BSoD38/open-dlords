@@ -307,6 +307,9 @@ void Simulation::set_rulesets(const Rulesets& rulesets) {
     if (player_ && player_->movement.is_steam_version() != rulesets_.steam_movement) {
         player_->movement.move_as_in(rulesets_.steam_movement);
     }
+    if (combat_rules_) {
+        combat_rules_->survive_as_in(rulesets_.steam_survival);
+    }
     for (auto& actor : actors_) {
         actor.leave_loot_as_in(rulesets_.steam_loot);
     }

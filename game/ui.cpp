@@ -950,8 +950,8 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
     ImGui::SeparatorText("rules");
     const auto in_play = steam_version_ ? data::GameVersion::Steam : data::GameVersion::Collectors;
     constexpr std::array<const char*, data::rule_group_count> covered{
-        "speeds, jumps and rolls", "random encounters", "picking and bashing locks and traps", "what the dead leave",
-        "walking during one, and what ends it",
+        "speeds, jumps and rolls", "falls and breath", "random encounters", "picking and bashing locks and traps",
+        "what the dead leave", "walking during one, and what ends it",
         "tracks in play (Steam), or the theme of the menu alone (Collector's Edition)"};
     for (std::size_t i = 0; i < covered.size(); ++i) {
         choose_rules(static_cast<data::RuleGroup>(i), covered[i], edited.rules, in_play, has_both_versions_);

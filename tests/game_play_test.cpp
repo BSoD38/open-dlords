@@ -2151,12 +2151,14 @@ RELEASE_TEST_CASE("game data: a play goes by the rules of the version that the p
         const auto other = steam ? data::GameVersion::Collectors : data::GameVersion::Steam;
         const render::OffscreenTarget target(*graphics, {320, 180});
         Start start = quiet();
-        for (const auto group : {RuleGroup::Movement, RuleGroup::Encounters, RuleGroup::Locks, RuleGroup::Loot}) {
+        for (const auto group : {RuleGroup::Movement, RuleGroup::Survival, RuleGroup::Encounters, RuleGroup::Locks,
+                                 RuleGroup::Loot}) {
             start.rules[group] = other;
         }
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
         const auto moves_by_steam = [&] { return play->player().movement.is_steam_version(); };
         CHECK(moves_by_steam() != steam);
+        const auto breath_by_the_other = play->max_breath();
         // Without the folder of the Collector's Edition a game of Steam keeps its own encounters.
         CHECK(play->goes_by_steam(RuleGroup::Encounters));
 
@@ -2195,6 +2197,7 @@ RELEASE_TEST_CASE("game data: a play goes by the rules of the version that the p
         CHECK(moves_by_steam() == steam);
         CHECK(play->lock() != nullptr);
         play->set_rules({});
+        CHECK(play->max_breath() == breath_by_the_other + (steam ? 10 : -10));
         CHECK(play->lock() == nullptr);
         play->advance(frame, {});
         play->use_interaction_target();

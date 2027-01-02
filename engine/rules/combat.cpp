@@ -780,7 +780,7 @@ std::int32_t CombatRules::max_breath(const data::Character& character) const {
     constexpr int max_by_skill = 60;
     const int unskilled = attribute_in_use(character, data::Vitality) + 10;
     const int by_skill = 10 * skill_of(character, skills().athletics);
-    return unskilled + (steam_version_ ? by_skill + 10 : std::min(by_skill, max_by_skill));
+    return unskilled + (steam_survival_ ? by_skill + 10 : std::min(by_skill, max_by_skill));
 }
 
 std::int32_t CombatRules::drowning_damage(const data::Character& character, std::minstd_rand& random) const {
@@ -828,7 +828,7 @@ std::int32_t CombatRules::fall_damage(const data::Character& character, float he
     }
     const bool acrobat = has_heraldry(character, the_acrobat);
     const int by_skill = 512 * skill_of(character, skills().athletics);
-    if (steam_version_) {
+    if (steam_survival_) {
         const float safe = static_cast<float>((acrobat ? 4608 : 3072) + by_skill);
         const int over = truncated(height - safe);
         if (over < 1024) {

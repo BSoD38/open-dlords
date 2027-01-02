@@ -814,6 +814,15 @@ TEST_CASE(
     character.skills[18] = 9;
     CHECK(collectors.max_breath(character) == 110);
 
+    // By the rules of the other version the character keeps its own Athletics.
+    character.skills = {{18, 7}, {32, 8}};
+    odl::rules::CombatRules collectors_by_steam(false);
+    collectors_by_steam.survive_as_in(true);
+    CHECK(collectors_by_steam.max_breath(character) == 130);
+    odl::rules::CombatRules steam_by_collectors(true);
+    steam_by_collectors.survive_as_in(false);
+    CHECK(steam_by_collectors.max_breath(character) == 110);
+
     // Drowning damage: a tenth of the 100 hit points plus 1 to 10.
     std::minstd_rand random;
     std::set<int> amounts;
@@ -901,14 +910,14 @@ TEST_CASE("a deep fall hurts a player, less with its Athletics, and in the Steam
     character.hit_points = 100;
     std::minstd_rand random;
     // The least and the most damage of a fall.
-    const auto damage = [&](bool steam, float height) {
-        const odl::rules::CombatRules rules(steam);
+    const auto damage_by = [&](const odl::rules::CombatRules& rules, float height) {
         std::set<int> amounts;
         for (int i = 0; i < 4000; ++i) {
             amounts.insert(rules.fall_damage(character, height, random));
         }
         return std::pair{*amounts.begin(), *amounts.rbegin()};
     };
+    const auto damage = [&](bool steam, float height) { return damage_by(odl::rules::CombatRules(steam), height); };
     CHECK(damage(false, 4095.0F) == std::pair{0, 0});
     CHECK(damage(true, 4095.0F) == std::pair{0, 0});
     CHECK(damage(false, 4096.0F) == std::pair{1, 2});
@@ -920,6 +929,17 @@ TEST_CASE("a deep fall hurts a player, less with its Athletics, and in the Steam
     character.skills = {{athletics, 1}, {athletics_of_steam, 2}};
     CHECK(damage(false, 4096.0F) == std::pair{1, 1});
     CHECK(damage(true, 5119.0F) == std::pair{0, 0});
+    // By the rules of the other version the character keeps its own Athletics.
+    odl::rules::CombatRules collectors_by_steam(false);
+    collectors_by_steam.survive_as_in(true);
+    CHECK(damage_by(collectors_by_steam, 4607.0F) == std::pair{0, 0});
+    CHECK(damage_by(collectors_by_steam, 4.0F * 3584.0F) == std::pair{56, 100});
+    CHECK(collectors_by_steam.stagger_of_a_fall().seconds == 1.4F);
+    odl::rules::CombatRules steam_by_collectors(true);
+    steam_by_collectors.survive_as_in(false);
+    CHECK(damage_by(steam_by_collectors, 4607.0F) == std::pair{0, 0});
+    CHECK(damage_by(steam_by_collectors, 4608.0F) == std::pair{1, 1});
+    CHECK(steam_by_collectors.stagger_of_a_fall().seconds == 1.5F);
     character.heraldries = std::uint64_t{1} << odl::rules::the_acrobat;
     CHECK(damage(false, 5119.0F) == std::pair{0, 0});
     CHECK(damage(true, 6655.0F) == std::pair{0, 0});

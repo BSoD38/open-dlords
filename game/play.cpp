@@ -153,7 +153,11 @@ std::int32_t Play::max_hit_points() const { return rules::CombatRules(steam_vers
 
 std::int32_t Play::max_mana() const { return rules::CombatRules(steam_version_).max_mana(character_); }
 
-std::int32_t Play::max_breath() const { return rules::CombatRules(steam_version_).max_breath(character_); }
+std::int32_t Play::max_breath() const {
+    rules::CombatRules rules(steam_version_);
+    rules.survive_as_in(goes_by_steam(data::RuleGroup::Survival));
+    return rules.max_breath(character_);
+}
 
 std::int32_t Play::breath() const { return std::max(max_breath() - player().breath_spent(), 0); }
 
@@ -256,6 +260,7 @@ void Play::set_rules(data::RuleChoice rules) {
 void Play::set_up(simulation::Simulation& simulation) {
     simulation.set_blocked_doors_try_again(blocked_doors_try_again_);
     simulation.set_rulesets({.steam_movement = goes_by_steam(data::RuleGroup::Movement),
+                             .steam_survival = goes_by_steam(data::RuleGroup::Survival),
                              .steam_locks = goes_by_steam(data::RuleGroup::Locks),
                              .steam_loot = goes_by_steam(data::RuleGroup::Loot)});
     const bool steam_encounters = goes_by_steam(data::RuleGroup::Encounters);

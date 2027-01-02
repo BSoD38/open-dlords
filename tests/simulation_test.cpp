@@ -3372,6 +3372,14 @@ TEST_CASE("a player that falls far loses hit points and is down for a while, but
         simulation.update(1.6F, now, std::nullopt);
         CHECK(player.can_turn());
     }
+    SUBCASE("on hard ground by the rules of Steam, which cost a share of the hit points") {
+        simulation.set_rulesets({.steam_survival = true});
+        falls();
+        CHECK(character.hit_points <= 80);
+        now += frame;
+        simulation.update(1.45F, now, std::nullopt);
+        CHECK(player.can_turn());
+    }
     SUBCASE("into shallow water") {
         surface = 64.0F;
         falls();
