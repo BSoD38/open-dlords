@@ -1,6 +1,5 @@
 #include "engine/ui/steam_lock_screen.h"
 
-#include "engine/formats/text.h"
 #include "engine/ui/player_frame.h"
 #include "engine/ui/steam_layout.h"
 
@@ -47,20 +46,6 @@ constexpr float first_line = 90.0F;
 constexpr float line_step = 18.0F;
 constexpr float caption_line = 188.0F;
 constexpr float hint_x = 126.0F;
-
-// Steam `004a20f0`: the letters a to z, and the character codes from 0xE0 on.
-std::string in_capitals(std::string_view text) {
-    constexpr char32_t small_to_capital = 0x20;
-    std::string capitals;
-    while (!text.empty()) {
-        char32_t code = formats::take_code_point(text);
-        if ((code >= 'a' && code <= 'z') || (code >= 0xE0 && code <= 0xFF)) {
-            code -= small_to_capital;
-        }
-        formats::append_utf8(capitals, code);
-    }
-    return capitals;
-}
 
 // The chance that the screen words as a difficulty, in percent.
 int ease_of(const LockScreen::Attempt& attempt) {

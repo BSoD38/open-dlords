@@ -13,6 +13,7 @@ odl_module(ui
         steam_combat_text.cpp steam_conversation.cpp steam_equipment.cpp steam_game_menu.cpp
         steam_heraldry_window.cpp steam_keys_page.cpp steam_lock_screen.cpp steam_loot_window.cpp
         steam_message_box.cpp steam_main_menu.cpp steam_name_box.cpp steam_new_character.cpp steam_notices.cpp
+        steam_moon_bridge_page.cpp
         steam_options_frame.cpp steam_options_page.cpp steam_quest_log.cpp steam_spellbook.cpp
         steam_target_frame.cpp steam_text_panel.cpp text.cpp text_page.cpp typed_name.cpp
 )

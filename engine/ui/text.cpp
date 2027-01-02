@@ -122,4 +122,17 @@ std::string to_ascii_upper(std::string text) {
     return text;
 }
 
+std::string in_capitals(std::string_view text) {
+    constexpr char32_t small_to_capital = 0x20;
+    std::string capitals;
+    while (!text.empty()) {
+        char32_t code = formats::take_code_point(text);
+        if ((code >= 'a' && code <= 'z') || (code >= 0xE0 && code <= 0xFF)) {
+            code -= small_to_capital;
+        }
+        formats::append_utf8(capitals, code);
+    }
+    return capitals;
+}
+
 } // namespace odl::ui

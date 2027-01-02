@@ -143,6 +143,27 @@ the three seconds. The pages differ in how the player gets there:
 So the page of Steam can show a game of the Collector's Edition, and the other way round, if the rules take the choice
 of a rune, the clearing and the start of the travel as three separate steps.
 
+### What this engine does
+
+`ui::SteamMoonBridgePage` (`engine/ui/steam_moon_bridge_page.h`) draws [the page of Steam](#the-page-of-steam) as
+sprites, in the middle area of the screen and scaled as [Steam's layout](drawing.md#size-on-the-screen) is. It draws
+from a plain account of what the player has done at the bridge (`SteamMoonBridgePage::State`):
+
+- the name and the three runes of the bridge that the book shows,
+- which runes the dial shows,
+- the runes that the player has picked, in the order of the picks,
+- whether the wait after ACTIVATE is under way.
+
+It has every piece of [the table](#the-pieces), in the order of the game. A rune that the game does not have is left
+out.
+
+`SteamMoonBridgePage::pressed` says what a place of the screen is for: a rune of the dial that is shown and not picked,
+an arrow, a button or the cross. ACTIVATE answers only with three runes picked, and nothing answers during the wait.
+What would answer a press at the place of the pointer is lit. A place answers over the rectangle of its piece in the
+layout, without the pixel further at the right and at the bottom that the game gives it.
+
+The game program does not show this part yet.
+
 ### Addresses
 
 | What | Steam |

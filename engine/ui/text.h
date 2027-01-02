@@ -66,4 +66,7 @@ std::size_t count_fitting(const Font& font, std::string_view text, float width);
 // `text` with capitals for the letters a to z alone (1.5C `0048a660`).
 std::string to_ascii_upper(std::string text);
 
+// `text` in UTF-8 with capitals for the letters a to z and for the character codes 0xE0 to 0xFF (steam `004a20f0`).
+std::string in_capitals(std::string_view text);
+
 } // namespace odl::ui
