@@ -776,6 +776,9 @@ void Play::face_view() {
 }
 
 void Play::advance(float seconds, const Controls::Input& input) {
+    if (is_behind_page_) {
+        seconds = 0.0F;
+    }
     auto steering = input.steering;
     camera_.set_handling(input.handling);
     if (input.handling.orbits) {
@@ -812,8 +815,8 @@ void Play::advance(float seconds, const Controls::Input& input) {
     simulation().set_attacks_break_props(input.attacks_break_props);
     // The conversations of the Collector's Edition and the locks of both versions run as pages do (1.5C `0043e300`,
     // `0043f9c0`, Steam `004530d0`), but leave the random encounters alone.
-    simulation().hold_creatures(is_behind_page_ || lock_ || (talk_ && !is_steam_ruled(data::RuleGroup::Conversation)));
-    simulation().pause_encounters(no_random_encounters_ || is_behind_page_);
+    simulation().hold_creatures(lock_ || (talk_ && !is_steam_ruled(data::RuleGroup::Conversation)));
+    simulation().pause_encounters(no_random_encounters_);
     if (level_ != nullptr) {
         level_->advance(seconds, camera_position(), std::nullopt);
     } else {

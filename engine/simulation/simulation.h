@@ -218,8 +218,8 @@ public:
             spawning_->places = places != nullptr ? places : spawning_->places;
         }
     }
-    // While paused, no random encounter starts and the time to the next one does not pass, as while one of the game's
-    // screens is up (1.5C `006b0184`). Events go on spawning creatures. They are paused until this is called.
+    // While paused, no random encounter starts and the time to the next one does not pass. Events go on spawning
+    // creatures. They are paused until this is called.
     void pause_encounters(bool paused) { encounters_paused_ = paused; }
     // The time and the distance to the next random encounter, in seconds and world units.
     struct EncounterClock {
@@ -352,8 +352,8 @@ public:
     // See `MovingDoors::blocked_try_again`.
     void set_blocked_doors_try_again(bool wanted) { doors_.blocked_try_again = wanted; }
     // While held, no creature notices anybody, moves, begins an attack or a cast, or recovers from a stagger or a
-    // condition, as behind a page of the game (1.5C `00498852`, Steam `004b1ef3`): docs/systems/ui/menus.md. In a
-    // conversation, whoever speaks and the NPCs with bit 1 are not.
+    // condition (1.5C `00498852`, Steam `004b1ef3`): docs/systems/ui/message-box.md. One that was walking stands. In a
+    // conversation, whoever speaks and the NPCs with bit 1 are not held.
     void hold_creatures(bool held) { creatures_held_ = held; }
     // See `data::Fixes::damage_stops_healing`.
     void set_damage_stops_healing(bool wanted) { damage_stops_healing_ = wanted; }

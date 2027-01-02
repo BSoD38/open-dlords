@@ -2200,7 +2200,20 @@ RELEASE_TEST_CASE("game data: a play goes by the rules of the version that the p
         CHECK(is_anybody_moving(*play));
         play->set_behind_page(true);
         CHECK(!is_anybody_moving(*play));
+        const auto paused_at = play->player().movement.feet();
+        Controls::Input walks;
+        walks.steering.back = true;
+        const auto walk = [&] {
+            for (int i = 0; i < 30; ++i) {
+                play->advance(frame, walks);
+            }
+            return play->player().movement.feet();
+        };
+        CHECK(walk() == paused_at);
         play->set_behind_page(false);
+        CHECK(walk() != paused_at);
+        to_chest();
+        play->leave_lock();
         play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
         CHECK(moves_by_steam() != steam);

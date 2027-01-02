@@ -129,7 +129,7 @@ It also has a button that plays any [sound](systems/audio.md) by its number, for
 
 Not all of the game's interface is built yet. Until it is, plain windows in English stand in for the missing parts, and
 you can choose them in the settings for the others too. An open window takes the mouse and the keys, except where the
-list says otherwise. Behind some of them [the creatures stand still](systems/ui/message-box.md#what-pauses-while-a-box-or-page-is-open).
+list says otherwise. Behind some of them [the world stands still](systems/ui/message-box.md#pausing-in-this-engine).
 
 - **Main menu.** Each version has [its own](systems/ui/main-menu.md), with a new game, the saved games, the options and
   the way out. In the Collector's Edition the first two are behind SINGLEPLAYER. Grey entries are not built yet. The

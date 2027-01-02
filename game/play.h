@@ -128,8 +128,8 @@ public:
     void advance(float seconds, const Controls::Input& input);
     // `advance` calls `does` when the player is about to leave a segment, with the player and the scene still there.
     void set_on_segment_exit(std::function<void()> does) { on_segment_exit_ = std::move(does); }
-    // Whether a full page lies over the game. Creatures and random encounters stand still behind it. What stops in a
-    // conversation or at a lock needs no call.
+    // Whether a full page lies over the game. No time passes in the world behind it, but `advance` still shows what the
+    // player does on the page. What stops in a conversation or at a lock needs no call.
     void set_behind_page(bool behind) { is_behind_page_ = behind; }
     // What the use key takes now. Ask again after each `advance`.
     odl::simulation::Simulation::Interactable interaction_target() const;

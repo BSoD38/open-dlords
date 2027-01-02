@@ -142,9 +142,15 @@ does any NPC whose script has [`bflag`](../npc-scripts.md) 1 set. Only the NPCs 
 
 ### Pausing in this engine
 
-- `Simulation::hold_creatures` holds the creatures as above, and `Simulation::pause_encounters` holds the encounters.
-  `Play` calls the first at a lock and in a conversation of the Collector's Edition, and both while
-  `Play::set_behind_page` says so.
+Behind a page the whole world stops, unlike in the game, where a creature that was running runs on the spot.
+
+- While `Play::set_behind_page` says so, no time passes in the world: creatures, their animations, missiles, spells,
+  statuses, scripts, events, effects and the sky all stand still. What the player does on the page still counts: gear
+  changes at once, and a potion heals at once. What takes time starts once the page has closed, such as a cast, or the
+  wait before the next potion.
+- At a lock and in a conversation of the Collector's Edition time passes, because the player works at the prop and the
+  scripts run. There `Simulation::hold_creatures` holds the creatures as above, except that one that was walking or
+  running stands. So do the creatures that wait for a conversation of Steam to end.
 - The game program tells `Play` this by `OpenWindows::has_page`. In a game of the Collector's Edition each of these
   windows counts, whatever its skin: the quests, the pack, the spells, the character. Steam's panel for a new quest and
   the text of an item does not count, because the player walks on behind it. In a game of Steam none of these does. In
@@ -152,7 +158,7 @@ does any NPC whose script has [`bflag`](../npc-scripts.md) 1 set. Only the NPCs 
 - While `Ui::is_play_stopped` says so, the game program does not move the play on at all, nor its clock. That is the case at
   any message box except a question of Steam, in [the main menu](main-menu.md#what-this-engine-does) and the screens
   that lead back to it, and on [the screen of Steam that loads a game](menus.md#the-menu-in-play-here).
-- The settings window that Pause opens does not hold the creatures or the player, as the keys stay with the player.
+- The settings window that Pause opens stops nothing, as the keys stay with the player.
 
 ## What this engine does with a box
 
@@ -162,7 +168,7 @@ closed.
 
 | | A message, and a question of the Collector's Edition | A question of Steam |
 |---|---|---|
-| Play | [Stops](#what-pauses-while-a-box-or-page-is-open) | Goes on, but for the creatures and the encounters |
+| Play | [Stops](#pausing-in-this-engine) | [Stops, as behind a page](#pausing-in-this-engine) |
 | Answers | A left press on a button | The same, and Escape for NO |
 | Closes | 0.5 seconds after the press | At once |
 | Sounds | 25 as a message opens, 24 at the press | None |

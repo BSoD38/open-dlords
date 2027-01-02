@@ -122,6 +122,9 @@ Each of these would be a setting too.
 These shortcomings of the interface are not copied, in either version, and there is no setting for them. Some of
 the windows are not built yet, so check this list when they are.
 
+- Behind a page or a menu only the decisions of the creatures stop: one that was running runs on the spot, missiles fly
+  on, and poison and fire still hurt. Here the whole world stops
+  ([details](systems/ui/message-box.md#pausing-in-this-engine)).
 - The quest log of the Collector's Edition cuts off everything after line 28. Here the mouse wheel scrolls it
   ([details](systems/ui/quests.md#the-quest-log-of-the-collectors-edition)).
 - The quest log of Steam has an empty second page when there are exactly 16 quests. Here it does not

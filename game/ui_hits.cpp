@@ -70,7 +70,7 @@ void Ui::advance_hits(float seconds) {
     if (message_bar_) {
         message_bar_->advance(seconds);
     }
-    if (steam_combat_text_) {
+    if (steam_combat_text_ && !is_page_open()) {
         steam_combat_text_->advance(seconds);
     }
 }

@@ -1299,6 +1299,9 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         shield_timer_ -= seconds;
         if (guards()) {
             update_guard(seconds);
+        } else if (walks()) {
+            gait_.reset();
+            start(level::creature_action::stand);
         }
         return;
     }

@@ -43,12 +43,15 @@ TEST_CASE("a held creature that comes at the player stands where it is, and goes
         REQUIRE(field.target_of(first) == me);
         const auto stood_at = field.actor(first).creature.position;
         CHECK(field.from_player(first) < 9000.0F);
+        REQUIRE(field.actor(first).life.walks());
         field.simulation->hold_creatures(true);
         field.live(10.0F);
+        CHECK(!field.actor(first).life.walks());
         CHECK(field.actor(first).creature.position == stood_at);
         CHECK(field.target_of(first) == me);
         field.simulation->hold_creatures(false);
         field.live(frame);
+        CHECK(field.actor(first).life.walks());
         CHECK(length(field.actor(first).creature.position - stood_at) < 200.0F);
         field.live(10.0F);
         CHECK(field.character.hit_points < 100000);
