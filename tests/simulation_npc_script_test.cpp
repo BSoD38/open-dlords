@@ -111,6 +111,7 @@ struct Running {
     std::vector<simulation::Fellow> creatures;
     // The numbers of the creatures that it does not see.
     std::set<std::uint32_t> out_of_sight;
+    std::int32_t player_level = -1;
 
     explicit Running(const ScriptBuilder& builder, std::int32_t instance = 0, std::int32_t number = 0,
                      NpcScript::Texts texts = {}, std::int32_t gold = 0)
@@ -122,7 +123,8 @@ struct Running {
     const NpcScript::Orders& after(float seconds) {
         script.update(seconds, {behaviour, flags, random, [&](float range) { return from_destination <= range; },
                                 player, creatures, 8,
-                                [&](const simulation::Fellow& other) { return !out_of_sight.contains(other.number); }});
+                                [&](const simulation::Fellow& other) { return !out_of_sight.contains(other.number); },
+                                player_level});
         return script.orders();
     }
     std::int32_t mode_after(float seconds) {
@@ -1092,6 +1094,23 @@ TEST_CASE("an NPC's script heals its NPC, changes an attribute of the player by 
     CHECK(std::get<NpcScript::Heal>(commands[1]).hit_points == 5);
 }
 
+TEST_CASE("an NPC's script asks whether a player is in a level") {
+    constexpr std::uint8_t is_player_in_level = 0x2E;
+    const auto answer = [](std::optional<std::int32_t> player_level) {
+        Running running(ScriptBuilder().then(SetPlayerFlag, {word(0), ScriptBuilder::call(is_player_in_level, {3})}));
+        if (player_level) {
+            running.meet();
+            running.player_level = *player_level;
+        }
+        running.after(0.0F);
+        return running.script.state().player_flags[0];
+    };
+    CHECK(answer(3) == 1);
+    CHECK(answer(2) == 0);
+    CHECK(answer(-1) == 0);
+    CHECK(answer(std::nullopt) == 0);
+}
+
 TEST_CASE("an NPC's script has a prop do an action, and names the prop by its record and its level") {
     constexpr std::uint8_t animate_prop = 0x4C;
     Running running(ScriptBuilder().then(animate_prop, {82, 1, 23}).then(animate_prop, {267, 0, 18}));
@@ -1580,7 +1599,7 @@ RELEASE_TEST_CASE("game data: the scripts of the NPCs use these instructions and
         std::map<std::string, std::size_t> expected{
             {"actitem", 17},    {"checkclass", 13}, {"collide", 18},   {"equipitem", 14},
             {"incombat", 17},  {"inventory", 17},
-            {"pcinbsp", 1},     {"qclass", 13},    {"questclass", 13}, {"setclass", 13},
+            {"qclass", 13},    {"questclass", 13}, {"setclass", 13},
             {"setdir", 3},      {"suicide", 1},     {"tradepc", 17},
         };
         if (std::string_view(Release::variable) == SteamEdition::variable) {

@@ -126,6 +126,7 @@ enum Function : std::uint8_t {
     WorldTimer = 0x2B,
     GlobalFlag = 0x2C,
     Instance = 0x2D,
+    IsPlayerInLevel = 0x2E,
     PartyRange = 0x2F,
     Timer = 0x30,
     PlayerFlag = 0x31,
@@ -1037,6 +1038,9 @@ std::int32_t NpcScript::call(const NpcOperand& function, const Situation& situat
     case GlobalFlag: return index < shared.global_flags.size() ? shared.global_flags[index] : 0;
     case PlayerFlag: return state_.player_flags[index % state_.player_flags.size()];
     case Instance: return instance_;
+    // 1.5C `004c9610`, `00417580`; Steam `004e4870`, `0041d2f0`.
+    // shortcut: the player's level is the only one that runs, ask for the level of each player once several run.
+    case IsPlayerInLevel: return situation.player && argument() == situation.player_level ? 1 : 0;
     case Timer: return static_cast<std::int32_t>(state_.timers[index % state_.timers.size()] * 1000.0F);
     case Bit: return static_cast<std::int32_t>((state_.bits >> (index % 32U)) & 1U);
     case PlayerBit: return player_bit(number_, argument());

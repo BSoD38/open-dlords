@@ -511,7 +511,7 @@ void ActingCreature::follow_script(float seconds, const Surroundings& around, co
         return around.paths.sees(position(), body_height_, other.feet, other.height);
     };
     script_->update(seconds, {behaviour_, around.flags, around.random, at_destination, player_in_script, around.others,
-                              walk_.number, sees});
+                              walk_.number, sees, around.level});
     flies_ = script_->take_flight().value_or(flies_);
     if (!gait_) {
         if (const auto asked = script_->take_action()) {

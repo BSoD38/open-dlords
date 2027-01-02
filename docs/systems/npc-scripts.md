@@ -308,7 +308,7 @@ Three things that scripts ask for lead nowhere in the Collector's Edition:
 | `pclink(who)` | 1 when that player character is linked to the NPC and able to act; −1 asks about anyone |
 | `incombat(who)` | 1 when that player character is in combat |
 | `isally` | 1 when the NPC is allied with a player |
-| `pcinbsp(n)` | 1 when a player character is inside level `n` |
+| `pcinbsp(n)` | 1 when a player character is inside level `n`: within the level's footprint, with the levels of the segment counted from 1 (`00417580`, Steam `0041d2f0`). Script 49 keeps its creature idle with it until a player enters the creature's level |
 | `fleenav(who)` | A navigation point leading away from that NPC, or −1 |
 | `hellorder(n)`, `hellguess(c)(d)`, `hellcompare(a)(b)`, `hellvalue(c)(pos)` | The four functions of [the riddle of script 84](#the-riddle-of-script-84) |
 
@@ -454,6 +454,8 @@ player without a `Character` has none of these, and nothing is kept of them.
 - `propanimate` has a prop of the NPC's segment that can be turned on do the action: a talking head turns on, talks
   and turns off. The simulation carries it out (`ActiveProp::act`). A saved game does not keep what the head plays: after
   a load the head is off until the script names it again. The game does not save it either.
+- `pcinbsp(n)` is 1 when `n` is the level that the player is in. That is the only level that the simulation runs, so
+  the player's position is not held against the footprint of any other level.
 - `hellorder`, `hellguess`, `hellcompare` and `hellvalue` give what they give in the game, so [the riddle of script
   84](#the-riddle-of-script-84) has one right answer. The order is drawn with the engine's own random numbers. The
   `cflag` values that hold the riddle are part of the script's state, which a saved game keeps.
@@ -478,7 +480,7 @@ These are left, each with the number of scripts that use it:
 | | Instructions | Functions |
 |---|---|---|
 | The player's classes | `setclass` (13), `questclass` (13) | `qclass` (13), `checkclass` (13), `pclevel` (12, Steam only) |
-| The NPC itself | `collide` (18), `equipitem` (14), `setdir` (3), `suicide` (1) | `incombat` (17), `pcinbsp` (1) |
+| The NPC itself | `collide` (18), `equipitem` (14), `setdir` (3), `suicide` (1) | `incombat` (17) |
 | Trade | `tradepc` (17) | `actitem` (17), `inventory` (17) |
 
 A test runs every instruction of every script of both versions and holds this list

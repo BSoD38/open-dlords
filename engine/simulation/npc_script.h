@@ -118,6 +118,8 @@ public:
         std::uint32_t number = 0;
         // Whether the NPC sees another creature. Without it, it sees them all.
         std::function<bool(const Fellow&)> sees{};
+        // The level that the player is in, as a script numbers it: -1 on the overworld.
+        std::int32_t player_level = -1;
     };
 
     // `instance` tells apart NPCs that share one script: it is the second option of the record that places the NPC.
