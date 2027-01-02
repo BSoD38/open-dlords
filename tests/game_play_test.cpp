@@ -3130,6 +3130,55 @@ RELEASE_TEST_CASE("game data: in the play scene a player changes its weapons and
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene the horn that is blown beside the crystal of Galdryn calls him, once") {
+    constexpr std::int32_t horn = 115;
+    constexpr std::int32_t galdryn = 104;
+    constexpr std::int32_t beside_crystal = 33;
+    constexpr std::int32_t called = 32;
+    constexpr std::uint8_t glow = 128;
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const LoadedGame game(root);
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        // A corner of area 32 of the overworld, which has the crystal in its middle.
+        auto save = play->save();
+        save.players.front().position = {92000.0F, 3000.0F, 656000.0F};
+        save.players.front().character->carried.push_back({horn, 1, false});
+        play->load(save);
+        play->advance(frame, {});
+        CHECK(play->flags().get(0, beside_crystal) == 1);
+        const auto& simulation = std::as_const(*play).simulation();
+        const auto blow = [&] {
+            const auto& carried = play->character().carried;
+            const auto place = std::ranges::find(carried, horn, &data::Character::Carried::item);
+            REQUIRE(place != carried.end());
+            CHECK(play->use_or_cast(static_cast<std::size_t>(place - carried.begin())) == rules::Refusal::None);
+            play->advance(frame, {});
+            const auto launched = simulation.effect_launches();
+            const auto flown = std::ranges::find(launched, glow, &simulation::Simulation::EffectLaunch::kind);
+            REQUIRE(flown != launched.end());
+            return flown->creature;
+        };
+        CHECK(play->flags().get(0, called) == 0);
+        const auto target_number = blow();
+        CHECK(play->flags().get(0, called) == 1);
+        CHECK(play->player().can_use_items());
+        const auto actors = simulation.actors();
+        const auto whom = std::ranges::find_if(actors, [&](const simulation::Actor& actor) {
+            return actor.life.script() != nullptr && actor.life.script()->number() == galdryn;
+        });
+        REQUIRE(whom != actors.end());
+        CHECK(target_number == whom->creature.number);
+
+        CHECK(!blow());
+        CHECK(!play->player().can_use_items());
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a player drops an item, identifies one and mends one, and a saved game has "
                   "it") {
     for (const auto& root : install_dirs<Release>()) {

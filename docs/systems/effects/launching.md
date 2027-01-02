@@ -251,8 +251,9 @@ The same routine has one case of its own: one item, in the hand of one kind of c
 of another kind, if there is one in the level.
 
 **An item that is invoked** casts its spell through the routine above (`00424070`). An item with 1 for [its
-invoking](../../formats/tables/item-table.md) is special: in two levels it launches kind 128 from its user at one
-creature of the level, or 8,192 units ahead when that creature is not there.
+invoking](../../formats/tables/item-table.md) is special, and only [the horn](../inventory.md#galdryns-horn) is one:
+every use launches kind 128 from its user. In two segments it flies once at one creature, and otherwise 8,192 units
+ahead.
 
 **An item that blows up** when it is picked up, flag `0x100000`, shows kind 102 at its place and hurts everything around
 (`0042a810`).

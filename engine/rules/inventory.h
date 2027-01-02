@@ -96,7 +96,8 @@ public:
         std::int32_t healed = 0;
     };
     // Uses one of the item (1.5C `00424070`, Steam `00435460`). A crystal is not used up; that of the Collector's
-    // Edition takes charges and fills every other crystal (`0042aab0`). Requires `can_use`.
+    // Edition takes charges and fills every other crystal (`0042aab0`). Requires `can_use`, and an item whose `invoke`
+    // is not `as_horn`: `simulation::Simulation::use_item` blows the horn.
     Used use(data::Character& character, std::size_t place, std::minstd_rand& random) const;
 
     // The most of the item that the player can drop at once, 0 for an item that it cannot drop. 1 for what is only

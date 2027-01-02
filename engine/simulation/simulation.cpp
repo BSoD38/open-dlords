@@ -1372,6 +1372,10 @@ bool Simulation::use_item(std::size_t place) {
     constexpr std::int32_t fills = 37;
     constexpr std::int32_t heals = 52;
     const auto& item = items_->item(static_cast<std::size_t>(player_->character->carried[place].item));
+    if (item.invoke == data::ItemRecord::as_horn) {
+        blow_horn();
+        return true;
+    }
     start_sound_of({}, item.use_effect == data::ItemRecord::RestoreMagic ? fills : heals);
     const auto used = inventory.use(*player_->character, place, random_);
     player_->use_item(used.busy);

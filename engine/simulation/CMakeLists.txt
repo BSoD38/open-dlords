@@ -16,6 +16,7 @@ odl_module(simulation
         event_damage.cpp
         event_puzzles.cpp
         hit_effects.cpp
+        horn.cpp
         ground_items.cpp
         obstacles.cpp
         player_character.cpp

@@ -682,6 +682,8 @@ private:
     // What is heard as something to pick up appears.
     static constexpr std::int32_t find_sound = 64;
     void start_find_sound(const formats::Vec3& from);
+    // The player blows Galdryn's Horn, which it can use now.
+    void blow_horn();
     // The swings, shots and throws that are due, and the falls of giants.
     void play_attack_sounds(Combatant by);
     // `by_magic`: the attack does more than its damage.

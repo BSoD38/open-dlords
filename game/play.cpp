@@ -392,7 +392,8 @@ rules::Refusal Play::use_or_cast(std::size_t place) {
     if (steam_version_ && player().movement.is_immovable()) {
         return rules::Refusal::Busy;
     }
-    const auto use_effect = game_.tables.items.item(static_cast<std::size_t>(carried.item)).use_effect;
+    const auto& item = game_.tables.items.item(static_cast<std::size_t>(carried.item));
+    const auto use_effect = item.use_effect;
     if (spell != nullptr) {
         if (!steam_version_ && use_effect == data::ItemRecord::AttackSpell) {
             return make_ready(place);
@@ -407,7 +408,7 @@ rules::Refusal Play::use_or_cast(std::size_t place) {
         }
         return refusal;
     }
-    if (use_effect == 0) {
+    if (use_effect == 0 && item.invoke != data::ItemRecord::as_horn) {
         return rules::Refusal::None;
     }
     const auto now = simulation().caster_state();

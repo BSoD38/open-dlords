@@ -401,13 +401,12 @@ private:
 
     // 1.5C `004e0430`, Steam `004fbb80`.
     void invoke() {
-        constexpr std::uint16_t special = 1;
         constexpr std::uint16_t poison = 3;
         if (!carried_.identified || item_.invoke == 0 || item_.invoke > ItemRecord::by_charges) {
             return;
         }
         std::string use;
-        if (item_.invoke == special) {
+        if (item_.invoke == ItemRecord::as_horn) {
             use = text(Special);
         } else if (item_.use_effect == ItemRecord::Cure) {
             use = item_.use_parameter == poison ? text(CurePoison) : "";

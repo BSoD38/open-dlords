@@ -693,7 +693,7 @@ bool Inventory::can_use(const Character& character, std::size_t place) const {
     const bool restores_mana =
         item->use_effect == ItemRecord::RestoreMagic || item->use_effect == ItemRecord::RestoreMana;
     return item->use_effect == ItemRecord::RestoreHealth || item->use_effect == ItemRecord::Cure || fills_crystals ||
-           (steam_version_ && restores_mana);
+           (steam_version_ && restores_mana) || item->invoke == ItemRecord::as_horn;
 }
 
 // 1.5C `00422c30`.

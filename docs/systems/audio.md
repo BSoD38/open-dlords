@@ -385,6 +385,7 @@ sound stays with it (category 1). "At" a place means category 4.
 | Summoned creatures appear | 66, once for all of them | At the first creature | `0053bc47` | `0056ee87` |
 | The player uses an item that heals or cures; Steam: that restores mana | 52 | On the player | `004244af` | `0043590c` |
 | The player uses an item that refills the crystals; Steam: that restores all mana | 37 | On the player | `004243e8` | `00435a48` |
+| The player blows [the horn](inventory.md#galdryns-horn) | 9 | At ¾ of the player's height | `0041b5fe`, `0041b717` | `004279a1`, `00427ac0` |
 | A pool or a fire heals the player | 10 | On the player | `00456384`, `00456748` | `0046a9a6`, `0046f1a0` |
 | A pool hurts the player, who survives it | 55 | On the player | `00456200` | `0046a830` |
 | A fire burns the player | 11 | At the player | `004564c0` | `0046ef20` |
@@ -484,7 +485,6 @@ for other spells speaks from group 5 too (`0042479d`).
 |---|---|---|---|
 | Being brought back to life | 34 on the player | `00419c3f` | `004271d4` |
 | The Collector's Edition only readies an attack spell, and casts it at the next click | 25 on the player | `00424558` | – |
-| The horn that an item of `invoke` 1 blows, with effect 128 | 9 at ¾ of the user's height | `0041b5fe`, `0041b717` | `004279a1`, `00427ac0` |
 | Effect 120 over monster 425 as it dies | 61 | `00419764` | |
 | Item 215 in the hand of monster type 102, which finds no creature of type 103 | 41 after 0.7 s | `0042c121` | `00437a40` |
 | A fountain that heals; one that gives immunity to fire | 52; 55, on the player | `00460748`, `00460804` | |

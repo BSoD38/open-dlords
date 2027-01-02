@@ -124,8 +124,10 @@ struct ItemRecord {
     // Magic Weaponry level a weapon's strike effect needs; the level of a lockpick.
     std::uint16_t level = 0;
 
+    static constexpr std::uint16_t as_horn = 1;
     static constexpr std::uint16_t by_charges = 2;
-    // `by_charges` for an item that takes a charge at each use, whatever the skills of the user.
+    // `as_horn` for Galdryn's Horn, which casts nothing (`simulation::Simulation::use_item`). `by_charges` for an item
+    // that takes a charge at each use, whatever the skills of the user.
     std::uint16_t invoke = 0;
     std::uint32_t use_effect = 0;
     std::uint16_t use_parameter = 0;

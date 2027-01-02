@@ -1139,6 +1139,84 @@ TEST_CASE("the player drinks one potion at a time, and makes no melee attack wit
     CHECK(!player.can_use_items());
 }
 
+TEST_CASE("the horn calls one creature in two segments, once and while a flag is set, and only sounds otherwise") {
+    constexpr std::uint8_t glow = 128;
+    constexpr std::uint32_t npc = 1;
+    data::ItemTable items;
+    items.items.emplace_back().invoke = data::ItemRecord::as_horn;
+    struct Place {
+        std::int32_t segment;
+        std::int32_t ready;
+        std::int32_t called;
+        std::int32_t script;
+        bool calls = true;
+        bool npc_is_there = true;
+    };
+    for (const auto& at : {Place{6, 11, 13, 52}, Place{0, 33, 32, 104}, Place{0, 33, 32, 104, true, false},
+                           Place{segment, 33, 32, 104, false}}) {
+        CAPTURE(at.segment);
+        CAPTURE(at.npc_is_there);
+        World world;
+        world.events.emplace(at.segment, world.tables, world.scripts, world.flags);
+        world.simulation.emplace(world.bsp, world.waypoints, level::MovingDoors{}, this_level, world.flags,
+                                 &*world.events);
+        auto& simulation = *world.simulation;
+        simulation.set_combat_rules(rules::CombatRules(false), items);
+        simulation.set_player({30, creature_at(-2000, 0, 0).position, 512.0F, world.actions});
+        auto& player = *simulation.player();
+        const auto animations = lasting_second({0, 1, 9, 11});
+        player.start(animations, world.now);
+        data::Character character;
+        character.hit_points = 10;
+        character.carried = {{1, 1, false}};
+        player.character = &character;
+        const auto added = simulation.add_creature(
+            creature_at(-1000, 0, npc), monster(),
+            simulation::NpcScript({}, 0, at.npc_is_there ? at.script : at.script + 1), world.actions);
+        REQUIRE(added);
+        const auto& life = simulation.actors()[*added].life;
+
+        const auto blow = [&] {
+            const auto mouth = player.movement.feet() + Vec3{0, 0.75F * player.movement.body().height, 0};
+            simulation.take_sounds();
+            REQUIRE(simulation.use_item(0));
+            const auto heard = simulation.take_sounds();
+            REQUIRE(heard.size() == 1);
+            CHECK(heard[0].number == 9);
+            CHECK(heard[0].from == mouth);
+            CHECK(!heard[0].creature);
+            world.live(frame);
+            const auto launched = simulation.effect_launches();
+            const auto flown = std::ranges::find(launched, glow, &simulation::Simulation::EffectLaunch::kind);
+            REQUIRE(flown != launched.end());
+            CHECK(flown->from == mouth);
+            CHECK(flown->source == level::player_number);
+            return *flown;
+        };
+
+        CHECK(!blow().creature);
+        CHECK(world.flags.get(at.segment, at.called) == 0);
+        CHECK(!player.can_use_items());
+
+        world.live(2.0F);
+        world.flags.set(at.segment, at.ready, 1);
+        const auto chest = life.position() + Vec3{0, 0.75F * life.body_height(), 0};
+        const auto called = blow();
+        CHECK(world.flags.get(at.segment, at.called) == (at.calls ? 1 : 0));
+        CHECK(player.can_use_items() == at.calls);
+        if (at.calls && at.npc_is_there) {
+            CHECK(called.creature == 100 + npc);
+            CHECK(called.to == chest);
+        } else {
+            CHECK(!called.creature);
+        }
+
+        world.live(2.0F);
+        CHECK(!blow().creature);
+        CHECK(!player.can_use_items());
+    }
+}
+
 TEST_CASE("a creature that nothing hurts throws sparks from the player's hits, and one that cannot be hit throws "
           "none") {
     constexpr std::uint8_t cannot_be_hurt = 0x45;

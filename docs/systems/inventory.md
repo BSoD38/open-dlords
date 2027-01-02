@@ -17,6 +17,7 @@ items](monsters-and-items.md#what-a-player-wears-and-holds).
 | Changes between the melee and the ranged weapon | `00419060` | in `00453d80` |
 | Whether a player is free to act | `0048ed70` | |
 | Uses an item | `00424070` | `00435460` |
+| Launches the effect of the horn at a creature, and ahead of its user | `0041b540`, `0041b650` | `004278f0`, `004279f0` |
 | Takes what is used off the stack | `00422c30` | `00424840` |
 | The bonuses of what is worn | `004defe0` | `004fae80` |
 | Drops an item | `004dd140` | `004f9db0` |
@@ -121,6 +122,40 @@ Steam and 2.75 seconds in the Collector's Edition.
   class. [What a spell takes](spells.md#what-a-cast-takes) is another matter.
 - In Steam, the item has a cooldown before it can be used again: 15 seconds for healing, 30 for mana and 600 for the
   crystal. The cooldown belongs to that place in the pack. The Collector's Edition has no cooldown.
+
+### Galdryn's Horn
+
+One item has 1 for its [`invoke`](../formats/tables/item-table.md): Galdryn's Horn, item 115. It casts no spell, and
+the code of the game says what it does. Both versions have the same rule.
+
+A player can blow the horn whenever the player can use an item. The horn needs no charge, has no cooldown and is not
+used up. Every time, cue 9 sounds, and [effect 128](effects/kinds.md#missiles) flies off. Both start at ¾ of the
+player's height.
+
+In two segments the horn calls a creature, one time:
+
+| Segment | The horn calls when | Then it sets | The creature that it calls |
+|---|---|---|---|
+| 6 | flag 11 of the segment is 1, and flag 13 is 0 | flag 13 to 1 | The first one with NPC script 52, Volgar |
+| 0, the overworld | flag 33 is 1, and flag 32 is 0 | flag 32 to 1 | The first one with NPC script 104, Galdryn |
+
+- **When it calls**, the effect flies at the creature, to ¾ of its height. The player plays no animation and can act at
+  once. If the creature is not there, the flag is set all the same, and the effect flies ahead.
+- **In any other case** the player plays action 52 and is busy for 1.8 seconds, as with a potion, and the effect flies
+  ahead.
+- **Ahead** is the place 8,192 units in front of the player, or where the world stops that line. The game sets this
+  place on the ground and raises it by ¾ of the player's height.
+
+The effect carries no spell and hurts nobody. What counts is the flag, which the [scripts](npc-scripts.md) of the two
+NPCs read:
+
+- **Segment 6.** Script 52 goes for monster 487 while flag 11 is set. Once flag 13 is set, it clears flag 11, sets
+  flag 12 and vanishes.
+- **Segment 0.** Flag 33 belongs to [area](scene-logic.md#areas) 32, a square of 6,144 units with Galdryn in its
+  middle. So it is 1 while a player character stands there. Script 104 only waits until flag 32 is set. Then Galdryn
+  gets up, sides with the player and goes for monster 611, and triggers 98 to 100 break prop 421, which stands where he
+  does. Once that monster is dead, his last conversation sets flag 34, which [ends the
+  story](event-instructions.md#showing-a-text-and-ending-the-game).
 
 ## Duplicate items
 
@@ -287,7 +322,8 @@ for the bags and the equipment window.
 `Play::take_notices` adds new levels and spells. `text_of` in `game/ui.cpp` gives the line for each notice from the
 texts of the game, and [the part for the notices](ui/notices.md#what-this-engine-does) shows it.
 
-`Simulation::use_item` makes the player use an item. `LevelScene::dress_player` and `OverworldScene::dress_player` show
+`Simulation::use_item` makes the player use an item. For the horn it calls `Simulation::blow_horn`
+(`engine/simulation/horn.cpp`), which has the two places of the rule. `LevelScene::dress_player` and `OverworldScene::dress_player` show
 what the player now wears and holds, and make the player [stand anew](creature-animation.md#when-a-players-equipment-changes).
 They keep the models that they have loaded. The game program asks for this every frame, so that a piece of gear that
 breaks also disappears from the body. The plain list of what the character carries ([the
@@ -303,6 +339,10 @@ Differences from the game:
 - An item without a model for the ground cannot be dropped.
 - `Inventory` handles the items that restore health, mana and the crystals, and the items that cure.
   [`SpellBook`](spells.md#what-this-engine-does) handles the items that cast a spell. Nothing brings the dead back.
+- The horn looks for its creature among those of the level that the player is in, and passes over one that is gone.
+  The game takes the first creature of the segment that has the script, and asks only that its slot is in use.
+- In Steam, a player who uses any item stops sneaking and is seen again: the use ends statuses 2 and 18 (`00435460`).
+  Here only an attack and a cast end them.
 - When a player comes from a saved game of the original, the ranged weapon is not in the hand until the key is pressed.
 
 ## Oddities of the original
