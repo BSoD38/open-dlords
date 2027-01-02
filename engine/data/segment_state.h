@@ -82,6 +82,8 @@ struct ScriptState {
         bool unseen = false;
         // The items that the script has put on the NPC, in the order in which it did.
         std::vector<std::uint16_t> equipped;
+        // Whether others collide with the NPC. Nothing: as the record of its monster says.
+        std::optional<bool> collides;
 
         bool operator==(const Orders&) const = default;
     };

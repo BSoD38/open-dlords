@@ -1142,6 +1142,15 @@ TEST_CASE("an NPC's script puts an item on its NPC once, and takes it off again"
     CHECK(running.script.take_unknown_keywords().empty());
 }
 
+TEST_CASE("an NPC's script makes its NPC solid or passable") {
+    constexpr std::uint8_t collides = 0x78;
+    Running running(ScriptBuilder().then(collides, {0}).then(Delay, {1000}).then(collides, {1}));
+    CHECK(!running.script.orders().collides);
+    CHECK(running.after(0.0F).collides == false);
+    CHECK(running.after(1.1F).collides == true);
+    CHECK(running.script.take_unknown_keywords().empty());
+}
+
 TEST_CASE("an NPC's script has it fade until it is unseen, and come back") {
     Running running(ScriptBuilder().then(Fade, {0}).then(Delay, {1000}).then(Fade, {1}));
     CHECK(!running.script.orders().unseen);
@@ -1614,7 +1623,7 @@ RELEASE_TEST_CASE("game data: the scripts of the NPCs use these instructions and
     for (const auto& root : install_dirs<Release>()) {
         // For each keyword, the number of scripts that use it.
         std::map<std::string, std::size_t> expected{
-            {"actitem", 17},    {"checkclass", 13}, {"collide", 18},   
+            {"actitem", 17},    {"checkclass", 13}, 
             {"incombat", 17},  {"inventory", 17},
             {"qclass", 13},    {"questclass", 13}, {"setclass", 13},
             {"setdir", 3},      {"suicide", 1},     {"tradepc", 17},

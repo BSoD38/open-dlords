@@ -192,6 +192,7 @@ SegmentState some_segment() {
     script.orders.facing = 512.0F;
     script.orders.runs = true;
     script.orders.equipped = {77, 12};
+    script.orders.collides = false;
     script.offered = {"Letter"};
     script.withheld = {"Letter"};
     script.awaits = 12;
@@ -482,8 +483,10 @@ TEST_CASE("a saved game leaves out of its segments what is as in a fresh one") {
     older_creature.replace(older_creature.find("\"follows\""), 9, "\"fellows\"");
     older_creature.replace(older_creature.find("\"gold\""), 6, "\"cold\"");
     older_creature.replace(older_creature.find("\"equipped\""), 10, "\"equipment\"");
+    older_creature.replace(older_creature.find("\"collides\""), 10, "\"collided\"");
     const auto loaded = parsed(older_creature);
     CHECK(loaded.segments[0].levels[0].creatures[0].script->orders.equipped.empty());
+    CHECK(!loaded.segments[0].levels[0].creatures[0].script->orders.collides);
     CHECK(loaded.segments[0].levels[0].creatures[0].script->orders.runs);
     CHECK(!loaded.segments[0].levels[0].creatures[0].behaviour.follows);
     CHECK(loaded.segments[0].levels[0].creatures[0].behaviour.target == 31);

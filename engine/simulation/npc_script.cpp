@@ -97,6 +97,7 @@ enum Opcode : std::uint8_t {
     SetPlayerFlag = 0x73,
     AddToPlayerFlag = 0x74,
     SubtractFromPlayerFlag = 0x75,
+    Collide = 0x78,
     OfferHeraldry = 0x7B,
     Fly = 0x7C,
 };
@@ -846,6 +847,7 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
     }
     case BeVulnerable: state_.orders.cannot_be_hurt = operand(0) != 0; break;
     case Flee: state_.orders.flees = operand(0) != 0; break;
+    case Collide: state_.orders.collides = operand(0) != 0; break;
     case SetFacing: {
         const auto facing = operand(0);
         state_.orders.facing = facing != no_facing ? std::optional(static_cast<float>(facing)) : std::nullopt;

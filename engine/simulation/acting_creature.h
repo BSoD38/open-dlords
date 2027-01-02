@@ -409,6 +409,8 @@ private:
     float height_ = 0;
     std::optional<NpcScript> script_;
     Behaviour behaviour_;
+    // Its body when its script has others collide with it, whatever its record says.
+    Body solid_body_;
     // The height of its body, even if it does not collide.
     float body_height_ = 0;
     // The radius in its record, the reach of the weapon in its hand, and that of its melee weapon.

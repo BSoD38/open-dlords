@@ -282,7 +282,8 @@ conversation, and is expected for messages and trade.
 | `findtarget(a)(range)` | Picks a target. `a` 0 prefers the current player, then the nearest one. A positive `a` picks the nearest creature of that kind, −1 the nearest foe and −2 whoever attacked the NPC. For 0 and for a kind (`004c9100`), the candidates are all that are within the range, alive and well, seen or not. If the NPC's current target is among them, the NPC keeps it. When nobody matches, the NPC keeps the target that it had, in or out of the range. The nearest foe (`00494f20`) is a creature that the NPC sees, that is no ally of a player character, and that either has no script or is provoked. It is picked by distance, level and facing. Looking for a foe drops a player character as the target. Values below −2 take a different path, which has not been read |
 | `castspell(spell)` | Casts at the current target. The spell comes from the creature's pool, like any spell of that creature (`004caed0`) |
 | `pcally(n)` | A positive `n` makes the NPC an ally of the current player character, and 0 makes it nobody's ally. A negative `n` makes the NPC [stay with](creature-behaviour.md#staying-with-another-creature) the first living creature of kind `−n` (not the nearest one) and makes it nobody's ally (`004caed0`) |
-| `vulnerable(n)`, `run(n)`, `flee(n)`, `fly(n)`, `collide(n)` | Each switches one behaviour bit. `fly` makes the NPC [take off or land](creature-behaviour.md#flying); scripts 96 and 147 alone use it |
+| `vulnerable(n)`, `run(n)`, `flee(n)`, `fly(n)` | Each switches one behaviour bit. `fly` makes the NPC [take off or land](creature-behaviour.md#flying); scripts 96 and 147 alone use it |
+| `collide(n)` | 0 makes the NPC passable: it collides with nothing, and nothing with it. A non-zero `n` makes it solid. It is the bit that [flag `0x20`](../formats/tables/data-tables.md#the-flags-of-a-creature) of a monster's record sets when the creature is made. Nearly every use is `collide(1)`, for an NPC whose record makes it passable |
 | `encrange(n)`, `byerange(n)` | Set the distance at which the NPC [greets](#who-is-greeted) a player, and the distance at which it lets the player go |
 | `destnav(bsp)(nav)` | Sets the destination to a navigation point, by its id in a level counted from 1 in the segment; `nav` 0 clears it; `bsp` −1 uses the global navigation table |
 | `setdest(bsp)(x)(y)(z)` | Sets the destination to a position; `bsp` −2 clears it, other negative values mean outdoors |
@@ -457,6 +458,7 @@ player without a `Character` has none of these, and nothing is kept of them.
   The item falls with the rest when the NPC dies. The models and animations for everything that the script of an NPC
   can put on are loaded when the NPC is, so that nothing is loaded in play. A [saved game](../formats/engine-saves.md)
   has what the script has put on.
+- `collide` makes the NPC solid or passable, and a saved game keeps which.
 - `teleport` puts the NPC elsewhere in the level, and `playefx` shows the effect on it. Bosses move from place to place
   that way, and the [chessmen](event-instructions.md#the-chessmen) come to their board. No NPC goes to another level of
   the segment yet.
@@ -530,7 +532,7 @@ These are left, each with the number of scripts that use it:
 | | Instructions | Functions |
 |---|---|---|
 | The player's classes | `setclass` (13), `questclass` (13) | `qclass` (13), `checkclass` (13), `pclevel` (12, Steam only) |
-| The NPC itself | `collide` (18), `setdir` (3), `suicide` (1) | `incombat` (17) |
+| The NPC itself | `setdir` (3), `suicide` (1) | `incombat` (17) |
 | Trade | `tradepc` (17) | `actitem` (17), `inventory` (17) |
 
 A test runs every instruction of every script of both versions and holds this list

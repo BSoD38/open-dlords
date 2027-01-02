@@ -1395,6 +1395,39 @@ TEST_CASE("only item 214 hurts the NPC of script 44, and a strike with item 215 
     }
 }
 
+TEST_CASE("an NPC that its script makes solid is in the way of others, until its script makes it passable again") {
+    constexpr std::uint8_t delays = 0x21;
+    constexpr std::uint8_t collides = 0x78;
+    World world;
+    world.start();
+    auto kind = monster();
+    kind.speed = 0;
+    kind.flags = formats::MonsterRecord::Passable;
+    const auto script = ScriptBuilder()
+                            .then(delays, {1000})
+                            .then(collides, {1})
+                            .then(delays, {1000})
+                            .then(collides, {0});
+    const auto added = world.simulation->add_creature(creature_at(-2000, 0, 1), kind,
+                                                      simulation::NpcScript(script.code, 0), world.actions);
+    REQUIRE(added);
+    const auto& actor = world.simulation->actors()[*added];
+    const auto stands = [&] {
+        return !world.simulation->obstacles()
+                    .around(1, {50.0F, 1600.0F}, creature_at(-2000, 0, 0).position, 100.0F, 0.0F)
+                    .empty();
+    };
+    world.live(0.5F);
+    CHECK(actor.life.body().radius == 0.0F);
+    CHECK(!stands());
+    world.live(1.0F);
+    CHECK(actor.life.body().radius > 0.0F);
+    CHECK(stands());
+    world.live(1.0F);
+    CHECK(actor.life.body().radius == 0.0F);
+    CHECK(!stands());
+}
+
 TEST_CASE("an NPC's script gives it hit points back, a few or all that it lacks") {
     constexpr std::uint8_t delays = 0x21;
     constexpr std::uint8_t changes_stat = 0x1C;

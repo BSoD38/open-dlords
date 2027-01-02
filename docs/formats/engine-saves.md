@@ -217,6 +217,7 @@ An older file does not have these keys:
 | `kind` of a line | 0 for a line of the NPC, 1 for a line of the player. The other kinds come from the game: 2 and 3 for an item given and taken, 4 and 5 for gold given and taken, 6 for experience. 7 empties the conversation | 0 |
 | `number` of a line | The number of the item, or the amount | 0 |
 | `equipped` of `orders` | The numbers of the items that the script has [put on its NPC](../systems/npc-scripts.md#what-a-script-puts-on-its-npc), in the order in which it did | None |
+| `collides` of `orders` | Whether the script has made its NPC solid (`true`) or passable (`false`) | As the record of the monster says |
 
 ## Rules
 

@@ -173,6 +173,9 @@ ActingCreature::ActingCreature(const level::Creature& creature, const MonsterRec
     walk_.speed = speed_ = static_cast<float>(kind.speed);
     walk_.radius = radius;
     walk_.body = body_of(kind);
+    auto solid = kind;
+    solid.flags &= ~std::uint32_t{MonsterRecord::Passable};
+    solid_body_ = body_of(solid);
     walk_.number = creature.number;
     walk_.turn_rate = turn_rate_of(creature.body_type);
     if (riding_depth_) {
@@ -513,6 +516,10 @@ void ActingCreature::follow_script(float seconds, const Surroundings& around, co
     script_->update(seconds, {behaviour_, around.flags, around.random, at_destination, player_in_script, around.others,
                               walk_.number, sees, around.level});
     flies_ = script_->take_flight().value_or(flies_);
+    // 1.5C `004caed0`: the flag 0x20 of the object, which the record of a monster sets too (`0047dff0`).
+    if (const auto collides = script_->orders().collides) {
+        walk_.body = *collides ? solid_body_ : Body{};
+    }
     if (!gait_) {
         if (const auto asked = script_->take_action()) {
             start(*asked);

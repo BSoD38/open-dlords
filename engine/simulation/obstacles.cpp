@@ -215,6 +215,8 @@ void Obstacles::set_props(std::uint32_t block, std::vector<SolidProp> props) {
 void Obstacles::set_creature(std::uint32_t number, const Body& body, const Vec3& position) {
     if (body.radius > 0.0F) {
         creatures_.insert_or_assign(number, Creature{body, position});
+    } else {
+        creatures_.erase(number);
     }
 }
 

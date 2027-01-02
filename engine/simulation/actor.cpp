@@ -566,6 +566,7 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
                    const std::optional<Target>& target, std::span<const Fellow> others,
                    const std::optional<Target>& untargeted_player, bool held) {
     const bool was_seen = is_seen();
+    const auto body = life.body();
     crushing_.update(seconds);
     steady_timer_ -= seconds;
     search_timer_ -= seconds;
@@ -605,7 +606,8 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
         life.finish(action_);
     }
     simulation::update(playback_, *animations_, *actions_, performer, now);
-    if (life.position() != creature.position || life.heading() != creature.heading || is_seen() != was_seen) {
+    if (life.position() != creature.position || life.heading() != creature.heading || is_seen() != was_seen ||
+        life.body() != body) {
         creature.position = life.position();
         creature.heading = life.heading();
         moved = true;

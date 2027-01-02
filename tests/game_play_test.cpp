@@ -3189,6 +3189,7 @@ RELEASE_TEST_CASE("game data: in the play scene the horn that is blown beside th
             REQUIRE(found != actors.end());
             return &*found;
         };
+        CHECK(npc(galdryn)->life.body().radius == 0.0F);
         CHECK(play->flags().get(0, called) == 0);
         const auto target_number = blow();
         CHECK(play->flags().get(0, called) == 1);
@@ -3202,6 +3203,12 @@ RELEASE_TEST_CASE("game data: in the play scene the horn that is blown beside th
 
         CHECK(!blow());
         CHECK(!play->player().can_use_items());
+
+        // His script makes him solid once the horn has called him.
+        for (int i = 0; i < 40; ++i) {
+            play->advance(frame, {});
+        }
+        CHECK(npc(galdryn)->life.body().radius > 0.0F);
 
         // Between the two of the last scene, where the script of NPC 102 has put the Rod of Divinity in his hand.
         constexpr std::uint16_t rod = 215;
