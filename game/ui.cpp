@@ -295,6 +295,14 @@ std::string text_of(const simulation::NpcScript::Line& line, std::string_view it
     case GoldGiven: return formats::filled(name_of(strings, 5088), {amount});
     case GoldTaken: return formats::filled(name_of(strings, 5089), {amount});
     case Experience: return formats::filled(name_of(strings, 5191), {amount});
+    case AttributeGained:
+    case AttributeLost:
+        return formats::filled(name_of(strings, line.kind == AttributeGained ? 5096 : 5097),
+                               {name_of(strings, 1100 + static_cast<std::uint32_t>(line.number)),
+                                std::to_string(line.value)});
+    case HeraldryGained:
+        return formats::filled(name_of(strings, 5098),
+                               {name_of(strings, 2400 + static_cast<std::uint32_t>(line.number))});
     case Cleared: break;
     }
     return {};

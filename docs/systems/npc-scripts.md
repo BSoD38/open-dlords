@@ -221,7 +221,7 @@ conversation, and is expected for messages and trade.
 | `givegold(n)` | Gives `n` gold and deducts it from the NPC's own gold, which does not go below zero. So an NPC can give gold that it does not have. A line of the conversation names the amount (`004c7a60`, Steam `004e3670`) |
 | `takegold(n)` | Takes up to `n` gold, limited by what the NPC has, and adds it to the NPC's. A line of the conversation names the amount |
 | `expbonus(who)(n)` | Awards experience. A negative `who` means the current player character, 0 means every player, and a positive value means the current player's group |
-| `setpcdata(who)(field)(v)` | Changes an NPC: field 1 changes hit points by `v` (0 restores them fully), 2 maximum hit points, 3 raises attribute `v` by 1, 4 lowers attribute `v` by 1, 5 grants heraldry `v`, 6 removes heraldry `v`, 9 raises skill `v` by one level. `who` −2 is the NPC itself, which is how scripts heal their NPC; −4 is the current player character with attribute gains of 5 instead of 1. Scripts only ever change attribute 5 |
+| `setpcdata(who)(field)(v)` | Changes a stat of the NPC or of a player character. Field 1 changes hit points by `v` (0 gives back all that are missing), 2 maximum hit points, 3 raises attribute `v`, 4 lowers attribute `v` by 1, 5 grants heraldry `v`, 6 removes heraldry `v`, 9 raises skill `v` by one level. `who` −2 is the NPC itself, which is how scripts heal their NPC. −1, −3 and −4 are all the current player character: −1 raises an attribute by 1, −4 raises it by 5, and −3 raises it by 1 without [a line of the conversation](ui/conversation.md#what-a-line-says). Here −3 is not the target. An attribute stays between 1 and 1000, and a gain or loss that changes nothing makes no line. The scripts of the game use field 1 on the NPC itself with 0, 1 or 5, fields 3 and 4 with attribute 5 (and script 84 with the attribute that a `cflag` names), and field 5 |
 | `setclass(slot)(class)` | Gives the class if the slot is empty or holds that class as a pending quest. Steam also gives an ability item for classes 1–4 |
 | `questclass(slot)(class)` | Marks the class as pending in an empty slot |
 | `heraldry(n)` | Opens [the screen where the player picks a new heraldry](ui/new-character.md#the-choice-of-a-heraldry-in-play) and goes on at once (`004aa9a0`, `004e8380`; Steam `004c4c10`). `n`, 1 or 2 in scripts, is the rank of [the offer](character-growth.md#the-heraldries) (`004d8840`, Steam `004f4a10`) |
@@ -408,6 +408,10 @@ player without a `Character` has none of these, and nothing is kept of them.
   it gets, as of [any other item](inventory.md#what-this-engine-does).
 - `expbonus` gives the player experience in the same way as a [kill](character-growth.md) does, whoever the bonus is
   for, unless the player is dead. It makes a line of the conversation too.
+- `setpcdata` does what the scripts of the game use it for. On the NPC itself (−2), field 1 gives hit points back: all
+  that are missing for 0, else that many. On the player (−1, −3, −4 or 0), fields 3 and 4 change an attribute and field
+  5 gives a heraldry, each with its line of the conversation where the game has one. Fields 2, 6, 9 and 10, a loss of
+  hit points and the hit points of a player do nothing.
 - `findtarget` with a kind or −1, `mytarget`, `targetrange`, `hpnts`, `pcally` and `isally` see the other creatures of
   the level.
   - An NPC whose script has it target a creature leaves the player alone and goes after [that
@@ -436,7 +440,7 @@ These are left, each with the number of scripts that use it:
 
 | | Instructions | Functions |
 |---|---|---|
-| The player's body and classes | `setpcdata` (96), `setclass` (13), `questclass` (13) | `qclass` (13), `checkclass` (13), `pclevel` (12, Steam only) |
+| The player's classes | `setclass` (13), `questclass` (13) | `qclass` (13), `checkclass` (13), `pclevel` (12, Steam only) |
 | The NPC itself | `collide` (18), `equipitem` (14), `propanimate` (7), `setdir` (3), `suicide` (1) | `incombat` (17), `pcinbsp` (1) |
 | Trade | `tradepc` (17) | `actitem` (17), `inventory` (17) |
 | The riddle of script 84 | | `hellorder`, `hellguess`, `hellcompare`, `hellvalue` |

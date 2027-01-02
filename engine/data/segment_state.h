@@ -88,7 +88,19 @@ struct ScriptState {
     // game itself, which has a `number` instead of a text.
     struct Line {
         // `Cleared` is no line: it empties what was said before it. Saved games have these as numbers.
-        enum class Kind : std::uint8_t { Npc, Player, ItemGiven, ItemTaken, GoldGiven, GoldTaken, Experience, Cleared };
+        enum class Kind : std::uint8_t {
+            Npc,
+            Player,
+            ItemGiven,
+            ItemTaken,
+            GoldGiven,
+            GoldTaken,
+            Experience,
+            Cleared,
+            AttributeGained,
+            AttributeLost,
+            HeraldryGained
+        };
 
         std::string text{};
         // A short line shown over its head, outside a conversation.
@@ -97,8 +109,10 @@ struct ScriptState {
         // for what the player says.
         std::optional<std::int32_t> message{};
         Kind kind = Kind::Npc;
-        // The number of the item, or how much gold or experience it is.
+        // The number of the item, the attribute or the heraldry, or how much gold or experience it is.
         std::int32_t number = 0;
+        // What the attribute is from then on.
+        std::int32_t value = 0;
 
         bool operator==(const Line&) const = default;
     };

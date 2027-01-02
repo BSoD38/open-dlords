@@ -772,7 +772,8 @@ TEST_CASE("each kind of notice has its line, with its name and its numbers") {
 TEST_CASE("each kind of line of a conversation has its text, with the name of its item or its number") {
     using Line = simulation::NpcScript::Line;
     const std::map<std::uint32_t, std::string> strings{
-        {5086, " received"}, {5087, " gone"}, {5088, "%d coins in"}, {5089, "%d coins out"}, {5191, "xp %d"}};
+        {5086, " received"}, {5087, " gone"}, {5088, "%d coins in"}, {5089, "%d coins out"}, {5191, "xp %d"},
+        {5096, "%s %d up"},   {5097, "%s %d down"}, {5098, "%s won"},     {1105, "Renown"},       {2407, "A Crest"}};
     const auto text = [&](Line::Kind kind) {
         return text_of(Line{.text = "said", .kind = kind, .number = 7}, "A thing", strings);
     };
@@ -784,6 +785,10 @@ TEST_CASE("each kind of line of a conversation has its text, with the name of it
     CHECK(text(Line::Kind::GoldTaken) == "7 coins out");
     CHECK(text(Line::Kind::Experience) == "xp 7");
     CHECK(text(Line::Kind::Cleared).empty());
+    // An attribute by its number from 0, with what it has come to, and a heraldry by its number.
+    CHECK(text_of(Line{.kind = Line::Kind::AttributeGained, .number = 5, .value = 12}, {}, strings) == "Renown 12 up");
+    CHECK(text_of(Line{.kind = Line::Kind::AttributeLost, .number = 5, .value = 11}, {}, strings) == "Renown 11 down");
+    CHECK(text(Line::Kind::HeraldryGained) == "A Crest won");
 }
 
 TEST_CASE("the menu of the Collector's Edition has the hours of a saved game from 12 to 11, before and after noon") {

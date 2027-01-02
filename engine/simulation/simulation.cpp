@@ -682,6 +682,8 @@ void Simulation::run_script_commands(Actor& actor, const std::vector<NpcScript::
             const auto to = feet + Vec3{0.0F, aim_share * actor.life.body_height(), 0.0F};
             effect_launches_.push_back({effect->kind, feet, to});
             start_sound(effect->sound, to);
+        } else if (const auto* heal = std::get_if<NpcScript::Heal>(&command)) {
+            actor.heal(heal->hit_points > 0 ? heal->hit_points : actor.max_hit_points());
         } else {
             start_sound(std::get<NpcScript::Sound>(command).number, actor.life.position(), actor.creature.number);
         }

@@ -205,8 +205,9 @@ A saved game does not keep:
 gold, and the conversation. Values that are still as at the start are left out.
 
 `lines` are the lines of the conversation that nobody has taken yet. A game that is saved in play has none. Each line
-has its `text`, whether it is a remark (`overhead`), and the number of its `message`. `offered` are the ready-made
-topics of the conversation.
+has its `text`, whether it is a remark (`overhead`), and the number of its `message`. A line of the game itself has a
+`kind` and a `number`, and a `value` for an attribute, which a file without the key has as 0. `offered` are the
+ready-made topics of the conversation.
 
 An older file does not have these three keys:
 

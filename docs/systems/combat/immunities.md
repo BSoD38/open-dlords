@@ -102,7 +102,7 @@ that half (`00426d60`, `00428ba0`). Steam has no such rule.
 `odl::rules::attack_exception` has the table and the one item. `odl::simulation::Simulation::resolve` asks it for every
 strike and every missile that reaches a creature, from the player or from another creature.
 `odl::rules::CombatRules::empower` makes a strike that of the one item. The rule of monster 611 is in the attack of the
-Collector's Edition.
+Collector's Edition. The healing is [`setpcdata`](../npc-scripts.md#what-this-engine-does) in the script interpreter.
 
 Not as in the game:
 

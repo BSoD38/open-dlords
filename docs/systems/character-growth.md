@@ -418,8 +418,7 @@ Differences from the game:
 
 - Skill experience comes from attacks, from missiles, from a trap that is disarmed and from a repair. It does not come
   from a spell or a theft.
-- There is no trainer. During play the player gets a heraldry from `heraldry(n)` or an event, not from
-  `setpcdata`.
+- There is no trainer.
 - Most skills do nothing yet. [The fight](combat/engine.md) says which skills count in a fight, and the skills also
   decide [what a player may put on](inventory.md).
 

@@ -30,6 +30,7 @@ enum Opcode : std::uint8_t {
     HandleEvent = 0x18,
     SetPlayerBit = 0x1A,
     SetWorldFlag = 0x1B,
+    ChangeStat = 0x1C,
     AskedAbout = 0x20,
     Delay = 0x21,
     Vanish = 0x22,
@@ -662,6 +663,7 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
             character->heraldry_offer = rank;
         }
         break;
+    case ChangeStat: change_stat(operand(0), operand(1), operand(2), character); break;
     case Fade: state_.orders.unseen = operand(0) == 0; break;
     case Vanish: state_.orders.gone = true; return false;
     case Delay: wait(*next_, static_cast<float>(operand(0)) / 1000.0F); return false;
@@ -889,6 +891,52 @@ void NpcScript::note_unknown(std::string_view keyword, std::string_view kind, st
     auto name = keyword.empty() ? std::string(kind) + ' ' + std::to_string(number) : std::string(keyword);
     if (unknown_keywords_.insert(name).second) {
         unreported_keywords_.push_back(std::move(name));
+    }
+}
+
+// 1.5C `004caed0`, Steam `004e8950`.
+// shortcut: only the stats and the forms that a script of the game uses (docs/systems/npc-scripts.md, `setpcdata`);
+// build the others once a mod uses one.
+void NpcScript::change_stat(std::int32_t who, std::int32_t stat, std::int32_t number, data::Character* character) {
+    constexpr std::int32_t hit_points = 1;
+    constexpr std::int32_t raised_attribute = 3;
+    constexpr std::int32_t lowered_attribute = 4;
+    constexpr std::int32_t gained_heraldry = 5;
+    constexpr std::int32_t current_player_by_five = -4;
+    constexpr int max_attribute = 1000;
+    if (stat == hit_points) {
+        if (who == itself && number >= 0) {
+            commands_.emplace_back(Heal{number});
+        }
+        return;
+    }
+    // Here -3 is the player too, not the target: the one whom the game tells nothing.
+    const bool is_told = who == current_player || who == current_player_by_five;
+    if (character == nullptr || !(is_told || who == current_target || who == first_player_slot) || number < 0) {
+        return;
+    }
+    const auto index = static_cast<std::size_t>(number);
+    if (stat == gained_heraldry) {
+        if (index < data::Character::heraldry_count && ((character->heraldries >> index) & 1U) == 0) {
+            character->add_heraldry(index);
+            add({.kind = Line::Kind::HeraldryGained, .number = number});
+        }
+        return;
+    }
+    if ((stat != raised_attribute && stat != lowered_attribute) || index >= character->attributes.size()) {
+        return;
+    }
+    const bool is_raised = stat == raised_attribute;
+    auto& attribute = character->attributes[index];
+    if (is_raised ? attribute >= max_attribute : attribute <= 1) {
+        return;
+    }
+    const int change = !is_raised ? -1 : who == current_player_by_five ? 5 : 1;
+    attribute = static_cast<std::int16_t>(std::min(attribute + change, max_attribute));
+    if (is_told) {
+        add({.kind = is_raised ? Line::Kind::AttributeGained : Line::Kind::AttributeLost,
+             .number = number,
+             .value = attribute});
     }
 }
 

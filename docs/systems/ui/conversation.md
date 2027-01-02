@@ -305,7 +305,8 @@ conversation begins and as it ends.
 
 Differences from the game:
 
-- The lines of `setpcdata` do not appear, as the instruction does nothing yet. An `@` does not begin a row.
+- The lines of `setpcdata` 6 and 9 do not appear, as [the engine leaves those fields
+  out](../npc-scripts.md#what-this-engine-does). An `@` does not begin a row.
 - The mouse wheel scrolls the topics.
 - The keys of `forward`, `back`, `jump` and `use` work the page of the Collector's Edition as in the game. They do
   nothing in the window of Steam, whatever the rules are.

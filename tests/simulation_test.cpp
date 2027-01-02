@@ -1393,6 +1393,35 @@ TEST_CASE("only item 214 hurts the NPC of script 44, and a strike with item 215 
     }
 }
 
+TEST_CASE("an NPC's script gives it hit points back, a few or all that it lacks") {
+    constexpr std::uint8_t delays = 0x21;
+    constexpr std::uint8_t changes_stat = 0x1C;
+    constexpr std::int32_t itself = -2;
+    constexpr std::int32_t hit_points = 1;
+    World world;
+    world.start();
+    auto kind = monster();
+    kind.speed = 0;
+    kind.hit_points = {0, 0, 100};
+    const auto script = ScriptBuilder()
+                            .then(delays, {1000})
+                            .then(changes_stat, {itself, hit_points, 5})
+                            .then(delays, {1000})
+                            .then(changes_stat, {itself, hit_points, 0});
+    const auto added = world.simulation->add_creature(creature_at(-2000, 0, 1), kind,
+                                                      simulation::NpcScript(script.code, 0), world.actions);
+    REQUIRE(added);
+    auto& actor = world.simulation->actors()[*added];
+    const auto whole = actor.max_hit_points();
+    REQUIRE(actor.be_hurt(60, false) == 60);
+    world.live(0.5F);
+    CHECK(actor.hit_points() == whole - 60);
+    world.live(1.0F);
+    CHECK(actor.hit_points() == whole - 55);
+    world.live(1.0F);
+    CHECK(actor.hit_points() == whole);
+}
+
 TEST_CASE("the attacks of the player hit the creature ahead until it is dead, which earns experience") {
     using PlaybackMode = data::ActionTable::PlaybackMode;
     World world;

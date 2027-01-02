@@ -73,7 +73,11 @@ public:
     struct Sound {
         std::int32_t number = 0;
     };
-    using Command = std::variant<Place, ShownEffect, Sound>;
+    // Hit points that the NPC gets back. All that it lacks for 0.
+    struct Heal {
+        std::int32_t hit_points = 0;
+    };
+    using Command = std::variant<Place, ShownEffect, Sound, Heal>;
 
     struct Topic {
         // `Offered`: by the script itself, whatever the player has heard or asked.
@@ -224,6 +228,8 @@ private:
     std::int32_t value(const formats::NpcOperand& operand, const Situation& situation);
     std::int32_t call(const formats::NpcOperand& function, const Situation& situation);
     void note_unknown(std::string_view keyword, std::string_view kind, std::uint8_t number);
+    // `setpcdata`: changes a stat of the NPC or of the player character. `character`: null without a player.
+    void change_stat(std::int32_t who, std::int32_t stat, std::int32_t number, data::Character* character);
     // The text of a message or keyword operand. Empty when the script does not have it.
     std::string_view text(const formats::NpcOperand& operand) const;
     // The script's keyword for a topic. Null without one: the script then has no answer.

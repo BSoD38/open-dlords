@@ -44,6 +44,7 @@ enum Opcode : std::uint8_t {
     HandleEvent = 0x18,
     SetPlayerBit = 0x1A,
     SetWorldFlag = 0x1B,
+    ChangeStat = 0x1C,
     AskedAbout = 0x20,
     DropWaits = 0x24,
     Ignore = 0x27,
@@ -1049,6 +1050,47 @@ TEST_CASE("an NPC's script tells the player what it gives and takes, and can emp
     CHECK(dead.script.take_experience() == 0);
 }
 
+TEST_CASE("an NPC's script heals its NPC, changes an attribute of the player by a step and gives them a heraldry") {
+    constexpr std::int32_t itself = -2;
+    constexpr std::int32_t untold = -3;
+    constexpr std::int32_t by_five = -4;
+    constexpr std::int32_t hit_points = 1;
+    constexpr std::int32_t raised = 3;
+    constexpr std::int32_t lowered = 4;
+    constexpr std::int32_t heraldry = 5;
+    const auto script = ScriptBuilder()
+                            .then(ChangeStat, {itself, hit_points, 0})
+                            .then(ChangeStat, {itself, hit_points, 5})
+                            .then(ChangeStat, {-1, raised, data::Honor})
+                            .then(ChangeStat, {by_five, raised, data::Honor})
+                            .then(ChangeStat, {untold, raised, data::Honor})
+                            .then(ChangeStat, {-1, lowered, data::Strength})
+                            .then(ChangeStat, {untold, lowered, data::Strength})
+                            .then(ChangeStat, {-1, lowered, data::Agility})
+                            .then(ChangeStat, {by_five, raised, data::Vitality})
+                            .then(ChangeStat, {-1, raised, data::Intellect})
+                            .then(ChangeStat, {-1, heraldry, 20})
+                            .then(ChangeStat, {-1, heraldry, 20});
+    Running running(script);
+    // Strength, Intellect, Dexterity, Agility, Vitality and Honor: none goes above 1000 or below 1.
+    running.sheet.attributes = {10, 1000, 10, 1, 998, 3};
+    running.meet();
+    running.after(0.0F);
+    CHECK(running.sheet.attributes == std::array<std::int16_t, data::attribute_count>{8, 1000, 10, 1, 1000, 10});
+    CHECK(running.sheet.heraldries == std::uint64_t{1} << 20U);
+    using Kind = Line::Kind;
+    CHECK(running.script.take_lines() ==
+          Lines{{.kind = Kind::AttributeGained, .number = data::Honor, .value = 4},
+                {.kind = Kind::AttributeGained, .number = data::Honor, .value = 9},
+                {.kind = Kind::AttributeLost, .number = data::Strength, .value = 9},
+                {.kind = Kind::AttributeGained, .number = data::Vitality, .value = 1000},
+                {.kind = Kind::HeraldryGained, .number = 20}});
+    const auto commands = running.script.take_commands();
+    REQUIRE(commands.size() == 2);
+    CHECK(std::get<NpcScript::Heal>(commands[0]).hit_points == 0);
+    CHECK(std::get<NpcScript::Heal>(commands[1]).hit_points == 5);
+}
+
 TEST_CASE("an NPC's script has it fade until it is unseen, and come back") {
     Running running(ScriptBuilder().then(Fade, {0}).then(Delay, {1000}).then(Fade, {1}));
     CHECK(!running.script.orders().unseen);
@@ -1415,7 +1457,7 @@ RELEASE_TEST_CASE("game data: the scripts of the NPCs use these instructions and
             {"actitem", 17},    {"checkclass", 13}, {"collide", 18},   {"equipitem", 14}, {"hellcompare", 1},
             {"hellguess", 1},   {"hellorder", 1},   {"hellvalue", 1},  {"incombat", 17},  {"inventory", 17},
             {"pcinbsp", 1},     {"propanimate", 7}, {"qclass", 13},    {"questclass", 13}, {"setclass", 13},
-            {"setdir", 3},      {"setpcdata", 96},  {"suicide", 1},    {"tradepc", 17},
+            {"setdir", 3},      {"suicide", 1},     {"tradepc", 17},
         };
         if (std::string_view(Release::variable) == SteamEdition::variable) {
             expected["pclevel"] = 12;
