@@ -132,12 +132,12 @@ public:
     // conversation or at a lock needs no call.
     void set_behind_a_page(bool behind) { behind_a_page_ = behind; }
     // What the use key takes now. Ask again after each `advance`.
-    odl::simulation::Simulation::Ahead what_is_ahead() const;
-    // What is drawn at `place` of the screen, which is as for `on_screen`: see `Simulation::what_is_on_the_line`.
-    odl::simulation::Simulation::Ahead what_is_at(glm::vec2 place, float aspect) const;
+    odl::simulation::Simulation::Interactable interaction_target() const;
+    // What is drawn at `place` of the screen, which is as for `on_screen`: see `Simulation::mouse_pick`.
+    odl::simulation::Simulation::Interactable mouse_pick(glm::vec2 place, float aspect) const;
     // Makes the player use that: it works a prop, picks up an item, speaks to an NPC or searches a corpse. Using the
     // corpse again while searching it takes everything.
-    void use_what_is_ahead();
+    void use_interaction_target();
     const odl::simulation::WorldFlags& flags() const { return flags_; }
     // See `Simulation::clear_target`.
     bool clear_target() { return simulation().clear_target(); }

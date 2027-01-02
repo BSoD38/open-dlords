@@ -47,15 +47,16 @@ void MessageBar::advance(float seconds) {
     seconds_left_ = seconds_of_a_notice;
 }
 
-void MessageBar::add(std::vector<Sprite>& sprites, const Ahead& ahead, float screen_width, float screen_height) const {
+void MessageBar::add(std::vector<Sprite>& sprites, const InteractableName& interactable, float screen_width,
+                     float screen_height) const {
     const CollectorsLayout layout(screen_width, screen_height);
     const CollectorsCanvas canvas(sprites, layout);
     const float middle = std::trunc(layout.width / 2.0F);
     if (!shown_) {
-        if (ahead.is_passage) {
-            add_line(canvas, number_font, ahead.name, plate.width, middle);
+        if (interactable.is_passage) {
+            add_line(canvas, number_font, interactable.name, plate.width, middle);
         } else {
-            add_line(canvas, text_font, ahead.name, min_plate_width, middle);
+            add_line(canvas, text_font, interactable.name, min_plate_width, middle);
         }
     } else if (const auto* damage = std::get_if<Damage>(&*shown_)) {
         add_damage(canvas, *damage, middle);

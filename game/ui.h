@@ -663,19 +663,19 @@ private:
     std::string name_of_actor(const odl::simulation::Actor& actor) const;
     // An item on the ground as its description has it.
     odl::data::Character::Carried as_carried(const odl::simulation::GroundItems::Item& lying) const;
-    struct NameAhead {
+    struct InteractableName {
         // Empty for nothing.
         std::string name{};
         bool is_passage = false;
     };
-    NameAhead name_of_what_is_ahead(const Play& play) const;
-    NameAhead name_of_prop(const Play& play, std::uint32_t object, bool in_the_tooltip = false) const;
+    InteractableName name_of_interaction_target(const Play& play) const;
+    InteractableName name_of_prop(const Play& play, std::uint32_t object, bool in_the_tooltip = false) const;
     std::string name_of_prop_kind(std::size_t kind) const;
 
     // In ui_tooltip.cpp: Steam's tooltip of what the free pointer is over, in the scene or on the frame of the player.
     void load_tooltip(const Game& game);
     void add_tooltip(const Play& play, float width, float height);
-    void describe_what_is_under_the_pointer(const Play& play, float width, float height);
+    void describe_mouse_pick(const Play& play, float width, float height);
     void describe_the_player(const Play& play, float width, float height);
 
     // Has the part for the notices show `text`, which is of `kind` in Steam. One that `waits` lets the bar of the

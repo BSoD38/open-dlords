@@ -3688,12 +3688,12 @@ TEST_CASE("the dead leave what they had as in the version that the rules of the 
         // anything and for 15 seconds more.
         world.live(6.0F, 0.5F);
         CHECK(victim.is_seen() == steam_loot);
-        CHECK(world.simulation->what_is_ahead(0.0F).creature.has_value() == steam_loot);
-        CHECK(world.simulation->what_is_ahead(0.0F).item.has_value() == !steam_loot);
+        CHECK(world.simulation->interaction_target(0.0F).creature.has_value() == steam_loot);
+        CHECK(world.simulation->interaction_target(0.0F).item.has_value() == !steam_loot);
         for (std::size_t place = 0; place < victim.holds.size(); ++place) {
             REQUIRE(world.simulation->take_from(victim, place));
         }
-        CHECK(!world.simulation->what_is_ahead(0.0F).creature);
+        CHECK(!world.simulation->interaction_target(0.0F).creature);
         world.live(6.0F, 0.5F);
         CHECK(victim.is_seen() == steam_loot);
         world.live(10.0F, 0.5F);
@@ -3705,7 +3705,7 @@ namespace {
 
 // The player stands at `feet` and faces +z. Places are in world units from there.
 struct WorldToUse : WorldWithTreasure {
-    using Ahead = simulation::Simulation::Ahead;
+    using Interactable = simulation::Simulation::Interactable;
 
     Vec3 feet = creature_at(-1500, 0, 0).position;
     data::SceneRules rules;
@@ -3721,11 +3721,11 @@ struct WorldToUse : WorldWithTreasure {
         return made;
     }
     // What the player uses of these props alone.
-    Ahead ahead_of(const std::vector<simulation::ModelledProp>& props) {
+    Interactable ahead_of(const std::vector<simulation::ModelledProp>& props) {
         begin(false);
         stand();
         simulation->add_props(props);
-        return simulation->what_is_ahead(0.0F);
+        return simulation->interaction_target(0.0F);
     }
     std::uint32_t lay(std::uint16_t item, const Vec3& place) {
         simulation->add_items(std::vector{*level::ground_item(item, feet + place, {}, items, item_models).item});
@@ -3746,29 +3746,30 @@ struct WorldToUse : WorldWithTreasure {
     }
 };
 
-using Ahead = WorldToUse::Ahead;
+using Interactable = WorldToUse::Interactable;
 
 } // namespace
 
 TEST_CASE("the use key takes the prop with the lowest sum of distance and angle, wherever that is") {
     WorldToUse world;
     const auto ahead = world.prop_at(1, {0, 0, 1000});
-    CHECK(world.ahead_of({ahead}) == Ahead{.prop = 1});
+    CHECK(world.ahead_of({ahead}) == Interactable{.prop = 1});
     // An eighth of a turn to the side counts as 128 units.
-    CHECK(world.ahead_of({ahead, world.prop_at(2, {600, 0, 600})}) == Ahead{.prop = 2});
-    CHECK(world.ahead_of({ahead, world.prop_at(2, {630, 0, 630})}) == Ahead{.prop = 1});
+    CHECK(world.ahead_of({ahead, world.prop_at(2, {600, 0, 600})}) == Interactable{.prop = 2});
+    CHECK(world.ahead_of({ahead, world.prop_at(2, {630, 0, 630})}) == Interactable{.prop = 1});
     // Half a turn counts as 512.
-    CHECK(world.ahead_of({ahead, world.prop_at(2, {0, 0, -480})}) == Ahead{.prop = 2});
-    CHECK(world.ahead_of({ahead, world.prop_at(2, {0, 0, -500})}) == Ahead{.prop = 1});
-    CHECK(world.ahead_of({world.prop_at(2, {0, 0, -2000})}) == Ahead{.prop = 2});
+    CHECK(world.ahead_of({ahead, world.prop_at(2, {0, 0, -480})}) == Interactable{.prop = 2});
+    CHECK(world.ahead_of({ahead, world.prop_at(2, {0, 0, -500})}) == Interactable{.prop = 1});
+    CHECK(world.ahead_of({world.prop_at(2, {0, 0, -2000})}) == Interactable{.prop = 2});
 
     // At a tie the first one stays.
-    CHECK(world.ahead_of({world.prop_at(2, {-300, 0, 900}), world.prop_at(1, {300, 0, 900})}) == Ahead{.prop = 1});
+    CHECK(world.ahead_of({world.prop_at(2, {-300, 0, 900}), world.prop_at(1, {300, 0, 900})}) ==
+          Interactable{.prop = 1});
 
-    CHECK(world.ahead_of({world.prop_at(1, {0, 0, 1500}), world.prop_at(2, {1500, 0, 0})}) == Ahead{.prop = 1});
-    CHECK(world.simulation->what_is_ahead(256.0F) == Ahead{.prop = 2});
+    CHECK(world.ahead_of({world.prop_at(1, {0, 0, 1500}), world.prop_at(2, {1500, 0, 0})}) == Interactable{.prop = 1});
+    CHECK(world.simulation->interaction_target(256.0F) == Interactable{.prop = 2});
     world.character.hit_points = 0;
-    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{});
+    CHECK(world.simulation->interaction_target(0.0F) == Interactable{});
 }
 
 TEST_CASE("the pointer is over the thing on its line that is nearest to the camera, before the walls and the ground") {
@@ -3784,44 +3785,44 @@ TEST_CASE("the pointer is over the thing on its line that is nearest to the came
     // Level with the ground, from behind the player.
     const auto at = [&](float x, float height) {
         const auto from = world.feet + Vec3{x, height, -3000};
-        return world.simulation->what_is_on_the_line(from, from + Vec3{0, 0, 60000});
+        return world.simulation->mouse_pick(from, from + Vec3{0, 0, 60000});
     };
-    CHECK(at(500, 500) == Ahead{.prop = 1});
-    CHECK(at(1060, 500) == Ahead{.prop = 1});
-    CHECK(at(1070, 500) == Ahead{});
-    CHECK(at(1500, 500) == Ahead{});
-    CHECK(at(-1500, 500) == Ahead{.prop = 3});
+    CHECK(at(500, 500) == Interactable{.prop = 1});
+    CHECK(at(1060, 500) == Interactable{.prop = 1});
+    CHECK(at(1070, 500) == Interactable{});
+    CHECK(at(1500, 500) == Interactable{});
+    CHECK(at(-1500, 500) == Interactable{.prop = 3});
     world.simulation->props()[2].turn(true, world.now);
-    CHECK(at(-1500, 500) == Ahead{});
+    CHECK(at(-1500, 500) == Interactable{});
 
     const auto far = world.add_npc({1500, 0, 20000});
-    CHECK(at(1500, 500) == Ahead{.creature = far});
-    CHECK(at(2100, 500) == Ahead{});
+    CHECK(at(1500, 500) == Interactable{.creature = far});
+    CHECK(at(2100, 500) == Interactable{});
     const auto behind = world.add_npc({500, 0, 1400});
-    CHECK(at(500, 500) == Ahead{.prop = 1});
+    CHECK(at(500, 500) == Interactable{.prop = 1});
     const auto before = world.add_npc({500, 0, 500});
-    CHECK(at(500, 500) == Ahead{.creature = before});
+    CHECK(at(500, 500) == Interactable{.creature = before});
     CHECK(before != behind);
 
     const auto item = world.lay(world.sword, {-500, 0, 0});
     world.lay(world.altar, {-500, 0, -500});
     world.lay(world.sword, {-1100, 0, 2100});
-    CHECK(at(-500, 100) == Ahead{.item = item});
-    CHECK(at(-1100, 100) == Ahead{});
+    CHECK(at(-500, 100) == Interactable{.item = item});
+    CHECK(at(-1100, 100) == Interactable{});
     // From above, where the line ends on the ground.
     const auto place = world.feet + Vec3{-500, 0, 100};
     const Vec3 down{0, -2000, 2000};
-    CHECK(world.simulation->what_is_on_the_line(place - down, place + down) == Ahead{.item = item});
+    CHECK(world.simulation->mouse_pick(place - down, place + down) == Interactable{.item = item});
 
     // Across the wall of the level, and past its end.
     const auto across = [&](float z) {
         const Vec3 from{2000, 500, z};
-        return world.simulation->what_is_on_the_line(from, from + Vec3{-60000, 0, 0});
+        return world.simulation->mouse_pick(from, from + Vec3{-60000, 0, 0});
     };
     const auto at_the_wall = world.add_npc(Vec3{-1000, 0, 1000} - world.feet);
     const auto past_the_wall = world.add_npc(Vec3{-1000, 0, 2400} - world.feet);
-    CHECK(across(1000) == Ahead{});
-    CHECK(across(2400) == Ahead{.creature = past_the_wall});
+    CHECK(across(1000) == Interactable{});
+    CHECK(across(2400) == Interactable{.creature = past_the_wall});
     CHECK(at_the_wall != past_the_wall);
 }
 
@@ -3831,7 +3832,7 @@ TEST_CASE("the use key reaches 2,048 units, and as much farther for a wide prop 
         auto prop = world.prop_at(1, place, of_flags);
         prop.kind.radius = radius;
         prop.kind.height = 512.0F;
-        return world.ahead_of({prop}) == Ahead{.prop = 1};
+        return world.ahead_of({prop}) == Interactable{.prop = 1};
     };
     CHECK(reaches({0, 0, 2040}));
     CHECK(!reaches({0, 0, 2060}));
@@ -3852,21 +3853,21 @@ TEST_CASE("the use key passes by a prop behind a wall, and one that is not to be
     const float through_the_wall = 100.0F * units;
     auto behind = world.prop_at(1, {through_the_wall, 0, 0});
     const auto farther = world.prop_at(2, {0, 0, -1900});
-    CHECK(world.ahead_of({behind, farther}) == Ahead{.prop = 2});
+    CHECK(world.ahead_of({behind, farther}) == Interactable{.prop = 2});
     behind.prop.used_unseen = true;
-    CHECK(world.ahead_of({behind, farther}) == Ahead{.prop = 1});
+    CHECK(world.ahead_of({behind, farther}) == Interactable{.prop = 1});
 
     auto unusable = world.prop_at(1, {0, 0, 500});
     unusable.prop.unusable = true;
-    CHECK(world.ahead_of({unusable, farther}) == Ahead{.prop = 2});
+    CHECK(world.ahead_of({unusable, farther}) == Interactable{.prop = 2});
     auto no_use = world.prop_at(1, {0, 0, 500});
     no_use.kind.flags = 0;
-    CHECK(world.ahead_of({no_use, farther}) == Ahead{.prop = 2});
+    CHECK(world.ahead_of({no_use, farther}) == Interactable{.prop = 2});
 
     auto barrel = world.prop_at(1, {0, 0, 500}, PropRecord::Breakable);
-    CHECK(world.ahead_of({barrel, farther}) == Ahead{.prop = 1});
+    CHECK(world.ahead_of({barrel, farther}) == Interactable{.prop = 1});
     world.simulation->props()[0].turn(true, world.now);
-    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.prop = 2});
+    CHECK(world.simulation->interaction_target(0.0F) == Interactable{.prop = 2});
 }
 
 TEST_CASE("the use key sees a prop with an emitter by the bounding sphere of its model, and any other by its height") {
@@ -3885,9 +3886,9 @@ TEST_CASE("the use key sees a prop with an emitter by the bounding sphere of its
     mesh.vertices[2].position = {0, 200, 0};
     drawable.meshes.push_back(mesh);
     gate.model.drawable = &drawable;
-    CHECK(world.ahead_of({gate}) == Ahead{});
+    CHECK(world.ahead_of({gate}) == Interactable{});
     gate.kind.emitter = 1;
-    CHECK(world.ahead_of({gate}) == Ahead{.prop = 1});
+    CHECK(world.ahead_of({gate}) == Interactable{.prop = 1});
 }
 
 TEST_CASE("a container and a prop that says so are used from the front, which is narrower in segment 46") {
@@ -3898,7 +3899,7 @@ TEST_CASE("a container and a prop that says so are used from the front, which is
         prop.prop.used_from_the_front = from_the_front;
         world.ahead_of({prop});
         world.simulation->set_scene_rules(world.rules, in_segment);
-        return world.simulation->what_is_ahead(0.0F) == Ahead{.prop = 1};
+        return world.simulation->interaction_target(0.0F) == Interactable{.prop = 1};
     };
     // At 512 it faces the player.
     for (const bool is_container : {false, true}) {
@@ -3919,30 +3920,30 @@ TEST_CASE("an item at the feet goes before everything else, and one farther away
     const auto crate = world.prop_at(1, {0, 0, 700});
     world.ahead_of({crate});
     const auto farther = world.lay(world.sword, {0, 0, 750});
-    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.prop = 1});
+    CHECK(world.simulation->interaction_target(0.0F) == Interactable{.prop = 1});
     const auto nearer = world.lay(world.sword, {0, 0, 650});
-    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.item = nearer});
+    CHECK(world.simulation->interaction_target(0.0F) == Interactable{.item = nearer});
     world.lay(world.altar, {0, 0, -100});
-    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.item = nearer});
+    CHECK(world.simulation->interaction_target(0.0F) == Interactable{.item = nearer});
     const auto at_the_feet = world.lay(world.potion, {0, 0, -500});
-    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.item = at_the_feet});
+    CHECK(world.simulation->interaction_target(0.0F) == Interactable{.item = at_the_feet});
     const auto before_the_feet = world.lay(world.key, {0, 0, 300});
-    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.item = before_the_feet});
+    CHECK(world.simulation->interaction_target(0.0F) == Interactable{.item = before_the_feet});
     for (const auto id : {before_the_feet, at_the_feet, nearer}) {
         CHECK(world.simulation->pick_up(id));
     }
-    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.prop = 1});
+    CHECK(world.simulation->interaction_target(0.0F) == Interactable{.prop = 1});
     CHECK(world.simulation->items().find(farther) != nullptr);
 
     // At a tie an item goes before a prop.
     world.ahead_of({crate});
     const auto beside_it = world.lay(world.sword, {0, 0, 700});
-    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.item = beside_it});
+    CHECK(world.simulation->interaction_target(0.0F) == Interactable{.item = beside_it});
 
     world.feet = creature_at(-20, 0, 0).position;
     world.ahead_of({});
     world.lay(world.sword, {480, 0, 0});
-    CHECK(world.simulation->what_is_ahead(256.0F) == Ahead{});
+    CHECK(world.simulation->interaction_target(256.0F) == Interactable{});
 }
 
 TEST_CASE("the use key finds an NPC within 4,096 units that listens and that nothing has provoked") {
@@ -3953,8 +3954,8 @@ TEST_CASE("the use key finds an NPC within 4,096 units that listens and that not
         world.stand();
         const auto npc = world.add_npc(place, number, script, radius);
         world.live(frame);
-        const auto ahead = world.simulation->what_is_ahead(0.0F);
-        CHECK((ahead == Ahead{} || ahead == Ahead{.creature = npc}));
+        const auto ahead = world.simulation->interaction_target(0.0F);
+        CHECK((ahead == Interactable{} || ahead == Interactable{.creature = npc}));
         return ahead.creature.has_value();
     };
     CHECK(finds({0, 0, 4090}));
@@ -3968,17 +3969,17 @@ TEST_CASE("the use key finds an NPC within 4,096 units that listens and that not
     WorldToUse world;
     world.stand();
     world.add(creature_at(-1500, 50, 1));
-    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{});
+    CHECK(world.simulation->interaction_target(0.0F) == Interactable{});
     const auto crate = world.prop_at(1, {0, 0, 1000});
     world.simulation->add_props(std::vector{crate});
     const auto npc = world.add_npc({0, 0, 990});
-    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.creature = npc});
+    CHECK(world.simulation->interaction_target(0.0F) == Interactable{.creature = npc});
     world.feet.z -= 2000.0F;
     world.stand();
-    CHECK(world.simulation->what_is_ahead(0.0F) == Ahead{.creature = npc});
+    CHECK(world.simulation->interaction_target(0.0F) == Interactable{.creature = npc});
     world.feet.z += 5500.0F;
     world.stand();
-    CHECK(world.simulation->what_is_ahead(512.0F) == Ahead{.creature = npc});
+    CHECK(world.simulation->interaction_target(512.0F) == Interactable{.creature = npc});
 }
 
 TEST_CASE("the use key finds the NPCs of a few scripts behind a wall") {
@@ -3988,7 +3989,7 @@ TEST_CASE("the use key finds the NPCs of a few scripts behind a wall") {
         world.stand();
         world.flags.set(36, 1, flag ? 1 : 0);
         world.add_npc({100.0F * units, 0, 0}, number);
-        return world.simulation->what_is_ahead(256.0F).creature.has_value();
+        return world.simulation->interaction_target(256.0F).creature.has_value();
     };
     CHECK(!finds(0));
     CHECK(finds(90));

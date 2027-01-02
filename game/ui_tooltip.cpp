@@ -44,13 +44,13 @@ void Ui::add_tooltip(const Play& play, float width, float height) {
     if (player_frame_ && is_under(ui::steam_frame::layout_at_the_left(width, height).on_screen(frame_of_the_player))) {
         describe_the_player(play, width, height);
     } else if (std::ranges::none_of(sprites_, is_under, &ui::Sprite::target)) {
-        describe_what_is_under_the_pointer(play, width, height);
+        describe_mouse_pick(play, width, height);
     }
 }
 
 // Steam `00446520`.
-void Ui::describe_what_is_under_the_pointer(const Play& play, float width, float height) {
-    const auto [prop, item, creature] = play.what_is_at({pointer_.x / width, pointer_.y / height}, width / height);
+void Ui::describe_mouse_pick(const Play& play, float width, float height) {
+    const auto [prop, item, creature] = play.mouse_pick({pointer_.x / width, pointer_.y / height}, width / height);
     if (item) {
         add_description(play.character(), as_carried(*play.simulation().items().find(*item)), frame_x, frame_y, width,
                         height);

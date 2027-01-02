@@ -409,7 +409,7 @@ std::optional<int> play(const Options& options, LoadedGame& loaded) {
             }
             switch (controls.handle(event)) {
             case Controls::Command::Use:
-                play.use_what_is_ahead();
+                play.use_interaction_target();
                 break;
             case Controls::Command::Doors:
                 play.move_doors();

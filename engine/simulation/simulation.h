@@ -263,8 +263,8 @@ public:
     // called.
     void update(float seconds, double now, const std::optional<Target>& player);
 
-    // What the use key takes. At most one field is set.
-    struct Ahead {
+    // Something that the player can use or point at. At most one field is set.
+    struct Interactable {
         // The number of a prop in the level.
         std::optional<std::uint32_t> prop{};
         // The id of an item in `items()`.
@@ -272,14 +272,14 @@ public:
         // The index in `actors()` of an NPC to speak to or a corpse to search.
         std::optional<std::size_t> creature{};
 
-        bool operator==(const Ahead&) const = default;
+        bool operator==(const Interactable&) const = default;
     };
-    // For a player who stands where it is and faces `heading`. Empty for a dead one.
-    Ahead what_is_ahead(float heading) const;
+    // What the use key takes, for a player who stands where it is and faces `heading`. Empty for a dead one.
+    Interactable interaction_target(float heading) const;
     // What the line from `from` to `to` meets before a wall or the ground, for the tooltip of Steam. Of several things
     // it is the one whose position is the nearest to `from`. Props and items count that the player can use and that are
     // near it, and every creature that is there, dead or alive.
-    Ahead what_is_on_the_line(const formats::Vec3& from, const formats::Vec3& to) const;
+    Interactable mouse_pick(const formats::Vec3& from, const formats::Vec3& to) const;
     struct PropInScene {
         formats::SceneObjectId id;
         // Its record of D6PROP.DAT.

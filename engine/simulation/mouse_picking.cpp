@@ -80,7 +80,7 @@ bool meets_a_prop(const Ray& ray, const model::Drawable& drawable, const model::
 
 } // namespace
 
-Simulation::Ahead Simulation::what_is_on_the_line(const Vec3& from, const Vec3& to) const {
+Simulation::Interactable Simulation::mouse_pick(const Vec3& from, const Vec3& to) const {
     constexpr float reach = 2048.0F;
     constexpr std::uint16_t item_seen_from_afar = 212;
     constexpr float its_reach = 6144.0F;
@@ -95,9 +95,9 @@ Simulation::Ahead Simulation::what_is_on_the_line(const Vec3& from, const Vec3& 
     const Ray ray{from, offset * (1.0F / length), length};
     const auto& feet = player_->movement.feet();
 
-    Ahead found;
+    Interactable found;
     float nearest = std::numeric_limits<float>::infinity();
-    const auto take = [&](const Vec3& place, const Ahead& thing) {
+    const auto take = [&](const Vec3& place, const Interactable& thing) {
         if (const float away = formats::length(place - from); away < nearest) {
             nearest = away;
             found = thing;

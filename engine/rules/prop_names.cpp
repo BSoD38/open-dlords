@@ -1,4 +1,4 @@
-#include "engine/rules/names_ahead.h"
+#include "engine/rules/prop_names.h"
 
 #include "engine/rules/inventory.h"
 

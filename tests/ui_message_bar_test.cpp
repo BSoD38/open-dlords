@@ -15,7 +15,7 @@ using ui::Sprite;
 
 namespace {
 
-constexpr MessageBar::Ahead nothing_ahead;
+constexpr MessageBar::InteractableName no_name;
 
 MessageBar bar_with_art() {
     MessageBar bar;
@@ -29,10 +29,10 @@ MessageBar bar_with_art() {
     return bar;
 }
 
-std::vector<Sprite> sprites_of(const MessageBar& bar, const MessageBar::Ahead& ahead = nothing_ahead,
+std::vector<Sprite> sprites_of(const MessageBar& bar, const MessageBar::InteractableName& interactable = no_name,
                                float width = 800.0F, float height = 600.0F) {
     std::vector<Sprite> sprites;
-    bar.add(sprites, ahead, width, height);
+    bar.add(sprites, interactable, width, height);
     return sprites;
 }
 
@@ -117,14 +117,15 @@ TEST_CASE("a notice on the bar takes the place of any other text, and one that w
 
 TEST_CASE("the plate of a notice is as wide as its text asks for, and the longest text goes past its ends") {
     auto bar = bar_with_art();
-    const auto check = [&](const MessageBar::Ahead& ahead, const ui::Font& font, float half, float art) {
-        const auto sprites = sprites_of(bar, ahead);
+    const auto check = [&](const MessageBar::InteractableName& interactable, const ui::Font& font, float half,
+                           float art) {
+        const auto sprites = sprites_of(bar, interactable);
         const auto plate = with_texture(sprites, 1);
         REQUIRE(plate.size() == 2);
         CHECK(plate[0] == piece(bar.plate, 0, art, 400.0F - half, 571));
         CHECK(plate[1] == piece(bar.plate, 220.0F - art, art, 400, 571));
-        const auto width = static_cast<float>(ahead.name.size()) * font.glyphs['A'].advance;
-        CHECK(shows(sprites, font, ahead.name, 400.0F - width / 2.0F, 576));
+        const auto width = static_cast<float>(interactable.name.size()) * font.glyphs['A'].advance;
+        CHECK(shows(sprites, font, interactable.name, 400.0F - width / 2.0F, 576));
     };
     check({.name = "CHEST"}, bar.text_font, 70, 70);
     check({.name = std::string(20, 'A')}, bar.text_font, 96, 96);

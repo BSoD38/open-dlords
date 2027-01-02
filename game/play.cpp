@@ -781,7 +781,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
     }
     // With no enemy ahead (1.5C `00443af0`) or no target (Steam `0044bf70`), the attack goes to a breakable prop there.
     if (steering.strikes && !player().as_a_target().foe) {
-        const auto prop = simulation().what_is_ahead(player().movement.heading()).prop;
+        const auto prop = simulation().interaction_target(player().movement.heading()).prop;
         if (prop && simulation().can_break(*prop)) {
             use(*prop);
             steering.strikes = false;
@@ -934,8 +934,8 @@ std::vector<Play::OverheadText> Play::overhead_texts() const {
     return texts;
 }
 
-simulation::Simulation::Ahead Play::what_is_ahead() const {
-    return simulation().what_is_ahead(heading_of_the_view().value_or(player().movement.heading()));
+simulation::Simulation::Interactable Play::interaction_target() const {
+    return simulation().interaction_target(heading_of_the_view().value_or(player().movement.heading()));
 }
 
 void Play::cycle_target() {
@@ -1004,9 +1004,9 @@ void Play::pick_symbol(std::size_t index) {
     }
 }
 
-void Play::use_what_is_ahead() {
+void Play::use_interaction_target() {
     face_the_view();
-    const auto [prop, item, creature] = what_is_ahead();
+    const auto [prop, item, creature] = interaction_target();
     if (prop) {
         use(*prop);
     } else if (item) {
@@ -1072,13 +1072,13 @@ std::optional<glm::vec2> Play::on_screen(const Vec3& place, float aspect) const 
     return glm::vec2(clip.x, clip.y) / clip.w * 0.5F + 0.5F;
 }
 
-simulation::Simulation::Ahead Play::what_is_at(glm::vec2 place, float aspect) const {
+simulation::Simulation::Interactable Play::mouse_pick(glm::vec2 place, float aspect) const {
     // Steam `0075665c`.
     constexpr float depth = 65536.0F;
     const auto there = glm::inverse(view(aspect).view_projection) * glm::vec4(place * 2.0F - 1.0F, 0.5F, 1.0F);
     const auto along = glm::normalize(glm::vec3(there) / there.w) * depth;
     const auto& from = camera_.position();
-    return simulation().what_is_on_the_line(from, from + Vec3{along.x, along.y, along.z});
+    return simulation().mouse_pick(from, from + Vec3{along.x, along.y, along.z});
 }
 
 bool Play::is_kept_secret(const simulation::NpcScript& script) const {
@@ -1108,7 +1108,7 @@ const simulation::Actor* Play::under_the_cone() const {
     if (const auto* foe = here.target()) {
         return foe;
     }
-    const auto ahead = what_is_ahead().creature;
+    const auto ahead = interaction_target().creature;
     const auto* script = ahead ? here.actors()[*ahead].life.script() : nullptr;
     const bool is_marked = script != nullptr && !here.actors()[*ahead].life.dead() && !is_kept_secret(*script);
     return is_marked ? &here.actors()[*ahead] : nullptr;

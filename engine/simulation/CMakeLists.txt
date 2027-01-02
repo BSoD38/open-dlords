@@ -31,8 +31,8 @@ odl_module(simulation
         summons.cpp
         voices.cpp
         walking.cpp
-        what_is_ahead.cpp
-        what_is_on_the_line.cpp
+        interaction.cpp
+        mouse_picking.cpp
 )
 
 find_package(Threads REQUIRED)

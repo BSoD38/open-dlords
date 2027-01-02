@@ -178,7 +178,7 @@ public:
     }
 
     // Uses the nearest usable prop that the camera looks at within reach, or speaks to a character if one is nearer.
-    void use_what_is_ahead() {
+    void use_interaction_target() {
         auto& simulation = scene.simulation();
         const auto ahead = vec3(camera.ahead());
         float nearest = reach * level::world_units_per_level_unit;
@@ -471,7 +471,7 @@ int show_level(const LevelOptions& options) {
                     break;
                 case SDLK_U:
                 case SDLK_RETURN:
-                    stage.use_what_is_ahead();
+                    stage.use_interaction_target();
                     break;
                 case SDLK_K:
                     stage.operate_every_prop();

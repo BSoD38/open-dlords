@@ -46,7 +46,7 @@ public:
         int max_hit_points = 0;
         bool killing_blow = false;
     };
-    struct Ahead {
+    struct InteractableName {
         // Empty when nothing is ahead.
         std::string_view name{};
         // A door, a gate or a stair that is named after where it leads.
@@ -72,7 +72,8 @@ public:
     // To be called once a frame, with the seconds since the last call.
     void advance(float seconds);
     // Adds its sprites for a screen of `screen_width` by `screen_height` pixels.
-    void add(std::vector<Sprite>& sprites, const Ahead& ahead, float screen_width, float screen_height) const;
+    void add(std::vector<Sprite>& sprites, const InteractableName& interactable, float screen_width,
+             float screen_height) const;
 
 private:
     void add_line(const CollectorsCanvas& canvas, const Font& font, std::string_view text, float min_width,

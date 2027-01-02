@@ -2,7 +2,7 @@
 
 #include "engine/formats/data_tables.h"
 #include "engine/formats/text.h"
-#include "engine/rules/names_ahead.h"
+#include "engine/rules/prop_names.h"
 
 #include <algorithm>
 #include <cmath>
@@ -114,7 +114,7 @@ void Ui::tell_why_not(rules::Refusal refusal) {
 void Ui::add_hits(const Play& play, float width, float height) {
     if (message_bar_) {
         // The use key does nothing while a window has the keys.
-        const auto [name, is_passage] = takes_keys() ? NameAhead() : name_of_what_is_ahead(play);
+        const auto [name, is_passage] = takes_keys() ? InteractableName() : name_of_interaction_target(play);
         message_bar_->add(sprites_, {.name = name, .is_passage = is_passage}, width, height);
     }
     if (steam_combat_text_) {
@@ -160,8 +160,8 @@ data::Character::Carried Ui::as_carried(const simulation::GroundItems::Item& lyi
 }
 
 // 1.5C `00439b60`.
-Ui::NameAhead Ui::name_of_what_is_ahead(const Play& play) const {
-    const auto [prop, item, creature] = play.what_is_ahead();
+Ui::InteractableName Ui::name_of_interaction_target(const Play& play) const {
+    const auto [prop, item, creature] = play.interaction_target();
     if (prop) {
         return name_of_prop(play, *prop);
     }
@@ -185,7 +185,7 @@ Ui::NameAhead Ui::name_of_what_is_ahead(const Play& play) const {
     return {};
 }
 
-Ui::NameAhead Ui::name_of_prop(const Play& play, std::uint32_t object, bool in_the_tooltip) const {
+Ui::InteractableName Ui::name_of_prop(const Play& play, std::uint32_t object, bool in_the_tooltip) const {
     const auto prop = play.simulation().prop_in_scene(object);
     if (!prop) {
         return {};
@@ -207,7 +207,8 @@ Ui::NameAhead Ui::name_of_prop(const Play& play, std::uint32_t object, bool in_t
     if (!string) {
         return {};
     }
-    return *string != 0 ? NameAhead{name_of(strings_, *string), true} : NameAhead{name_of_prop_kind(prop->kind), false};
+    return *string != 0 ? InteractableName{name_of(strings_, *string), true}
+                        : InteractableName{name_of_prop_kind(prop->kind), false};
 }
 
 std::string Ui::name_of_prop_kind(std::size_t kind) const {

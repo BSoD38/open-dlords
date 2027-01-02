@@ -46,13 +46,13 @@ float distance_to(const Upright& thing, const Vec3& feet, float up) {
 
 } // namespace
 
-Simulation::Ahead Simulation::what_is_ahead(float heading) const {
+Simulation::Interactable Simulation::interaction_target(float heading) const {
     if (!player_ || player_->dead()) {
         return {};
     }
     const auto& feet = player_->movement.feet();
     const float height = player_->movement.body().height;
-    Ahead ahead;
+    Interactable ahead;
     float lowest = std::numeric_limits<float>::infinity();
     const auto score_of = [&](const Upright& thing, float away) {
         return away + angle_between(heading, heading_towards(feet, thing.feet));

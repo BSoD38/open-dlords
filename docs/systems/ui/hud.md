@@ -378,9 +378,9 @@ frame](#the-target-frame-here). Of the rest of this page, [the pointer](#the-poi
 target](#the-target-here) are built, and so are [the marks over the target](#the-marks-over-the-target-here). A game of
 Steam also has [the tooltip](#the-tooltip-here).
 
-`Play::what_is_ahead` says what the use key takes now, for the heading that the use gives the player.
-`Simulation::what_is_ahead` chooses it by [the rules of the game](../scene-logic.md#using-a-prop). Three things differ
-from the game:
+`Play::interaction_target` says what the use key takes now, for the heading that the use gives the player.
+`Simulation::interaction_target` chooses it by [the rules of the game](../scene-logic.md#using-a-prop). Three things
+differ from the game:
 
 - When two things have the same sum, and when several items are at the feet, the order in this engine decides: items,
   props, creatures. Of several items at the feet, the item with the smallest sum is taken.
@@ -390,10 +390,10 @@ from the game:
 
 ### The name of what is ahead here
 
-`Ui::name_of_what_is_ahead` asks `Play::what_is_ahead` in each frame. [The message bar](notices.md#the-message-bar) shows
-the name while it has no notice and no damage to show. The name follows [the rules above](#the-name-of-what-is-ahead).
-Two of them are in `engine/rules/names_ahead.h`: which string a passage has by the flags of its segment, and from how
-far the player makes out a hidden prop.
+`Ui::name_of_interaction_target` asks `Play::interaction_target` in each frame. [The message
+bar](notices.md#the-message-bar) shows the name while it has no notice and no damage to show. The name follows [the
+rules above](#the-name-of-what-is-ahead). Two of them are in `engine/rules/prop_names.h`: which string a passage has by
+the flags of its segment, and from how far the player makes out a hidden prop.
 
 - A game of Steam shows the name only on that bar, so only when the settings ask for the skin `collectors` for the role
   `notices`.
@@ -471,8 +471,8 @@ version in play.
 ### The tooltip here
 
 `Ui::add_tooltip` shows the tooltip of the scene and that of the player in a game of Steam, while a window, a
-conversation or a body to search frees the mouse. `Play::what_is_at` sends the line through the camera of the picture,
-and `Simulation::what_is_on_the_line` chooses by [the rules above](#the-tooltip-under-the-pointer).
+conversation or a body to search frees the mouse. `Play::mouse_pick` sends the line through the camera of the picture,
+and `Simulation::mouse_pick` chooses by [the rules above](#the-tooltip-under-the-pointer).
 
 - **A prop** is tested with the triangles of its model, in the pose that it has, without the meshes that nothing
   collides with.

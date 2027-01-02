@@ -922,16 +922,16 @@ RELEASE_TEST_CASE("game data: the play scene has the player go about with the ca
                 REQUIRE(play->level() != nullptr);
                 const auto inn = play->level()->place;
                 const auto walk_to_a_door = [&](const Controls::Input& walking) {
-                    CHECK(!play->what_is_ahead().prop);
-                    for (int i = 0; i < 300 && !play->what_is_ahead().prop; ++i) {
+                    CHECK(!play->interaction_target().prop);
+                    for (int i = 0; i < 300 && !play->interaction_target().prop; ++i) {
                         play->advance(frame, walking);
                     }
-                    REQUIRE(play->what_is_ahead().prop);
+                    REQUIRE(play->interaction_target().prop);
                 };
                 Controls::Input backwards;
                 backwards.steering.back = true;
                 walk_to_a_door(backwards);
-                play->use_what_is_ahead();
+                play->use_interaction_target();
                 play->advance(frame, {});
                 CHECK(play->level() == nullptr);
                 CHECK(play->player().movement.heading() == heading);
@@ -940,7 +940,7 @@ RELEASE_TEST_CASE("game data: the play scene has the player go about with the ca
                 CHECK(drawn() != before);
                 // It faces the inn out there as it did the room, and the door takes it back in.
                 walk_to_a_door(input);
-                play->use_what_is_ahead();
+                play->use_interaction_target();
                 play->advance(frame, {});
                 REQUIRE(play->level() != nullptr);
                 CHECK(play->level()->place == inn);
@@ -1244,7 +1244,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         const auto speak_to = [&](std::int32_t script) {
             stand_before(*play, script);
             wait();
-            play->use_what_is_ahead();
+            play->use_interaction_target();
             wait();
         };
         const auto sent_away = [&] {
@@ -1396,7 +1396,7 @@ RELEASE_TEST_CASE("game data: in the play scene the gate of the sewer goes up wh
         CHECK(play->player().movement.feet().y == doctest::Approx(*floor));
         CHECK(play->level() == nullptr);
 
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         // The event of the lever sets its switch back off at once, so that the lever is not seen to move.
         play->advance(frame, {});
         play->advance(frame, {});
@@ -1469,7 +1469,7 @@ RELEASE_TEST_CASE("game data: the opening of the play scene goes from the messen
         };
 
         REQUIRE(run_to(with_script(37)->life.position(), 1000.0F, 20.0F));
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         wait(0.1F);
         REQUIRE(play->talk() != nullptr);
         play->ask("Letter");
@@ -1492,7 +1492,7 @@ RELEASE_TEST_CASE("game data: the opening of the play scene goes from the messen
 
         // The guard stands behind the gate of the town, and speaks through it.
         REQUIRE(run_to(with_script(87)->life.position(), 2200.0F, 60.0F));
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         wait(0.1F);
         for (int i = 0; i < 10 && play->talk() != nullptr; ++i) {
             play->end_talk();
@@ -1895,7 +1895,7 @@ RELEASE_TEST_CASE(
             save.players.front().heading = heading;
             play->load(save);
             play->advance(frame, {});
-            play->use_what_is_ahead();
+            play->use_interaction_target();
             wait();
         };
         const formats::Vec3 gate_is_up{0.0F, 2048.0F, 0.0F};
@@ -2032,11 +2032,11 @@ RELEASE_TEST_CASE("game data: in the play scene a player breaks one crate as it 
         stand_before(struck, 0.0F);
         // An item at its feet comes before the crate, so the attack leaves the crate alone.
         REQUIRE(play->drop(0, 1));
-        REQUIRE(play->what_is_ahead().item);
+        REQUIRE(play->interaction_target().item);
         play->advance(frame, strikes);
         CHECK(wait() == 0);
-        play->use_what_is_ahead();
-        REQUIRE(play->what_is_ahead() == simulation::Simulation::Ahead{.prop = struck});
+        play->use_interaction_target();
+        REQUIRE(play->interaction_target() == simulation::Simulation::Interactable{.prop = struck});
         CHECK(broken().empty());
         play->advance(frame, strikes);
         CHECK(broken().empty());
@@ -2047,13 +2047,13 @@ RELEASE_TEST_CASE("game data: in the play scene a player breaks one crate as it 
         // Nothing is left to break or to restore.
         play->advance(frame, strikes);
         CHECK(wait() == 0);
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         CHECK(wait() == 0);
         CHECK(broken() == std::vector{struck});
 
         stand_before(used, 0.0F);
         CHECK(broken() == std::vector{struck});
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         CHECK(broken() == std::vector{struck});
         CHECK(wait() == 1);
         CHECK(broken() == std::vector{struck, used});
@@ -2093,7 +2093,7 @@ RELEASE_TEST_CASE("game data: in the play scene a game loaded on the map it was 
             const auto* map = level ? static_cast<const void*>(play->level()) : nullptr;
             const auto saved = play->save();
 
-            play->use_what_is_ahead();
+            play->use_interaction_target();
             Controls::Input onward;
             onward.steering.forward = onward.steering.runs = onward.steering.strikes = true;
             for (int i = 0; i < 120; ++i) {
@@ -2158,7 +2158,7 @@ RELEASE_TEST_CASE("game data: a play goes by the rules of the version that the p
             save.players.front().heading = heading;
             play->load(save);
             play->advance(frame, {});
-            play->use_what_is_ahead();
+            play->use_interaction_target();
             REQUIRE(play->lock() != nullptr);
         };
         // The rules are kept when a saved game is loaded.
@@ -2169,7 +2169,7 @@ RELEASE_TEST_CASE("game data: a play goes by the rules of the version that the p
         play->set_behind_a_page(true);
         CHECK(!anybody_moves(*play));
         play->set_behind_a_page(false);
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
         CHECK(moves_by_steam() != steam);
         CHECK(play->lock()->attempt.is_steam_version() != steam);
@@ -2182,7 +2182,7 @@ RELEASE_TEST_CASE("game data: a play goes by the rules of the version that the p
         play->set_rules({});
         CHECK(play->lock() == nullptr);
         play->advance(frame, {});
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
         CHECK(play->lock()->attempt.is_steam_version() == steam);
 
@@ -2251,7 +2251,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
             const auto* base = play->player().playing().find(model::Playback::Role::Base);
             return base != nullptr ? static_cast<int>(base->number) : -1;
         };
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
         const auto effect = play->lock()->at.effect;
         CHECK(effect != 0);
@@ -2268,7 +2268,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
 
         // A player that is turned to stone is at the trap no longer in a game of Steam, whose screen shuts then.
         // The screen of the Collector's Edition stays.
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
         play->player().character->status_effects.stone = true;
         wait(1);
@@ -2280,7 +2280,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
 
         // The trap is the same at the next use, and the player disarms it by picking each symbol to find as the
         // pointer comes to it.
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
         CHECK(play->lock()->at.effect == effect);
         play->start_lock();
@@ -2313,7 +2313,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
             return std::hypot(offset.x, offset.z);
         };
         const auto& farther = away(both[0]) <= away(both[1]) ? both[1] : both[0];
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         play->take_notices();
         play->advance(frame, {});
         CHECK(play->take_notices().size() == 1);
@@ -2321,7 +2321,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
         CHECK(dropped().front().ground_item.item == farther.ground_item.item);
         stand_before(farther.ground_item.position, towards_it, 0.0F);
         REQUIRE(dropped().size() == 1);
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         CHECK(dropped().empty());
         CHECK(play->character().gold > gold);
         CHECK(play->character().carried.size() == carried + 1);
@@ -2329,7 +2329,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
         // The chest is empty, and a saved game has left its lid up.
         stand_before(placed->position, towards_it, 1500.0F);
         CHECK(lid_is_up());
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         wait(120);
         CHECK(dropped().empty());
         CHECK(graphics->validation_messages() == 0);
@@ -2380,7 +2380,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player breaks a crate on the o
         REQUIRE(shown() != nullptr);
         CHECK(!shown()->shows_second_model());
         CHECK(there().state().broken.empty());
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         wait(60);
         CHECK(shown()->shows_second_model());
         CHECK(there().state().broken == std::vector{crate});
@@ -2893,7 +2893,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player climbs every ladder of 
             const auto towards = simulation::heading_towards(feet(), to);
             input.steering.turn = std::remainder(towards - play->player().movement.heading(), 1024.0F);
             play->advance(frame, input);
-            play->use_what_is_ahead();
+            play->use_interaction_target();
             REQUIRE(play->player().movement.is_on_a_ladder());
             for (float seconds = 0.0F; play->player().movement.is_on_a_ladder() && seconds < 6.0F; seconds += frame) {
                 play->advance(frame, {});
@@ -3382,7 +3382,7 @@ RELEASE_TEST_CASE("game data: in the play scene an orbiting camera leaves the pl
         CHECK(off_the_start() == doctest::Approx(448.0F));
         CHECK(faces_away());
         play->advance(frame, turned_by(-1448.0F));
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         CHECK(off_the_start() == doctest::Approx(24.0F));
 
         // Nobody turns during a jump. The player does once it lands.
@@ -3680,7 +3680,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         const auto speak = [&] {
             stand_before(*play, 37);
             shown_after(3);
-            play->use_what_is_ahead();
+            play->use_interaction_target();
             shown_after(3);
             REQUIRE(play->talk() != nullptr);
             CHECK(ui.is_open());
@@ -3700,7 +3700,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             CHECK(speak() == 0);
             CHECK(light_of_the_topics() > 0);
             // By the rules of Steam, to use the same NPC again ends the conversation and begins no other.
-            play->use_what_is_ahead();
+            play->use_interaction_target();
             shown_after(4);
             CHECK((play->talk() != nullptr) == stands);
 
@@ -3790,7 +3790,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         play->load(with_a_body);
         shown_after(2);
         CHECK(!ui.is_open());
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         CHECK(shown_after(3) > 0);
         REQUIRE(play->searched() != nullptr);
         CHECK(play->searched()->holds.size() == 2);
@@ -3800,9 +3800,9 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(taken(SDL_SCANCODE_ESCAPE));
         shown_after(2);
         CHECK(!ui.is_open());
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         CHECK(shown_after(2) > 0);
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         play->advance(frame, {});
         CHECK(play->take_notices().size() == 2);
         shown_after(2);
@@ -3816,7 +3816,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Lock, data::UiSkin::Plain}}});
         shown_after(2);
         CHECK(!ui.is_open());
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
         CHECK(shown_after(2) > 0);
         CHECK(ui.is_open());
@@ -3889,7 +3889,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             }
         };
         CHECK(light_of_the_frame() == 0);
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
         CHECK(shown_after(2) == 0);
         CHECK(ui.is_open());
@@ -3905,7 +3905,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
 
         // The first button starts the three seconds before the pointer runs. A press on the frame of a symbol to
         // find, 37 by 37 at 164 down and every 42 across from 32, picks the symbol.
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         shown_after(1);
         CHECK(pressed_at(287, 117));
         REQUIRE(play->lock() != nullptr);
@@ -3913,7 +3913,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         pick_the_symbols(50.0F, 182.0F, 42.0F);
         CHECK(play->lock() == nullptr);
         // The trap is disarmed: the chest has none at its next use.
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         CHECK(play->lock() == nullptr);
         CHECK(shown_after(2) == 0);
         CHECK(!ui.is_open());
@@ -3927,7 +3927,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         skilled.carried.push_back({.item = 198});
         play->load(with_a_lockpick);
         shown_after(1);
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
         const int chance = play->lock()->attempt.chance();
         CHECK(play->lock()->helper == 0);
@@ -3972,7 +3972,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         // A lockpick that helped is used up: the player has one, which is gone once its attempt has come to an end.
         play->load(with_a_lockpick);
         shown_after(1);
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
         play->choose_for_lock(play->character().carried.size() - 1);
         CHECK(play->character().carries(198));
@@ -4004,7 +4004,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             play->load(with_a_lockpick);
             shown_after(1);
             CHECK(light_of_the_panel() == 0);
-            play->use_what_is_ahead();
+            play->use_interaction_target();
             REQUIRE(play->lock() != nullptr);
             CHECK(shown_after(2) == 0);
             CHECK(ui.is_open());
@@ -4037,7 +4037,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             CHECK(light_of_the_panel() == 0);
 
             // BASH breaks at the trap, which fills the bar or ends the attempt.
-            play->use_what_is_ahead();
+            play->use_interaction_target();
             shown_after(1);
             REQUIRE(play->lock() != nullptr);
             const auto bashed_at = [&] {
@@ -4056,14 +4056,14 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             // find, 56 by 56 at 259 down and every 54 across from 52, picks the symbol.
             play->load(with_a_lockpick);
             shown_after(1);
-            play->use_what_is_ahead();
+            play->use_interaction_target();
             shown_after(1);
             CHECK(pressed_at(281.0F, 348.0F));
             REQUIRE(play->lock() != nullptr);
             CHECK(play->lock()->attempt.countdown() > 0.0F);
             pick_the_symbols(80.0F, 287.0F, 54.0F);
             CHECK(play->lock() == nullptr);
-            play->use_what_is_ahead();
+            play->use_interaction_target();
             CHECK(play->lock() == nullptr);
             CHECK(shown_after(2) == 0);
             CHECK(!ui.is_open());
@@ -4559,7 +4559,7 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, takes off, 
         play->load(before_a_trapped_chest(game, saved));
         play->advance(frame, {});
         show();
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
         show();
         pressed_at(225.0F + 287.0F, 347.0F + 165.0F);
@@ -4863,7 +4863,7 @@ TEST_CASE("game data: in a game of Steam the window of a body gives what the pla
         CHECK(!ui.is_open());
         const auto light_of_the_window = [&] { return screen.light_in(837.0F, 355.0F, 1084.0F, 670.0F); };
         CHECK(light_of_the_window() == 0);
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         CHECK(screen.shown() == 0);
         CHECK(ui.is_open());
         CHECK(light_of_the_window() > 10000);
@@ -4928,7 +4928,7 @@ TEST_CASE("game data: in a game of Steam the window of a body gives what the pla
         CHECK(screen.light_on_the_pointer() > 0);
         CHECK(ui.hides_the_cursor(*play));
 
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         CHECK(screen.shown() == 0);
         screen.press(Button::Left, {900.0F, 650.0F});
         CHECK(play->searched() == nullptr);
@@ -5451,7 +5451,7 @@ RELEASE_TEST_CASE("game data: in the play scene a chest of a level that the play
         CHECK(!the_chest().on());
 
         // The player disarms its trap by picking each symbol to find as the pointer comes to it.
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
         play->start_lock();
         for (int frames = 0; play->lock() != nullptr && frames < 3000; ++frames) {
@@ -5483,15 +5483,15 @@ RELEASE_TEST_CASE("game data: in the play scene a chest of a level that the play
         };
         CHECK(dropped() > 0);
         // The key first picks up what fell nearer to the player than the chest.
-        for (int picks = 0; picks < 20 && play->what_is_ahead().item; ++picks) {
-            play->use_what_is_ahead();
+        for (int picks = 0; picks < 20 && play->interaction_target().item; ++picks) {
+            play->use_interaction_target();
             wait(1);
         }
         // Nothing comes of the uses that follow: the chest neither shuts nor opens again, and drops nothing more.
         const auto lying = dropped();
         for (int use = 0; use < 3; ++use) {
-            REQUIRE(play->what_is_ahead().prop == chest);
-            play->use_what_is_ahead();
+            REQUIRE(play->interaction_target().prop == chest);
+            play->use_interaction_target();
             wait(30);
             CHECK(play->lock() == nullptr);
             CHECK(the_chest().on());
@@ -5701,7 +5701,7 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
         const bool drinks_in_a_conversation = drinks([&] {
             stand_before(*play, 37);
             screen.shown();
-            play->use_what_is_ahead();
+            play->use_interaction_target();
             screen.shown();
             REQUIRE(play->talk() != nullptr);
         });
@@ -5709,7 +5709,7 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
         play->end_talk();
         screen.shown();
         const bool drinks_at_a_lock = drinks_in(before_a_trapped_chest(screen.game, ready), [&] {
-            play->use_what_is_ahead();
+            play->use_interaction_target();
             screen.shown();
             REQUIRE(play->lock() != nullptr);
         });
@@ -6026,8 +6026,8 @@ RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notice
         body.holds = {228};
         const auto search_the_body = [&] {
             play->load(by_a_body);
-            play->use_what_is_ahead();
-            play->use_what_is_ahead();
+            play->use_interaction_target();
+            play->use_interaction_target();
             play->advance(frame, {});
         };
         const Shown nothing;
@@ -6210,7 +6210,7 @@ TEST_CASE("game data: in the play scene a game of the Collector's Edition shows 
         play->load(before_a_trapped_chest(screen.game, at_the_start));
         CHECK(screen.shown() == 0);
         CHECK(light_of_the_lock() == 0);
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
         CHECK(screen.shown() == 0);
         CHECK(light_of_the_lock() > 0);
@@ -6224,7 +6224,7 @@ TEST_CASE("game data: in the play scene a game of the Collector's Edition shows 
         stand_before(*play, 37);
         show_a_few();
         CHECK(light_of_the_remark() == 0);
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         show_a_few();
         REQUIRE(play->talk() != nullptr);
         CHECK(screen.shown() == 0);
@@ -6322,7 +6322,7 @@ RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at onc
             save.players.front().position =
                 door->position - formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 1500.0F;
             play->load(save);
-            return play->what_is_ahead().prop == door_of_the_inn;
+            return play->interaction_target().prop == door_of_the_inn;
         };
         REQUIRE(std::ranges::any_of(std::array{0.0F, 256.0F, 512.0F, 768.0F}, is_ahead_from));
         show();
@@ -6332,7 +6332,7 @@ RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at onc
         CHECK(light() != without_a_bar);
         CHECK(light_at_the_end() == without_an_end);
         play->advance(frame, {});
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         play->advance(frame, {});
         show();
         REQUIRE(play->talk() != nullptr);
@@ -6432,7 +6432,7 @@ RELEASE_TEST_CASE("game data: in the play scene Steam's target frame is of the f
         play->show_target_cone(true);
         CHECK((scene() != before_the_npc) == !is_steam_version);
         play->show_target_cone(false);
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         show();
         REQUIRE(play->talk() != nullptr);
         show();
@@ -6603,7 +6603,7 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
         letter.position = save.players.front().position;
         play->load(save);
         CHECK(light() == 0);
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         CHECK(light() > 0);
         CHECK(play->character().carries(summons));
         CHECK(takes_the_key(SDL_SCANCODE_L));
@@ -6650,7 +6650,7 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
         play->load(save);
         stand_before(*play, 37);
         show_a_few();
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         show_a_few();
         REQUIRE(play->talk() != nullptr);
         CHECK(light_of_the_panel() == 0);
@@ -6673,7 +6673,7 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
         play->load(save);
         stand_before(*play, 37);
         show_a_few();
-        play->use_what_is_ahead();
+        play->use_interaction_target();
         show_a_few();
         REQUIRE(play->talk() != nullptr);
         // The bags and the equipment open beside a conversation. Any other window ends it, which closes them all.
