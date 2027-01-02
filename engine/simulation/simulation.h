@@ -356,6 +356,8 @@ public:
     void set_damage_stops_healing(bool wanted) { damage_stops_healing_ = wanted; }
     // See `data::Fixes::goblin_mage_footsteps`.
     void set_goblin_mage_footsteps(bool wanted) { goblin_mage_footsteps_ = wanted; }
+    // See `data::Fixes::attacks_break_props`.
+    void set_attacks_break_props(bool wanted) { attacks_break_props_ = wanted; }
 
     // The props that events have shown or hidden since the last call, by their numbers in the level, in the order of
     // the changes.
@@ -544,7 +546,9 @@ private:
     float player_attack_delay(float seconds, bool melee) const;
     // The player's view direction, a unit vector, raised by `above_it` units of angle.
     formats::Vec3 look_direction(float above_it = 0) const;
-    void land(const PlayerLanding& landing);
+    void land(const PlayerLanding& landing, double now);
+    // The number of the breakable prop that an attack of the player would hit now with this reach.
+    std::optional<std::uint32_t> breakable_within(float reach) const;
     void reward_attack(rules::AttackResult::Outcome outcome, std::size_t skill, Actor& target);
     // Pays the player for the death of a creature that it has hurt, once. Nobody is paid for a summoned one.
     void reward_kill(Actor& dead);
@@ -849,6 +853,7 @@ private:
     bool in_a_conversation_ = false;
     bool damage_stops_healing_ = false;
     bool goblin_mage_footsteps_ = false;
+    bool attacks_break_props_ = false;
     EncounterClock own_encounter_clock_;
     EncounterClock* encounter_clock_ = &own_encounter_clock_;
     std::vector<level::Spawn> spawns_;

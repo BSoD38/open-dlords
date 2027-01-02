@@ -124,6 +124,31 @@ Simulation::Interactable Simulation::interaction_target(float heading) const {
     return ahead;
 }
 
+// By the rules of `ActingCreature::hit_score_from`.
+std::optional<std::uint32_t> Simulation::breakable_within(float reach) const {
+    const auto& movement = player_->movement;
+    const auto& feet = movement.feet();
+    const float within = reach + std::max(movement.body().radius, usual_radius);
+    std::optional<std::uint32_t> met;
+    float lowest = std::numeric_limits<float>::infinity();
+    for (const auto& active : props_) {
+        const auto object = active.prop().object;
+        const auto* prop = active.can_break() && is_usable(object) ? standing_prop(id_of(object)) : nullptr;
+        if (prop == nullptr) {
+            continue;
+        }
+        const float away = distance_to({prop->position, prop->middle * 2.0F, prop->radius}, feet, reach_up);
+        const float aside = angle_between(movement.heading(), heading_towards(feet, prop->position));
+        const float score = 2.0F * aside + away;
+        if (away <= within && aside < half_the_arc_of_an_attack && score < lowest &&
+            paths_.sees(feet, movement.body().height, prop->position, prop->seen_middle * 2.0F, 1.0F)) {
+            lowest = score;
+            met = object;
+        }
+    }
+    return met;
+}
+
 std::optional<Simulation::PropInScene> Simulation::prop_in_scene(std::uint32_t object) const {
     const auto id = id_of(object);
     const auto* prop = standing_prop(id);

@@ -332,7 +332,8 @@ and `saves`. `odl::data::Settings` reads and writes it:
     "orbit_camera": false,
     "stiff_camera": false,
     "damage_stops_healing": false,
-    "goblin_mage_footsteps": false
+    "goblin_mage_footsteps": false,
+    "attacks_break_props": false
   },
   "rules": {
     "movement": "steam"
@@ -375,6 +376,8 @@ and `saves`. `odl::data::Settings` reads and writes it:
   - `damage_stops_healing`: drowning, burning, bleeding and any other damage except poison stop [the natural healing of
     Steam](../systems/statuses.md#healing-by-itself) for 5 seconds, as an attack does.
   - `goblin_mage_footsteps`: the goblin mage, [body type 155](tables/animation-sounds.md#what-is-in-it), makes footsteps.
+  - `attacks_break_props`: every melee hit of the player that meets no creature breaks the crate or barrel in front, [if
+    the weapon reaches it](../systems/prop-animation.md#with-the-fix).
 - `rules` says whose rules the player wants, `collectors` or `steam`, for each of the groups `movement`, `encounters`,
   `locks`, `loot`, `conversation` and `music`. See [the rules of either version](../systems/rulesets.md). A group that is left out follows the
   version in play. A group or a version that the engine does not have is an error.

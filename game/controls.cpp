@@ -267,5 +267,6 @@ Controls::Input Controls::take(float seconds) {
     }
     next_.damage_stops_healing = fixes_.damage_stops_healing;
     next_.goblin_mage_footsteps = fixes_.goblin_mage_footsteps;
+    next_.attacks_break_props = fixes_.attacks_break_props;
     return std::exchange(next_, {});
 }

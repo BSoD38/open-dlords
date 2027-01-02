@@ -27,6 +27,8 @@ namespace odl::simulation {
 
 // The level number that scripts use for the overworld.
 inline constexpr std::int32_t overworld_level = -1;
+// An attack hits only within this angle to either side of where the attacker faces (1.5C `00417e90`).
+inline constexpr float half_the_arc_of_an_attack = 144.0F;
 
 // A player character as the creatures see it, or a creature that another one has as its target. In world units.
 struct Target {

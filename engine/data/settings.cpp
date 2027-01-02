@@ -24,7 +24,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
 namespace odl::data {
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Fixes, run_diagonally, tilt_under_water, orbit_camera, stiff_camera,
-                                                damage_stops_healing, goblin_mage_footsteps)
+                                                damage_stops_healing, goblin_mage_footsteps, attacks_break_props)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Display, fullscreen, width, height)
 
 namespace {

@@ -1431,6 +1431,74 @@ TEST_CASE("the second weapon of a pair deals the second hit of a move, a sweep m
     }
 }
 
+TEST_CASE("with the fix a melee hit that meets no creature breaks the prop in front") {
+    World world;
+    world.start();
+    data::ItemTable items;
+    items.items.resize(rules::empty_hand);
+    items.items[rules::empty_hand - 1].reach = 1536;
+    const rules::CombatRules combat_rules(false);
+    world.simulation->set_combat_rules(combat_rules, items);
+    const auto animations = lasting_a_second({0, 1, 9, 11, 12});
+    data::Character character;
+    character.hit_points = 1000;
+    character.attributes[data::Dexterity] = 60;
+    constexpr float heading = 512.0F;
+    auto place = creature_at(-2000, 0, 0).position;
+    place.z += 1200.0F;
+    world.simulation->set_player({30, place, heading, world.actions});
+    world.simulation->player()->start(animations, world.now);
+    world.simulation->player()->character = &character;
+
+    const auto pieces = wall();
+    const auto add_crate = [&](std::uint32_t object, float aside, float away) {
+        const float angle = (heading + aside) / 1024.0F * 2.0F * std::numbers::pi_v<float>;
+        auto crate = world.prop(object, PropRecord::Breakable);
+        crate.prop.position = place + Vec3{std::sin(angle), 0.0F, std::cos(angle)} * away;
+        crate.kind.radius = 648.0F;
+        crate.kind.height = 392.0F;
+        crate.second_model = simulation::PropModel{&pieces, &world.animations, std::nullopt};
+        world.simulation->add_props(std::vector{crate});
+    };
+    const auto broken_by_a_swing = [&] {
+        simulation::Steering steering;
+        steering.strikes = true;
+        world.simulation->set_steering(steering);
+        world.live(3.0F);
+        return world.simulation->state().broken;
+    };
+    constexpr std::uint32_t crate = 1;
+
+    SUBCASE("the nearest one in the arc, one for each hit") {
+        constexpr std::uint32_t farther = 2;
+        constexpr std::uint32_t behind = 3;
+        add_crate(crate, 100.0F, 1200.0F);
+        add_crate(farther, 0.0F, 2100.0F);
+        add_crate(behind, 400.0F, 1000.0F);
+        CHECK(broken_by_a_swing().empty());
+        world.simulation->set_attacks_break_props(true);
+        CHECK(broken_by_a_swing() == std::vector{crate});
+        CHECK(broken_by_a_swing() == std::vector{crate, farther});
+        CHECK(broken_by_a_swing() == std::vector{crate, farther});
+    }
+    SUBCASE("none out of reach") {
+        world.simulation->set_attacks_break_props(true);
+        add_crate(crate, 0.0F, 2600.0F);
+        CHECK(broken_by_a_swing().empty());
+    }
+    SUBCASE("none when it hits a creature") {
+        world.simulation->set_attacks_break_props(true);
+        add_crate(crate, 0.0F, 1200.0F);
+        auto kind = monster();
+        kind.speed = 0;
+        kind.hit_points = {0, 0, 10000};
+        auto creature = creature_at(-2000, 0, 7);
+        creature.position = place + Vec3{0.0F, 0.0F, -1000.0F};
+        REQUIRE(world.simulation->add_creature(creature, kind, std::nullopt, world.actions));
+        CHECK(broken_by_a_swing().empty());
+    }
+}
+
 TEST_CASE("the radius of a creature's model is what it cuts corners by") {
     const auto place_with = [](float radius) {
         World world;

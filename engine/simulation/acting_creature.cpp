@@ -105,8 +105,6 @@ constexpr std::array<std::size_t, 14> big_body_types{8, 16, 25, 35, 36, 40, 44, 
 constexpr float min_radius = 512.0F;
 constexpr float talking_distance = 2560.0F;
 constexpr float next_to_it = 64.0F;
-// An attack hits only within this angle to either side of where the creature faces (1.5C `00417e90`).
-constexpr float half_the_arc_of_an_attack = 144.0F;
 
 // It chooses its next action in a fight only while its target is within this angle to either side (1.5C `00492010`).
 constexpr float half_the_arc_of_a_choice = 192.0F;

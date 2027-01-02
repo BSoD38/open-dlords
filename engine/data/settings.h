@@ -34,6 +34,9 @@ struct Fixes {
     bool damage_stops_healing = false;
     // The goblin mage makes footsteps. The original has sounds for it and no room for them in its table.
     bool goblin_mage_footsteps = false;
+    // A melee hit of the player that meets no creature breaks the crate or barrel in front. In the original, an attack
+    // breaks a prop only if the use key would use that prop.
+    bool attacks_break_props = false;
 
     bool operator==(const Fixes&) const = default;
 };

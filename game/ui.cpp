@@ -945,6 +945,8 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
     ImGui::Checkbox("damage_stops_healing: no natural healing while drowning, burning or bleeding (Steam)",
                     &edited.fixes.damage_stops_healing);
     ImGui::Checkbox("goblin_mage_footsteps: footsteps for the goblin mage", &edited.fixes.goblin_mage_footsteps);
+    ImGui::Checkbox("attacks_break_props: every melee hit can break crates and barrels",
+                    &edited.fixes.attacks_break_props);
     ImGui::SeparatorText("rules");
     const auto in_play = steam_version_ ? data::GameVersion::Steam : data::GameVersion::Collectors;
     constexpr std::array<const char*, data::rule_group_count> covered{

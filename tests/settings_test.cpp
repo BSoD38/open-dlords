@@ -62,6 +62,7 @@ TEST_CASE("Settings") {
         settings.fixes.tilt_under_water = true;
         settings.fixes.damage_stops_healing = true;
         settings.fixes.goblin_mage_footsteps = true;
+        settings.fixes.attacks_break_props = true;
         settings.rules = {{RuleGroup::Movement, GameVersion::Steam}, {RuleGroup::Loot, GameVersion::Collectors},
                           {RuleGroup::Music, GameVersion::Steam}};
         settings.ui.skin = UiSkin::Steam;
@@ -91,6 +92,7 @@ TEST_CASE("Settings") {
         CHECK(!settings.fixes.tilt_under_water);
         CHECK(!settings.fixes.damage_stops_healing);
         CHECK(!settings.fixes.goblin_mage_footsteps);
+        CHECK(!settings.fixes.attacks_break_props);
         CHECK(parsed(R"({"fixes": {"run_diagonally": true}})").fixes.run_diagonally);
         CHECK(parsed(R"({"fixes": {}})") == Settings());
         CHECK(parsed(R"({"ui": {}})") == Settings());

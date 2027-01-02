@@ -17,6 +17,7 @@ When you come across a new one, add a line here and explain it on the page of it
 | `orbit_camera` | The camera cannot circle a player who stands still ([details](systems/camera.md#the-two-settings)) | Both |
 | `stiff_camera` | The camera lags behind the mouse ([details](systems/camera.md#the-two-settings)) | Both |
 | `damage_stops_healing` | Players keep healing while they drown, burn or bleed, so they hardly ever drown ([details](systems/statuses.md#healing-by-itself)) | Steam |
+| `attacks_break_props` | An attack often leaves the crate or barrel in front whole: when loot, a corpse or somebody to talk to is nearer, when a foe is in sight ahead, or when the swing began a step too far away ([details](systems/prop-animation.md#a-prop-that-breaks)) | Both |
 | `goblin_mage_footsteps` | The goblin mage, body type 155, walks without a sound, although the game has footsteps for it ([details](formats/tables/animation-sounds.md#what-is-in-it)) | Both |
 
 A door that crushes somebody comes back again and again, and can kill a creature that is stuck in the

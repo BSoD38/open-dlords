@@ -523,12 +523,15 @@ TEST_CASE("a jump is asked for once, a player always runs, and a key does what t
     CHECK(!others.take(frame).handling.stiff);
     CHECK(!others.take(frame).damage_stops_healing);
     CHECK(!others.take(frame).goblin_mage_footsteps);
+    CHECK(!others.take(frame).attacks_break_props);
     others.set_fixes({.orbit_camera = true,
                       .stiff_camera = true,
                       .damage_stops_healing = true,
-                      .goblin_mage_footsteps = true});
+                      .goblin_mage_footsteps = true,
+                      .attacks_break_props = true});
     CHECK(others.take(frame).damage_stops_healing);
     CHECK(others.take(frame).goblin_mage_footsteps);
+    CHECK(others.take(frame).attacks_break_props);
     CHECK(others.take(frame).handling.orbits);
     CHECK(others.take(frame).handling.stiff);
 
@@ -2017,10 +2020,11 @@ RELEASE_TEST_CASE("game data: in the play scene a player breaks one crate as it 
             REQUIRE(length(play->player().movement.feet() - save.players.front().position) < 100.0F);
         };
         // Returns how often the dust of something breaking was seen.
+        Controls::Input idle;
         const auto wait = [&] {
             int dust = 0;
             for (int i = 0; i < 60; ++i) {
-                play->advance(frame, {});
+                play->advance(frame, idle);
                 dust += static_cast<int>(std::ranges::count(std::as_const(*play).simulation().effect_launches(), 113,
                                                             &simulation::Simulation::EffectLaunch::kind));
             }
@@ -2028,6 +2032,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player breaks one crate as it 
         };
         Controls::Input strikes;
         strikes.steering.strikes = true;
+        const auto untouched = play->save();
 
         stand_before(struck, 0.0F);
         // An item at its feet comes before the crate, so the attack leaves the crate alone.
@@ -2057,6 +2062,16 @@ RELEASE_TEST_CASE("game data: in the play scene a player breaks one crate as it 
         CHECK(broken() == std::vector{struck});
         CHECK(wait() == 1);
         CHECK(broken() == std::vector{struck, used});
+
+        // With the fix, the swing breaks the crate although the item at the feet comes first.
+        play->load(untouched);
+        stand_before(struck, 0.0F);
+        REQUIRE(play->drop(0, 1));
+        REQUIRE(play->interaction_target().item);
+        idle.attacks_break_props = strikes.attacks_break_props = true;
+        play->advance(frame, strikes);
+        CHECK(wait() == 1);
+        CHECK(broken() == std::vector{struck});
         CHECK(graphics->validation_messages() == 0);
     }
 }

@@ -537,7 +537,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
             if (landing->prop) {
                 break_prop(*landing->prop, now);
             } else {
-                land(*landing);
+                land(*landing, now);
             }
         }
         if (player_->take_shot()) {
@@ -1239,7 +1239,7 @@ void Simulation::strike_with_the_player(std::uint8_t held_combo_state) {
 
 // A hit of the player's attack lands: on the creature that its sweep reached, or on the one that is ahead now (1.5C
 // `00417e90`). The second hit of a move is dealt with the weapon in the second hand of a player that holds two.
-void Simulation::land(const PlayerLanding& landing) {
+void Simulation::land(const PlayerLanding& landing, double now) {
     constexpr std::uint8_t light_pair = 3;
     constexpr std::uint8_t medium_pair = 4;
     if (!combat_rules_ || player_->character == nullptr || player_->dead() || items_->count() < rules::empty_hand ||
@@ -1254,10 +1254,14 @@ void Simulation::land(const PlayerLanding& landing) {
     const auto weapon = in_hand != nullptr ? combat_rules_->weapon(held, in_hand->make, in_hand->condition)
                                            : combat_rules_->weapon(held);
     const bool steam = combat_rules_->is_steam_version();
-    const auto index =
-        landing.swept ? landing.swept : met_within(static_cast<float>(held.reach) + landing.bonus.more_reach);
+    const float reach = static_cast<float>(held.reach) + landing.bonus.more_reach;
+    const auto index = landing.swept ? landing.swept : met_within(reach);
     Actor* met = index && *index < actors_.size() && !actors_[*index].life.dead() ? &actors_[*index] : nullptr;
     if (met == nullptr) {
+        const auto prop = attacks_break_props_ && !landing.swept ? breakable_within(reach) : std::nullopt;
+        if (prop) {
+            break_prop(*prop, now);
+        }
         return;
     }
     if (steam) {

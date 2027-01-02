@@ -71,6 +71,7 @@ public:
         odl::camera::Handling handling;
         bool damage_stops_healing = false;
         bool goblin_mage_footsteps = false;
+        bool attacks_break_props = false;
     };
     // The input for the last `seconds`.
     Input take(float seconds);

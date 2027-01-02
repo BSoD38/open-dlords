@@ -150,6 +150,23 @@ Every such prop breaks at the first hit, whatever the player holds.
 
 The levels have 655 such props and the overworld 27, the same in both versions.
 
+**An attack often leaves the prop whole**, because the game chooses the prop when the button is pressed, and only if the
+use key would take it. In these cases the player makes an ordinary swing, which breaks nothing, and the next clicks do
+nothing until the attack delay is over:
+
+- Something else is nearer: the loot of the last crate, a corpse, an NPC or a chest. The use key seems more reliable
+  only because it picks up the loot, and then breaks the prop at the next press.
+- A foe is in sight ahead, however far from the weapon's reach, or in Steam the player has a target.
+- The button was pressed a step too far from the prop.
+
+#### With the fix
+
+With the setting [`attacks_break_props`](../formats/configuration.md), a melee hit of the player that meets no creature
+breaks the prop in front (`Simulation::breakable_within`). The prop has to be where the hit would meet a creature:
+[within the reach of the weapon and 144 units of angle](combat/swings.md) to either side. Of several props, the hit
+breaks the one that is nearest and most nearly ahead. The sweeping hits of some finishing moves break nothing, and
+neither do missiles and spells.
+
 ## Props that move on their own
 
 A prop does not need an action to move: it loops the animation that it starts in. 22 of the models with animations move
