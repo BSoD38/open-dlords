@@ -56,8 +56,8 @@ At the end of this phase the whole game can be played in either version.
 ### What works
 
 - **The world:** levels and a seamless overworld, [doors, switches, locks and traps](systems/scene-logic.md), events that
-  move doors, lifts and props, [areas that carry, throw or pull the player](systems/force-areas.md), and [random
-  encounters](systems/random-encounters.md).
+  move doors, lifts and props, [areas that carry, throw or pull the player](systems/force-areas.md), [travel by the Moon
+  Bridges](systems/moon-bridge.md), and [random encounters](systems/random-encounters.md).
 - **The player:** [walking, jumping, swimming, climbing and ladders](systems/player-movement.md), with the moves of
   Athletics and the numbers of either version.
 - **Fighting:** [melee with combos, parries and shields](systems/combat/engine.md), bows and thrown weapons,
@@ -71,7 +71,8 @@ At the end of this phase the whole game can be played in either version.
   attributes, heraldries and [classes](systems/character-growth.md#the-classes) given by scripts. A script also dresses,
   turns and heals its NPC, and the world keeps what scripts remember. The game program
   [says which instruction of a script it does not know](systems/npc-scripts.md#what-the-interpreter-does-not-know-yet).
-  The story can be played from the messenger at the start to the sewer under Fargrove.
+  The story can be played from the messenger at the start to the sewer under Fargrove. What the rest of it needs was
+  read in the scripts of the NPCs and in the events, and is built, but nobody has played it.
 - **Saved games:** [several for each character](formats/engine-saves.md#the-files-of-the-saved-games), with a name, a time and
   a screenshot, and one autosave. They remember what happened in every segment. Saved games of the original can be
   loaded.
@@ -85,13 +86,6 @@ At the end of this phase the whole game can be played in either version.
 ### What is left
 
 The order is roughly the order of the work.
-
-#### The story can be finished
-
-What the story needs was read in the scripts of the NPCs and in the events, and not seen in play.
-
-- [ ] **The Moon Bridge**, which takes the player from one of six places to another. The story goes through the Vale
-      of Ruin, and nothing else leads there
 
 #### Missing systems
 
@@ -151,11 +145,11 @@ window](playing.md#the-windows) can stand in for most parts.
 
 | | In the game |
 |---|---|
-| Both versions | [Pack, worn gear, character](systems/ui/pages.md), [lock and trap screen](systems/ui/lock-screen.md), [message box](systems/ui/message-box.md), [mouse pointer](systems/ui/hud.md#the-mouse-pointer), [quest log and letters](systems/ui/quests.md), [conversation, and what an NPC says in passing](systems/ui/conversation.md), [main menu](systems/ui/main-menu.md), [menu in play](systems/ui/menus.md), [new character](systems/ui/new-character.md), [heraldries offered in play](systems/ui/new-character.md#the-heraldry-in-play), [options and keys](systems/ui/options.md) |
+| Both versions | [Pack, worn gear, character](systems/ui/pages.md), [lock and trap screen](systems/ui/lock-screen.md), [Moon Bridge](systems/ui/moon-bridge.md), [message box](systems/ui/message-box.md), [mouse pointer](systems/ui/hud.md#the-mouse-pointer), [quest log and letters](systems/ui/quests.md), [conversation, and what an NPC says in passing](systems/ui/conversation.md), [main menu](systems/ui/main-menu.md), [menu in play](systems/ui/menus.md), [new character](systems/ui/new-character.md), [heraldries offered in play](systems/ui/new-character.md#the-heraldry-in-play), [options and keys](systems/ui/options.md) |
 | Collector's Edition | [Status bar](systems/ui/player-frame.md), [compass](systems/ui/hud.md#the-compass), [message bar](systems/ui/notices.md), [quick keys](systems/ui/quick-slots.md), [page of the mouse, help](systems/ui/options.md), [load screen](systems/ui/menus.md#the-load-screen-here) |
 | Steam | [Player frame, breath meter](systems/ui/player-frame.md), [target](systems/ui/hud.md#the-target-frame-here), [notices, combat text](systems/ui/notices.md), [action bar, cast bar](systems/ui/quick-slots.md), [loot, spellbook](systems/ui/loot-and-spells.md), [saving by itself](systems/ui/menus.md#when-steam-saves-by-itself) |
 
-- [ ] The parts of the missing systems: the shop, the map, the Moon Bridge, resting and the lobby
+- [ ] The parts of the missing systems: the shop, the map, resting and the lobby
 
 ## Phase 4: beyond the original
 
