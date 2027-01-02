@@ -288,7 +288,7 @@ conversation, and is expected for messages and trade.
 | `destnav(bsp)(nav)` | Sets the destination to a navigation point, by its id in a level counted from 1 in the segment; `nav` 0 clears it; `bsp` −1 uses the global navigation table |
 | `setdest(bsp)(x)(y)(z)` | Sets the destination to a position; `bsp` −2 clears it, other negative values mean outdoors |
 | `teleport(bsp)(x)(y)(z)(ground)` | Moves the NPC there at once. When the last number is not 0, it also moves the NPC down onto the ground (`00457060`) |
-| `facedir(n)`, `setdir(n)` | `facedir` sets the facing that the NPC returns to, and `setdir` sets its facing now |
+| `facedir(n)`, `setdir(n)` | `facedir` sets the facing that the NPC returns to, and `setdir` sets its facing now, in units of angle with 1,024 to a turn. Scripts 9, 41 and 147 use `setdir`, after a `teleport` |
 | `setfade(n)` | 0 fades the NPC out until it is unseen. A non-zero value makes it unseen at once and then fades it in |
 | `vanish(n)` | Removes the NPC; suspends |
 | `suicide` | Kills the NPC. It makes the NPC vulnerable, ends its statuses, leaves it 1 hit point and then deals it 1,000 points of damage that nobody has done (`0041c600`, Steam `00428bb0`). So the NPC dies as by any other damage, with its voice, its fall and [what it leaves](treasure.md#what-the-dead-leave). Only script 102 uses it |
@@ -463,7 +463,7 @@ player without a `Character` has none of these, and nothing is kept of them.
   The item falls with the rest when the NPC dies. The models and animations for everything that the script of an NPC
   can put on are loaded when the NPC is, so that nothing is loaded in play. A [saved game](../formats/engine-saves.md)
   has what the script has put on.
-- `collide` makes the NPC solid or passable, and a saved game keeps which.
+- `collide` makes the NPC solid or passable, and a saved game keeps which. `setdir` turns the NPC at once.
 - `suicide` kills the NPC, as in the game. `fightfoe` has the NPC of script 102 [show the effect of the
   Rod](combat/immunities.md#what-this-engine-does) at once.
 - `incombat` goes by the version in play: 20 seconds after the player has last fought in the Collector's Edition, 5
@@ -543,7 +543,7 @@ These are left, each with the number of scripts that use it:
 | | Instructions | Functions |
 |---|---|---|
 | The player's classes | `setclass` (13), `questclass` (13) | `qclass` (13), `checkclass` (13), `pclevel` (12, Steam only) |
-| The NPC itself | `setdir` (3) |  |
+| The NPC itself |  |  |
 | Trade | `tradepc` (17) | `actitem` (17), `inventory` (17) |
 
 A test runs every instruction of every script of both versions and holds this list

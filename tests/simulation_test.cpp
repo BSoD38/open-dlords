@@ -1395,9 +1395,10 @@ TEST_CASE("only item 214 hurts the NPC of script 44, and a strike with item 215 
     }
 }
 
-TEST_CASE("an NPC that its script makes solid is in the way of others, until its script makes it passable again") {
+TEST_CASE("an NPC that its script makes solid is in the way of others, and it faces where its script turns it") {
     constexpr std::uint8_t delays = 0x21;
     constexpr std::uint8_t collides = 0x78;
+    constexpr std::uint8_t turns = 0x71;
     World world;
     world.start();
     auto kind = monster();
@@ -1406,6 +1407,7 @@ TEST_CASE("an NPC that its script makes solid is in the way of others, until its
     const auto script = ScriptBuilder()
                             .then(delays, {1000})
                             .then(collides, {1})
+                            .then(turns, {300})
                             .then(delays, {1000})
                             .then(collides, {0});
     const auto added = world.simulation->add_creature(creature_at(-2000, 0, 1), kind,
@@ -1423,6 +1425,7 @@ TEST_CASE("an NPC that its script makes solid is in the way of others, until its
     world.live(1.0F);
     CHECK(actor.life.body().radius > 0.0F);
     CHECK(stands());
+    CHECK(actor.life.heading() == 300.0F);
     world.live(1.0F);
     CHECK(actor.life.body().radius == 0.0F);
     CHECK(!stands());

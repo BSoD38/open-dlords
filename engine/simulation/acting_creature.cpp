@@ -517,6 +517,7 @@ void ActingCreature::follow_script(float seconds, const Surroundings& around, co
     script_->update(seconds, {behaviour_, around.flags, around.random, at_destination, player_in_script, around.others,
                               walk_.number, sees, around.level});
     flies_ = script_->take_flight().value_or(flies_);
+    walk_.heading = script_->take_heading().value_or(walk_.heading);
     // 1.5C `004caed0`: the flag 0x20 of the object, which the record of a monster sets too (`0047dff0`).
     if (const auto collides = script_->orders().collides) {
         walk_.body = *collides ? solid_body_ : Body{};

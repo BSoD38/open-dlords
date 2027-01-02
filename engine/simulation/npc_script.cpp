@@ -94,6 +94,7 @@ enum Opcode : std::uint8_t {
     GoToPosition = 0x6E,
     Fade = 0x6F,
     DropItem = 0x70,
+    SetHeading = 0x71,
     SetTimer = 0x72,
     SetPlayerFlag = 0x73,
     AddToPlayerFlag = 0x74,
@@ -852,6 +853,7 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
     case BeVulnerable: state_.orders.cannot_be_hurt = operand(0) != 0; break;
     case Flee: state_.orders.flees = operand(0) != 0; break;
     case Collide: state_.orders.collides = operand(0) != 0; break;
+    case SetHeading: heading_ = static_cast<float>(operand(0)); break;
     // 1.5C `0041c600`, Steam `00428bb0`.
     case Suicide:
         state_.orders.cannot_be_hurt = false;

@@ -201,6 +201,8 @@ public:
     std::optional<std::size_t> take_action() { return std::exchange(state_.action, std::nullopt); }
     // Whether it has its NPC fly or come down from now on. Returned once.
     std::optional<bool> take_flight() { return std::exchange(flight_, std::nullopt); }
+    // The heading that it turns its NPC to at once, in units of angle (1024 to a turn). Returned once.
+    std::optional<float> take_heading() { return std::exchange(heading_, std::nullopt); }
     // Whether it has its NPC attack its target now, and whether it kills its NPC. Each is returned once.
     bool take_attack() { return std::exchange(attacks_, false); }
     bool take_suicide() { return std::exchange(kills_itself_, false); }
@@ -270,6 +272,7 @@ private:
     std::optional<std::size_t> next_;
     std::optional<std::uint16_t> spell_;
     std::optional<bool> flight_;
+    std::optional<float> heading_;
     bool attacks_ = false;
     bool kills_itself_ = false;
     std::vector<std::uint16_t> dropped_;
