@@ -902,7 +902,7 @@ void LevelScene::draw_objects(VkCommandBuffer commands, VkExtent2D extent, const
     }
     auto visible = object_renderer_.visible(view, objects_);
     for (const auto& prop : showable_props_) {
-        if (prop.render_index && !prop.shown) {
+        if (is_hidden(prop)) {
             visible[*prop.render_index] = false;
         }
     }
@@ -1249,9 +1249,13 @@ bool LevelScene::is_seen(const ActingMonster& monster) const {
     return !monster.actor || simulation_->actors()[*monster.actor].is_seen();
 }
 
+bool LevelScene::is_hidden(const Showable& prop) const {
+    return prop.render_index && (!prop.shown || !(objects_[*prop.render_index].opacity > 0.0F));
+}
+
 std::size_t LevelScene::prop_count() const {
-    const auto hidden = std::ranges::count_if(
-        showable_props_, [](const Showable& prop) { return prop.render_index && !prop.shown; });
+    const auto hidden =
+        std::ranges::count_if(showable_props_, [&](const Showable& prop) { return is_hidden(prop); });
     return first_monster_ - static_cast<std::size_t>(hidden);
 }
 
@@ -1267,6 +1271,15 @@ void LevelScene::apply_event_visibility() {
             prop->emitting = effects_->add_emitter(emitter_of(*prop));
         } else if (!shown && prop->emitting) {
             effects_->remove_emitter(*std::exchange(prop->emitting, std::nullopt));
+        }
+    }
+    for (const auto object : simulation_->take_changed_props()) {
+        const auto prop = std::ranges::find(showable_props_, object, &Showable::object);
+        if (prop != showable_props_.end() && prop->render_index) {
+            // shortcut: only the parts of a model that blend show a fade, the others stay as they are until the prop
+            // is not drawn at all; blend the whole model once a prop of opaque parts fades where it is seen.
+            objects_[*prop->render_index].opacity =
+                1.0F - simulation_->prop_transparency(object) / simulation::SceneEvents::not_drawn;
         }
     }
 }

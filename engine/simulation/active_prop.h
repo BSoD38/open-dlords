@@ -49,12 +49,14 @@ public:
     void turn(bool on, double now);
     // Moves it, and turns it by `angles` if they are given.
     void put(const formats::Vec3& position, const std::optional<formats::Vec3>& angles);
+    // A passable prop has no `solid`.
+    void set_passable(bool is_passable);
     void update(double now);
 
     // That of the model that it shows.
     model::Pose pose(double now) const;
     // What creatures collide with at `now`: nothing once it shows its second model, a crate in
-    // pieces (1.5C `0053b310`).
+    // pieces (1.5C `0053b310`), or while it is passable.
     std::optional<SolidProp> solid(double now) const;
     // Whether `solid` may have changed since the last call.
     bool take_changed();
@@ -66,6 +68,7 @@ private:
     bool turned_ = false;
     bool moves_ = false;
     bool changed_ = false;
+    bool is_passable_ = false;
     model::Playback playback_;
 };
 

@@ -253,6 +253,8 @@ public:
         std::vector<ShownProp> shown;
         // The props and the items that have moved: `prop_position` says where they are.
         std::vector<formats::SceneObjectId> walked;
+        // The props whose `transparency` or `is_passable` has changed.
+        std::vector<formats::SceneObjectId> changed;
         // shortcut: what an event spawns on a level that the player is not on waits until the player is there, and is
         // not saved; spawn it at once when several levels run at a time.
         std::vector<SpawnRequest> spawn_requests;
@@ -313,8 +315,15 @@ public:
     std::optional<formats::Vec3> prop_position(formats::SceneObjectId prop) const;
     // Null for a prop that does not go round in a circle.
     const data::SegmentState::Circle* circle_of(formats::SceneObjectId prop) const;
-    // The ids of the objects that some event of the segment moves.
+    // The ids of the objects that some event of the segment moves or takes out of the way.
     std::set<std::uint32_t> moving_objects() const;
+    // The transparency of a prop that is not drawn. A prop at 0 is opaque.
+    static constexpr float not_drawn = 255.0F;
+    // For a prop that is not made opaque: events fade it from there.
+    void set_made_transparency(formats::SceneObjectId prop, float transparency);
+    float transparency(formats::SceneObjectId prop) const;
+    // Whether an event has had everything stop colliding with the prop.
+    bool is_passable(formats::SceneObjectId prop) const;
     // Null for a prop that no event has given a light.
     const data::SegmentState::AddedLight* light_of(formats::SceneObjectId prop) const;
     std::span<const data::SegmentState::Beam> beams() const { return beams_; }
@@ -369,6 +378,7 @@ private:
     struct Prop {
         std::optional<formats::Vec3> made_at;
         data::SegmentState::Prop now;
+        float made_transparency = 0;
     };
 
     void resume(const data::SegmentState& state);
@@ -376,6 +386,7 @@ private:
     void begin(data::Character* character);
     void pass_time(float seconds);
     void walk_props(float seconds);
+    void fade_props(float seconds);
     Prop& prop_with(formats::SceneObjectId id) { return props_.try_emplace(id.value, Prop{{}, {id}}).first->second; }
     formats::SceneObjectId object_of(std::int32_t operand) const {
         return formats::SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(operand));
@@ -383,6 +394,8 @@ private:
     // Where the prop was placed whose place this one has.
     std::optional<formats::Vec3> place_of(const Prop& prop) const;
     void has_moved(formats::SceneObjectId prop);
+    void has_changed(formats::SceneObjectId prop);
+    void change_prop(formats::SceneObjectId id, std::int32_t change, std::int32_t value);
     // Runs a trigger and those that it calls.
     void run(Trigger& trigger, const Actor& actor, std::size_t from = 0);
     // Runs a trigger from the instruction `at` until it calls another one, which is returned, or is over.

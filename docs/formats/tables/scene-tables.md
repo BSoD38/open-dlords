@@ -282,7 +282,7 @@ here](../../systems/event-instructions.md#instructions-that-no-trigger-runs):
 | 37 | [Wake](../../systems/creature-behaviour.md#waking) dormant creatures | up to four object ids, 0 for none |
 | 38 | Launch an [effect](../../systems/event-instructions.md#effects-sounds-and-lights) at a prop | effect, sound, spell, prop, height |
 | 39, 40 | Have a [pool or a fire](../../systems/event-instructions.md#pools-and-fires) act on the actor | its row, level, radius, x, y, z |
-| 41 | [Change a prop](../../systems/effects/carried-emitters.md#an-event-changes-a-prop): show or hide it, stop or start its emitter, fade it and more | prop, change, value, second number |
+| 41 | [Change a prop](../../systems/effects/carried-emitters.md#an-event-changes-a-prop): show or hide it, stop or start its emitter, fade it, take it out of the way and more | prop, change, value, second number |
 | 42 | Go to another segment | segment, level, switch, its position, area, x, y, z |
 | 43 | Jump if every player character slot in use is inside an area | area |
 | 47 | Move a door a limited way | door, speed, waypoint, distance, distance so far, direction, sound |

@@ -18,6 +18,7 @@
 #include <chrono>
 #include <cmath>
 #include <initializer_list>
+#include <iterator>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -367,8 +368,16 @@ void OverworldScene::show_placed(std::uint32_t block) {
             // The simulation has the collision shape of a prop that turns.
             prop.model = shown[turning->second].model;
             poses[i] = shown[turning->second].pose;
-        } else if (auto solid = solid_of(prop)) {
+        } else if (auto solid = simulation_->is_prop_passable(prop.object) ? std::nullopt : solid_of(prop)) {
             solids.push_back(std::move(*solid));
+        }
+    }
+    // shortcut: a prop that fades is drawn as it is until it is not drawn at all; hand the transparency to the
+    // renderer once the fade of the Great Tower's door or of Galdryn's crystal is to be seen.
+    for (std::size_t i = props.size(); i-- > 0;) {
+        if (simulation_->prop_transparency(props[i].object) >= simulation::SceneEvents::not_drawn) {
+            props.erase(props.begin() + static_cast<std::ptrdiff_t>(i));
+            poses.erase(poses.begin() + static_cast<std::ptrdiff_t>(i));
         }
     }
     // The game leaves the light of a prop that an event moves where it was (1.5C `00458be2`).
@@ -387,6 +396,7 @@ void OverworldScene::show_placed(std::uint32_t block) {
 void OverworldScene::show_changed_props() {
     const auto walked = simulation_->walked_props();
     std::vector<std::uint32_t> changed(walked.begin(), walked.end());
+    std::ranges::copy(simulation_->take_changed_props(), std::back_inserter(changed));
     for (const auto prop : shown_props_.update(simulation_->props(), seconds_)) {
         changed.push_back(simulation_->props()[prop].prop().object);
     }

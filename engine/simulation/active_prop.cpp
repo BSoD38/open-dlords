@@ -79,8 +79,13 @@ model::Pose ActiveProp::pose(double now) const {
                              : drawable->initial_pose();
 }
 
+void ActiveProp::set_passable(bool is_passable) {
+    changed_ = changed_ || is_passable != is_passable_;
+    is_passable_ = is_passable;
+}
+
 std::optional<SolidProp> ActiveProp::solid(double now) const {
-    if (has_second_model()) {
+    if (has_second_model() || is_passable_) {
         return std::nullopt;
     }
     return solid_prop(made_.kind, made_.prop.position, *made_.model.drawable, pose(now), made_.prop.transform);

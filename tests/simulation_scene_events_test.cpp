@@ -1140,12 +1140,13 @@ TEST_CASE("an event puts whoever set it off elsewhere in the segment, or every p
           SceneEvents::Teleport{std::nullopt, SceneBounds::terrain, {1, 2, 3}, false});
 }
 
-TEST_CASE("an event shows and hides a prop of its level, and no other change to a prop is carried out") {
+TEST_CASE("an event shows and hides a prop of its level, and a change that no trigger of the game asks for does "
+          "nothing") {
     Scene scene;
     scene.trigger("change", {200020, 1, 0, 0}, 9);
     scene.trigger("change", {200020, 1, 7, 0}, 10);
     scene.trigger("change", {300004, 1, 1, 0}, 11);
-    for (const std::int32_t change : {0, 2, 3, 4, 5, 6, 7, 8, 9}) {
+    for (const std::int32_t change : {0, 3, 4, 5, 9}) {
         scene.trigger("change", {200020, change, 1, 1}, 12);
     }
     scene.trigger("change", {0, 1, 1, 0}, 12);
@@ -1155,9 +1156,61 @@ TEST_CASE("an event shows and hides a prop of its level, and no other change to 
     scene.change(10);
     scene.change(11);
     scene.change(12);
-    CHECK(scene.running->take_outcome(this_level).shown == Shown{{prop, false}, {prop, true}});
+    const auto outcome = scene.running->take_outcome(this_level);
+    CHECK(outcome.shown == Shown{{prop, false}, {prop, true}});
+    CHECK(outcome.changed.empty());
     CHECK(scene.running->take_outcome(this_level).shown.empty());
     CHECK(scene.running->take_outcome(3).shown == Shown{{SceneObjectId{300004}, true}});
+}
+
+TEST_CASE("an event takes a prop out of the way, and fades it by 64 of 255 a second") {
+    Scene scene;
+    scene.trigger("change", {200020, 2, 0, 0}, 9);
+    scene.trigger("change", {200020, 6, 96, 0}, 10);
+    scene.trigger("change", {200020, 7, 255, 0}, 11);
+    scene.trigger("change", {200021, 8, 0, 0}, 12, SceneRepeat::Always, Condition::Rising);
+    scene.trigger("change", {200021, 8, 1, 0}, 12, SceneRepeat::Always, Condition::Falling);
+    scene.trigger("change", {200021, 6, 96, 0}, 13);
+    const SceneObjectId door{200021};
+    const auto changed = [&] { return scene.running->take_outcome(this_level).changed; };
+    const auto transparency = [&](SceneObjectId of) { return doctest::Approx(scene.running->transparency(of)); };
+
+    scene.change(9);
+    CHECK(scene.running->is_passable(prop));
+    CHECK(changed() == std::vector{prop});
+    CHECK(scene.running->moving_objects() == std::set<std::uint32_t>{prop.value, door.value});
+
+    // An opaque prop cannot be faded down.
+    scene.change(10);
+    scene.update(this_level, 1.0F);
+    CHECK(transparency(prop) == 0);
+    CHECK(changed().empty());
+
+    scene.change(11);
+    scene.update(this_level, 1.0F);
+    CHECK(transparency(prop) == 64);
+    CHECK(changed() == std::vector{prop});
+    scene.start_again();
+    CHECK(scene.running->is_passable(prop));
+    CHECK(changed() == std::vector{prop});
+    scene.update(this_level, 3.5F);
+    CHECK(transparency(prop) == SceneEvents::not_drawn);
+    changed();
+    scene.update(this_level, 1.0F);
+    CHECK(changed().empty());
+
+    scene.change(12);
+    CHECK(scene.running->is_passable(door));
+    scene.change(12);
+    CHECK(!scene.running->is_passable(door));
+
+    scene.running->set_made_transparency(door, SceneEvents::not_drawn);
+    CHECK(transparency(door) == SceneEvents::not_drawn);
+    scene.change(13);
+    scene.update(this_level, 1.0F);
+    CHECK(transparency(door) == 191);
+    scene.update(this_level, 2.0F);
+    CHECK(transparency(door) == 96);
 }
 
 TEST_CASE("an event sends a prop on a walk, from where it is or from where its walk would end") {

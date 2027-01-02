@@ -2068,6 +2068,43 @@ TEST_CASE("a prop that events move is in the way where it is now, and goes there
     CHECK(wall_begins(world.simulation->obstacles()) == doctest::Approx(*at_first + 1600.0F));
 }
 
+TEST_CASE("a prop that an event takes out of the way stops nobody, and the scene learns of a prop that fades") {
+    constexpr std::int32_t first = this_level * 100000;
+    World world;
+    world.on_change(9, EventScripts::ChangeProp, {first + 1, 8, 0, 0});
+    world.on_change(9, EventScripts::ChangeProp, {first + 1, 7, 255, 0});
+    world.start();
+    const model::AnimationSet none;
+    auto ward = world.prop(1);
+    ward.model.animations = &none;
+    // The kind of prop that is made at a transparency of 255.
+    auto door = world.prop(2, PropRecord::Passable);
+    door.model.animations = &none;
+    door.prop.kind = 359;
+    world.simulation->add_props(std::vector{ward, door});
+    REQUIRE(world.simulation->props().size() == 1);
+    REQUIRE(wall_begins(world.simulation->obstacles()));
+    CHECK(world.simulation->take_changed_props() == std::vector<std::uint32_t>{2});
+    CHECK(world.simulation->prop_transparency(2) == simulation::SceneEvents::not_drawn);
+
+    world.flags.set(segment, 9, 1);
+    world.live(1.0F);
+    CHECK(!wall_begins(world.simulation->obstacles()));
+    CHECK(world.simulation->is_prop_passable(1));
+    CHECK(world.simulation->prop_transparency(1) == doctest::Approx(64.0F).epsilon(0.05));
+    CHECK(std::ranges::count(world.simulation->take_changed_props(), 1U) > 0);
+
+    const auto state = world.events->state();
+    world.simulation.reset();
+    world.events.emplace(segment, world.tables, world.scripts, world.flags, &state);
+    world.simulation.emplace(world.bsp, world.waypoints, level::MovingDoors{}, this_level, world.flags, &*world.events);
+    world.simulation->add_props(std::vector{ward, door});
+    world.simulation->settle(0.0);
+    CHECK(!wall_begins(world.simulation->obstacles()));
+    const auto changed = world.simulation->take_changed_props();
+    CHECK(std::set(changed.begin(), changed.end()) == std::set<std::uint32_t>{1, 2});
+}
+
 TEST_CASE("an isle of shadow that goes round a point carries the player who stands on it") {
     constexpr std::int32_t first = this_level * 100000;
     constexpr Vec3 centre{-4000, 160, 0};

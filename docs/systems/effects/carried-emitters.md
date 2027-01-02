@@ -203,12 +203,19 @@ the change out at once and sends it to the other players.
 | 3 | Sets object flag `0x40000` when the value is not 0, and clears it when it is 0. A prop or an item with the flag cannot be picked as the one to use (`00494bf0`), and an item with it is not on the map (`00461500`) |
 | 4 | Gives it an emitter of the kind in the value, with the second number as its texture, 64 units over its position, unless it has one |
 | 5 | Sets object flag `0x4000` and swaps in the second model of its kind (`0053b310`), as for a crate that breaks |
-| 6 | Fades the opacity of its model down to the value, out of 255 |
-| 7 | Fades it up to the value |
+| 6 | Lowers the transparency of its model to the value, out of 255: the prop fades in |
+| 7 | Raises it to the value: the prop fades out |
 | 8 | Clears object flag `0x20` when the value is not 0, and sets it when it is 0. Nothing collides with an object that has the flag |
 | 9 | Sets its angle about the up axis to the value plus a thousandth of the second number |
 
-The fades of 6 and 7 are queued (`0045e460`) and run each frame (`0045e500`), at 64 of the 255 a second.
+The fades of 6 and 7 are queued (`0045e460`, Steam `0046d6a0`) and run each frame (`0045e500`, Steam `0046d730`), at
+64 of the 255 a second. A fade goes one way only: change 6 does nothing to a model that is not above the value, and
+change 7 nothing to one that is not below it.
+
+The number that fades is a transparency. A model is made with 0, which is opaque (`0046d100`), and the routine that
+draws a prop leaves out a model at 255 (`0048e030`). The routine that makes a prop gives one kind a transparency of 255
+from the start (`0050e7e0`, Steam `00533980`): kind 359, the door of the Great Tower, which is there but not seen until
+an event fades it in.
 
 Option byte 2 of a [prop in a level's object file](../../formats/level.md#objects-bol) sets the
 flag of change 3 from the start.
@@ -286,11 +293,12 @@ In each version, 38 triggers run one of the two events, with the same arguments 
 |---|---|---|
 | 1 | 31 | 19 in segment 45, 10 in segment 47 and 2 on the overworld |
 | 2 | 1 | Segment 38 |
-| 6 | 1 | The overworld, down to 96 |
-| 7 | 3 | The overworld and segments 46 and 50, each up to 255 |
-| 8 | 2 | Segments 46 and 50, with the value 0, each on the prop that the same segment fades up |
+| 6 | 1 | The overworld, down to 96: the door of the Great Tower, prop 121, appears when its switch gets its key |
+| 7 | 3 | The overworld and segments 46 and 50, each up to 255: the crystal in pieces that held Galdryn, prop 421, and two wards fade away |
+| 8 | 2 | Segments 46 and 50, with the value 0, each on the ward that the same segment fades away |
 
-None uses another change.
+None uses another change. The trigger with change 2 takes the boards of segment 38 out of the way once they have
+broken.
 
 Segment 45, the shadow ruins, shows what change 1 is for. Its level has gates of shadow, which are props of a kind that
 is an [emitter without a model](../../formats/level.md#props). An area where the player arrives sets state flag 2, and
@@ -303,9 +311,13 @@ the emitters again one by one: the gates are the way the level opens up.
   record asks for. `level::carried_emitter` says where the emitter is. `odl::terrain::placed_items_of` does the same for
   the items of the overworld. Both scenes make those emitters together with the emitters of props. So they run each for
   three seconds before it is seen, which the game does only for the emitter of a prop.
-- `odl::simulation::SceneEvents` runs opcode 41 for change 1 and passes over the other changes.
-  `Simulation::take_shown_props` hands what it says to the scene of the level. `SceneEvents` also does opcode 88, and
-  does opcode 112 by turning the prop on, which shows its second model.
+- `odl::simulation::SceneEvents` runs opcode 41 for changes 1, 2, 6, 7 and 8, the five that a trigger asks for.
+  `Simulation::take_shown_props` hands what change 1 says to the scene of the level. `SceneEvents` also does opcode 88,
+  and does opcode 112 by turning the prop on, which shows its second model.
+- After change 2, or change 8 with the value 0, nothing collides with the prop. Changes 6 and 7 fade it at 64 of 255 a
+  second, and a prop of kind 359 starts at 255. `Simulation::take_changed_props` names the props that changed,
+  `prop_transparency` and `is_prop_passable` say how they are now, and both scenes leave out a prop at 255. All of it
+  is in the saved game, a fade that is under way too.
 - `odl::scene::LevelScene` makes every prop of a level, the hidden ones too. For a prop with
   an emitter, change 1 stops and starts the emitter; for any other it shows and hides the
   prop. A prop that its record hides starts with its emitter stopped, and an event can start
@@ -315,10 +327,19 @@ the emitters again one by one: the gates are the way the level opens up.
 
 A prop that is not drawn turns, moves and stands in the way as the game's does.
 
+Not as in the game:
+
+- A fade is not seen on a part of a model that does not blend, nor on any prop of the overworld: the prop is drawn as
+  it is until it is at 255. So the door of the Great Tower appears at once and stays opaque, where the game leaves it
+  at 96 of 255, and the crystal is gone four seconds after it broke.
+- Change 8 with a value other than 0 also puts back in the way a prop that change 2 took out of it. No trigger sends
+  both to one prop.
+
 Not there:
 
-- Changes 2 to 9, and opcodes 52, 72, 88, 110 and 112, which are on [event-instructions.md](../event-instructions.md).
-- Opcode 41 on the overworld: the triggers of the overworld name three props of segment 0.
+- Changes 3, 4, 5 and 9 by opcode 41, and Steam's 10 and 11: no trigger of either version asks for one. Opcodes 52, 72,
+  88, 110 and 112 are on [event-instructions.md](../event-instructions.md).
+- Change 1 on the overworld: two triggers of the overworld ask for it.
 - The emitters along a weapon with a strike effect. The emitters of a [spell](../spells.md#what-this-engine-does) that
   is cast, of a [status](../statuses.md#what-this-engine-does) and of [lit claws](../combat/moves.md) are there:
   `odl::scene::EmittersOfCreatures` keeps an emitter on a socket of a creature for as long as it is in the list that

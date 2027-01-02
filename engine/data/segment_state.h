@@ -340,6 +340,12 @@ struct SegmentState {
         std::optional<bool> usable{};
         std::optional<bool> on{};
         std::optional<AddedLight> light{};
+        // An event has taken it out of the way: nothing collides with it.
+        bool is_passable = false;
+        // From 0, which is opaque, to 255, at which it is not drawn. Empty while it is as it was made.
+        std::optional<float> transparency{};
+        // The transparency that it fades to. Empty when it does not fade.
+        std::optional<float> fade_target{};
 
         bool operator==(const Prop&) const = default;
     };

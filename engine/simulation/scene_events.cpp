@@ -51,6 +51,15 @@ constexpr std::int32_t is_taken = 50;
 constexpr std::int32_t are_men_placed = 67;
 } // namespace chess
 
+// The changes that an event makes to a prop (1.5C `004a7f90`, Steam `004c20d0`).
+namespace prop_change {
+constexpr std::int32_t show = 1;
+constexpr std::int32_t remove_radius = 2;
+constexpr std::int32_t lower_transparency = 6;
+constexpr std::int32_t raise_transparency = 7;
+constexpr std::int32_t set_collisions = 8;
+} // namespace prop_change
+
 constexpr std::int32_t action_of(PropAction action) { return static_cast<std::int32_t>(action); }
 
 // The record of that number, counted from 1.
@@ -284,6 +293,9 @@ void SceneEvents::resume(const data::SegmentState& state) {
         if (was.offset != Vec3{} || was.in_place_of != SceneObjectId{} || was.circle) {
             outcome_.walked.push_back(was.prop);
         }
+        if (was.is_passable || was.transparency) {
+            outcome_.changed.push_back(was.prop);
+        }
     }
     std::ranges::copy_if(state.waiting, std::back_inserter(waiting_), [&](const Waiting& waiting) {
         const auto& triggers = tables_.triggers.triggers;
@@ -315,6 +327,7 @@ void SceneEvents::update(float seconds, std::int32_t level, std::span<const Occu
     const auto found = std::ranges::find_if(occupants, [](const Occupant& occupant) { return !occupant.creature; });
     player_ = found != occupants.end() ? std::optional(*found) : std::nullopt;
     walk_props(seconds);
+    fade_props(seconds);
     pass_time(seconds);
     test_areas(occupants);
     test_specials(gone);
@@ -450,6 +463,77 @@ void SceneEvents::has_moved(SceneObjectId prop) {
     }
 }
 
+// 1.5C `0045e500`, Steam `0046d730`.
+void SceneEvents::fade_props(float seconds) {
+    constexpr float units_per_second = 64.0F;
+    for (auto& [id, known] : props_) {
+        auto& prop = known.now;
+        if (!prop.fade_target) {
+            continue;
+        }
+        const float target = *prop.fade_target;
+        const float from = prop.transparency.value_or(known.made_transparency);
+        const float step = units_per_second * seconds;
+        prop.transparency = target < from ? std::max(from - step, target) : std::min(from + step, target);
+        if (*prop.transparency == target) {
+            prop.fade_target.reset();
+        }
+        has_changed(prop.prop);
+    }
+}
+
+void SceneEvents::has_changed(SceneObjectId prop) {
+    if (std::ranges::find(outcome_.changed, prop) == outcome_.changed.end()) {
+        outcome_.changed.push_back(prop);
+    }
+}
+
+void SceneEvents::change_prop(SceneObjectId id, std::int32_t change, std::int32_t value) {
+    auto& prop = prop_with(id);
+    switch (change) {
+    case prop_change::show:
+        prop.now.shown = value != 0;
+        outcome_.shown.push_back({id, value != 0});
+        break;
+    case prop_change::remove_radius:
+        prop.now.is_passable = true;
+        has_changed(id);
+        break;
+    case prop_change::set_collisions:
+        // shortcut: the radius that change 2 takes away and the flag of change 8 are one mark here, so a value other
+        // than 0 also puts back in the way a prop that change 2 took out of it; keep the two apart once a trigger
+        // sends both changes to one prop.
+        prop.now.is_passable = value == 0;
+        has_changed(id);
+        break;
+    case prop_change::lower_transparency:
+    case prop_change::raise_transparency: {
+        // The game keeps the low byte of the value. A fade that would go the other way does nothing.
+        const auto target = static_cast<float>(static_cast<std::uint8_t>(value));
+        const float from = prop.now.transparency.value_or(prop.made_transparency);
+        if (change == prop_change::lower_transparency ? target < from : target > from) {
+            prop.now.fade_target = target;
+        }
+        break;
+    }
+    default: break;
+    }
+}
+
+void SceneEvents::set_made_transparency(SceneObjectId prop, float transparency) {
+    prop_with(prop).made_transparency = transparency;
+}
+
+float SceneEvents::transparency(SceneObjectId prop) const {
+    const auto found = props_.find(prop.value);
+    return found != props_.end() ? found->second.now.transparency.value_or(found->second.made_transparency) : 0.0F;
+}
+
+bool SceneEvents::is_passable(SceneObjectId prop) const {
+    const auto found = props_.find(prop.value);
+    return found != props_.end() && found->second.now.is_passable;
+}
+
 void SceneEvents::place_prop(SceneObjectId prop, const Vec3& position) { prop_with(prop).made_at = position; }
 
 std::optional<Vec3> SceneEvents::place_of(const Prop& prop) const {
@@ -502,6 +586,10 @@ std::set<std::uint32_t> SceneEvents::moving_objects() const {
             for (std::size_t each = 0; each < named; ++each) {
                 objects.insert(object_of(operand_of(trigger, instruction, each)).value);
             }
+            const auto change = opcode == EventScripts::ChangeProp ? operand_of(trigger, instruction, 1) : 0;
+            if (change == prop_change::remove_radius || change == prop_change::set_collisions) {
+                objects.insert(object_of(operand_of(trigger, instruction, 0)).value);
+            }
         }
     }
     return objects;
@@ -550,6 +638,7 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             on_level(outcome_.teleports, level, [](const Teleport& teleport) { return *teleport.creature; }),
             on_level(outcome_.shown, level, &ShownProp::prop),
             on_level(outcome_.walked, level, std::identity{}),
+            on_level(outcome_.changed, level, std::identity{}),
             take_level_requests(outcome_.spawn_requests, level),
             take_level_requests(outcome_.new_creatures, level),
             on_level(outcome_.attached, level, &AttachedItem::prop),
@@ -1356,13 +1445,10 @@ SceneEvents::Trigger* SceneEvents::run_until_call(Trigger& trigger, const Actor&
             change_encounters(encounters_on_, encounter_tables_, trigger, instruction);
             break;
         case EventScripts::ChangeProp:
-            // shortcut: of the changes that an event can make to a prop, only the first is done, which shows and
-            // hides it (docs/systems/effects/carried-emitters.md#an-event-changes-a-prop). Add each of the others with
-            // what it needs: collisions, opacity, what can be used.
-            if (operand(1) == 1 && operand(0) > 0) {
-                const auto prop = object_of(operand(0));
-                prop_with(prop).now.shown = operand(2) != 0;
-                outcome_.shown.push_back({prop, operand(2) != 0});
+            // Changes 3, 4, 5 and 9 are passed over: no trigger of either version asks an event for one
+            // (docs/systems/effects/carried-emitters.md#an-event-changes-a-prop).
+            if (operand(0) > 0) {
+                change_prop(object_of(operand(0)), operand(1), operand(2));
             }
             break;
         case EventScripts::TurnProp:

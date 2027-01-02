@@ -327,7 +327,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::RolledTrap, trap, effect, jamme
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Circle, centre, radius, angle, speed, launch_order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::AddedLight, radius, colour)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState::Prop, prop, shown, offset, target_offset, speed,
-                                                in_place_of, circle, usable, on, light)
+                                                in_place_of, circle, usable, on, light, is_passable, transparency,
+                                                fade_target)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Beam, kind, number, from, from_socket, to, to_socket, raised_by)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Occupant, position, creature)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Vulnerability, creature, can_be_hurt)

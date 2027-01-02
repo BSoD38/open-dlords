@@ -365,6 +365,11 @@ public:
     // The props that events have shown or hidden since the last call, by their numbers in the level, in the order of
     // the changes.
     std::vector<std::pair<std::uint32_t, bool>> take_shown_props() { return std::exchange(shown_props_, {}); }
+    // From 0 for an opaque prop to `SceneEvents::not_drawn`. A passable prop is in nobody's way. `take_changed_props`
+    // are the props of which either has changed since the last call, and those that are not made opaque.
+    float prop_transparency(std::uint32_t object) const;
+    bool is_prop_passable(std::uint32_t object) const;
+    std::vector<std::uint32_t> take_changed_props() { return std::exchange(changed_props_, {}); }
     // Sets the position where the prop with this number was placed, for events that depend on it.
     void place_prop(std::uint32_t object, const formats::Vec3& position);
     // `prop_offset` is how far events have moved a prop from where it was placed. `walked_props` are the props and the
@@ -639,6 +644,8 @@ private:
         model::Matrix transform = model::identity;
     };
     static StandingProp standing(const ModelledProp& made);
+    // Tells the events how a new prop is made, and the prop what they have done to it so far.
+    void tell_events_of(const ModelledProp& made, ActiveProp& prop);
     // Null for a prop that is not there.
     const StandingProp* standing_prop(formats::SceneObjectId id) const;
     // The ladder that a prop belongs to, if the player can get onto it now.
@@ -819,6 +826,7 @@ private:
     std::vector<ActiveProp> props_;
     std::vector<std::pair<std::uint32_t, bool>> shown_props_;
     std::vector<std::uint32_t> walked_props_;
+    std::vector<std::uint32_t> changed_props_;
     std::vector<EffectLaunch> effect_launches_;
     // For the next update.
     std::vector<EffectLaunch> pending_effects_;

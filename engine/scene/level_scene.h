@@ -225,6 +225,8 @@ private:
     // Gives the props that turn their models and their poses.
     void show_active_props();
     void apply_event_visibility();
+    // An event has hidden it or faded it out.
+    bool is_hidden(const Showable& prop) const;
     // Moves what is drawn of the props and the items that events move.
     void show_moved();
     level::CarriedEmitter emitter_of(const Showable& prop) const;

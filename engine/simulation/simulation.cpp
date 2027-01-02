@@ -218,6 +218,30 @@ Simulation::StandingProp Simulation::standing(const ModelledProp& made) {
     return prop;
 }
 
+void Simulation::tell_events_of(const ModelledProp& made, ActiveProp& prop) {
+    // The Great Tower's door is made at a transparency of 255 (1.5C `0050e7e0`, Steam `00533980`).
+    constexpr std::uint16_t great_tower_door = 359;
+    const auto id = id_of(made.prop.object);
+    if (events_ == nullptr) {
+        return;
+    }
+    if (made.prop.kind == great_tower_door) {
+        events_->set_made_transparency(id, SceneEvents::not_drawn);
+    }
+    if (events_->transparency(id) != 0.0F) {
+        changed_props_.push_back(made.prop.object);
+    }
+    prop.set_passable(events_->is_passable(id));
+}
+
+float Simulation::prop_transparency(std::uint32_t object) const {
+    return events_ != nullptr ? events_->transparency(id_of(object)) : 0.0F;
+}
+
+bool Simulation::is_prop_passable(std::uint32_t object) const {
+    return events_ != nullptr && events_->is_passable(id_of(object));
+}
+
 std::vector<std::size_t> Simulation::add_props(std::span<const ModelledProp> props) {
     std::vector<std::size_t> indices;
     std::vector<SolidProp> still;
@@ -227,6 +251,7 @@ std::vector<std::size_t> Simulation::add_props(std::span<const ModelledProp> pro
         standing_props_[placed.object] = standing(props[i]);
         place_prop(placed.object, placed.position);
         ActiveProp prop(props[i]);
+        tell_events_of(props[i], prop);
         auto solid = prop.solid(0.0);
         const bool is_moving_obstacle = solid && !solid->body && props[i].model.loops();
         if (!prop.can_turn() && !is_moving_obstacle && !movable.contains(id_of(placed.object).value)) {
@@ -250,6 +275,7 @@ bool Simulation::add_prop(const ModelledProp& made, double now) {
     const bool is_container = (made.kind.flags & formats::PropRecord::Container) != 0;
     standing_props_[object] = standing(made);
     ActiveProp prop(made);
+    tell_events_of(made, prop);
     const bool turns = prop.can_turn();
     if (turns) {
         const bool broken = std::erase(remembered_broken_, object) != 0 && prop.can_break();
@@ -1861,6 +1887,15 @@ void Simulation::apply_event_outcome(double now) {
     for (const auto id : outcome.walked) {
         walked_props_.push_back(id.record());
         sync_with_events(id, now);
+    }
+    for (const auto id : outcome.changed) {
+        changed_props_.push_back(id.record());
+        const auto found = std::ranges::find_if(
+            props_, [&](const ActiveProp& active) { return active.prop().object == id.record(); });
+        if (found != props_.end()) {
+            // `move_solids` then takes its collision shape away or puts it back.
+            found->set_passable(events_->is_passable(id));
+        }
     }
     for (const auto& pushed_out : events_->take_pushes()) {
         push(pushed_out);
