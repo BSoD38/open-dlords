@@ -102,7 +102,8 @@ that half (`00426d60`, `00428ba0`). Steam has no such rule.
 
 `odl::rules::attack_exception` has the table and the one item. `odl::simulation::Simulation::resolve` asks it for every
 strike and every missile that reaches a creature, from the player or from another creature.
-`odl::rules::CombatRules::empower` makes a strike that of the one item. The rule of monster 611 is in the attack of the
+`odl::rules::CombatRules::empower` makes a strike that of the one item, as it does for a weapon made against the type of
+its target. The rule of monster 611 is in the attack of the
 Collector's Edition. The healing is [`setpcdata`](../npc-scripts.md#what-this-engine-does) in the script interpreter.
 
 Volgar of the last scene has the Rod in his hand by `equipitem`. When `fightfoe` has him attack,
@@ -111,7 +112,6 @@ nobody. `suicide` kills him, and the Rod falls as what any dead creature held do
 
 Not as in the game:
 
-- A weapon that is made against the type of its target gets nothing for it. Only the two items above do.
 - The last scene was not tried in play from its beginning to its end. Tests hold its parts: the Rod in Volgar's hand,
   its effect on Shaduroth, and a death by `suicide` that lets fall what the script has put on.
 

@@ -1422,6 +1422,62 @@ TEST_CASE("only item 214 hurts the NPC of script 44, and a strike with item 215 
     }
 }
 
+TEST_CASE("a strike with a weapon that is made against the type of its target does twice the damage") {
+    constexpr std::uint8_t cannot_be_hurt = 0x45;
+    constexpr std::uint16_t type = 6;
+    constexpr std::uint16_t against_type = 1U << type;
+    constexpr std::uint16_t against_another = 1U << (type + 1U);
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        const auto least_damage = [&](std::uint16_t effective_against) {
+            World world;
+            world.start();
+            data::ItemTable items;
+            auto& sword = items.items.emplace_back();
+            sword.category = data::ItemRecord::Weapon;
+            sword.reach = 1536;
+            sword.damage = {0, 0, 50};
+            sword.effective_against = effective_against;
+            world.simulation->set_combat_rules(rules::CombatRules(steam), items);
+            auto place = creature_at(-2000, 0, 0).position;
+            place.z += 1200.0F;
+            world.simulation->set_player({30, place, 512.0F, world.actions});
+            data::Character character;
+            character.hit_points = 20;
+            character.attributes[data::Dexterity] = 200;
+            character.carried = {{.item = 1, .worn = true}};
+            world.simulation->player()->character = &character;
+            auto kind = monster();
+            kind.speed = 0;
+            kind.type = type;
+            kind.hit_points = {0, 0, 5000};
+            const auto script = ScriptBuilder().then(cannot_be_hurt, {0});
+            const auto added = world.simulation->add_creature(creature_at(-2000, 0, 1), kind,
+                                                              simulation::NpcScript(script.code, 0), world.actions);
+            REQUIRE(added);
+            std::int32_t least = 0;
+            for (int i = 0; i < 300; ++i) {
+                simulation::Steering steering;
+                steering.strikes = true;
+                world.simulation->set_steering(steering);
+                world.live(frame);
+                for (const auto& report : world.simulation->take_hit_reports()) {
+                    if (report.kind == simulation::HitReport::Kind::Damage && !report.critical) {
+                        least = least == 0 ? report.amount : std::min(least, report.amount);
+                    }
+                }
+            }
+            return least;
+        };
+        const auto plain = least_damage(against_another);
+        REQUIRE(plain > 0);
+        // The armour of the Steam version takes up to one point off either.
+        const auto doubled = least_damage(against_type);
+        CHECK(doubled >= 2 * plain - 1);
+        CHECK(doubled <= 2 * plain + 2);
+    }
+}
+
 TEST_CASE("an NPC that its script makes solid is in the way of others, and it faces where its script turns it") {
     constexpr std::uint8_t delays = 0x21;
     constexpr std::uint8_t collides = 0x78;
@@ -4165,6 +4221,8 @@ TEST_CASE("the player shoots the arrow of its bow at the foe ahead until that is
         flies.category = data::ItemRecord::Ammunition;
         flies.damage = {0, 0, 5};
         flies.range = 12288;
+        // A missile gains nothing by the type of its target, or the first arrow that hits would kill.
+        flies.effective_against = 0xFFFF;
         world.character.attributes[data::Dexterity] = 60;
         world.character.attributes[data::Agility] = 20;
         world.character.carried = {{bow, 1, true}};

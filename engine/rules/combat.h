@@ -332,8 +332,9 @@ public:
     float attack_speed(const data::Character& character, std::uint8_t stance) const;
     AttackResult resolve_attack(const Fighter& attacker, const Weapon& weapon, const Fighter& target,
                                 std::minstd_rand& random) const;
-    // Makes the strike that of the one item that its target is weak to (`attack_exception`; 1.5C `00426d60`, Steam
-    // `0042b0d0`): it strikes as with a better move, and its damage counts twice.
+    // Makes the strike that of a weapon made against the type of its target (`ItemRecord::effective_against`), or of
+    // the one item that its target is weak to (`attack_exception`; 1.5C `00426d60`, Steam `0042b0d0`): it strikes as
+    // with a better move, and its damage counts twice.
     void empower(Fighter& attacker, Weapon& weapon) const;
     // A shot or thrown item meets `target` (1.5C `00428ba0`, Steam `0042d9b0`). `missile` is the item that flies: the
     // arrow, not the bow. `beyond` is how far the two are apart past that item's range, in world units.

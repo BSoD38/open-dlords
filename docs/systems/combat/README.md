@@ -100,6 +100,12 @@ S is the sum of the values in this table. The table also lists what each one add
 
 Backstab counts for nothing without Sneak. Neither skill requires the attacker to be hidden.
 
+A weapon is made against a type when [field 0xC6 of its
+item](../../formats/tables/item-table.md#record-layout-in-the-executable) has the bit of [the target's
+type](../../formats/tables/data-tables.md#the-type-of-a-creature) (`00426d60`, Steam `0042b0d0`). Only a strike on a
+creature asks, whoever deals it. A strike on a player gains nothing, and neither does [a
+missile](missiles.md#how-a-missile-hits).
+
 **The style of an attack** adds more:
 
 - The finisher of a combo has S +4 and damage +100 %, and it hits everybody within an arc. The finisher with a weapon

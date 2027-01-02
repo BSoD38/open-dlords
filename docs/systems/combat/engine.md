@@ -97,6 +97,9 @@ What counts so far:
   add](damage.md#extra-effects-of-a-hit) (`hit`), from attacks and from missiles.
 - **[Immunities](immunities.md#what-this-engine-does)** (`odl::rules::attack_exception`): the NPCs that a strike or a
   missile cannot hurt, the one item that hurts two of them, and what monster 611 takes in the Collector's Edition.
+- **A weapon made against the type of its target** (`odl::data::ItemRecord::effective_against`): its strike on a
+  creature of such a type gets [what the game gives it](README.md#an-attack) in each version
+  (`odl::rules::CombatRules::empower`), from a player or from another creature. A missile gets nothing, as in the game.
 - **[Area damage](damage.md#area-damage)**, for [spells](../spells.md#what-this-engine-does), traps and an item that
   blows up as it is picked up, with the shields and the resistances of both versions (`odl::rules::Spells`).
 
@@ -121,8 +124,6 @@ Not as in the game:
 - The guard of Steam stays up without a break. The game takes it down and puts it up again every second or two.
 - A creature that has no shield with a rating holds none up. In the game some body types block without such a shield,
   but none of those body types would raise it by itself.
-- A weapon that is made against the type of its target gets nothing for it. Only [the one item of two
-  NPCs](immunities.md#the-one-item) does.
 - The bare hands of body types 136, 140 and 141 count as a Kung Fu of 1 in the game and as no Kung Fu here.
 - A claw is lit on a hand that already has an emitter from a cast or a status. The game lights none there.
 - An attack or a sweep of a creature meets the player character. It meets another creature only [when the two are

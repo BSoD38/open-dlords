@@ -122,7 +122,10 @@ std::optional<rules::AttackResult> Simulation::resolve(const Attack& attack, con
     }
     auto attacker = attack.attacker;
     auto weapon = attack.weapon;
-    if (exception.is_empowered) {
+    // 1.5C `00426d60`, Steam `0042b0d0`. A missile gains nothing by the type of its target.
+    const bool is_made_against_type =
+        !attack.missile && (attack.item.effective_against >> (target.kind().type & 0x1FU) & 1U) != 0;
+    if (exception.is_empowered || is_made_against_type) {
         combat_rules_->empower(attacker, weapon);
     }
     const int before = target.hit_points();
