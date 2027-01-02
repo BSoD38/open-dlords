@@ -631,6 +631,10 @@ The texts that the NPCs say wait in one queue for all NPCs (1.5C `0044d5c0`, Ste
 files that `odl::assets::SpeechFiles` finds, and `GameAudio` plays the recordings. Differences from the game:
 
 - The language is always `E`, the language of the texts.
+- A reply, a topic and the end of a conversation cut off at once what was said in it, and what still waits to be heard.
+  Lines that an NPC says without a click of the player in between still follow each other.
+- A remark that is shown cuts off whatever its speaker is still saying, so that the voice goes with the text. A message
+  cuts off a remark of its speaker. Remarks during a conversation follow each other.
 - Only the lines over heads take turns. Messages and questions wait for none of them.
 - The queues are not stored in the saved games: a script goes on from a line that was being said.
 - The NPC does not move as it speaks.

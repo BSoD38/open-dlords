@@ -27,18 +27,28 @@ public:
         bool overhead = false;
         std::optional<Recording> recording;
     };
+    struct Started {
+        std::size_t speaker = 0;
+        std::filesystem::path file;
+    };
 
     void say(Line line);
+    // Cuts off all that was said in the conversation with this speaker, and the speaker's remarks. For a player who
+    // picks a reply or a topic, or leaves.
+    void cut_off_conversation(std::size_t speaker);
     // During a conversation the lines over heads are heard but not shown, and hold nobody up.
     void advance(float seconds, bool in_a_conversation);
     // The recordings that begin with the last `advance`.
-    std::span<const std::filesystem::path> started() const { return started_; }
+    std::span<const Started> started() const { return started_; }
+    // The speakers whose recordings were cut off before those began.
+    std::span<const std::size_t> cut_off() const { return cut_off_; }
 
     // The line that is shown now, for 2 seconds more than it takes unless another follows. Null when there is none.
     const Line* overhead() const;
     // How many lines over the head of a speaker are not over yet.
     std::size_t overhead_of(std::size_t speaker) const;
-    // Takes back all but the last `count` of them. One that is being spoken is still heard to its end.
+    // Takes back all but the last `count` of them. One that is being spoken is still heard, until its
+    // speaker says something else.
     void keep_overhead(std::size_t speaker, std::size_t count);
     void clear_overhead() {
         overhead_.clear();
@@ -47,8 +57,6 @@ public:
 
     // Cuts everybody off.
     void silence();
-    // How often `silence` was called.
-    std::size_t times_silenced() const { return times_silenced_; }
 
 private:
     struct Spoken {
@@ -59,6 +67,7 @@ private:
         // In seconds from now.
         float starts_in = 0;
         float ends_in = 0;
+        bool overhead = false;
     };
     struct Shown {
         Line line;
@@ -68,13 +77,17 @@ private:
 
     // Has the recording of a line follow what its speaker says already. Returns the seconds until the line is over.
     float speak(const Line& line);
+    template <typename Condition>
+    void cut_off_if(Condition condition);
 
     std::vector<Spoken> spoken_;
     std::deque<Shown> overhead_;
     // The last line that is over, while it is still shown.
     std::optional<Shown> over_;
-    std::vector<std::filesystem::path> started_;
-    std::size_t times_silenced_ = 0;
+    std::vector<Started> started_;
+    std::vector<std::size_t> cut_off_;
+    // Since the last `advance`.
+    std::vector<std::size_t> newly_cut_off_;
 };
 
 } // namespace odl::simulation

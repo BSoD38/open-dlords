@@ -1230,7 +1230,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         const auto wait = [&] {
             for (int i = 0; i < 3; ++i) {
                 play->advance(frame, {});
-                for (const auto& file : play->spoken_lines().started()) {
+                for (const auto& [speaker, file] : play->spoken_lines().started()) {
                     heard.push_back(formats::lower(file.filename().string()));
                 }
             }
@@ -1279,8 +1279,11 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         auto with_the_letter = play->character().carried;
         with_the_letter.push_back(
             {.item = 120, .slot = steam ? std::optional<std::uint16_t>(data::PackSlot::Keys) : std::nullopt});
+        const auto heard_before = heard.size();
         play->ask("Letter");
         wait();
+        // The answer cuts off the greeting.
+        CHECK(heard.size() == heard_before + 1);
         // The topic that the player asked about, the letter, and the answer.
         const auto kinds = [&] {
             std::vector<simulation::NpcScript::Line::Kind> said;
@@ -1314,10 +1317,13 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         REQUIRE(play->talk() != nullptr);
         CHECK(play->said().size() == 1);
         CHECK(!sent_away());
+        const auto heard_of_the_guard = heard.size();
         play->end_talk();
         wait();
         CHECK(play->talk() == nullptr);
         CHECK(sent_away());
+        // "Be off with you!" does not wait for what he was saying.
+        CHECK(heard.size() == heard_of_the_guard + 1);
         CHECK(graphics->validation_messages() == 0);
     }
 }

@@ -12,9 +12,11 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -25,6 +27,7 @@ using namespace odl;
 using simulation::SpokenLines;
 using doctest::Approx;
 using Files = std::vector<std::filesystem::path>;
+using Speakers = std::vector<std::size_t>;
 
 namespace {
 
@@ -35,8 +38,12 @@ SpokenLines::Line line(std::size_t speaker, const std::string& file, float secon
 
 Files started_after(SpokenLines& lines, float seconds, bool in_a_conversation = false) {
     lines.advance(seconds, in_a_conversation);
-    return {lines.started().begin(), lines.started().end()};
+    Files files;
+    std::ranges::transform(lines.started(), std::back_inserter(files), &SpokenLines::Started::file);
+    return files;
 }
+
+Speakers cut_off(const SpokenLines& lines) { return {lines.cut_off().begin(), lines.cut_off().end()}; }
 
 } // namespace
 
@@ -55,12 +62,48 @@ TEST_CASE("speech: a speaker's lines are heard one after the other, and differen
     // The NPC of script 55 lets that of 54 finish.
     lines.say(line(55, "late", 1.0F));
     CHECK(started_after(lines, 0.1F) == Files{"late"});
+    CHECK(cut_off(lines).empty());
     lines.silence();
-    CHECK(lines.times_silenced() == 1);
     lines.say(line(54, "before", 1.0F));
     lines.say(line(55, "after", 1.0F));
     CHECK(started_after(lines, 0.5F) == Files{"before"});
+    CHECK(cut_off(lines) == Speakers{2, 1, 55});
     CHECK(started_after(lines, 0.5F) == Files{"after"});
+}
+
+TEST_CASE("speech: a conversation that the player clicks through is cut off, and holds up nothing that follows") {
+    SpokenLines lines;
+    lines.say(line(1, "of a passer-by", 20.0F, true));
+    lines.say(line(87, "long", 20.0F));
+    lines.say(line(87, "waits", 20.0F));
+    CHECK(started_after(lines, 0.1F, true) == Files{"long", "of a passer-by"});
+
+    lines.cut_off_conversation(87);
+    CHECK(started_after(lines, 0.1F, true).empty());
+    CHECK(cut_off(lines) == Speakers{87});
+    lines.say(line(87, "answer", 20.0F));
+    CHECK(started_after(lines, 0.1F, true) == Files{"answer"});
+    CHECK(cut_off(lines).empty());
+
+    lines.cut_off_conversation(87);
+    lines.say(line(87, "be off", 1.0F, true));
+    lines.say(line(88, "goblin", 1.0F, true));
+    CHECK(started_after(lines, 0.1F) == Files{"be off"});
+    CHECK(cut_off(lines) == Speakers{87});
+    CHECK(started_after(lines, 1.0F) == Files{"goblin"});
+    CHECK(cut_off(lines).empty());
+}
+
+TEST_CASE("speech: a remark and a message of the same speaker cut each other off") {
+    SpokenLines lines;
+    lines.say(line(1, "greeting", 20.0F, true));
+    CHECK(started_after(lines, 0.1F) == Files{"greeting"});
+    lines.say(line(1, "message", 20.0F));
+    CHECK(started_after(lines, 0.1F, true) == Files{"message"});
+    CHECK(cut_off(lines) == Speakers{1});
+    lines.say(line(1, "remark", 20.0F, true));
+    CHECK(started_after(lines, 0.1F) == Files{"remark"});
+    CHECK(cut_off(lines) == Speakers{1});
 }
 
 TEST_CASE("speech: at most 32 lines are heard or wait") {
@@ -103,15 +146,15 @@ TEST_CASE("speech: the lines over heads take turns, for as long as they are spok
     CHECK(started_after(lines, 0.2F).empty());
     CHECK(lines.overhead() == nullptr);
 
-    SUBCASE("a line that is taken back is still heard to its end") {
+    SUBCASE("a line that is taken back is heard until the next one of its speaker") {
         lines.say(line(1, "taken back", 2.0F, true));
         CHECK(started_after(lines, 0.1F) == Files{"taken back"});
         lines.say(line(1, "kept", 2.0F, true));
         lines.keep_overhead(1, 1);
         CHECK(lines.overhead_of(1) == 1);
-        CHECK(started_after(lines, 1.0F).empty());
+        CHECK(started_after(lines, 0.1F) == Files{"kept"});
+        CHECK(cut_off(lines) == Speakers{1});
         REQUIRE(lines.overhead() != nullptr);
-        CHECK(started_after(lines, 1.0F) == Files{"kept"});
     }
     SUBCASE("during a conversation they are only heard") {
         lines.say(line(1, "a", 2.0F, true));

@@ -74,9 +74,8 @@ private:
     std::vector<Follower> followers_;
     // The last sound of each door, by the door's id.
     std::map<std::uint32_t, odl::audio::Mixer::VoiceId> door_voices_;
-    // The lines that NPCs are speaking.
-    std::vector<odl::audio::Mixer::VoiceId> speech_;
-    std::size_t times_silenced_ = 0;
+    // The last line of each speaker, by its index among the actors.
+    std::map<std::size_t, odl::audio::Mixer::VoiceId> speech_;
     // Of the last call of `advance`. `loads_` is that of `Play::loads`.
     bool in_the_menu_ = false;
     std::uint32_t loads_ = 0;

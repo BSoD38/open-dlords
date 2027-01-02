@@ -905,18 +905,21 @@ simulation::NpcScript* Play::talking() { return talking_ ? simulation().actors()
 
 void Play::ask(const std::string& topic) {
     if (auto* script = talking()) {
+        spoken_lines_.cut_off_conversation(*talking_);
         script->ask(topic);
     }
 }
 
 void Play::answer(std::size_t reply) {
     if (auto* script = talking()) {
+        spoken_lines_.cut_off_conversation(*talking_);
         script->answer(reply);
     }
 }
 
 void Play::end_talk() {
     if (auto* script = talking()) {
+        spoken_lines_.cut_off_conversation(*talking_);
         script->leave(goes_by_steam(data::RuleGroup::Conversation));
     }
 }

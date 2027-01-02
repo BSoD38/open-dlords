@@ -115,16 +115,12 @@ void GameAudio::follow(const Play& play) {
 }
 
 void GameAudio::speak(const simulation::SpokenLines& lines) {
-    const bool cut_off = std::exchange(times_silenced_, lines.times_silenced()) != lines.times_silenced();
-    std::erase_if(speech_, [&](audio::Mixer::VoiceId voice) {
-        if (cut_off) {
-            mixer_->stop(voice);
-        }
-        return !mixer_->is_playing(voice);
-    });
-    for (const auto& file : lines.started()) {
+    for (const auto speaker : lines.cut_off()) {
+        mixer_->stop(speech_[speaker]);
+    }
+    for (const auto& [speaker, file] : lines.started()) {
         try {
-            speech_.push_back(mixer_->stream(file, audio::Bus::Speech));
+            speech_[speaker] = mixer_->stream(file, audio::Bus::Speech);
         } catch (const std::exception& error) {
             game_.install.report("a line is not heard: " + formats::text_of(file) + ": " + error.what());
         }

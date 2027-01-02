@@ -129,6 +129,9 @@ the windows are not built yet, so check this list when they are.
   ([details](systems/ui/quests.md#the-popup-of-steam)).
 - Where Steam's loot window lies over a slot of a bag, the hidden slot takes the click. Here the window on top takes it
   ([details](systems/ui/loot-and-spells.md#how-it-shares-the-screen)).
+- A click in a conversation, or leaving it, does not stop the voice. The next lines of the NPC wait for it, and the
+  remarks of all others wait with them: the guard at the gate of Fargrove holds up the goblin for 9 seconds. Here the
+  click cuts the voice off ([details](systems/audio.md#speech)).
 - The mouse wheel does nothing on the topics of a conversation. Here it scrolls them
   ([details](systems/ui/conversation.md#the-window-of-the-collectors-edition)).
 - The menu of the Collector's Edition overwrites a saved game, or quits, without asking. Here it asks

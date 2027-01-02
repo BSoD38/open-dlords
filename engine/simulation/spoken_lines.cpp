@@ -23,12 +23,28 @@ std::int32_t waits_for(std::int32_t script) {
 
 } // namespace
 
+template <typename Condition>
+void SpokenLines::cut_off_if(Condition condition) {
+    std::erase_if(spoken_, [&](const Spoken& spoken) {
+        const bool matches = condition(spoken);
+        if (matches && spoken.file.empty() && spoken.ends_in > 0.0F) {
+            newly_cut_off_.push_back(spoken.speaker);
+        }
+        return matches;
+    });
+}
+
 void SpokenLines::say(Line line) {
     if (line.overhead) {
         overhead_.push_back({std::move(line)});
     } else {
+        cut_off_if([&](const Spoken& spoken) { return spoken.overhead && spoken.speaker == line.speaker; });
         speak(line);
     }
+}
+
+void SpokenLines::cut_off_conversation(std::size_t speaker) {
+    cut_off_if([&](const Spoken& spoken) { return !spoken.overhead || spoken.speaker == speaker; });
 }
 
 float SpokenLines::speak(const Line& line) {
@@ -42,7 +58,7 @@ float SpokenLines::speak(const Line& line) {
         return silent_in + reading_seconds(line.text);
     }
     const float over_in = silent_in + line.recording->seconds;
-    spoken_.push_back({line.speaker, line.script, line.recording->file, silent_in, over_in});
+    spoken_.push_back({line.speaker, line.script, line.recording->file, silent_in, over_in, line.overhead});
     return over_in;
 }
 
@@ -60,6 +76,10 @@ void SpokenLines::advance(float seconds, bool in_a_conversation) {
     while (!overhead_.empty()) {
         auto& [line, seconds_left] = overhead_.front();
         if (!seconds_left) {
+            // The text is shown from now on, and the voice has to go with it.
+            if (!in_a_conversation) {
+                cut_off_if([&](const Spoken& spoken) { return spoken.speaker == line.speaker; });
+            }
             seconds_left = speak(line);
             over_.reset();
         }
@@ -73,10 +93,11 @@ void SpokenLines::advance(float seconds, bool in_a_conversation) {
     if (in_a_conversation || (over_ && *over_->seconds_left <= 0.0F)) {
         over_.reset();
     }
+    cut_off_ = std::exchange(newly_cut_off_, {});
     started_.clear();
     for (auto& spoken : spoken_) {
         if (spoken.starts_in <= 0.0F && !spoken.file.empty()) {
-            started_.push_back(std::exchange(spoken.file, {}));
+            started_.push_back({spoken.speaker, std::exchange(spoken.file, {})});
         }
     }
     std::erase_if(spoken_, [](const Spoken& spoken) { return spoken.ends_in <= 0.0F; });
@@ -100,10 +121,9 @@ void SpokenLines::keep_overhead(std::size_t speaker, std::size_t count) {
 }
 
 void SpokenLines::silence() {
-    spoken_.clear();
+    cut_off_if([](const Spoken&) { return true; });
     started_.clear();
     clear_overhead();
-    ++times_silenced_;
 }
 
 } // namespace odl::simulation
