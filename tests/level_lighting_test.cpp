@@ -27,7 +27,7 @@ std::int32_t leaf(std::int32_t number) {
 
 // A solid slab from x = -10 to x = 0, as high and as long as the level, with empty space on both
 // sides.
-LevelBsp level_with_a_wall() {
+LevelBsp level_with_wall() {
     LevelBsp bsp;
     bsp.planes = {{{1, 0, 0}, 0.0F, 0}, {{1, 0, 0}, -10.0F, 0}};
     bsp.leaves.resize(3);
@@ -72,7 +72,7 @@ TEST_CASE("point_lights gives a level's lights their range in level units and th
 }
 
 TEST_CASE("sees traces a segment through the level's BSP tree and stops at a solid leaf") {
-    const auto bsp = level_with_a_wall();
+    const auto bsp = level_with_wall();
 
     SUBCASE("two points on one side of a wall see each other, two on either side do not") {
         CHECK(has_line_of_sight(bsp, {5, 0, 0}, {50, 3, 9}));
@@ -99,7 +99,7 @@ TEST_CASE("sees traces a segment through the level's BSP tree and stops at a sol
 }
 
 TEST_CASE("sees tests every model whose bounding box the segment comes near, each relative to the model's position") {
-    auto bsp = level_with_a_wall();
+    auto bsp = level_with_wall();
     // A door at x = 200: solid behind the plane through its own origin, 20 wide and high.
     bsp.planes.push_back({{1, 0, 0}, 0.0F, 0});
     bsp.nodes.push_back({});
@@ -124,8 +124,8 @@ TEST_CASE("sees tests every model whose bounding box the segment comes near, eac
 
 // The level with the wall and a door in the open: a slab from x = 100 to x = 110, 100 high and
 // from z = 0 to z = 60.
-LevelBsp level_with_a_door() {
-    auto bsp = level_with_a_wall();
+LevelBsp level_with_door() {
+    auto bsp = level_with_wall();
     bsp.planes.push_back({{1, 0, 0}, 110.0F, 0});
     bsp.planes.push_back({{1, 0, 0}, 100.0F, 0});
     bsp.nodes.resize(4);
@@ -143,7 +143,7 @@ LevelBsp level_with_a_door() {
 }
 
 TEST_CASE("a nearby trace stops where a trace does, wherever the lines go and the doors stand") {
-    const auto bsp = level_with_a_door();
+    const auto bsp = level_with_door();
     const level::Door sliding{1, 0, level::Door::Kind::Sliding, 2, 2000.0F, {}};
     const level::Door rotating{1, 0, level::Door::Kind::Rotating, 1, 256.0F, {100, 0, 0}};
     const auto shut = std::vector<level::ModelPlacement>{};
@@ -180,7 +180,7 @@ TEST_CASE("a nearby trace stops where a trace does, wherever the lines go and th
 }
 
 TEST_CASE("sees tests a model that has moved at its current placement") {
-    const auto bsp = level_with_a_door();
+    const auto bsp = level_with_door();
     const formats::Vec3 before{50, 0, 30};
     const formats::Vec3 behind{150, 0, 30};
     CHECK_FALSE(has_line_of_sight(bsp, before, behind));
@@ -213,7 +213,7 @@ TEST_CASE("sees tests a model that has moved at its current placement") {
 }
 
 TEST_CASE("lighting_of lets through an open door the light that the door occludes when shut") {
-    const auto bsp = level_with_a_door();
+    const auto bsp = level_with_door();
     const std::vector<PointLight> lights{{{150, 0, 30}, 500.0F, grey(1.0F)}};
     const level::Door door{1, 0, level::Door::Kind::Sliding, 2, 200.0F, {}};
     const auto open = level::placements(bsp, std::span(&door, 1), std::vector<float>{200.0F});
@@ -223,7 +223,7 @@ TEST_CASE("lighting_of lets through an open door the light that the door occlude
 }
 
 TEST_CASE("sees terminates on a file whose tree is malformed") {
-    auto bsp = level_with_a_wall();
+    auto bsp = level_with_wall();
     SUBCASE("children and planes out of range") {
         bsp.nodes[0].children = {7, leaf(9)};
         CHECK(has_line_of_sight(bsp, {5, 0, 0}, {-20, 0, 0}));
@@ -313,7 +313,7 @@ TEST_CASE("lighting_of sums a light with a range of less than a world unit as ha
 }
 
 TEST_CASE("lighting_of skips the lights with no line of sight to the centre of an object") {
-    const auto bsp = level_with_a_wall();
+    const auto bsp = level_with_wall();
     const std::vector<PointLight> lights{
         {{-30, 0, 0}, 500.0F, grey(1.0F)}, // behind the wall
         {{60, 0, 0}, 500.0F, grey(0.2F)},
@@ -329,7 +329,7 @@ TEST_CASE("lighting_of skips the lights with no line of sight to the centre of a
 }
 
 TEST_CASE("lighting_of takes a light that a prop carries through a wall") {
-    const auto bsp = level_with_a_wall();
+    const auto bsp = level_with_wall();
     const std::vector<PointLight> lights{
         {{-30, 0, 0}, 500.0F, grey(1.0F)},
         {{-40, 0, 0}, 500.0F, grey(1.0F), false},
@@ -345,7 +345,7 @@ TEST_CASE("lighting_of takes a light that a prop carries through a wall") {
 }
 
 TEST_CASE("fade moves the share of a light that a wall cuts off or lets through within the time it takes") {
-    const auto bsp = level_with_a_wall();
+    const auto bsp = level_with_wall();
     const std::vector<PointLight> lights{
         {{-30, 0, 0}, 500.0F, grey(1.0F)}, // behind the wall
         {{60, 0, 0}, 500.0F, grey(0.2F)},

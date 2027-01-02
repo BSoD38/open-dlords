@@ -31,7 +31,7 @@ inline odl::data::CharacterRules test_character_rules(bool steam = false) {
         Skill skill;
         if (number != 0) {
             skill.group = static_cast<SkillGroup>(1 + number % 6);
-            skill.of_classes = number % 4 == 1;
+            skill.is_class_only = number % 4 == 1;
         }
         if (!steam && number > 2) {
             skill.price_factor = number % 3 == 0 ? 2.5F : 1.0F;
@@ -64,7 +64,7 @@ inline odl::data::CharacterRules test_character_rules(bool steam = false) {
     const auto placed = [&](std::int16_t placement) { return steam ? placement : std::int16_t{0}; };
     rules.kit = {{21, 0, placed(123)}, {22, 0, placed(125)}, {12, 3, placed(10)}};
     rules.classes[1].kit = {{30, 0, placed(131)}, {23, 0, placed(123)}, {14, 1, placed(-1)}};
-    rules.classes[1].takes_off = {21};
+    rules.classes[1].removed_items = {21};
     rules.classes[2].kit = {{31, 0, placed(131)}, {15, 200, placed(2)}};
     rules.classes[4].kit = {{32, 0, placed(131)}, {32, 0, placed(132)}, {33, 50, placed(133)}};
     return rules;
@@ -100,7 +100,7 @@ inline std::vector<std::byte> build_kit_code(const odl::data::CharacterRules& ru
         const auto next = "after class " + std::to_string(number);
         // CMP EAX, number; JNE
         code.hex("83 F8").u8(static_cast<std::uint8_t>(number)).hex("0F 85").relative(next);
-        for (const auto item : each.takes_off) {
+        for (const auto item : each.removed_items) {
             code.u8(0xBA).u32(item).hex("8B CE").call("looks");
         }
         give(each.kit);
@@ -167,7 +167,7 @@ inline TestTables build_character_rules(std::uint32_t data_address, const odl::d
     for (const auto number : rules.skill_order) {
         const auto& skill = rules.skills[number];
         const auto group = std::distance(groups.begin(), std::find(groups.begin(), groups.end(), skill.group));
-        data.i16(number).i16(number).i16(0).i16(skill.of_classes ? 1 : 0).i16(static_cast<std::int16_t>(group - 1));
+        data.i16(number).i16(number).i16(0).i16(skill.is_class_only ? 1 : 0).i16(static_cast<std::int16_t>(group - 1));
         if (steam) {
             data.i16(0);
         }

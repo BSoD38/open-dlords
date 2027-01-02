@@ -59,7 +59,7 @@ struct LockScreen {
     // The string of the name of effect 0. Those of the other effects follow it.
     static constexpr std::uint32_t first_effect_string = 9800;
 
-    struct ToFind {
+    struct WantedSymbol {
         std::uint8_t symbol = 0;
         bool found = false;
     };
@@ -74,7 +74,7 @@ struct LockScreen {
         int chance = 0;
         int inspect_chance = 0;
         std::array<std::uint8_t, ring_places> ring{};
-        std::span<const ToFind> to_find{};
+        std::span<const WantedSymbol> wanted_symbols{};
         // The seconds until the pointer runs, 0 when the countdown is not under way.
         float countdown = 0;
         bool running = false;
@@ -134,7 +134,7 @@ struct LockScreen {
     enum class Action : std::uint8_t { Start, Bash, Inventory, Leave, Pick, Close, Choose };
     struct Press {
         Action action;
-        // For `Pick` the index into `Attempt::to_find`, for `Choose` the one into `Attempt::lockpicks`.
+        // For `Pick` the index into `Attempt::wanted_symbols`, for `Choose` the one into `Attempt::lockpicks`.
         std::size_t index = 0;
 
         bool operator==(const Press&) const = default;

@@ -20,7 +20,7 @@ void Simulation::start_sound_of(Combatant who, std::int32_t number) {
 std::int32_t Simulation::spell_hit_sound() { return rules::spell_hit_sound + rules::below(random_, 2); }
 
 // 1.5C `00421380`, Steam `004245e0`.
-void Simulation::start_sounds_of_hand_emitters() {
+void Simulation::start_hand_emitter_sounds() {
     constexpr std::int32_t flares_up = 17;
     std::vector<std::pair<std::uint32_t, std::uint8_t>> lit;
     for (const auto& emitter : hand_emitters()) {
@@ -36,11 +36,11 @@ void Simulation::start_sounds_of_hand_emitters() {
 }
 
 // 1.5C `0053b210`, Steam `0056e290`.
-void Simulation::start_sound_of_a_find(const Vec3& from) {
+void Simulation::start_find_sound(const Vec3& from) {
     sounds_.push_back({.number = find_sound,
                        .from = from,
-                       .full_within = SoundStart::full_near_a_prop,
-                       .silent_beyond = SoundStart::silent_far_from_a_prop});
+                       .full_within = SoundStart::prop_full_distance,
+                       .silent_beyond = SoundStart::prop_silent_distance});
 }
 
 } // namespace odl::simulation

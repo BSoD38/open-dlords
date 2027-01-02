@@ -750,10 +750,10 @@ TEST_CASE("a light source raises the shade of the ground that it reaches and sho
         check_points();
     }
     SUBCASE("a frame shows the first sixteen lights") {
-        const auto over_the_point = scene.renderer.lights.sources[0];
+        const auto over_point = scene.renderer.lights.sources[0];
         scene.renderer.lights.sources.assign(render::GroundLightsData::max_lights,
                                              {{90000.0F, 0.0F, 90000.0F}, 1000.0F, {255.0F, 255.0F, 255.0F}});
-        scene.renderer.lights.sources.push_back(over_the_point);
+        scene.renderer.lights.sources.push_back(over_point);
         check_colour((shown_at(4, 4), scene.draw()), 0.0F, 0.0F, {50, 100, 25});
         scene.renderer.lights.sources.erase(scene.renderer.lights.sources.begin());
         check_colour(scene.draw(), 0.0F, 0.0F, {177, 185, 174});

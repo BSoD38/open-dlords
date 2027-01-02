@@ -41,7 +41,7 @@ struct PropPlay {
     float ease = 0;
     // Whether the game stops the prop's current animation before it starts this one. Otherwise it blends from the
     // current animation, which keeps playing when the model lacks the new one.
-    bool stops_the_rest = true;
+    bool stops_current = true;
 
     bool operator==(const PropPlay&) const = default;
 };

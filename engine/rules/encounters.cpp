@@ -12,9 +12,9 @@ namespace {
 
 constexpr int hard = 2;
 constexpr int hardest = 3;
-constexpr std::int16_t body_type_of_the_rat = 21;
+constexpr std::int16_t rat_body_type = 21;
 
-bool one_in(std::minstd_rand& random, int chances) { return below(random, chances) == 0; }
+bool is_one_in(std::minstd_rand& random, int chances) { return below(random, chances) == 0; }
 
 // The player's level is below the one at which the overworld stops sparing it.
 bool is_spared(std::uint8_t segment, const Players& players) {
@@ -23,17 +23,17 @@ bool is_spared(std::uint8_t segment, const Players& players) {
 
 } // namespace
 
-data::SegmentEncounters Encounters::timing(data::SegmentEncounters of_segment) const {
+data::SegmentEncounters Encounters::timing(data::SegmentEncounters timing_settings) const {
     struct Added {
         std::int32_t wait, distance, wait_after_fight, rest;
     };
     constexpr std::array<Added, 3> by_frequency{{{5000, 5120, 120000, 120000}, {}, {-2000, -3072, -60000, -60000}}};
     const auto& added = by_frequency[static_cast<std::size_t>(std::clamp(frequency_, 0, 2))];
-    of_segment.wait += added.wait;
-    of_segment.distance += added.distance;
-    of_segment.wait_after_fight += added.wait_after_fight;
-    of_segment.rest += added.rest;
-    return of_segment;
+    timing_settings.wait += added.wait;
+    timing_settings.distance += added.distance;
+    timing_settings.wait_after_fight += added.wait_after_fight;
+    timing_settings.rest += added.rest;
+    return timing_settings;
 }
 
 bool Encounters::starts(std::uint8_t segment, bool with_terrain, const Players& players, int about, int fighting,
@@ -41,7 +41,7 @@ bool Encounters::starts(std::uint8_t segment, bool with_terrain, const Players& 
     if (about >= max_active || (is_spared(segment, players) && fighting > players.level)) {
         return false;
     }
-    if (fighting > 0 && !one_in(random, (8 - players.count) * fighting)) {
+    if (fighting > 0 && !is_one_in(random, (8 - players.count) * fighting)) {
         return false;
     }
     return static_cast<int>(since_rest) >= below(random, with_terrain ? (15 - players.count) * 4 : 35);
@@ -52,8 +52,8 @@ bool Encounters::distinguishes_water(std::uint8_t segment) const {
     return std::ranges::find(segments, segment) != segments.end() || (steam_version_ && segment == 1);
 }
 
-bool Encounters::brings_nearer(std::uint8_t segment, const formats::MonsterRecord& kind) const {
-    return (kind.flags & formats::MonsterRecord::HidesInTheGround) != 0 && segment <= (steam_version_ ? 3 : 0);
+bool Encounters::is_spawned_nearer(std::uint8_t segment, const formats::MonsterRecord& kind) const {
+    return (kind.flags & formats::MonsterRecord::HidesUnderground) != 0 && segment <= (steam_version_ ? 3 : 0);
 }
 
 std::uint16_t Encounters::monster(const data::EncounterTable& tables, std::uint8_t table, std::uint8_t segment,
@@ -71,19 +71,19 @@ std::uint16_t Encounters::monster(const data::EncounterTable& tables, std::uint8
 }
 
 Encounters::Plan Encounters::plan(std::uint8_t segment, const Players& players, const formats::MonsterRecord& first,
-                                  bool for_an_event, int count, std::minstd_rand& random) const {
+                                  bool is_for_event, int count, std::minstd_rand& random) const {
     Plan plan;
-    plan.strength = one_in(random, 3) ? 0 : 1;
-    if (one_in(random, 10) || (for_an_event && below(random, 100) > 90)) {
+    plan.strength = is_one_in(random, 3) ? 0 : 1;
+    if (is_one_in(random, 10) || (is_for_event && below(random, 100) > 90)) {
         ++plan.strength;
     }
-    const int more = steam_version_ ? (players.level > 4 && one_in(random, 5) ? 1 : 0) : players.summoned / 3;
+    const int more = steam_version_ ? (players.level > 4 && is_one_in(random, 5) ? 1 : 0) : players.summoned / 3;
     const int size = players.count + more;
     if (size > 1) {
         plan.strength += below(random, 2);
     }
-    for (const int larger_than : {2, 4}) {
-        if (size > larger_than && one_in(random, 2)) {
+    for (const int group_limit : {2, 4}) {
+        if (size > group_limit && is_one_in(random, 2)) {
             plan.strength += below(random, 2);
         }
     }
@@ -102,7 +102,7 @@ Encounters::Plan Encounters::plan(std::uint8_t segment, const Players& players, 
                               below(random, players.count) + (difficulty_ >= hard ? 1 : 0);
         plan.limit = std::clamp(max_count, 1, max_per_encounter);
     }
-    if (first.body_type == body_type_of_the_rat && plan.limit < max_per_encounter) {
+    if (first.body_type == rat_body_type && plan.limit < max_per_encounter) {
         ++plan.limit;
     }
     return plan;
@@ -127,7 +127,7 @@ std::optional<std::uint16_t> Encounters::companion(const formats::MonsterRecord&
     if (below(random, 100) >= chance) {
         return std::nullopt;
     }
-    const auto other = kind.companions[1] != 0 && one_in(random, 2) ? kind.companions[1] : kind.companions[0];
+    const auto other = kind.companions[1] != 0 && is_one_in(random, 2) ? kind.companions[1] : kind.companions[0];
     return static_cast<std::uint16_t>(std::max<std::int16_t>(other, 0));
 }
 

@@ -75,9 +75,9 @@ TEST_CASE("the status bar of the Collector's Edition is its background and, over
         CHECK(sprites_of(20, 40, 0.0, 1200.0F) ==
               std::vector<Sprite>{{3, {0, 0, 200, 80}, {0, 0, 400, 160}, Filter::Nearest},
                                   {10, {0, 0, 64, 8}, {94, 52, 128, 16}, Filter::Nearest}});
-        const auto on_a_low_screen = sprites_of(20, 40, 0.0, 300.0F);
-        CHECK(on_a_low_screen.back() == Sprite{10, {0, 0, 64, 8}, {23.5F, 13, 32, 4}, Filter::Linear});
-        CHECK(on_a_low_screen.front().filter == Filter::Linear);
+        const auto on_low_screen = sprites_of(20, 40, 0.0, 300.0F);
+        CHECK(on_low_screen.back() == Sprite{10, {0, 0, 64, 8}, {23.5F, 13, 32, 4}, Filter::Linear});
+        CHECK(on_low_screen.front().filter == Filter::Linear);
     }
     SUBCASE("the frames are files of the game numbered from 0") {
         CHECK(ui::StatusBar::hit_point_frame_file(0) == "interface/Bar_HAnim_v2/Bar_HAnim0000.bmp");
@@ -87,9 +87,11 @@ TEST_CASE("the status bar of the Collector's Edition is its background and, over
 
 TEST_CASE("the status bar has a second bar under the first for how far the experience of the player is from the "
           "total of its level to that of the next") {
-    const auto experience = [](int had, int of_level, int of_next_level, double seconds = 0.0) {
+    const auto experience = [](int had, int level_experience, int next_level_experience, double seconds = 0.0) {
         return sprites_of(
-            Player{.experience = had, .experience_of_level = of_level, .experience_of_next_level = of_next_level},
+            Player{.experience = had,
+                   .experience_of_level = level_experience,
+                   .experience_of_next_level = next_level_experience},
             seconds);
     };
     // Half of the way from 2,000 to 6,000.

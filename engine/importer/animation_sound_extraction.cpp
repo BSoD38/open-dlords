@@ -19,7 +19,7 @@ namespace {
 constexpr std::string_view too_many_message = "MODEL:%d ANIM:%d TOO MANY SOUND CUES!";
 constexpr std::uint64_t step_limit = 10'000;
 // The routines that set the first cue of a track and one more cue take four arguments on the stack.
-constexpr std::uint32_t release_of_a_cue = 16;
+constexpr std::uint32_t cue_stack_release = 16;
 // The slot of a creature's model is its body type plus this. The fill does nothing for a slot past the last one.
 constexpr std::uint32_t first_creature_slot = 17;
 // In place of a sound. The cue never plays.
@@ -35,7 +35,7 @@ struct Routines {
 Routines find_routines(Code& code) {
     Routines routines;
     std::size_t most_calls = 0;
-    for (const auto one_more : code.routines_saying(too_many_message)) {
+    for (const auto one_more : code.find_text_routines(too_many_message)) {
         for (const auto& [caller, calls] : code.callers_of(one_more)) {
             if (calls > most_calls) {
                 most_calls = calls;
@@ -55,7 +55,7 @@ Routines find_routines(Code& code) {
     return routines;
 }
 
-std::uint16_t number_of_16_bits(std::uint32_t value) {
+std::uint16_t checked_u16(std::uint32_t value) {
     if (value > std::numeric_limits<std::uint16_t>::max()) {
         throw FormatError("animation sounds: a cue with a number that is too large");
     }
@@ -82,7 +82,7 @@ public:
 
 private:
     bool on_call(std::uint32_t target) {
-        if (code_.stack_release_of(target) != release_of_a_cue) {
+        if (code_.stack_release_of(target) != cue_stack_release) {
             return false;
         }
         const auto stack = machine_.reg(X86Machine::ESP);
@@ -101,9 +101,9 @@ private:
         if (dust > AnimationSoundTable::max_dust) {
             throw FormatError("animation sounds: a kind of dust that the importer does not know");
         }
-        track.push_back({static_cast<std::uint16_t>(argument(1) & 0xFFFF), number_of_16_bits(argument(3)),
+        track.push_back({static_cast<std::uint16_t>(argument(1) & 0xFFFF), checked_u16(argument(3)),
                          static_cast<std::uint8_t>(dust)});
-        machine_.set_reg(X86Machine::ESP, stack + release_of_a_cue);
+        machine_.set_reg(X86Machine::ESP, stack + cue_stack_release);
         return true;
     }
 

@@ -22,7 +22,7 @@ SegmentLogic::SegmentLogic(const assets::Install& install, std::optional<std::si
 effects::Obstacle nearest_of(effects::Obstacle obstacle, const simulation::Obstacles& obstacles) {
     return [obstacle = std::move(obstacle), &obstacles](const formats::Vec3& from, const formats::Vec3& to) {
         const auto reached = obstacle(from, to);
-        const auto prop = obstacles.meets_a_prop(from, reached.value_or(to));
+        const auto prop = obstacles.find_prop_hit(from, reached.value_or(to));
         return prop ? prop : reached;
     };
 }
@@ -58,9 +58,9 @@ std::set<std::uint8_t> Cast::played(std::size_t body_type) const {
 
 std::set<std::uint8_t> Cast::missing_from(const model::AnimationSet& set, std::size_t body_type) {
     std::set<std::uint8_t> missing;
-    auto& asked_for = completed_[&set];
+    auto& requested = completed_[&set];
     for (const auto number : played(body_type)) {
-        if (!set.animations.contains(number) && asked_for.insert(number).second) {
+        if (!set.animations.contains(number) && requested.insert(number).second) {
             missing.insert(number);
         }
     }
@@ -81,7 +81,7 @@ std::optional<model::Drawable> Cast::load_dressed_body(std::size_t body_type,
 
 SpawnedCreatureModels Cast::bring(SpawnedCreatureModels wanted) const {
     const auto body_type = wanted.body_type;
-    const auto or_say_why_not = [&](const auto& load) {
+    const auto run_or_report = [&](const auto& load) {
         try {
             load();
         } catch (const std::exception& error) {
@@ -89,7 +89,7 @@ SpawnedCreatureModels Cast::bring(SpawnedCreatureModels wanted) const {
         }
     };
     const auto bring = [&](SpawnedCreatureModels::Animated& part, const auto& load) {
-        or_say_why_not([&] {
+        run_or_report([&] {
             if (part.wanted) {
                 part.drawable = load();
             }
@@ -105,10 +105,10 @@ SpawnedCreatureModels Cast::bring(SpawnedCreatureModels wanted) const {
         bring(part, [&, number = item_model] { return models_->load_worn(number, body_type); });
     }
     for (auto& [item_model, drawable] : wanted.held) {
-        or_say_why_not([&, number = item_model, &loaded = drawable] { loaded = models_->load_item_model(number); });
+        run_or_report([&, number = item_model, &loaded = drawable] { loaded = models_->load_item_model(number); });
     }
     if (wanted.swaps) {
-        or_say_why_not([&] { wanted.dressed = load_dressed_body(body_type, *wanted.swaps); });
+        run_or_report([&] { wanted.dressed = load_dressed_body(body_type, *wanted.swaps); });
     }
     return wanted;
 }
@@ -117,10 +117,10 @@ model::AnimationSet Cast::bound(std::size_t body_type, const model::Model& model
                                 const std::set<std::uint8_t>& numbers) const {
     try {
         const auto& bodies = tables_->bodies;
-        const auto of_a_player = styles_.find(body_type);
+        const auto player_style = styles_.find(body_type);
         const bool has_styles = bodies.body_type(body_type).style_set < bodies.style_sets.size();
-        const auto style = of_a_player != styles_.end() && has_styles ? std::optional(of_a_player->second)
-                                                                      : bodies.body_type(body_type).style;
+        const auto style = player_style != styles_.end() && has_styles ? std::optional(player_style->second)
+                                                                       : bodies.body_type(body_type).style;
         return models_->body_animations(body_type, style, model, numbers);
     } catch (const std::exception& error) {
         install_->report("the animations of body type " + std::to_string(body_type) + ": " + error.what());
@@ -128,7 +128,7 @@ model::AnimationSet Cast::bound(std::size_t body_type, const model::Model& model
     }
 }
 
-std::future<SpawnedCreatureModels> bring_on_another_thread(Cast cast, SpawnedCreatureModels wanted) {
+std::future<SpawnedCreatureModels> load_async(Cast cast, SpawnedCreatureModels wanted) {
     return std::async(std::launch::async, [cast = std::move(cast), wanted = std::move(wanted)]() mutable {
         return cast.bring(std::move(wanted));
     });
@@ -152,7 +152,7 @@ bool Fitting::is_done(std::uint8_t style, const level::PlayerOutfit& outfit, con
     }
     style_ = style;
     outfit_ = outfit;
-    models_ = bring_on_another_thread(cast, std::move(wanted));
+    models_ = load_async(cast, std::move(wanted));
     return false;
 }
 

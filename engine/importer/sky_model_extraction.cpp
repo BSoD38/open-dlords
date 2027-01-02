@@ -36,13 +36,13 @@ std::vector<std::string> files_at(const PeImage& image, std::uint32_t table) {
     return files;
 }
 
-std::vector<std::string> files_chosen_by(const PeImage& image, std::uint32_t entry) {
+std::vector<std::string> find_chosen_files(const PeImage& image, std::uint32_t entry) {
     const auto flow = x86_follow_routine(image, entry);
     const auto& compared = flow.compared_numbers;
-    const bool goes_by_the_clock = std::all_of(changes_of_sky.begin(), changes_of_sky.end(), [&](std::uint32_t time) {
+    const bool depends_on_clock = std::all_of(changes_of_sky.begin(), changes_of_sky.end(), [&](std::uint32_t time) {
         return std::find(compared.begin(), compared.end(), time) != compared.end();
     });
-    if (!goes_by_the_clock) {
+    if (!depends_on_clock) {
         return {};
     }
     for (const auto table : flow.indexed_tables) {
@@ -57,8 +57,8 @@ std::vector<std::string> files_chosen_by(const PeImage& image, std::uint32_t ent
 
 SkyModelTable extract_sky_models(const PeImage& image) {
     SkyModelTable table;
-    for (const auto& mention : routines_mentioning(image, {changes_of_sky[1]}, max_compare_from_entry)) {
-        table.files = files_chosen_by(image, mention.entry);
+    for (const auto& mention : find_mentions(image, {changes_of_sky[1]}, max_compare_from_entry)) {
+        table.files = find_chosen_files(image, mention.entry);
         if (table.files.empty()) {
             continue;
         }

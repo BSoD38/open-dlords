@@ -31,16 +31,16 @@ constexpr float bar_y = 36.0F;
 constexpr float class_step = 96.0F;
 constexpr float group_step = 50.0F;
 constexpr std::size_t shown_heraldries = 22;
-constexpr std::size_t heraldries_in_a_row = 11;
+constexpr std::size_t heraldries_per_row = 11;
 constexpr std::size_t heraldry_count = 40;
 
 // Where a description ends, to the right and below.
 constexpr float description_right = 1260.0F;
 constexpr float description_bottom = 899.0F;
 
-Rect cell(std::size_t number, std::size_t in_a_row, const Rect& first, float step_x, float step_y) {
-    return {first.x + step_x * static_cast<float>(number % in_a_row),
-            first.y + step_y * static_cast<float>(number / in_a_row), first.width, first.height};
+Rect cell(std::size_t number, std::size_t per_row, const Rect& first, float step_x, float step_y) {
+    return {first.x + step_x * static_cast<float>(number % per_row),
+            first.y + step_y * static_cast<float>(number / per_row), first.width, first.height};
 }
 
 Rect skill_icon(std::size_t number) { return cell(number, 11, {614.0F, 4.0F, icon_side, icon_side}, 37.0F, 37.0F); }
@@ -59,12 +59,12 @@ void each_class(const SteamClasses::State& state, Use use) {
 template <typename Use>
 void each_skill(const SteamClasses::State& state, Use use) {
     std::array<std::size_t, SteamClasses::group_count> in_group{};
-    std::array<std::size_t, SteamClasses::class_places> of_class{};
+    std::array<std::size_t, SteamClasses::class_places> class_counts{};
     for (const auto& skill : state.skills) {
-        const bool under_a_class = skill.group == SteamClasses::group_count;
-        const auto before = static_cast<float>(under_a_class ? of_class.at(skill.class_place)++
-                                                             : in_group.at(skill.group)++);
-        use(skill, under_a_class
+        const bool is_class_skill = skill.group == SteamClasses::group_count;
+        const auto before = static_cast<float>(is_class_skill ? class_counts.at(skill.class_place)++
+                                                              : in_group.at(skill.group)++);
+        use(skill, is_class_skill
                        ? Rect{65.0F + class_step * static_cast<float>(skill.class_place) + 40.0F * before, 321.0F,
                               skill_box.width, skill_box.height}
                        : Rect{157.0F + 37.0F * before, 420.0F + group_step * static_cast<float>(skill.group),
@@ -77,7 +77,7 @@ void each_heraldry(const SteamClasses::State& state, Use use) {
     std::size_t shown = 0;
     for (std::size_t number = 0; number < heraldry_count && shown < shown_heraldries; ++number) {
         if ((state.heraldries >> number & 1U) != 0) {
-            use(number, cell(shown++, heraldries_in_a_row, {157.0F, 680.0F, 35.0F, 44.0F}, 34.0F, 43.0F));
+            use(number, cell(shown++, heraldries_per_row, {157.0F, 680.0F, 35.0F, 44.0F}, 34.0F, 43.0F));
         }
     }
 }
@@ -174,14 +174,14 @@ void SteamClasses::describe(std::vector<Sprite>& sprites, const State& state, co
         return filled(words[word], {no_colour, std::to_string(experience), "/",
                                     std::to_string(skill->experience_for_next_level), std::to_string(percent), "%"});
     };
-    constexpr int experience_of_a_point = 100;
-    const int with_a_point = skill->experience + experience_of_a_point;
+    constexpr int experience_per_point = 100;
+    const int raised_experience = skill->experience + experience_per_point;
     const auto title = filled(words[SkillTitle], {no_colour, skills.at(spot.number)});
     const auto level = filled(words[Level], {std::to_string(skill->level)});
     const auto now = progress(Progress, skill->experience);
-    const auto next = with_a_point > skill->experience_for_next_level
+    const auto next = raised_experience > skill->experience_for_next_level
                           ? filled(words[ImprovesTo], {no_colour, std::to_string(skill->level + 1)})
-                          : progress(IncreasesTo, with_a_point);
+                          : progress(IncreasesTo, raised_experience);
     lines = {{title, FrameLine::Title}};
     for (const auto& line : about_skills.at(spot.number)) {
         lines.push_back({line, FrameLine::Gold, true});

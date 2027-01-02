@@ -40,7 +40,7 @@ struct Batch {
     std::uint32_t count;
 };
 
-VkPipelineColorBlendAttachmentState over_what_is_drawn() {
+VkPipelineColorBlendAttachmentState premultiplied_blend() {
     // The alpha of the render target stays as it is.
     auto state = alpha_blended(VK_BLEND_FACTOR_ZERO);
     state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
@@ -71,7 +71,7 @@ SpriteRenderer::SpriteRenderer(const Device& device, VkRenderPass render_pass) :
                                             .cull_mode = VK_CULL_MODE_NONE,
                                             .depth_test = false,
                                             .depth_write = false,
-                                            .blend = over_what_is_drawn(),
+                                            .blend = premultiplied_blend(),
                                             .layout = layout_,
                                             .render_pass = render_pass});
         VkSamplerCreateInfo sampler{};
@@ -184,8 +184,8 @@ void SpriteRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, std::span
     const FrameData frame{{2.0F / static_cast<float>(extent.width), 2.0F / static_cast<float>(extent.height)}};
     vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(frame), &frame);
     const VkBuffer buffer = instances_.handle();
-    const VkDeviceSize from_the_start = 0;
-    vkCmdBindVertexBuffers(commands, 0, 1, &buffer, &from_the_start);
+    const VkDeviceSize zero_offset = 0;
+    vkCmdBindVertexBuffers(commands, 0, 1, &buffer, &zero_offset);
     for (const auto& batch : batches) {
         vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &batch.set, 0, nullptr);
         vkCmdDraw(commands, 4, batch.count, 0, batch.first);

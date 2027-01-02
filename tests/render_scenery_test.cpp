@@ -36,9 +36,9 @@ model::Drawable sheet(float along_x, float along_z, const Rgb& colour = paint) {
                      {{x, z, 0}, upwards, {1, 1}}};
     mesh.indices = {0, 1, 2, 0, 2, 3};
     mesh.batches.push_back({0, 6, 0});
-    const auto of_255 = [](int part) { return static_cast<std::uint8_t>(part); };
+    const auto to_byte = [](int part) { return static_cast<std::uint8_t>(part); };
     return one_mesh(
-        {texture("paint", 0, image(1, 1, {of_255(colour[0]), of_255(colour[1]), of_255(colour[2]), 255}))}, mesh);
+        {texture("paint", 0, image(1, 1, {to_byte(colour[0]), to_byte(colour[1]), to_byte(colour[2]), 255}))}, mesh);
 }
 
 // A square quad whose animation translates it along world x: by its own width in the first
@@ -372,41 +372,41 @@ TEST_CASE("a scenery prop is lit besides the sun by the lights that props carry 
     const auto over = [](const terrain::SceneryProp& prop, const level::Colour& colour, bool special = false) {
         return terrain::ObjectLight{{prop.centre.x, prop.centre.y + 100.0F, prop.centre.z}, 300.0F, colour, special};
     };
-    const std::vector<terrain::ObjectLight> a_lamp{over(near, {0.3F, 0.6F, 0.9F})};
+    const std::vector<terrain::ObjectLight> lamp_lights{over(near, {0.3F, 0.6F, 0.9F})};
     // 0.45235 of the sun's light and 0.18775 ambient, as in the sun alone.
-    const Rgb in_the_sun{128, 64, 32};
+    const Rgb in_sun{128, 64, 32};
     // And 0.2, 0.4 and 0.6 of the lamp's.
-    const Rgb by_the_lamp{168, 100, 50};
-    scene.renderer.set_block(0, {near, apart}, a_lamp);
+    const Rgb by_lamp{168, 100, 50};
+    scene.renderer.set_block(0, {near, apart}, lamp_lights);
     auto drawn = scene.draw();
-    check_colour(drawn, -0.5F, 0.5F, by_the_lamp);
-    check_colour(drawn, 0.5F, 0.5F, in_the_sun);
+    check_colour(drawn, -0.5F, 0.5F, by_lamp);
+    check_colour(drawn, 0.5F, 0.5F, in_sun);
 
     SUBCASE("a light that a prop of another block carries lights it as well, while those props are shown") {
         scene.renderer.set_block(0, {near, apart});
-        check_colour(scene.draw(), -0.5F, 0.5F, in_the_sun);
-        scene.renderer.set_block(9, {}, a_lamp);
-        check_colour(scene.draw(), -0.5F, 0.5F, by_the_lamp);
+        check_colour(scene.draw(), -0.5F, 0.5F, in_sun);
+        scene.renderer.set_block(9, {}, lamp_lights);
+        check_colour(scene.draw(), -0.5F, 0.5F, by_lamp);
         scene.renderer.set_block(9, {});
-        scene.renderer.set_placed(9, {}, a_lamp);
-        check_colour(scene.draw(), -0.5F, 0.5F, by_the_lamp);
+        scene.renderer.set_placed(9, {}, lamp_lights);
+        check_colour(scene.draw(), -0.5F, 0.5F, by_lamp);
         scene.renderer.placed_shown = false;
-        check_colour(scene.draw(), -0.5F, 0.5F, in_the_sun);
+        check_colour(scene.draw(), -0.5F, 0.5F, in_sun);
         scene.renderer.placed_shown = true;
         scene.renderer.set_block(0, {});
         scene.renderer.set_placed(0, {near, apart});
         scene.renderer.set_placed(9, {});
-        scene.renderer.set_block(9, {}, a_lamp);
-        check_colour(scene.draw(), -0.5F, 0.5F, by_the_lamp);
+        scene.renderer.set_block(9, {}, lamp_lights);
+        check_colour(scene.draw(), -0.5F, 0.5F, by_lamp);
         scene.renderer.props_shown = false;
-        check_colour(scene.draw(), -0.5F, 0.5F, in_the_sun);
+        check_colour(scene.draw(), -0.5F, 0.5F, in_sun);
     }
     SUBCASE("a light of the frame lights it too") {
         scene.renderer.set_block(0, {near, apart});
-        scene.renderer.object_lights = a_lamp;
+        scene.renderer.object_lights = lamp_lights;
         drawn = scene.draw();
-        check_colour(drawn, -0.5F, 0.5F, by_the_lamp);
-        check_colour(drawn, 0.5F, 0.5F, in_the_sun);
+        check_colour(drawn, -0.5F, 0.5F, by_lamp);
+        check_colour(drawn, 0.5F, 0.5F, in_sun);
     }
     SUBCASE("it takes every light in reach") {
         const std::vector<terrain::ObjectLight> lamps{over(near, {0.0F, 0.0F, 0.2F}), over(near, {0.5F, 0.0F, 0.0F}),
@@ -426,20 +426,20 @@ TEST_CASE("a scenery prop is lit besides the sun by the lights that props carry 
         scene.renderer.set_items(0, {item});
         scene.renderer.object_lights = {over(monster, {0.3F, 0.6F, 0.9F}), over(item, {0.3F, 0.6F, 0.9F})};
         drawn = scene.draw();
-        check_colour(drawn, -0.5F, -0.5F, by_the_lamp);
-        check_colour(drawn, 0.5F, -0.5F, by_the_lamp);
-        check_colour(drawn, 0.5F, 0.5F, in_the_sun);
+        check_colour(drawn, -0.5F, -0.5F, by_lamp);
+        check_colour(drawn, 0.5F, -0.5F, by_lamp);
+        check_colour(drawn, 0.5F, 0.5F, in_sun);
     }
     SUBCASE("a prop with its own light factors takes the lights by them") {
         auto dim = near;
         dim.factors = data::LightFactors{0.5F, 0.0F, 0.0F};
-        scene.renderer.set_block(0, {dim, apart}, a_lamp);
+        scene.renderer.set_block(0, {dim, apart}, lamp_lights);
         // Half of 0.45235 and of the lamp's light, and 0.18775 ambient.
         const Rgb dimly{103, 61, 36};
         check_colour(scene.draw(), -0.5F, 0.5F, dimly);
         auto dim_too = apart;
         dim_too.factors = dim.factors;
-        scene.renderer.set_block(0, {dim, dim_too}, std::vector{a_lamp.front(), over(apart, {0.3F, 0.6F, 0.9F})});
+        scene.renderer.set_block(0, {dim, dim_too}, std::vector{lamp_lights.front(), over(apart, {0.3F, 0.6F, 0.9F})});
         drawn = scene.draw();
         check_colour(drawn, -0.5F, 0.5F, dimly);
         check_colour(drawn, 0.5F, 0.5F, dimly);
@@ -477,10 +477,10 @@ TEST_CASE("a special light of the frame is a scenery prop's main light, and the 
     };
     scene.renderer.set_block(0, {near, apart, dull});
     // A quarter of the sun reaches them: 0.11353 of its light, 0.08282 of ambient light and 0.09412 more.
-    const Rgb in_the_sun{58, 29, 15};
+    const Rgb in_sun{58, 29, 15};
     auto drawn = scene.draw();
-    check_colour(drawn, -0.5F, 0.5F, in_the_sun);
-    check_colour(drawn, -0.5F, -0.5F, in_the_sun);
+    check_colour(drawn, -0.5F, 0.5F, in_sun);
+    check_colour(drawn, -0.5F, -0.5F, in_sun);
 
     scene.renderer.object_lights = {over(near, true), over(dull, true)};
     drawn = scene.draw();
@@ -488,7 +488,7 @@ TEST_CASE("a special light of the frame is a scenery prop's main light, and the 
     // the specular highlight, of which the pixel that is read, a little to the side of the light,
     // has 0.966.
     check_colour(drawn, -0.5F, 0.5F, {132, 128, 124});
-    check_colour(drawn, 0.5F, 0.5F, in_the_sun);
+    check_colour(drawn, 0.5F, 0.5F, in_sun);
     // A prop of a kind without a highlight has none.
     check_colour(drawn, -0.5F, -0.5F, {107, 78, 50});
 
@@ -541,8 +541,8 @@ TEST_CASE("a light source on the ground raises the shade that a scenery prop has
     scene.renderer.set_block(0, {prop});
     // A shade of 255 gives 0.45235 of the sun's light and 0.18775 ambient, and none a sixteenth.
     const auto in_shade = [](int shade) {
-        const float of_the_sun = static_cast<float>(shade) / 255.0F;
-        const float light = of_the_sun * 0.45235F + 0.0627451F + 0.125F * of_the_sun;
+        const float sun_share = static_cast<float>(shade) / 255.0F;
+        const float light = sun_share * 0.45235F + 0.0627451F + 0.125F * sun_share;
         return Rgb{static_cast<int>(std::lround(200.0F * light)), static_cast<int>(std::lround(100.0F * light)),
                    static_cast<int>(std::lround(50.0F * light))};
     };
@@ -885,7 +885,7 @@ TEST_CASE("a scenery prop is posed by the animation its model starts in, and all
 namespace {
 
 // A sliding quad with a hand bone, one and a half quad widths along model-space x from its centre.
-model::Drawable body_with_a_hand(const Rgb& colour) {
+model::Drawable body_with_hand(const Rgb& colour) {
     auto body = sliding_quad(colour);
     formats::Gr2Transform beside;
     beside.flags = 1;
@@ -912,7 +912,7 @@ TEST_CASE("what a scenery monster holds is drawn at its bone, and what it wears 
     }
     SceneryScene scene(*graphics);
     scene.renderer.set_model(7, sheet(1.0F, 1.0F));
-    scene.renderer.set_body(7, body_with_a_hand(red));
+    scene.renderer.set_body(7, body_with_hand(red));
     scene.renderer.set_item_model(7, sheet(1.0F, 1.0F, green));
     scene.renderer.set_worn_model(8, 7, hat(white));
     CHECK(scene.renderer.has_worn_model(8, 7));
@@ -974,15 +974,15 @@ TEST_CASE("what a scenery monster holds is drawn at its bone, and what it wears 
         const auto& body = scene.renderer.body(7);
         const auto& wig = scene.renderer.worn_model(8, 7);
         const auto pose = body.pose(&*body.animation, 1.0F);
-        const auto pose_of_the_hat = wig.pose(&*wig.animation, 1.0F);
+        const auto hat_pose = wig.pose(&*wig.animation, 1.0F);
         auto two = monsters;
         two.push_back(prop_at(7, from_far(-500.0F, 0.0F, -500.0F), 200.0F));
-        scene.renderer.set_monsters(40, two, pieces, {}, {{&pose, nullptr}, {nullptr, &pose_of_the_hat}});
+        scene.renderer.set_monsters(40, two, pieces, {}, {{&pose, nullptr}, {nullptr, &hat_pose}});
         check(-0.5F, 0.2F, 1.0F, true);
         check_colour(scene.draw(), -0.5F, -0.5F, red);
         check_counts(2, 2);
         // The hat alone.
-        scene.renderer.set_monsters(40, monsters, pieces, {}, {{}, {nullptr, &pose_of_the_hat}});
+        scene.renderer.set_monsters(40, monsters, pieces, {}, {{}, {nullptr, &hat_pose}});
         const auto drawn = scene.draw();
         check_colour(drawn, -0.5F, 0.4F, red);
         check_colour(drawn, -0.3F, 0.7F, white);
@@ -1208,8 +1208,8 @@ TEST_CASE("a scenery monster with texture swaps is drawn as the body that was se
         CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(40, monsters, {}, bald),
                              "block 40 has a monster that wears textures on body type 7 that the scenery was not given",
                              render::RenderError);
-        const std::vector<terrain::DressedMonster> of_another{{3, hair}};
-        CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(40, monsters, {}, of_another),
+        const std::vector<terrain::DressedMonster> other_monster{{3, hair}};
+        CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(40, monsters, {}, other_monster),
                              "block 40 has a monster that wears other textures and is not of the block",
                              render::RenderError);
         check(red, green, paint);

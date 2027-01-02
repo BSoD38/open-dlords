@@ -121,8 +121,8 @@ enum Function : std::uint8_t {
 // asks about a topic, nobody is left, the player has spoken to the NPC, and the player has ended the conversation.
 constexpr std::size_t attacked = 0;
 constexpr std::size_t player_gone = 1;
-constexpr std::size_t asked_about = 9;
-constexpr std::size_t nobody_left = 11;
+constexpr std::size_t topic_asked = 9;
+constexpr std::size_t no_players_left = 11;
 constexpr std::size_t spoken_to = 12;
 constexpr std::size_t done_talking = 13;
 constexpr std::size_t max_waits = 16;
@@ -133,16 +133,16 @@ constexpr char topic_mark = '~';
 // `level::first_placed_creature` - 1 they name a player character, and from there on a creature.
 constexpr std::int32_t current_player = -1;
 constexpr std::int32_t itself = -2;
-constexpr std::int32_t its_target = -3;
+constexpr std::int32_t current_target = -3;
 
-// In this mode, and when dormant, an NPC greets nobody, unless its script is one of `greets_in_any_mode`.
-constexpr std::int32_t passed_over = 17;
+// In this mode, and when dormant, an NPC greets nobody, unless its script is one of `can_greet_in_any_mode`.
+constexpr std::int32_t no_greeting = 17;
 
 // Scripts that the game's code treats specially (1.5C `00493850`, `004937c0`, `004939a0`).
-bool greets_in_any_mode(std::int32_t script) {
+bool can_greet_in_any_mode(std::int32_t script) {
     return script == 8 || script == 22 || script == 81 || script == 83 || script == 86 || script == 93;
 }
-bool greets_unseen(std::int32_t script) {
+bool can_greet_unseen(std::int32_t script) {
     constexpr std::array scripts{8, 15, 22, 25, 57, 81, 83, 86, 90, 137};
     return std::ranges::find(scripts, script) != scripts.end();
 }
@@ -193,7 +193,7 @@ bool is_among(const std::vector<std::string>& texts, std::string_view text) {
 }
 
 // Only for a letter from a to z, as the game does it.
-std::string with_a_capital(std::string text) {
+std::string capitalized(std::string text) {
     if (!text.empty() && text.front() >= 'a' && text.front() <= 'z') {
         text.front() = static_cast<char>(text.front() - 'a' + 'A');
     }
@@ -216,10 +216,10 @@ void NpcScript::update(float seconds, const Situation& situation) {
     }
     // Nobody has taken what it said in the updates before.
     if (std::ranges::any_of(state_.lines, &Line::overhead)) {
-        overhead_over_ = state_.overhead.size();
+        expired_overhead_count_ = state_.overhead.size();
     }
-    if (std::exchange(state_.alone, false) && state_.handlers[nobody_left]) {
-        run(*state_.handlers[nobody_left], situation);
+    if (std::exchange(state_.alone, false) && state_.handlers[no_players_left]) {
+        run(*state_.handlers[no_players_left], situation);
     }
     if (std::exchange(state_.goes, false)) {
         state_.waits.clear();
@@ -240,7 +240,7 @@ void NpcScript::update(float seconds, const Situation& situation) {
     if (std::exchange(state_.read, false) && state_.awaits) {
         run(*std::exchange(state_.awaits, std::nullopt), situation);
     }
-    const auto over = state_.overhead.begin() + static_cast<std::ptrdiff_t>(std::exchange(overhead_over_, 0));
+    const auto over = state_.overhead.begin() + static_cast<std::ptrdiff_t>(std::exchange(expired_overhead_count_, 0));
     const std::vector goes_on_from(state_.overhead.begin(), over);
     state_.overhead.erase(state_.overhead.begin(), over);
     for (const auto next : goes_on_from) {
@@ -262,10 +262,10 @@ void NpcScript::update(float seconds, const Situation& situation) {
             }
         }
         // 1.5C `004c7d40`.
-        add({.text = with_a_capital(*topic), .kind = Line::Kind::Player});
-        if (state_.handlers[asked_about]) {
+        add({.text = capitalized(*topic), .kind = Line::Kind::Player});
+        if (state_.handlers[topic_asked]) {
             state_.keyword = std::move(*topic);
-            run(*state_.handlers[asked_about], situation);
+            run(*state_.handlers[topic_asked], situation);
         }
     }
     if (std::exchange(state_.done, false) && std::exchange(state_.talks, false) && state_.handlers[done_talking]) {
@@ -304,12 +304,12 @@ void NpcScript::link() {
 bool NpcScript::listens() const { return !state_.orders.gone && (state_.bits & deaf) == 0; }
 
 // The mimic script only hears from where a chest can be opened (1.5C `00494bf0`).
-float NpcScript::hears_within() const { return number_ == 139 ? 2048.0F : 4096.0F; }
+float NpcScript::hearing_range() const { return number_ == 139 ? 2048.0F : 4096.0F; }
 
-bool NpcScript::hears_unseen() const { return number_ != 8 && greets_unseen(number_); }
+bool NpcScript::can_hear_unseen() const { return number_ != 8 && can_greet_unseen(number_); }
 
 // Steam `0044b3c0`, `00453d80`.
-float NpcScript::talks_within() const {
+float NpcScript::conversation_range() const {
     constexpr std::array far{55, 90, 96};
     constexpr std::array farthest{59, 101, 102, 103, 121, 122, 132, 134, 137, 147};
     const auto is_one_of = [this](const auto& scripts) { return std::ranges::find(scripts, number_) != scripts.end(); };
@@ -318,7 +318,7 @@ float NpcScript::talks_within() const {
 }
 
 bool NpcScript::speak(const Player& player) {
-    state_.spoken_to = listens() && player.distance <= hears_within() && (player.in_sight || hears_unseen());
+    state_.spoken_to = listens() && player.distance <= hearing_range() && (player.in_sight || can_hear_unseen());
     return state_.spoken_to;
 }
 
@@ -327,17 +327,17 @@ void NpcScript::mind_player(const Situation& situation) {
     const auto nobody = Player{std::numeric_limits<float>::infinity()};
     const auto player = situation.player.value_or(nobody);
     if (state_.linked) {
-        if (!state_.left && player.distance > state_.lets_go_beyond && !never_lets_go(number_)) {
+        if (!state_.left && player.distance > state_.goodbye_range && !never_lets_go(number_)) {
             state_.left = true;
             state_.goes = true;
         }
         return;
     }
-    const bool greets_in_this_mode = greets_in_any_mode(number_) ||
-                                     (behaviour.mode != Behaviour::dormant && behaviour.mode != passed_over);
+    const bool can_greet_now = can_greet_in_any_mode(number_) ||
+                               (behaviour.mode != Behaviour::dormant && behaviour.mode != no_greeting);
     const bool greets_provoked = (state_.bits & 1U) != 0;
-    if (greets_in_this_mode && (!behaviour.provoked || greets_provoked) && player.distance < state_.greets_within &&
-        (player.in_sight || greets_unseen(number_))) {
+    if (can_greet_now && (!behaviour.provoked || greets_provoked) && player.distance < state_.greeting_range &&
+        (player.in_sight || can_greet_unseen(number_))) {
         greet();
     }
 }
@@ -393,11 +393,11 @@ void NpcScript::withhold(std::string_view topic) {
 void NpcScript::show(std::string_view marked, bool overhead, const Situation& situation,
                      std::optional<std::int32_t> message) {
     Line line{{}, overhead, message};
-    for (bool in_a_topic = false; !marked.empty(); in_a_topic = !in_a_topic) {
+    for (bool is_topic = false; !marked.empty(); is_topic = !is_topic) {
         const auto part = marked.substr(0, marked.find(topic_mark));
         line.text += part;
         const bool closed = part.size() < marked.size();
-        if (auto* character = character_of(situation); character != nullptr && in_a_topic && closed) {
+        if (auto* character = character_of(situation); character != nullptr && is_topic && closed) {
             character->learn(number_, part);
         }
         marked.remove_prefix(std::min(part.size() + 1, marked.size()));
@@ -427,15 +427,15 @@ void NpcScript::take_back() {
     state_.replies.clear();
     state_.answered.reset();
     state_.overhead.clear();
-    overhead_over_ = 0;
+    expired_overhead_count_ = 0;
 }
 
 // shortcut: the nearest foe in sight is taken; the game also weighs the level of each and prefers one that the NPC
 // faces (1.5C `00494f20`). Read that with the first character that picks the wrong one of two.
 void NpcScript::find_creature(std::int32_t whom, float range, const Situation& situation) {
     auto& behaviour = situation.behaviour;
-    const bool a_foe = whom == nearest_foe;
-    if (a_foe) {
+    const bool is_foe = whom == nearest_foe;
+    if (is_foe) {
         behaviour.has_target = false;
         if (behaviour.ignores) {
             behaviour.target.reset();
@@ -448,13 +448,13 @@ void NpcScript::find_creature(std::int32_t whom, float range, const Situation& s
     }
     const Fellow* nearest = nullptr;
     for (const auto& other : situation.creatures) {
-        const bool sought = a_foe ? other.hostile && !other.ally : std::int32_t{other.kind} == whom;
+        const bool sought = is_foe ? other.hostile && !other.ally : std::int32_t{other.kind} == whom;
         if (other.number == self->number || !other.alive || !sought) {
             continue;
         }
         const float away = length(other.feet - self->feet);
-        if (away < range && (!a_foe || !situation.sees || situation.sees(other))) {
-            if (!a_foe && behaviour.target == other.number) {
+        if (away < range && (!is_foe || !situation.sees || situation.sees(other))) {
+            if (!is_foe && behaviour.target == other.number) {
                 return;
             }
             range = away;
@@ -626,7 +626,7 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
         }
         break;
     case SetQuest:
-        if (const auto quest = operand(1); character != nullptr && data::Character::is_a_quest(quest)) {
+        if (const auto quest = operand(1); character != nullptr && data::Character::is_valid_quest(quest)) {
             character->quests[static_cast<std::size_t>(quest)] = static_cast<std::int8_t>(operand(2));
         }
         break;
@@ -700,13 +700,13 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
             state_.waits.clear();
         }
         break;
-    case SetGreetingRange: state_.greets_within = static_cast<float>(operand(0)); break;
-    case SetGoodbyeRange: state_.lets_go_beyond = static_cast<float>(operand(0)); break;
+    case SetGreetingRange: state_.greeting_range = static_cast<float>(operand(0)); break;
+    case SetGoodbyeRange: state_.goodbye_range = static_cast<float>(operand(0)); break;
     case Greet: greet(); break;
     case Goodbye: state_.said_goodbye = state_.linked; break;
     case SetMode: {
         const auto mode = operand(0);
-        behaviour.stays_awake_in_place = mode == Behaviour::stays;
+        behaviour.is_stationary = mode == Behaviour::stays;
         if (behaviour.mode != Behaviour::dormant && behaviour.mode != Behaviour::waking && behaviour.mode != mode) {
             behaviour.mode = mode;
             state_.action = level::creature_action::stand;
@@ -843,7 +843,7 @@ std::int32_t NpcScript::call(const NpcOperand& function, const Situation& situat
         return i < function.arguments.size() ? std::int32_t{function.arguments[i]} : 0;
     };
     const auto index = static_cast<std::uint32_t>(argument());
-    const auto range_or = [&](bool known, std::int32_t otherwise) {
+    const auto range_or_default = [&](bool known, std::int32_t otherwise) {
         return known && situation.player ? static_cast<std::int32_t>(situation.player->distance / range_unit)
                                          : otherwise;
     };
@@ -853,20 +853,21 @@ std::int32_t NpcScript::call(const NpcOperand& function, const Situation& situat
     const auto* target = behaviour.target ? fellow(situation, *behaviour.target) : nullptr;
     // What a number says of a player character or of a creature: the player that the NPC deals with, the NPC itself,
     // its target, or one by its number. 0 for somebody who is not there.
-    const auto of = [&](std::int32_t who, auto&& of_a_player, auto&& of_a_creature) -> std::int32_t {
+    const auto of = [&](std::int32_t who, auto&& player_value, auto&& creature_value) -> std::int32_t {
         const auto first_creature = std::int32_t{level::first_placed_creature};
         const Fellow* creature = who == itself                ? self
-                                 : who == its_target          ? target
+                                 : who == current_target          ? target
                                  : who >= first_creature      ? fellow(situation, static_cast<std::uint32_t>(who))
                                                               : nullptr;
         if (creature != nullptr) {
-            return of_a_creature(*creature);
+            return creature_value(*creature);
         }
-        const bool a_player = who == its_target ? behaviour.has_target : who >= current_player && who < first_creature;
-        return a_player && character != nullptr ? of_a_player(*character) : 0;
+        const bool is_player =
+            who == current_target ? behaviour.has_target : who >= current_player && who < first_creature;
+        return is_player && character != nullptr ? player_value(*character) : 0;
     };
     // Only the player can be asked about: the result is 0 without one, or for any other `who`.
-    const auto of_player = [&](std::int32_t who, auto&& what) {
+    const auto current_player_value = [&](std::int32_t who, auto&& what) {
         return character != nullptr && who > itself ? static_cast<std::int32_t>(what(*character)) : 0;
     };
     const auto player_bit = [&](std::int32_t script, std::int32_t number) {
@@ -877,7 +878,7 @@ std::int32_t NpcScript::call(const NpcOperand& function, const Situation& situat
         return known != character->dialogue_states.end() && (known->second.flags & bit(number)) != 0 ? 1 : 0;
     };
     const auto quest = [&](std::int32_t number) {
-        return character != nullptr && data::Character::is_a_quest(number)
+        return character != nullptr && data::Character::is_valid_quest(number)
                    ? std::int32_t{character->quests[static_cast<std::size_t>(number)]}
                    : 0;
     };
@@ -904,8 +905,8 @@ std::int32_t NpcScript::call(const NpcOperand& function, const Situation& situat
     case TargetRange:
         return target != nullptr && self != nullptr
                    ? static_cast<std::int32_t>(length(target->feet - self->feet) / range_unit)
-                   : range_or(behaviour.has_target, range_without_target);
-    case PartyRange: return range_or(true, no_player_range);
+                   : range_or_default(behaviour.has_target, range_without_target);
+    case PartyRange: return range_or_default(true, no_player_range);
     // The argument -1 means any player.
     case IsLinked: return state_.linked && argument() <= 0 ? 1 : 0;
     case WorldFlag: return situation.flags.get(argument(0), argument(1));
@@ -920,10 +921,11 @@ std::int32_t NpcScript::call(const NpcOperand& function, const Situation& situat
     case Quest: return quest(argument(1));
     // With a value of 0, this asks whether nobody has started the quest.
     case QuestOfParty: return quest(argument()) == argument(1) ? 1 : 0;
-    case Gender: return of_player(argument(), [](const data::Character& who) { return who.is_female ? 1 : 0; });
-    case Race: return of_player(argument(), [](const data::Character& who) { return who.race; });
+    case Gender:
+        return current_player_value(argument(), [](const data::Character& who) { return who.is_female ? 1 : 0; });
+    case Race: return current_player_value(argument(), [](const data::Character& who) { return who.race; });
     case ClassInSlot:
-        return of_player(-1, [&](const data::Character& who) {
+        return current_player_value(-1, [&](const data::Character& who) {
             return std::max<std::int32_t>(who.classes[index % who.classes.size()], 0);
         });
     default: return 0;

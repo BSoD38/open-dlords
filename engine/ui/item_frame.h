@@ -38,7 +38,7 @@ struct FrameLine {
     std::string_view text;
     Style style = Plain;
     // The Steam version gives each word of the other lines a capital.
-    bool as_written = false;
+    bool is_verbatim = false;
 };
 
 // The frame of the Collector's Edition (1.5C `004e1010`, `004e65b0`).

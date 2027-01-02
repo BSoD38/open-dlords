@@ -4,7 +4,7 @@ namespace odl::ui {
 
 namespace {
 
-constexpr std::size_t slots_in_a_column = 5;
+constexpr std::size_t slots_per_column = 5;
 // From the middle of the screen.
 constexpr float left_slots = -381.0F;
 constexpr float right_slots = 117.0F;
@@ -15,8 +15,8 @@ constexpr Colour half_black{0.0F, 0.0F, 0.0F, 128.0F / 255.0F};
 constexpr Colour outline{1.0F, 1.0F, 1.0F, 1.0F};
 
 Rect place_of(float middle, std::size_t slot) {
-    return {middle + (slot < slots_in_a_column ? left_slots : right_slots),
-            140.0F + 77.0F * static_cast<float>(slot % slots_in_a_column), 266.0F, 66.0F};
+    return {middle + (slot < slots_per_column ? left_slots : right_slots),
+            140.0F + 77.0F * static_cast<float>(slot % slots_per_column), 266.0F, 66.0F};
 }
 
 } // namespace

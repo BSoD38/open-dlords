@@ -164,12 +164,12 @@ public:
     std::optional<level::Fog> fog;
 
 private:
-    static constexpr std::uint32_t in_the_shared_sun = 0xFFFFFFFF;
+    static constexpr std::uint32_t shared_sun = 0xFFFFFFFF;
     struct Prop {
         // Its index in `models_`.
         std::uint32_t model = 0;
-        // Its index in `Props::own_light`, or `in_the_shared_sun`.
-        std::uint32_t own_light = in_the_shared_sun;
+        // Its index in `Props::own_light`, or `shared_sun`.
+        std::uint32_t own_light = shared_sun;
         // As `model::world_transform` gives it, without the translation.
         glm::mat4 rotation_scale{1.0F};
         glm::dvec3 position{0.0};
@@ -241,8 +241,8 @@ private:
     // `ground_lights_in_reach_`.
     void find_lights_in_reach(const Props& props);
     // The lights of `lights_in_reach_` that light `prop`. Empty if there are none.
-    std::optional<Beside> lights_beside_the_sun(const Prop& prop, const data::LightFactors& factors,
-                                                const glm::dvec3& camera_position) const;
+    std::optional<Beside> extra_lights(const Prop& prop, const data::LightFactors& factors,
+                                       const glm::dvec3& camera_position) const;
     // Extends the bounding box of `props` to contain the bounding sphere `drawn` of a model at
     // `position`, rotated and scaled by `rotation_scale`, and `margin` world units around that.
     static void extend_bounds(Props& props, const glm::dvec3& position, const glm::mat4& rotation_scale,
@@ -291,7 +291,7 @@ private:
     std::vector<terrain::ObjectLight> lights_in_reach_;
     std::vector<terrain::GroundLight> ground_lights_in_reach_;
     std::deque<Beside> beside_;
-    std::deque<Lighting> lighting_beside_;
+    std::deque<Lighting> near_lighting_;
     // Indices into `models_`: the models of props and monsters that are animated, and those of them
     // in the blocks that the frame draws.
     std::unordered_set<std::uint32_t> moving_models_;

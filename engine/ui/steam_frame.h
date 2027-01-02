@@ -16,7 +16,7 @@ inline constexpr float name_line = 61.0F;
 inline constexpr float level_line = 125.0F;
 
 // Both frames stay at the left edge of a wide screen.
-inline SteamLayout layout_at_the_left(float screen_width, float screen_height) {
+inline SteamLayout left_aligned_layout(float screen_width, float screen_height) {
     SteamLayout layout(screen_width, screen_height);
     layout.margin = 0.0F;
     return layout;

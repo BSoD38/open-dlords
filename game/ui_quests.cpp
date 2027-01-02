@@ -20,20 +20,20 @@ constexpr std::uint32_t log_title = 10000;
 constexpr std::uint32_t new_quest_title = 10002;
 constexpr std::uint32_t no_quests = 10005;
 constexpr std::uint32_t first_quest_text = 10000;
-constexpr std::uint32_t texts_of_a_quest = 10;
-constexpr std::uint32_t task_of_a_quest = 2;
+constexpr std::uint32_t texts_per_quest = 10;
+constexpr std::uint32_t quest_task = 2;
 
 } // namespace
 
 Ui::QuestTexts Ui::texts_of_quest(std::uint32_t quest) const {
-    const auto number = first_quest_text + texts_of_a_quest * quest;
+    const auto number = first_quest_text + texts_per_quest * quest;
     const auto& texts = steam_quest_log_ ? steam_quests_ : quests_;
-    const auto task = texts.find(number + task_of_a_quest);
+    const auto task = texts.find(number + quest_task);
     return {name_of(texts, number), task != texts.end() ? task->second : std::string()};
 }
 
 // Steam `00452ff0`, `0044e0b0`; 1.5C `004dbbe0` for another segment.
-void Ui::close_a_past_text(const Play& play) {
+void Ui::close_outdated_text(const Play& play) {
     const auto* level = play.level();
     const auto segment = level != nullptr && level->place ? level->place->segment : scene::OverworldScene::segment;
     const bool has_talked = talks_ && play.talk() == nullptr;
@@ -43,7 +43,7 @@ void Ui::close_a_past_text(const Play& play) {
 }
 
 void Ui::take_texts(Play& play) {
-    close_a_past_text(play);
+    close_outdated_text(play);
     if (const auto text = play.take_shown_text()) {
         open_text({Text::Of::Item, *text});
     }
@@ -73,7 +73,7 @@ void Ui::load_text_page(const Game& game) {
                           .text_font = bitmap_font(game, TextPage::text_font_slot)};
 }
 
-std::vector<std::string> Ui::texts_of_the_page() const {
+std::vector<std::string> Ui::page_texts() const {
     const auto& text = windows_.text();
     if (text && text->of == Text::Of::Item) {
         return {name_of(quests_, text->number)};
@@ -96,20 +96,20 @@ std::vector<std::string> Ui::texts_of_the_page() const {
 }
 
 void Ui::add_text_page(float width, float height) {
-    const auto texts = texts_of_the_page();
-    text_page_->add(sprites_, {.texts = texts, .of_item = shows_item_text(), .scrolled = text_scroll_}, *item_frame_,
+    const auto texts = page_texts();
+    text_page_->add(sprites_, {.texts = texts, .of_item = is_item_text_open(), .scrolled = text_scroll_}, *item_frame_,
                     pointer_.x, pointer_.y, width, height);
 }
 
-void Ui::use_the_text_page(const Pointer& pointer) {
-    const auto texts = texts_of_the_page();
-    const ui::TextPage::State state{.texts = texts, .of_item = shows_item_text(), .scrolled = text_scroll_};
+void Ui::use_text_page(const Pointer& pointer) {
+    const auto texts = page_texts();
+    const ui::TextPage::State state{.texts = texts, .of_item = is_item_text_open(), .scrolled = text_scroll_};
     if (pointer.wheel != 0) {
         const auto most = static_cast<int>(text_page_->max_scroll(state));
         text_scroll_ = static_cast<std::size_t>(std::clamp(static_cast<int>(text_scroll_) - pointer.wheel, 0, most));
     } else if (pointer.pressed == Pointer::Button::Left &&
-               text_page_->is_on_the_cross(state, pointer.x, pointer.y, static_cast<float>(drawn_on_.width),
-                                           static_cast<float>(drawn_on_.height))) {
+               text_page_->is_on_cross(state, pointer.x, pointer.y, static_cast<float>(drawn_extent_.width),
+                                       static_cast<float>(drawn_extent_.height))) {
         windows_.close();
     }
 }
@@ -146,7 +146,7 @@ void Ui::load_steam_quests(const Game& game) {
 void Ui::add_steam_text_panel(float width, float height) {
     const auto lit = is_open() ? ui::SteamTextPanel::under(pointer_.x, pointer_.y, width, height) : std::nullopt;
     const auto number = windows_.text()->number;
-    if (shows_item_text()) {
+    if (is_item_text_open()) {
         steam_text_panel_->add_item(sprites_, name_of(quests_, number), lit, width, height);
     } else {
         const auto [name, task] = texts_of_quest(number);
@@ -154,13 +154,13 @@ void Ui::add_steam_text_panel(float width, float height) {
     }
 }
 
-bool Ui::press_the_steam_text_panel(const Pointer& pointer) {
+bool Ui::press_steam_text_panel(const Pointer& pointer) {
     // While nothing frees the pointer, a press is an attack.
-    if (!shows_steam_text_panel() || !is_open() || !pointer.pressed) {
+    if (!is_steam_text_panel_open() || !is_open() || !pointer.pressed) {
         return false;
     }
-    const auto spot = ui::SteamTextPanel::under(pointer.x, pointer.y, static_cast<float>(drawn_on_.width),
-                                                static_cast<float>(drawn_on_.height));
+    const auto spot = ui::SteamTextPanel::under(pointer.x, pointer.y, static_cast<float>(drawn_extent_.width),
+                                                static_cast<float>(drawn_extent_.height));
     if (spot == ui::SteamTextPanel::Spot::Cross && pointer.pressed == Pointer::Button::Left) {
         windows_.close_text();
     }
@@ -188,13 +188,13 @@ void Ui::add_steam_quest_log(float width, float height) {
 }
 
 // Steam `00455277`, `00455417`.
-void Ui::press_the_steam_quest_log(float x, float y) {
+void Ui::press_steam_quest_log(float x, float y) {
     using Kind = ui::SteamQuestLog::Spot::Kind;
     std::vector<std::string> names;
     std::string task;
     const auto shown = shown_quests(names, task);
-    const auto press = steam_quest_log_->pressed(shown, x, y, static_cast<float>(drawn_on_.width),
-                                                 static_cast<float>(drawn_on_.height));
+    const auto press = steam_quest_log_->pressed(shown, x, y, static_cast<float>(drawn_extent_.width),
+                                                 static_cast<float>(drawn_extent_.height));
     if (!press) {
         return;
     }

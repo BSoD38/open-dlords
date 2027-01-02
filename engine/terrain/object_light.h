@@ -26,7 +26,7 @@ struct ObjectLight {
 // The lights on an overworld object besides its sunlight: all that reach it, with the most intense
 // special light first. They are summed as docs/systems/model-drawing.md describes: the sun comes
 // before them, or after the first one when that is a special light.
-struct BesideTheSun {
+struct ExtraLights {
     struct Light {
         // Index into the lights given.
         std::size_t source = 0;
@@ -45,12 +45,12 @@ struct BesideTheSun {
     level::Colour ambient{};
     level::Colour specular{};
 
-    bool operator==(const BesideTheSun&) const = default;
+    bool operator==(const ExtraLights&) const = default;
 };
 
 // `centre` and `radius` are the object's bounding sphere in world units. Overworld lights are never
 // occluded. `is_player`: see `level::share_of_special_light`.
-BesideTheSun lights_beside_the_sun(std::span<const ObjectLight> lights, const formats::Vec3& centre, float radius,
-                                   const data::LightFactors& factors, bool is_player = false);
+ExtraLights extra_lights(std::span<const ObjectLight> lights, const formats::Vec3& centre, float radius,
+                         const data::LightFactors& factors, bool is_player = false);
 
 } // namespace odl::terrain

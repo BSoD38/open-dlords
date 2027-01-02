@@ -30,9 +30,9 @@ struct AttackSound {
 std::vector<AttackSound> sounds_of(const Move& move, std::size_t body_type, bool by_magic);
 std::vector<AttackSound> sounds_of(const Shot& shot);
 // A dead giant that falls. Empty for any other body type.
-std::vector<AttackSound> sounds_of_a_fall(std::size_t body_type);
+std::vector<AttackSound> fall_sounds(std::size_t body_type);
 
-inline constexpr std::int32_t giant_on_the_ground = 411;
+inline constexpr std::int32_t giant_ground_hit = 411;
 
 // The sounds of one creature or player that are still to come.
 class ComingSounds {
@@ -56,12 +56,12 @@ struct Impact {
     bool missile = false;
     // The hit does more than damage: an enchantment, a strike effect or lit claws.
     bool by_magic = false;
-    bool by_a_player = false;
+    bool is_by_player = false;
     // `formats::MonsterRecord::type` of the target. 0 for a player.
-    std::uint16_t type_of_the_target = 0;
+    std::uint16_t target_type = 0;
     // The class of the shield of the target, if it has one, and whether a shield of magic or of sparks guards it.
     std::optional<std::uint16_t> shield{};
-    bool behind_magic = false;
+    bool has_magic_shield_up = false;
 };
 // What is heard on the target, in this order: its shield, and what the shield let through.
 std::vector<std::int32_t> sounds_of(const AttackResult& result, const Impact& impact, bool steam_version,

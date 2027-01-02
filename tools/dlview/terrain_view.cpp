@@ -45,7 +45,7 @@ namespace {
 // represents a player character whose feet are this far below it.
 constexpr double camera_height_over_ground = 144.0 * 16.0;
 constexpr float nearest = 32.0F;
-constexpr std::size_t blocks_taken_a_frame = 4;
+constexpr std::size_t blocks_per_frame = 4;
 constexpr double min_view_distance = 8.0 * Terrain::cell_size;
 constexpr double max_view_distance = 4096.0 * Terrain::cell_size;
 
@@ -134,7 +134,7 @@ public:
             return;
         }
         if (const auto aimed =
-                aimed_at(simulation->actors(), eye(), ahead(), std::numeric_limits<float>::infinity())) {
+                find_aimed(simulation->actors(), eye(), ahead(), std::numeric_limits<float>::infinity())) {
             aimed->actor->life.speak();
         }
     }
@@ -155,7 +155,7 @@ public:
     // Whether creatures treat the camera as a player character.
     bool noticed = true;
     // Frame rate for the window title; 0 until measured.
-    long frames_a_second = 0;
+    long frame_rate = 0;
 
     void move(glm::vec3 along) {
         look.position = glm::vec3(0.0F);
@@ -207,7 +207,7 @@ public:
     }
 
     void load_whole_view() { scene.load_whole_view(camera_position); }
-    void stream() { scene.stream(camera_position, blocks_taken_a_frame); }
+    void stream() { scene.stream(camera_position, blocks_per_frame); }
 
     render::Colour clear_colour() const {
         return scene::clear_colour(scene.fog_shown ? std::optional(scene.fog(camera_position)) : std::nullopt);
@@ -295,12 +295,12 @@ public:
         }
         if (const auto* simulation = scene.simulation();
             scene.monsters_shown && simulation != nullptr && !simulation->actors().empty()) {
-            const auto after_you = std::ranges::count_if(simulation->actors(), [](const simulation::Actor& actor) {
+            const auto hunter_count = std::ranges::count_if(simulation->actors(), [](const simulation::Actor& actor) {
                 return actor.life.behaviour().has_target;
             });
             shown += !noticed ? ", unnoticed"
-                     : after_you != 0
-                         ? ", " + std::to_string(after_you) + (after_you == 1 ? " has" : " have") + " noticed you"
+                     : hunter_count != 0
+                         ? ", " + std::to_string(hunter_count) + (hunter_count == 1 ? " has" : " have") + " noticed you"
                          : "";
         }
         if (!scene.fog_shown) {
@@ -317,7 +317,7 @@ public:
         }
         const auto two_digits = [](long number) { return (number < 10 ? "0" : "") + std::to_string(number); };
         const std::string rate =
-            frames_a_second == 0 ? "" : ", " + std::to_string(frames_a_second) + " frames a second";
+            frame_rate == 0 ? "" : ", " + std::to_string(frame_rate) + " frames a second";
         return "overworld, " + blocks_shown() + ", view distance " + rounded(scene.view_distance / Terrain::cell_size) +
                " cells, " + two_digits(minutes / 60) + ":" + two_digits(minutes % 60) + shown + ", at " +
                rounded(camera_position.x) + "," + rounded(camera_position.y) + "," + rounded(camera_position.z) + rate +
@@ -513,7 +513,7 @@ int show_terrain(const TerrainOptions& options) {
         const float passed = static_cast<float>(now - last) * 1e-9F;
         last = now;
         if (const double counting = static_cast<double>(now - counted_from) * 1e-9; counting >= seconds_per_count) {
-            stage.frames_a_second = std::lround(static_cast<double>(shown - counted_from_frame) / counting);
+            stage.frame_rate = std::lround(static_cast<double>(shown - counted_from_frame) / counting);
             counted_from = now;
             counted_from_frame = shown;
         }

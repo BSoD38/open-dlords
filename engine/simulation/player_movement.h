@@ -17,7 +17,7 @@ struct Agility {
     // Its level in Athletics.
     int athletics = 0;
     // It has the heraldry of The Acrobat.
-    bool is_an_acrobat = false;
+    bool is_acrobat = false;
 };
 
 enum class Roll : std::uint8_t { Forward, Left, Right };
@@ -30,9 +30,9 @@ struct Steering {
     bool right = false;
     bool runs = false;
     // Forward and sideways together go at 45 degrees, as in the Steam release.
-    bool runs_diagonally = false;
+    bool is_running_diagonally = false;
     // Under water the body also follows the pitch while the player does not swim forward, as when it fights.
-    bool tilts_under_water = false;
+    bool has_underwater_tilt = false;
     // To be set once for each jump, for each roll, and for each swing at what is ahead.
     bool jumps = false;
     std::optional<Roll> rolls{};
@@ -40,9 +40,9 @@ struct Steering {
     // True while the block button is held.
     bool blocks = false;
     // True while the attack button is held after a double click. The Steam release strikes on it (`0044be60`).
-    bool holds_strike = false;
+    bool is_strike_held = false;
     // Where it charges to, whatever else is asked for. Steam release only (`00406ba0`).
-    std::optional<formats::Vec3> charges_to{};
+    std::optional<formats::Vec3> charge_destination{};
     // A multiplier of the speeds on the ground and of a jump.
     float pace = 1;
     Agility agility{};
@@ -56,7 +56,7 @@ struct Steering {
 struct Ladder {
     formats::Vec3 bottom;
     formats::Vec3 top;
-    formats::Vec3 beside_the_top;
+    formats::Vec3 top_exit;
     float heading = 0;
 };
 
@@ -79,16 +79,16 @@ public:
         RollsLeft,
         RollsRight,
         Climbs,
-        ClimbsALadder,
+        ClimbsLadder,
         Falls,
         Swims,
     };
 
-    // It moves as in the Collector's Edition until `move_as_in`.
+    // It moves as in the Collector's Edition until `set_steam_movement`.
     PlayerMovement(const formats::Vec3& feet, float heading, const Body& body);
 
     // Sets the numbers of a release, and the pitch that a player arrives with in it.
-    void move_as_in(bool steam_version);
+    void set_steam_movement(bool steam_version);
     bool is_steam_version() const;
     void update(float seconds, const Steering& steering, const Paths& paths);
     // Sets the position, when a door or an event moves it. A fall counts from there.
@@ -97,10 +97,10 @@ public:
     // Nobody turns during a jump, on a ledge or on a ladder.
     bool can_turn() const { return !jump_ && !climb_ && !ladder_; }
     // Nothing pushes or staggers a player that rolls or climbs.
-    bool stands_firm() const { return rolls() || climb_; }
+    bool is_immovable() const { return rolls() || climb_; }
     // Knocks it back, but not off a ladder. `velocity` is the initial velocity.
     void push(const formats::Vec3& velocity) {
-        if (!stands_firm() && !ladder_) {
+        if (!is_immovable() && !ladder_) {
             push_.add(velocity);
         }
     }
@@ -111,7 +111,7 @@ public:
     // Gets onto the ladder and climbs to its other end. A player that is on it already turns back. Requires
     // `can_climb`.
     void climb(const Ladder& ladder);
-    bool is_on_a_ladder() const { return ladder_.has_value(); }
+    bool is_on_ladder() const { return ladder_.has_value(); }
 
     const formats::Vec3& feet() const { return feet_; }
     const Body& body() const { return body_; }
@@ -127,8 +127,8 @@ public:
     float pitch() const { return pitch_; }
     Motion motion() const { return motion_; }
     // Whether the steering has it go at 45 degrees off straight ahead, which it does in the Steam release and with
-    // `Steering::runs_diagonally`.
-    bool goes_diagonally(const Steering& steering) const;
+    // `Steering::is_running_diagonally`.
+    bool is_moving_diagonally(const Steering& steering) const;
     // While it climbs a ledge: where it will stand on it, and the seconds since its hands took hold.
     struct Climb {
         formats::Vec3 stands;
@@ -140,11 +140,11 @@ public:
     bool swims() const { return swims_; }
     // Its feet are in water that is too shallow to swim in.
     bool wades() const { return in_water_ && !swims_; }
-    bool in_the_air() const { return !swims_ && !grounded_; }
+    bool is_airborne() const { return !swims_ && !grounded_; }
     // How far it fell before it landed in the last update. Empty when it did not land.
-    std::optional<float> landed_after() const { return landed_after_; }
+    std::optional<float> landed_fall() const { return landed_fall_; }
     // Whether a fall ended in water or lava in the last update.
-    bool fell_into_a_liquid() const { return fell_into_a_liquid_; }
+    bool landed_in_liquid() const { return landed_in_liquid_; }
 
 private:
     struct Numbers;
@@ -156,8 +156,8 @@ private:
     float forward_speed(const Agility& agility) const;
     // How far the body turns to the side that the steering asks for.
     float body_turn_towards(const Steering& steering) const;
-    void turn_the_body(float seconds, const Steering& steering);
-    void tilt_the_body(float seconds, const Steering& steering);
+    void turn_body(float seconds, const Steering& steering);
+    void tilt_body(float seconds, const Steering& steering);
     void walk(float seconds, const Paths& paths);
     void fly(float seconds, const Paths& paths);
     void swim(float seconds, float depth, const Paths& paths);
@@ -171,18 +171,18 @@ private:
         return feet_.y + body_.height / 2.0F >= (ladder.bottom.y + ladder.top.y) / 2.0F;
     }
     // Starts to climb the ledge ahead, if there is one that its hands reach. `step` is how far it goes in this step.
-    void reach_for_a_ledge(float step, const Paths& paths);
+    void try_ledge_grab(float step, const Paths& paths);
     void climb_on(float seconds, const Paths& paths);
-    void climb_the_ladder(float seconds, const Steering& steering, const Paths& paths);
+    void climb_ladder(float seconds, const Steering& steering, const Paths& paths);
     // Stands on the floor there, or falls.
-    void leave_the_ladder(const Paths& paths);
-    void leave_the_ground();
+    void leave_ladder(const Paths& paths);
+    void leave_ground();
     void land(const Floor& floor);
     // Moves along the ground and stays out of obstacles.
     formats::Vec3 across(const formats::Vec3& by, float max_step_height, const Paths& paths) const;
     formats::Vec3 velocity() const;
     // It goes no more than 34 degrees off straight ahead.
-    bool goes_ahead() const { return forward_speed_ > 1.5F * std::abs(sideways_speed_); }
+    bool is_moving_ahead() const { return forward_speed_ > 1.5F * std::abs(sideways_speed_); }
     // Nobody runs in water (1.5C `00490760`, Steam `004af370`).
     bool can_run(const Steering& steering) const { return steering.runs && !in_water_; }
     Motion motion_now(const Steering& steering) const;
@@ -218,7 +218,7 @@ private:
         float body_turn = 0;
     };
     std::optional<Jump> jump_;
-    // The current roll and the seconds left of it. It stays until `left` is `-seconds_after_a_roll`.
+    // The current roll and the seconds left of it. It stays until `left` is `-seconds_after_roll`.
     struct Rolling {
         Motion motion = Motion::RollsForward;
         float forward = 0;
@@ -234,13 +234,13 @@ private:
     };
     std::optional<Climbing> climb_;
     struct LadderClimb {
-        enum class Stage : std::uint8_t { GoesToIt, OnIt, LeavesItsTop };
+        enum class Stage : std::uint8_t { Approaching, OnLadder, LeavingTop };
         Ladder ladder;
         bool up = true;
-        Stage stage = Stage::GoesToIt;
+        Stage stage = Stage::Approaching;
     };
     std::optional<LadderClimb> ladder_;
-    float in_the_air_for_ = 0;
+    float airborne_seconds_ = 0;
     float highest_ = 0;
     // How far below its feet it is drawn.
     float behind_ = 0;
@@ -249,10 +249,10 @@ private:
     // It swims with its whole body under the surface.
     bool submerged_ = false;
     // The upward speed from a jump in water.
-    float buoyed_up_ = 0;
+    float buoyancy_speed_ = 0;
     Motion motion_ = Motion::Stands;
-    std::optional<float> landed_after_;
-    bool fell_into_a_liquid_ = false;
+    std::optional<float> landed_fall_;
+    bool landed_in_liquid_ = false;
     formats::Vec3 last_footing_;
 };
 

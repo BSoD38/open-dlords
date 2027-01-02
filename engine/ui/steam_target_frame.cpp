@@ -25,17 +25,17 @@ std::size_t level_font_of(const SteamTargetFrame::Creature& creature) {
     if (creature.is_npc && !creature.is_hostile) {
         return 0;
     }
-    if (creature.level < creature.level_of_the_player - 1) {
+    if (creature.level < creature.player_level - 1) {
         return 1;
     }
-    return creature.level <= creature.level_of_the_player + 2 ? 2 : 3;
+    return creature.level <= creature.player_level + 2 ? 2 : 3;
 }
 
 } // namespace
 
 void SteamTargetFrame::add(std::vector<Sprite>& sprites, const Creature& creature, float screen_width,
                            float screen_height) const {
-    const SteamCanvas canvas(sprites, steam_frame::layout_at_the_left(screen_width, screen_height));
+    const SteamCanvas canvas(sprites, steam_frame::left_aligned_layout(screen_width, screen_height));
     if (creature.has_portrait) {
         canvas.put(portrait.number, {0.0F, 0.0F, portrait.width, portrait.height}, 500.0F, 46.0F);
     }

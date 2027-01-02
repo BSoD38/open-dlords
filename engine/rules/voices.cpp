@@ -53,7 +53,7 @@ void CreatureVoices::start_cooldown(std::size_t monster, std::int16_t sound_set,
     cooldowns_[monster].at(group) = seconds * std::uniform_real_distribution(1.0F, 2.0F)(random);
 }
 
-std::optional<CreatureVoices::Group> CreatureVoices::of_a_cast(std::optional<std::size_t> action, bool silenced) {
+std::optional<CreatureVoices::Group> CreatureVoices::cast_group(std::optional<std::size_t> action, bool silenced) {
     switch (action.value_or(0)) {
     case 0x44:
     case 0x5E: return Breathes;
@@ -85,7 +85,7 @@ std::int32_t cough(const data::Character& character, std::minstd_rand& random) {
     return breathes_heavily ? 662 + 3 * sex_of(character) : 667 + sex_of(character);
 }
 
-float seconds_to_the_next_cough(std::minstd_rand& random) {
+float next_cough_delay(std::minstd_rand& random) {
     return std::uniform_real_distribution(1.0F, 3.0F)(random);
 }
 

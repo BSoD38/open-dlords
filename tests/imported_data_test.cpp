@@ -236,9 +236,9 @@ TEST_CASE("ActionTable file") {
         endless[26] = std::byte{1};
         CHECK_THROWS_WITH_AS(ActionTable::parse(endless), "actions: too many actions", FormatError);
         // The animation number of the first action, which follows its play count and its `PlaybackMode`.
-        auto past_the_last = file;
-        past_the_last[24 + 4 + 2] = std::byte{0};
-        CHECK_THROWS_WITH_AS(ActionTable::parse(past_the_last), "actions: an animation's number that is too large",
+        auto past_last = file;
+        past_last[24 + 4 + 2] = std::byte{0};
+        CHECK_THROWS_WITH_AS(ActionTable::parse(past_last), "actions: an animation's number that is too large",
                              FormatError);
     }
     SUBCASE("refuses an action that makes no sense") {
@@ -257,15 +257,15 @@ TEST_CASE("ActionTable file") {
         auto unknown_mode = table;
         unknown_mode.actions[0].plays[0].mode = static_cast<PlaybackMode>(4);
         refused(unknown_mode);
-        auto of_no_body_type = table;
-        of_no_body_type.actions[2].exceptions[0].body_types.clear();
-        refused(of_no_body_type);
+        auto unknown_body_type = table;
+        unknown_body_type.actions[2].exceptions[0].body_types.clear();
+        refused(unknown_body_type);
         auto without_plays = table;
         without_plays.actions[2].exceptions[0].plays.clear();
         refused(without_plays);
-        auto of_no_action = table;
-        of_no_action.actions[2].plays.clear();
-        refused(of_no_action);
+        auto unknown_action = table;
+        unknown_action.actions[2].plays.clear();
+        refused(unknown_action);
         auto too_many = table;
         too_many.actions.resize(ActionTable::max_actions + 1);
         CHECK_THROWS_WITH_AS(too_many.serialize(), "actions: too many actions", FormatError);
@@ -334,32 +334,32 @@ TEST_CASE("FontTable file") {
         auto twice = table;
         twice.atlas_fonts[1].number = 5;
         CHECK_THROWS_WITH_AS(twice.serialize(), out_of_order, FormatError);
-        auto past_the_last = table;
-        past_the_last.atlas_fonts[1].number = FontTable::max_atlas_fonts;
-        CHECK_THROWS_WITH_AS(past_the_last.serialize(), out_of_order, FormatError);
+        auto past_last = table;
+        past_last.atlas_fonts[1].number = FontTable::max_atlas_fonts;
+        CHECK_THROWS_WITH_AS(past_last.serialize(), out_of_order, FormatError);
         const char* senseless = "fonts: a file name that makes no sense";
         for (const char* name : {"", "../Fonts/A.FNT", "Fonts//A.FNT", "Fonts\\A.FNT", "/Fonts/A.FNT", "Fonts/"}) {
             CAPTURE(name);
-            auto of_an_atlas = table;
-            of_an_atlas.atlas_fonts[0].file = name;
-            CHECK_THROWS_WITH_AS(of_an_atlas.serialize(), senseless, FormatError);
+            auto atlas_table = table;
+            atlas_table.atlas_fonts[0].file = name;
+            CHECK_THROWS_WITH_AS(atlas_table.serialize(), senseless, FormatError);
         }
-        auto of_a_bitmap = table;
-        of_a_bitmap.bitmap_fonts[0].file = "";
-        CHECK_THROWS_WITH_AS(of_a_bitmap.serialize(), senseless, FormatError);
-        of_a_bitmap = table;
-        of_a_bitmap.bitmap_fonts[1].file = "Fonts/SMALL.FNT";
-        CHECK_THROWS_WITH_AS(of_a_bitmap.serialize(), senseless, FormatError);
-        of_a_bitmap = table;
-        of_a_bitmap.bitmap_fonts[0].palette = "../tall.p16";
-        CHECK_THROWS_WITH_AS(of_a_bitmap.serialize(), senseless, FormatError);
+        auto bitmap_table = table;
+        bitmap_table.bitmap_fonts[0].file = "";
+        CHECK_THROWS_WITH_AS(bitmap_table.serialize(), senseless, FormatError);
+        bitmap_table = table;
+        bitmap_table.bitmap_fonts[1].file = "Fonts/SMALL.FNT";
+        CHECK_THROWS_WITH_AS(bitmap_table.serialize(), senseless, FormatError);
+        bitmap_table = table;
+        bitmap_table.bitmap_fonts[0].palette = "../tall.p16";
+        CHECK_THROWS_WITH_AS(bitmap_table.serialize(), senseless, FormatError);
         const char* not_by_slot = "fonts: the bitmap fonts are not in the order of their slots";
         auto same_slot = table;
         same_slot.bitmap_fonts[1].slot = 0;
         CHECK_THROWS_WITH_AS(same_slot.serialize(), not_by_slot, FormatError);
-        auto past_the_slots = table;
-        past_the_slots.bitmap_fonts[1].slot = FontTable::max_bitmap_fonts;
-        CHECK_THROWS_WITH_AS(past_the_slots.serialize(), not_by_slot, FormatError);
+        auto past_slots = table;
+        past_slots.bitmap_fonts[1].slot = FontTable::max_bitmap_fonts;
+        CHECK_THROWS_WITH_AS(past_slots.serialize(), not_by_slot, FormatError);
     }
     SUBCASE("holds all the colours that the program makes for a bitmap font, or none") {
         auto short_of_one = table;
@@ -575,9 +575,9 @@ TEST_CASE("PropLightTable file") {
                     {{3, "", 0, 1, {}, 0, 0, 12}, true, {0x10, 0x20, 0x30}, 320, true},
                     {{7, "Wick", 1, 0, {0, -24, 0}, 0, 0, 0}, true, {0xF0, 0xA0, 0x20}, 640}};
     table.usual = {1.25F, 0.5F, 0.75F};
-    table.lit_by_their_models = {4, 6, 300};
+    table.model_lit_kinds = {4, 6, 300};
     table.without_specular = {2, 7};
-    table.outdoors_lit_by_their_models = {5, 6};
+    table.outdoor_model_lit_kinds = {5, 6};
     table.outdoors_without_highlight = {3, 4, 9, 300};
     table.emitter_anchors = {{3, "", 0, 1, {}, 0, 0, 12}, {7, "Wick", 1, 0, {0, -24, 0}}};
     table.emitter_setups = {{7, 1.0F, {{20}}}, {9, 2.5F, {{21, 22}}}};
@@ -595,15 +595,15 @@ TEST_CASE("PropLightTable file") {
         CHECK(loaded.source == table.source);
         CHECK(loaded.lights == table.lights);
         CHECK(loaded.usual == table.usual);
-        CHECK(loaded.lit_by_their_models == table.lit_by_their_models);
+        CHECK(loaded.model_lit_kinds == table.model_lit_kinds);
         CHECK(loaded.without_specular == table.without_specular);
-        CHECK(loaded.outdoors_lit_by_their_models == table.outdoors_lit_by_their_models);
+        CHECK(loaded.outdoor_model_lit_kinds == table.outdoor_model_lit_kinds);
         CHECK(loaded.outdoors_without_highlight == table.outdoors_without_highlight);
         const auto empty = PropLightTable::parse(PropLightTable{}.serialize());
         CHECK(empty.lights.empty());
-        CHECK(empty.lit_by_their_models.empty());
+        CHECK(empty.model_lit_kinds.empty());
         CHECK(empty.without_specular.empty());
-        CHECK(empty.outdoors_lit_by_their_models.empty());
+        CHECK(empty.outdoor_model_lit_kinds.empty());
         CHECK(empty.outdoors_without_highlight.empty());
     }
     SUBCASE("gives a prop the usual light factors, its model's, or the usual ones without the specular highlight") {
@@ -688,16 +688,16 @@ TEST_CASE("PropLightTable file") {
         refused(with([](PropLight& light) { light.bone = "Wi ck"; }));
         refused(with([](PropLight& light) { light.bone = std::string(32, 'W'); }));
         refused(with([](PropLight& light) { light.bone.clear(); }));
-        refused(with([](PropLight& light) { light.of_prop = std::numeric_limits<float>::quiet_NaN(); }));
+        refused(with([](PropLight& light) { light.prop_share = std::numeric_limits<float>::quiet_NaN(); }));
         refused(with([](PropLight& light) { light.offset.z = std::numeric_limits<float>::infinity(); }));
         refused(with([](PropLight& light) { light.aside = -std::numeric_limits<float>::infinity(); }));
         refused(with([](PropLight& light) { light.range = -1.0F; }));
         CHECK(PropLightTable::valid_light(with([](PropLight& light) { light.bone = std::string(31, 'W'); })));
         CHECK(PropLightTable::valid_light(with([](PropLight& light) { light.range = 0.0F; })));
 
-        auto neither_with_nor_without = file;
-        neither_with_nor_without[28 + 35] = std::byte{2};
-        CHECK_THROWS_WITH_AS(PropLightTable::parse(neither_with_nor_without), senseless, FormatError);
+        auto invalid_flag = file;
+        invalid_flag[28 + 35] = std::byte{2};
+        CHECK_THROWS_WITH_AS(PropLightTable::parse(invalid_flag), senseless, FormatError);
         auto neither_on_walls_nor_on_things = file;
         neither_on_walls_nor_on_things[28 + 43] = std::byte{2};
         CHECK_THROWS_WITH_AS(PropLightTable::parse(neither_on_walls_nor_on_things), senseless, FormatError);
@@ -731,13 +731,13 @@ TEST_CASE("PropLightTable file") {
 
         const char* out_of_order = "prop lights: the kinds are not in ascending order";
         auto falling = table;
-        falling.lit_by_their_models = {6, 4};
+        falling.model_lit_kinds = {6, 4};
         CHECK_THROWS_WITH_AS(falling.serialize(), out_of_order, FormatError);
         auto twice = table;
         twice.without_specular = {2, 2};
         CHECK_THROWS_WITH_AS(twice.serialize(), out_of_order, FormatError);
         auto falling_outdoors = table;
-        falling_outdoors.outdoors_lit_by_their_models = {6, 5};
+        falling_outdoors.outdoor_model_lit_kinds = {6, 5};
         CHECK_THROWS_WITH_AS(falling_outdoors.serialize(), out_of_order, FormatError);
         auto twice_outdoors = table;
         twice_outdoors.outdoors_without_highlight = {3, 3};
@@ -756,9 +756,9 @@ TEST_CASE("PropLightTable file") {
         // A kind may be lit one way where there is no terrain and another where there is.
         auto one_way_each = table;
         one_way_each.outdoors_without_highlight = {4, 6};
-        one_way_each.outdoors_lit_by_their_models = {2, 7};
+        one_way_each.outdoor_model_lit_kinds = {2, 7};
         const auto kept = PropLightTable::parse(one_way_each.serialize());
-        CHECK(kept.outdoors_lit_by_their_models == std::vector<std::uint16_t>{2, 7});
+        CHECK(kept.outdoor_model_lit_kinds == std::vector<std::uint16_t>{2, 7});
         CHECK(kept.outdoors_without_highlight == std::vector<std::uint16_t>{4, 6});
         auto also_listed = file;
         also_listed[lights_end + 12 + 10 + 4] = std::byte{4};
@@ -769,8 +769,8 @@ TEST_CASE("PropLightTable file") {
         CHECK_THROWS_WITH_AS(PropLightTable::parse(endless), "prop lights: too many kinds", FormatError);
         auto too_many = table;
         too_many.without_specular.clear();
-        too_many.lit_by_their_models.resize(PropLightTable::max_kinds + 1);
-        std::iota(too_many.lit_by_their_models.begin(), too_many.lit_by_their_models.end(), std::uint16_t{0});
+        too_many.model_lit_kinds.resize(PropLightTable::max_kinds + 1);
+        std::iota(too_many.model_lit_kinds.begin(), too_many.model_lit_kinds.end(), std::uint16_t{0});
         CHECK_THROWS_WITH_AS(too_many.serialize(), "prop lights: too many kinds", FormatError);
     }
 }
@@ -946,11 +946,11 @@ TEST_CASE("AttachmentTable file") {
     table.shoulder_pairs = {{0, 20, 21, 22}, {0, 20, 77, 78}};
     AttachmentTable::PickedHair picked{0, {}};
     const odl::data::Look curly_red{1, 6, 3};
-    picked.of_a_look[curly_red.number()] = {900, 901, 0, 900, 0, 900};
+    picked.hair_by_look[curly_red.number()] = {900, 901, 0, 900, 0, 900};
     table.picked_hair = {picked};
     AttachmentTable::PlayerItemModel helm{50, {}};
-    helm.shown_as[0] = {51, 52};
-    helm.shown_as[AttachmentTable::peoples - 1] = {53, 54};
+    helm.shown_model[0] = {51, 52};
+    helm.shown_model[AttachmentTable::peoples - 1] = {53, 54};
     table.player_helms = {helm, {60, {}}};
     table.player_right_shoulders = {{20, {{{21, 23}}}}};
     table.player_left_shoulders = {{20, {{{22, 24}}}}};
@@ -974,12 +974,12 @@ TEST_CASE("AttachmentTable file") {
         CHECK(loaded.player_left_shoulders == table.player_left_shoulders);
     }
     SUBCASE("has for a player character the model of its people and its sex, and the item's own without one") {
-        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 50, 0, false) == 51);
-        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 50, 0, true) == 52);
-        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 50, AttachmentTable::peoples - 1, true) == 54);
-        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 50, AttachmentTable::peoples, true) == 50);
-        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 70, 0, false) == 70);
-        CHECK(AttachmentTable::shown_on_a_player(table.player_left_shoulders, 20, 0, true) == 24);
+        CHECK(AttachmentTable::player_item_model(table.player_helms, 50, 0, false) == 51);
+        CHECK(AttachmentTable::player_item_model(table.player_helms, 50, 0, true) == 52);
+        CHECK(AttachmentTable::player_item_model(table.player_helms, 50, AttachmentTable::peoples - 1, true) == 54);
+        CHECK(AttachmentTable::player_item_model(table.player_helms, 50, AttachmentTable::peoples, true) == 50);
+        CHECK(AttachmentTable::player_item_model(table.player_helms, 70, 0, false) == 70);
+        CHECK(AttachmentTable::player_item_model(table.player_left_shoulders, 20, 0, true) == 24);
     }
     SUBCASE("has for a body type past its list what the code has for any other") {
         CHECK(table.rules(1) == table.body_types[1]);
@@ -1001,10 +1001,10 @@ TEST_CASE("AttachmentTable file") {
         }
     }
     SUBCASE("gives the model shown in place of an item's, the first that fits, or the item's own") {
-        CHECK(table.shown_as(1, 40) == 41);
-        CHECK(table.shown_as(3, -1) == 43);
-        CHECK(table.shown_as(3, 40) == 40);
-        CHECK(table.shown_as(2, 40) == 40);
+        CHECK(table.shown_model(1, 40) == 41);
+        CHECK(table.shown_model(3, -1) == 43);
+        CHECK(table.shown_model(3, 40) == 40);
+        CHECK(table.shown_model(2, 40) == 40);
         REQUIRE(table.shoulder_pair(0, 20) != nullptr);
         CHECK(*table.shoulder_pair(0, 20) == AttachmentTable::ShoulderPair{0, 20, 21, 22});
         CHECK(table.shoulder_pair(1, 20) == nullptr);
@@ -1037,9 +1037,9 @@ TEST_CASE("AttachmentTable file") {
         CHECK_THROWS_WITH_AS(AttachmentTable::parse(neither),
                              "attachment table: a body type that is neither mirrored nor not", FormatError);
         for (const std::size_t field : {1U, 2U, 3U}) {
-            auto past_the_sockets = file;
-            past_the_sockets[other_body_types + field] = std::byte{4};
-            CHECK_THROWS_WITH_AS(AttachmentTable::parse(past_the_sockets),
+            auto past_sockets = file;
+            past_sockets[other_body_types + field] = std::byte{4};
+            CHECK_THROWS_WITH_AS(AttachmentTable::parse(past_sockets),
                                  "attachment table: a body type with a socket that the table does not have",
                                  FormatError);
         }
@@ -1130,9 +1130,9 @@ TEST_CASE("BodyTextureTable file") {
     BodyTextureTable::PlayerBody man;
     man.body_type = 2;
     for (std::size_t skin = 0; skin < man.armour.size(); ++skin) {
-        const auto of_the_skin = armour_set("m" + std::to_string(skin), "armour/man/");
-        man.armour[skin][0] = of_the_skin[0];
-        std::copy(of_the_skin.begin(), of_the_skin.end(), man.armour[skin].begin() + 1);
+        const auto skin_set = armour_set("m" + std::to_string(skin), "armour/man/");
+        man.armour[skin][0] = skin_set[0];
+        std::copy(skin_set.begin(), skin_set.end(), man.armour[skin].begin() + 1);
     }
     man.head[1][3] = {{"mFace", "armour/man/", "mDarkFace"}, {"mHead", "armour/man/", "mDarkHeadRed"}};
     table.player_bodies = {man};
@@ -1889,24 +1889,24 @@ TEST_CASE("EncounterTable file") {
         auto twice = table;
         twice.cell_order[0] = twice.cell_order[1];
         refused(twice, "encounters: the cells are not taken once each");
-        auto past_the_cells = file;
-        past_the_cells[24] = std::byte{25};
-        CHECK_THROWS_WITH_AS(EncounterTable::parse(past_the_cells), "encounters: the cells are not taken once each",
+        auto past_cells = file;
+        past_cells[24] = std::byte{25};
+        CHECK_THROWS_WITH_AS(EncounterTable::parse(past_cells), "encounters: the cells are not taken once each",
                              FormatError);
 
-        constexpr auto senseless_box = "encounters: a box that makes no sense";
+        constexpr auto invalid_box = "encounters: a box that makes no sense";
         auto inside_out = table;
         inside_out.quiet_boxes[1].min.z = 0.0F;
-        refused(inside_out, senseless_box);
+        refused(inside_out, invalid_box);
         auto endless_box = table;
         endless_box.empty_boxes[0].max.x = std::numeric_limits<float>::infinity();
-        refused(endless_box, senseless_box);
+        refused(endless_box, invalid_box);
         auto unknown_segment = table;
         unknown_segment.empty_boxes[0].segment = 64;
-        refused(unknown_segment, senseless_box);
+        refused(unknown_segment, invalid_box);
         auto unknown_level = table;
         unknown_level.quiet_boxes[1].level = 16;
-        refused(unknown_level, senseless_box);
+        refused(unknown_level, invalid_box);
 
         constexpr auto missing_table = "encounters: a place with a table that is not there";
         auto missing_block = table;

@@ -225,10 +225,10 @@ TEST_CASE("a billboard is blended over what is drawn already: by its alpha, adde
     SUBCASE("billboards are drawn in the order given, whichever is nearer, since none writes its depth") {
         scene.renderer.set_texture(3, std::vector{plain(4, 0, 255, 0)});
         scene.renderer.set_texture(4, std::vector{plain(4, 255, 0, 0)});
-        const auto near_one = billboard({0.0F, 0.0F, 500.0F}, 100.0F, 100.0F, 3);
+        const auto near_billboard = billboard({0.0F, 0.0F, 500.0F}, 100.0F, 100.0F, 3);
         const auto far_one = billboard(middle, 200.0F, 200.0F, 4);
-        check_colour(scene.draw({near_one, far_one}), 0.0F, 0.0F, red);
-        check_colour(scene.draw({far_one, near_one}), 0.0F, 0.0F, green);
+        check_colour(scene.draw({near_billboard, far_one}), 0.0F, 0.0F, red);
+        check_colour(scene.draw({far_one, near_billboard}), 0.0F, 0.0F, green);
     }
 }
 
@@ -242,7 +242,7 @@ TEST_CASE("a billboard is drawn between 256 and 49,152 world units ahead, and a 
     scene.renderer.set_texture(1, std::vector{plain(4, 255, 255, 255)});
     const auto ahead = [](float depth, bool particle = false) {
         auto made = billboard({0.0F, 0.0F, depth}, depth * 0.5F, depth * 0.5F, 1);
-        made.fades_far_away = particle;
+        made.has_distance_fade = particle;
         return made;
     };
     check_colour(scene.draw({ahead(255.0F)}), 0.0F, 0.0F, background);
@@ -413,7 +413,7 @@ TEST_CASE("a billboard is hidden by what is nearer in the depth buffer") {
     }
     CoverScene scene(*graphics);
     scene.stand(quarters_of(8));
-    scene.look_at_it();
+    scene.look_at_model();
     render::BillboardRenderer billboards(*graphics, scene.target.render_pass());
     billboards.set_texture(1, std::vector{plain(4, 200, 100, 50)});
     // One billboard behind the sprite and wider than it, and one in front of its top right quarter.

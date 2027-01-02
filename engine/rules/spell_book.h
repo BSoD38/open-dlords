@@ -18,7 +18,7 @@ namespace odl::rules {
 // The number of the spell Sneak.
 inline constexpr std::uint16_t sneak = 145;
 // Steam: the spells that reach only a target near enough to touch (`004f9ed0`).
-constexpr bool is_a_touch(std::uint16_t spell) { return spell == 45 || spell == 115 || spell == 122; }
+constexpr bool is_touch_spell(std::uint16_t spell) { return spell == 45 || spell == 115 || spell == 122; }
 
 // Why a player cannot cast.
 enum class Refusal : std::uint8_t {
@@ -55,7 +55,7 @@ struct CasterState {
     // Within 5 seconds of a hit dealt or taken.
     bool in_combat = false;
     // The creature that the player aims at, or else the enemy ahead of it.
-    bool has_a_target = true;
+    bool has_any_target = true;
     // The target is near enough to touch.
     bool target_in_reach = true;
 };
@@ -96,10 +96,10 @@ public:
     int charges_of(const data::Character::Carried& carried) const;
     // How many casts what the player carries still pays for, of the spell in `carried`, as `Entry::casts`. For the
     // Steam version's nether spells that is the first stack of the reagent, and for rune spells the stones.
-    std::optional<int> casts_left(const data::Character& character, const data::Character::Carried& carried,
-                                  const data::Spell& spell) const;
+    std::optional<int> remaining_casts(const data::Character& character, const data::Character::Carried& carried,
+                                       const data::Spell& spell) const;
     // A shot of a magic weapon takes one (1.5C `0042bd10`, Steam `00437a40`). Returns false when none is left.
-    bool take_a_charge(data::Character& character, std::size_t place) const;
+    bool use_charge(data::Character& character, std::size_t place) const;
 
     struct Rest {
         bool in_camp = false;
@@ -126,9 +126,9 @@ public:
     // The same with an item of the pack, which is then gone from it.
     bool learn_from(data::Character& character, std::size_t place) const;
     // What a new character learns from its kit.
-    void learn_the_kit(data::Character& character) const;
+    void learn_kit_spells(data::Character& character) const;
     // What a player's first class teaches it when it gains a level (Steam `004fd460`). Returns the items of the spells.
-    std::vector<std::int32_t> learn_of_the_level(data::Character& character) const;
+    std::vector<std::int32_t> learn_level_spells(data::Character& character) const;
 
     // The number of the skill that the spell scales with.
     int skill_for(const data::Spell& spell) const;

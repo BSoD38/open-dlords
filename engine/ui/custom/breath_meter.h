@@ -38,7 +38,7 @@ public:
 
     // How many of `count` bubbles are intact with this share of the breath left, from 0 to 1. One bursts for each share
     // of 1 in `count`, at a moment of its own within that share, and the last with the last of the breath.
-    static std::size_t bubbles_left(float share, std::size_t count);
+    static std::size_t intact_bubbles(float share, std::size_t count);
 
     Texture plate;
     Texture bubble;

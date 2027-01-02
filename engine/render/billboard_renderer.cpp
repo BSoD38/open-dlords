@@ -60,7 +60,7 @@ struct InstanceData {
     float half_width;
     float half_height;
     float layer;
-    float along_its_axes;
+    float has_own_axes;
     glm::vec3 colour;
     glm::vec3 across;
     glm::vec3 up;
@@ -242,14 +242,14 @@ void BillboardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const 
                              to_clip[3][3]) / view.world_unit;
         const glm::vec3 across(billboard.across.x, billboard.across.y, billboard.across.z);
         const glm::vec3 up(billboard.up.x, billboard.up.y, billboard.up.z);
-        const bool along_its_axes = across != glm::vec3(0.0F) || up != glm::vec3(0.0F);
+        const bool has_own_axes = across != glm::vec3(0.0F) || up != glm::vec3(0.0F);
         // shortcut: a quad along its own axes is clipped only by the view frustum, not at the game's
         // two depths; give the pixel shader the view depth if a beam or a ring shows too near.
-        if (!along_its_axes && (depth < min_depth || depth > max_depth)) {
+        if (!has_own_axes && (depth < min_depth || depth > max_depth)) {
             continue;
         }
         float opacity = billboard.opacity;
-        if (billboard.fades_far_away && depth > max_depth * fading_from) {
+        if (billboard.has_distance_fade && depth > max_depth * fading_from) {
             opacity *= (max_depth - depth) / (max_depth * (1.0F - fading_from));
         }
         const VkDescriptorSet set = texture->second.set;
@@ -260,7 +260,7 @@ void BillboardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const 
         ++batches.back().count;
         instances.push_back({centre, opacity, billboard.half_width * view.world_unit,
                              billboard.half_height * view.world_unit, static_cast<float>(billboard.frame),
-                             along_its_axes ? 1.0F : 0.0F,
+                             has_own_axes ? 1.0F : 0.0F,
                              {billboard.colour[0], billboard.colour[1], billboard.colour[2]}, across, up});
     }
 
@@ -281,8 +281,8 @@ void BillboardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const 
     make_room(device_, instances_, bytes.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
     std::memcpy(instances_.data(), bytes.data(), bytes.size());
     const VkBuffer buffer = instances_.handle();
-    const VkDeviceSize from_the_start = 0;
-    vkCmdBindVertexBuffers(commands, 0, 1, &buffer, &from_the_start);
+    const VkDeviceSize zero_offset = 0;
+    vkCmdBindVertexBuffers(commands, 0, 1, &buffer, &zero_offset);
     VkPipeline bound = VK_NULL_HANDLE;
     for (const auto& batch : batches) {
         const VkPipeline pipeline = pipelines_[static_cast<std::size_t>(batch.blend)];

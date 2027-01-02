@@ -18,30 +18,30 @@ constexpr int damage = 12;
 constexpr int first_resistance = 15;
 constexpr int resistances = 6;
 // The kinds of the combat bonuses: parry, strike, critical hits, attack delay, influence and power.
-constexpr std::array<int, 6> of_gear{8, 9, 10, 11, 14, 13};
+constexpr std::array<int, 6> gear_bonuses{8, 9, 10, 11, 14, 13};
 
 // Can also lower `grade`. Returns 1 for the lowest result.
 int rolled_quality(int& grade, float difficulty, std::minstd_rand& random) {
-    const auto comes_up = [&](int percent) { return below(random, 100) >= 100 - percent; };
+    const auto roll_percent = [&](int percent) { return below(random, 100) >= 100 - percent; };
     // The chance of quality 4, and then of quality 5, in percent.
-    const int chance_of_the_best = 5 + static_cast<int>(3.0F * difficulty);
+    const int best_chance = 5 + static_cast<int>(3.0F * difficulty);
     if (grade < 3) {
-        if (!comes_up(5 * grade)) {
+        if (!roll_percent(5 * grade)) {
             return 1;
         }
-        return grade > 1 && comes_up(10) ? 3 : 2;
+        return grade > 1 && roll_percent(10) ? 3 : 2;
     }
     const int drawn = below(random, 100);
     if (drawn < 90) {
         grade = std::max(grade - 1 - below(random, 3), 2);
     }
     if (drawn < 95 - 2 * grade) {
-        return comes_up(10) ? 2 : 1;
+        return roll_percent(10) ? 2 : 1;
     }
-    if (!comes_up(chance_of_the_best)) {
+    if (!roll_percent(best_chance)) {
         return 3;
     }
-    return grade > 5 && comes_up(chance_of_the_best) ? 5 : 4;
+    return grade > 5 && roll_percent(best_chance) ? 5 : 4;
 }
 
 } // namespace
@@ -85,7 +85,7 @@ std::optional<ItemMake> rolled_make(const ItemRecord& item, int level, float dif
         add(1 + attribute, amount);
     }
     if (mix == AttributeAndGear || mix == GearAndTwoAttributes) {
-        add(of_gear[static_cast<std::size_t>(below(random, static_cast<int>(of_gear.size())))], amount);
+        add(gear_bonuses[static_cast<std::size_t>(below(random, static_cast<int>(gear_bonuses.size())))], amount);
     }
     if (mix == GearAndTwoAttributes || mix == TwoAttributesAndResistance) {
         add(1 + attribute, amount);
@@ -97,11 +97,11 @@ std::optional<ItemMake> rolled_make(const ItemRecord& item, int level, float dif
     return make;
 }
 
-int loot_level(int level_of_the_creature, std::minstd_rand& random) {
-    return std::max(level_of_the_creature / 5 + below(random, 3) - 1, 1);
+int loot_level(int creature_level, std::minstd_rand& random) {
+    return std::max(creature_level / 5 + below(random, 3) - 1, 1);
 }
 
-std::optional<ItemMake> make_in_a_kit(const ItemRecord& item) {
+std::optional<ItemMake> kit_item_make(const ItemRecord& item) {
     if (item.quality != ItemRecord::rolled_quality) {
         return std::nullopt;
     }

@@ -33,8 +33,8 @@ struct FlaggedEvents {
         return static_cast<std::int16_t>(tables.triggers.triggers.size());
     }
     // In every frame, for each player within `reach` world units of `centre` along each axis.
-    void while_near(const odl::formats::Vec3& centre, float reach, odl::formats::EventScripts::Opcode opcode,
-                    const std::vector<std::int32_t>& arguments) {
+    void advance_near(const odl::formats::Vec3& centre, float reach, odl::formats::EventScripts::Opcode opcode,
+                      const std::vector<std::int32_t>& arguments) {
         using odl::formats::SceneBounds;
         const odl::formats::Vec3 corner{reach, reach, reach};
         SceneBounds::Area area;

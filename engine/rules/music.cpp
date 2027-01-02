@@ -24,7 +24,7 @@ constexpr std::array<std::size_t, 4> fights{9, 8, 7, 10};
 
 constexpr float pause_seconds = 2;
 constexpr float fight_seconds = 60;
-constexpr float max_seconds_after_a_fight = 3;
+constexpr float max_seconds_after_fight = 3;
 
 } // namespace
 
@@ -39,19 +39,19 @@ std::vector<Music::Order> Music::advance(float seconds, const Moment& now, std::
     }
     segment_ = now.segment;
     loads_ = now.loads;
-    const bool was_in_the_menu = std::exchange(in_the_menu_, now.in_the_menu);
-    if (was_in_the_menu && !in_the_menu_) {
+    const bool was_in_menu = std::exchange(is_in_menu_, now.is_in_menu);
+    if (was_in_menu && !is_in_menu_) {
         pause_.reset();
         if (playing_) {
             order(Order::What::FadeOut);
-            fades_out_ = true;
+            is_fading_out_ = true;
         }
-    } else if (in_the_menu_ ? !was_in_the_menu : arrives) {
+    } else if (is_in_menu_ ? !was_in_menu : arrives) {
         fall_silent();
     }
-    go_on(seconds, random);
-    if (steam_version_ && !in_the_menu_) {
-        go_by_the_fight(seconds, now, random);
+    advance_music(seconds, random);
+    if (steam_version_ && !is_in_menu_) {
+        update_combat_music(seconds, now, random);
     }
     return std::exchange(orders_, {});
 }
@@ -69,20 +69,20 @@ void Music::fall_silent() {
         order(Order::What::Silence);
     }
     playing_ = false;
-    fades_out_ = false;
+    is_fading_out_ = false;
     pause_.reset();
     interlude_.reset();
     interrupts_ = false;
 }
 
 // Steam `0052e400`, 1.5C `0050b5f0`.
-void Music::go_on(float seconds, std::minstd_rand& random) {
+void Music::advance_music(float seconds, std::minstd_rand& random) {
     if (playing_) {
         return;
     }
-    const bool faded_out = std::exchange(fades_out_, false);
+    const bool faded_out = std::exchange(is_fading_out_, false);
     if (!steam_version_) {
-        if (in_the_menu_) {
+        if (is_in_menu_) {
             play(theme);
         } else if (faded_out) {
             order(Order::What::Silence);
@@ -92,7 +92,7 @@ void Music::go_on(float seconds, std::minstd_rand& random) {
     } else if (interlude_) {
         play(*interlude_);
     } else if (!pause_ || (*pause_ -= seconds) <= 0) {
-        play(in_the_menu_ ? theme : next_track(random));
+        play(is_in_menu_ ? theme : next_track(random));
     }
 }
 
@@ -122,8 +122,8 @@ std::size_t Music::next_track(std::minstd_rand& random) {
 }
 
 // Steam `0044ab40`, `00435ac0`, `00427eb0` and `0044b450`.
-void Music::go_by_the_fight(float seconds, const Moment& now, std::minstd_rand& random) {
-    if (in_a_fight() && (fight_left_ -= seconds) <= 0) {
+void Music::update_combat_music(float seconds, const Moment& now, std::minstd_rand& random) {
+    if (is_in_fight() && (fight_left_ -= seconds) <= 0) {
         fight_left_ = 0;
         if (std::exchange(victory_follows_, false)) {
             start_interlude(victory);
@@ -133,14 +133,14 @@ void Music::go_by_the_fight(float seconds, const Moment& now, std::minstd_rand& 
     }
     if (now.attacked) {
         const auto roll = static_cast<std::size_t>(below(random, 10));
-        if (!in_a_fight() && roll < fights.size()) {
+        if (!is_in_fight() && roll < fights.size()) {
             start_interlude(fights[roll]);
         }
         fight_left_ = fight_seconds;
         victory_follows_ = false;
     }
     if (now.kill && interlude_) {
-        if (in_a_fight()) {
+        if (is_in_fight()) {
             victory_follows_ = true;
         } else {
             start_interlude(victory);
@@ -150,7 +150,7 @@ void Music::go_by_the_fight(float seconds, const Moment& now, std::minstd_rand& 
         start_interlude(death);
     }
     if (now.kill || !(now.attacked || now.foe_in_sight)) {
-        fight_left_ = std::min(fight_left_, max_seconds_after_a_fight);
+        fight_left_ = std::min(fight_left_, max_seconds_after_fight);
     }
 }
 
@@ -162,7 +162,7 @@ void Music::start_interlude(std::size_t track) {
     order(!interlude_ && playing_ ? Order::What::Interrupt : Order::What::Play, tracks[track]);
     interlude_ = track;
     playing_ = true;
-    fades_out_ = false;
+    is_fading_out_ = false;
     pause_ = pause_seconds;
 }
 

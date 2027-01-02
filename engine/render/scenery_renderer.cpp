@@ -93,7 +93,7 @@ SceneryRenderer::Props SceneryRenderer::make_props(std::uint32_t block, const st
         rotation_scale[3] = glm::vec4(0.0F, 0.0F, 0.0F, 1.0F);
         const auto centre = in_doubles(prop.centre);
         const auto position = in_doubles(prop.position);
-        auto own_light = in_the_shared_sun;
+        auto own_light = shared_sun;
         if (prop.factors) {
             own_light = static_cast<std::uint32_t>(made.own_light.size());
             made.own_light.push_back({*prop.factors});
@@ -117,8 +117,8 @@ SceneryRenderer::Props SceneryRenderer::make_props(std::uint32_t block, const st
 
 void SceneryRenderer::extend_bounds(Props& props, const glm::dvec3& position, const glm::mat4& rotation_scale,
                                     const ModelRenderer::BoundingSphere& drawn, double margin) {
-    const auto from_its_place = ModelRenderer::axis_conversion() * rotation_scale * glm::vec4(drawn.centre, 1.0F);
-    const auto centre = position + glm::dvec3(glm::vec3(from_its_place));
+    const auto placed_offset = ModelRenderer::axis_conversion() * rotation_scale * glm::vec4(drawn.centre, 1.0F);
+    const auto centre = position + glm::dvec3(glm::vec3(placed_offset));
     const double extent = double{drawn.radius} * glm::length(glm::vec3(rotation_scale[0])) + margin;
     props.low = glm::min(props.low, centre - extent);
     props.high = glm::max(props.high, centre + extent);
@@ -349,7 +349,7 @@ void SceneryRenderer::advance(float seconds) {
 
 void SceneryRenderer::find_lights_in_reach(const Props& props) {
     // A ground light lights an object through the grid points around the object's centre, hence the extra reach.
-    constexpr double round_a_centre = 3.0 * double{formats::Terrain::cell_size};
+    constexpr double centre_radius = 3.0 * double{formats::Terrain::cell_size};
     lights_in_reach_.clear();
     ground_lights_in_reach_.clear();
     const auto away = [&](const formats::Vec3& position, bool level) {
@@ -366,22 +366,22 @@ void SceneryRenderer::find_lights_in_reach(const Props& props) {
         }
     }
     for (const auto& light : ground_lights) {
-        if (!rules.light_sources_tint && away(light.position, true) < double{light.radius} + round_a_centre) {
+        if (!rules.light_sources_tint && away(light.position, true) < double{light.radius} + centre_radius) {
             ground_lights_in_reach_.push_back(light);
         }
     }
 }
 
-std::optional<SceneryRenderer::Beside> SceneryRenderer::lights_beside_the_sun(const Prop& prop,
-                                                                              const data::LightFactors& of_the_prop,
-                                                                              const glm::dvec3& camera_position) const {
+std::optional<SceneryRenderer::Beside> SceneryRenderer::extra_lights(const Prop& prop,
+                                                                     const data::LightFactors& prop_factors,
+                                                                     const glm::dvec3& camera_position) const {
     if (lights_in_reach_.empty()) {
         return std::nullopt;
     }
-    const auto found = terrain::lights_beside_the_sun(
+    const auto found = terrain::extra_lights(
         lights_in_reach_,
         {static_cast<float>(prop.centre.x), static_cast<float>(prop.centre.y), static_cast<float>(prop.centre.z)},
-        prop.radius, of_the_prop, prop.is_player);
+        prop.radius, prop_factors, prop.is_player);
     if (found.lights.empty()) {
         return std::nullopt;
     }
@@ -429,23 +429,23 @@ void SceneryRenderer::add_instances(const Props& props, const glm::mat4& view_pr
                                : terrain::lit_under(rules, ground_lights_in_reach_, static_cast<float>(prop.centre.x),
                                                     static_cast<float>(prop.centre.z), prop.ground, prop.shade)
                                      .shade;
-        if (prop.own_light != in_the_shared_sun) {
+        if (prop.own_light != shared_sun) {
             const auto& own = props.own_light[prop.own_light];
             own_lit_.push_back({instances_.size() - 1, &prop, &own, shade,
-                                lights_beside_the_sun(prop, own.factors, camera_position)});
+                                extra_lights(prop, own.factors, camera_position)});
             continue;
         }
         instance.sunlit = {glm::vec3(prop.centre - camera_position), prop.radius,
                            static_cast<float>(shade) / full_light};
-        auto of_the_prop = factors;
+        auto prop_factors = factors;
         if (prop.without_highlight) {
-            of_the_prop.specular = 0.0F;
+            prop_factors.specular = 0.0F;
         }
-        if (const auto beside = lights_beside_the_sun(prop, of_the_prop, camera_position)) {
+        if (const auto beside = extra_lights(prop, prop_factors, camera_position)) {
             const auto& kept = beside_.emplace_back(*beside);
             instance.sunlit->beside =
-                &lighting_beside_.emplace_back(Lighting{kept.lights, kept.ambient, kept.specular});
-            instance.sunlit->beside_is_main = kept.first_is_main;
+                &near_lighting_.emplace_back(Lighting{kept.lights, kept.ambient, kept.specular});
+            instance.sunlit->has_main_extra_light = kept.first_is_main;
         }
     }
 }
@@ -455,7 +455,7 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
     instances_.clear();
     own_lit_.clear();
     beside_.clear();
-    lighting_beside_.clear();
+    near_lighting_.clear();
     visible_moving_.clear();
     lights_ = object_lights;
     for (const auto& held : blocks_) {
@@ -512,17 +512,17 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
         const glm::vec3 centre(own.prop->centre - camera_position);
         const auto sun = terrain::sunlight(rules, day.ground, hour, {centre.x, centre.y, centre.z}, own.prop->radius,
                                            own.shade, own.light->factors);
-        const Light of_the_sun{as_glm(sun.position), sun.range, glm::make_vec3(sun.colour.data())};
+        const Light sun_light{as_glm(sun.position), sun.range, glm::make_vec3(sun.colour.data())};
         Lighting lighting{{}, glm::make_vec3(sun.ambient.data()), glm::vec3(0.0F)};
         const auto first = own_suns_.size();
         if (!own.beside) {
-            own_suns_.push_back(of_the_sun);
+            own_suns_.push_back(sun_light);
         } else {
             const auto& beside = own.beside->lights;
-            const std::ptrdiff_t before_the_sun = own.beside->first_is_main ? 1 : 0;
-            own_suns_.insert(own_suns_.end(), beside.begin(), beside.begin() + before_the_sun);
-            own_suns_.push_back(of_the_sun);
-            own_suns_.insert(own_suns_.end(), beside.begin() + before_the_sun, beside.end());
+            const std::ptrdiff_t leading_light_count = own.beside->first_is_main ? 1 : 0;
+            own_suns_.insert(own_suns_.end(), beside.begin(), beside.begin() + leading_light_count);
+            own_suns_.push_back(sun_light);
+            own_suns_.insert(own_suns_.end(), beside.begin() + leading_light_count, beside.end());
             lighting.ambient += own.beside->ambient;
             lighting.specular = own.beside->specular;
         }
@@ -557,8 +557,8 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
         }
         cover_view.draw_distance = terrain::cover_draw_distance(view_distance);
         cover_view.sway = terrain::cover_sway_at(rules, seconds_);
-        const GroundLights on_the_ground{rules, ground_lights, hour};
-        cover_view.lights = &on_the_ground;
+        const GroundLights cover_ground_lights{rules, ground_lights, hour};
+        cover_view.lights = &cover_ground_lights;
         cover_.draw(commands, extent, cover_view);
     }
 }

@@ -70,8 +70,8 @@ public:
     std::optional<std::size_t> with_id(std::uint16_t id) const;
     const formats::Vec3& position(std::size_t waypoint) const { return waypoints_[waypoint].position; }
     // Whether a creature must reach this waypoint before it may leave its route (1.5C `004d6b80`).
-    bool kept_to(std::size_t waypoint) const {
-        return waypoint < waypoints_.size() && waypoints_[waypoint].kept_to;
+    bool is_route_stop(std::size_t waypoint) const {
+        return waypoint < waypoints_.size() && waypoints_[waypoint].is_route_stop;
     }
 
     // The waypoint that a creature starts from (1.5C `004d6a00`): of the three nearest, the first with a clear line
@@ -82,22 +82,22 @@ public:
     std::optional<std::size_t> wander_destination(std::size_t from, Medium medium, std::minstd_rand& random) const;
     // A waypoint to spawn the creatures of an encounter at (1.5C `004d58a0`). Going out from `from`, nearest first, it
     // keeps the good waypoints that a good one links to, and draws one of the first ten. Nothing when there is none.
-    std::optional<std::size_t> place_for_an_encounter(std::size_t from,
-                                                      const std::function<bool(const formats::Vec3&)>& is_good,
-                                                      std::minstd_rand& random) const;
+    std::optional<std::size_t> find_encounter_waypoint(std::size_t from,
+                                                       const std::function<bool(const formats::Vec3&)>& is_good,
+                                                       std::minstd_rand& random) const;
     // The waypoints of the shortest route, last first and without `from`. Nothing when there is no route.
     std::optional<std::vector<std::size_t>> route(std::size_t from, std::size_t to, Medium medium) const;
 
     // Whether one creature sees another (1.5C `0044e3a0`). In a level, nothing solid may be between their middles, or
     // between points at `top` of their heights. On the overworld, the ground must not be between their middles.
-    static constexpr float near_the_top = 0.85F;
-    bool sees(const formats::Vec3& feet, float height, const formats::Vec3& others_feet, float others_height,
-              float top = near_the_top) const;
+    static constexpr float eye_height_share = 0.85F;
+    bool sees(const formats::Vec3& feet, float height, const formats::Vec3& other_feet, float other_height,
+              float top = eye_height_share) const;
     // The first point where the line from `from` to `to` meets a solid of the level, the ground of the overworld or a
     // prop. Nothing when the line is clear.
     std::optional<formats::Vec3> meets(const formats::Vec3& from, const formats::Vec3& to) const;
     // The same without the props.
-    std::optional<formats::Vec3> meets_the_level(const formats::Vec3& from, const formats::Vec3& to) const;
+    std::optional<formats::Vec3> find_level_hit(const formats::Vec3& from, const formats::Vec3& to) const;
     // Whether the straight line from `feet` to `place` has a floor and no wall. A creature that `floats`, in the air or
     // in water, needs no floor.
     bool walkable(const formats::Vec3& feet, const formats::Vec3& place, bool floats = false) const;
@@ -131,11 +131,11 @@ private:
         formats::Vec3 position;
         std::vector<std::size_t> links;
         std::uint16_t id = 0;
-        bool at_a_door = false;
+        bool is_at_door = false;
         bool shut = false;
         // Not picked by a wandering creature.
         bool avoided = false;
-        bool kept_to = false;
+        bool is_route_stop = false;
         bool in_water = false;
         bool in_lava = false;
     };
@@ -173,7 +173,7 @@ struct Walk {
     Body body;
     std::uint32_t number = 0;
     // The number of the creature that it goes after, which does not count as an obstacle.
-    std::optional<std::uint32_t> goes_after;
+    std::optional<std::uint32_t> pursued_creature;
     // In units of angle per second: see `turn_rate_of`.
     float turn_rate = 0;
     bool runs = false;
@@ -197,7 +197,7 @@ struct Walk {
     };
     std::optional<Floating> floats;
     // The highest step that it gets over now.
-    float steps_over() const;
+    float max_step_up() const;
 
     // False when there is no path. It then stays where it is.
     bool go_to(const formats::Vec3& place, const Paths& paths);
@@ -209,7 +209,7 @@ struct Walk {
     }
     void stay() { goal_.reset(); }
     // Whether it has a destination. It keeps going until it arrives or something stops it.
-    bool on_its_way() const { return goal_.has_value(); }
+    bool has_destination() const { return goal_.has_value(); }
     // Whether something blocks it.
     bool held() const { return held_ > 0.0F; }
     float left_to_go() const { return goal_ ? distance_to(*goal_) : 0.0F; }
@@ -227,18 +227,18 @@ private:
     // The distance that it walks in `seconds`.
     float reach_in(float seconds) const;
     // The position reached with no floor under it, by a step of this length to `aim` on the path to `next`.
-    formats::Vec3 through_the_air(const formats::Vec3& aim, const formats::Vec3& next, float step,
-                                  const Paths& paths) const;
+    formats::Vec3 airborne_step(const formats::Vec3& aim, const formats::Vec3& next, float step,
+                                const Paths& paths) const;
 
     std::optional<formats::Vec3> goal_;
     // The waypoints of its route, last first.
     std::vector<std::size_t> route_;
     PathResult path_result_;
-    float until_look_ = 0;
+    float look_timer_ = 0;
     // The next search result, computed on another thread. It is taken after a fixed time, so that the speed of the
     // thread does not change the behaviour. The search uses the paths, and a walk that is destroyed waits for it.
     std::future<PathResult> next_path_result_;
-    float until_path_result_ = 0;
+    float path_result_timer_ = 0;
     // How long it has been blocked.
     float held_ = 0;
     // Ramps from 0 to 1, or to -1, in the first second of a turn.

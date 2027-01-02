@@ -15,7 +15,7 @@ namespace odl::level {
 formats::Vec3 towards(const formats::Vec3& from, float heading, float distance);
 // The position of a player character's light for lighting objects, when nothing is in the way: at `distance` from the
 // head, turned a little to the side of the direction to the camera.
-formats::Vec3 beside_the_head(const formats::Vec3& head, const formats::Vec3& camera, float distance);
+formats::Vec3 player_light_position(const formats::Vec3& head, const formats::Vec3& camera, float distance);
 
 // A light that the game applies to the walls around it for one frame (`0044e500`), in level units.
 struct MovingLight {

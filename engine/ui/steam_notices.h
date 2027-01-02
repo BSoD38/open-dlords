@@ -31,7 +31,7 @@ public:
     void clear() {
         for (auto* queue : {&everyday_, &great_}) {
             queue->notices.clear();
-            queue->shown_for = queue->pause_left = 0;
+            queue->seconds_shown = queue->pause_left = 0;
         }
     }
     // To be called once a frame, with the seconds since the last call.
@@ -52,7 +52,7 @@ private:
         // With more than this many, each shows for half as long.
         std::size_t unhurried;
         std::deque<Notice> notices{};
-        float shown_for = 0;
+        float seconds_shown = 0;
         float pause_left = 0;
 
         void advance(float seconds);

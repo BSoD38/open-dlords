@@ -587,7 +587,7 @@ gone, so that another page or crystal adds a full one.
 
 - `cast_of` gives what is launched and when, with the times by action and body type,
 - `invoked_cast_of` gives the same for the other spells of the Collector's Edition,
-- `cast_of_a_weapon` does it for a weapon that shoots magic,
+- `weapon_cast` does it for a weapon that shoots magic,
 - `next_spell` gives what a creature casts.
 
 `odl::rules::Spells` tells what a spell is, whom it can meet, and what it does to one target after
@@ -601,7 +601,7 @@ belongs to is [saved](../formats/engine-saves.md#what-became-of-a-segment).
 `odl::simulation::Simulation` has the player character and the creatures cast, in `engine/simulation/spells.cpp`:
 
 - `cast` for an item of the player,
-- `choose_a_spell` for a creature that is ready to attack,
+- `choose_spell` for a creature that is ready to attack,
 - `work` for what a spell does where it arrives.
 
 `odl::simulation::Casting` is a cast under way. A hold and death end it, and in the Collector's Edition a stagger does

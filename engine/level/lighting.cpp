@@ -141,7 +141,7 @@ std::optional<Vec3> position_of(const data::PropAnchor& anchor, const PlacedProp
         }
         bone = *place;
     }
-    return bone * anchor.of_bone + prop.position * anchor.of_prop + anchor.offset +
+    return bone * anchor.bone_share + prop.position * anchor.prop_share + anchor.offset +
            Vec3{0.0F, anchor.rise_by_height * height, 0.0F} + ahead * anchor.ahead + aside * anchor.aside;
 }
 
@@ -317,10 +317,10 @@ ObjectLighting lighting_by(std::span<const InReach> in_reach, std::span<const Po
     // lights, each channel takes the maximum over them, not the value of the strongest light, so that nothing jumps
     // when another light becomes the strongest.
     const auto& first = reaching.front();
-    const auto of_special = share_of_special_light(is_player);
+    const auto special_share = share_of_special_light(is_player);
     if (first.special) {
         for (auto& channel : lighting.lights.front().colour) {
-            channel *= of_special.of_the_light;
+            channel *= special_share.light_factor;
         }
     }
     Colour max_colour{};
@@ -333,7 +333,7 @@ ObjectLighting lighting_by(std::span<const InReach> in_reach, std::span<const Po
     for (std::size_t channel = 0; channel < 3; ++channel) {
         lighting.ambient[channel] = max_colour[channel] * share;
         if (first.special) {
-            lighting.ambient[channel] += first.at_centre.colour[channel] * share * of_special.of_its_ambient;
+            lighting.ambient[channel] += first.at_centre.colour[channel] * share * special_share.ambient_factor;
             lighting.specular[channel] = first.at_centre.colour[channel] * factors.specular;
         }
     }

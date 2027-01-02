@@ -41,8 +41,8 @@ Rect tab_place(std::size_t tab) { return {613.0F, tabs[tab].top, tab_frame.width
 
 // Of its frame.
 Rect spell_place(std::size_t spell) {
-    const auto column = static_cast<float>(spell / SteamSpellbook::rows_in_a_column);
-    const auto row = static_cast<float>(spell % SteamSpellbook::rows_in_a_column);
+    const auto column = static_cast<float>(spell / SteamSpellbook::rows_per_column);
+    const auto row = static_cast<float>(spell % SteamSpellbook::rows_per_column);
     return {67.0F + column_step * column, 326.0F + 64.0F * row, spell_frame.width, spell_frame.height};
 }
 
@@ -51,13 +51,13 @@ Rect icon_place(const Rect& frame) { return {frame.x + icon_inset, frame.y + ico
 } // namespace
 
 Rect SteamSpellbook::reagent_place(std::size_t reagent) {
-    constexpr std::size_t in_a_column = 24;
-    constexpr std::size_t in_a_row = 4;
+    constexpr std::size_t reagents_per_column = 24;
+    constexpr std::size_t reagents_per_row = 4;
     constexpr float step = 57.0F;
-    const std::size_t place = reagent % in_a_column;
-    return {62.0F + step * static_cast<float>(place % in_a_row) +
-                column_step * static_cast<float>(reagent / in_a_column),
-            295.0F + step * static_cast<float>(place / in_a_row), spell_frame.width, spell_frame.height};
+    const std::size_t place = reagent % reagents_per_column;
+    return {62.0F + step * static_cast<float>(place % reagents_per_row) +
+                column_step * static_cast<float>(reagent / reagents_per_column),
+            295.0F + step * static_cast<float>(place / reagents_per_row), spell_frame.width, spell_frame.height};
 }
 
 void SteamSpellbook::add(std::vector<Sprite>& sprites, const State& state, const std::optional<Spot>& lit,

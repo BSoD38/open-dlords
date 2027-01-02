@@ -72,7 +72,7 @@ private:
     std::vector<std::optional<std::size_t>> dome_of_file_;
     data::LightFactors light_factors_;
     // Empty before the first frame.
-    std::optional<sky::SkyModels> models_in_the_sky_;
+    std::optional<sky::SkyModels> loaded_sky_models_;
     float seconds_since_drawn_ = 0.0F;
 };
 

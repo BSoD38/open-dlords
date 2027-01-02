@@ -212,7 +212,7 @@ The game reads the second record in the same way, with three differences:
 
 - `odl::rules::rolled_treasure` rolls a record. `roll_loot` and `loot_left_on_corpse` say what a creature leaves, on its
   body and beside it.
-- `odl::rules::rolled_make` makes a find, and `make_in_a_kit` makes what a new character is given. An
+- `odl::rules::rolled_make` makes a find, and `kit_item_make` makes what a new character is given. An
   `odl::data::ItemMake` stays with the item from where it lies to whoever carries it.
 - `odl::simulation::GroundItems` has the items that lie in a level or on the overworld: the items that are placed there
   and the items that something has dropped.

@@ -33,7 +33,7 @@ constexpr std::uint32_t max_interval = 60'000;
 constexpr std::uint32_t max_damage = 1000;
 constexpr std::uint32_t end_of_rows = 0xFFFFFFFF;
 constexpr std::uint32_t outside_every_level = 0xFFFFFFFF;
-constexpr std::size_t props_of_a_ladder = 4;
+constexpr std::size_t props_per_ladder = 4;
 // The number of door rows, after the silent first row, that have both sounds.
 constexpr std::size_t rows_with_both_sounds = 5;
 constexpr std::uint32_t first_passage_string = 3500;
@@ -74,7 +74,7 @@ struct Hazards {
     std::vector<Hazard> fires;
 };
 
-std::optional<Hazards> read_pools_and_fires(ByteReader& reader) {
+std::optional<Hazards> read_hazard_data(ByteReader& reader) {
     auto pools = read_hazards(reader, data::pool_kinds);
     if (!pools) {
         return std::nullopt;
@@ -90,8 +90,8 @@ std::optional<decltype(SceneRules::trap_symbols)> read_symbols(ByteReader& reade
     decltype(SceneRules::trap_symbols) sets{};
     for (auto& set : sets) {
         set = reader.read<std::uint16_t>();
-        const bool is_the_lock = &set == &sets.front();
-        const auto wanted = is_the_lock ? 0 : static_cast<int>(SceneRules::symbols_per_effect);
+        const bool is_lock = &set == &sets.front();
+        const auto wanted = is_lock ? 0 : static_cast<int>(SceneRules::symbols_per_effect);
         if (set >= 1U << SceneRules::symbols || std::popcount(set) != wanted) {
             return std::nullopt;
         }
@@ -204,7 +204,7 @@ std::optional<std::vector<Ladder>> read_ladders(ByteReader& reader) {
         }
         Ladder ladder;
         ladder.segment = static_cast<std::uint8_t>(segment);
-        for (std::size_t i = 0; i < props_of_a_ladder; ++i) {
+        for (std::size_t i = 0; i < props_per_ladder; ++i) {
             const formats::SceneObjectId prop{reader.read<std::uint32_t>()};
             if (prop.value == 0) {
                 continue;
@@ -216,8 +216,8 @@ std::optional<std::vector<Ladder>> read_ladders(ByteReader& reader) {
         }
         ladder.bottom = read_place(reader);
         ladder.top = read_place(reader);
-        ladder.beside_the_top = read_place(reader);
-        if (!ladder.makes_sense()) {
+        ladder.top_exit = read_place(reader);
+        if (!ladder.is_plausible()) {
             return std::nullopt;
         }
         ladders.push_back(std::move(ladder));
@@ -256,7 +256,7 @@ std::optional<Passages> read_passages(ByteReader& reader) {
         }
         const Passage passage{static_cast<std::uint8_t>(segment),
                               formats::SceneObjectId::in_segment(static_cast<std::int32_t>(segment), number), string};
-        if (!passage.makes_sense()) {
+        if (!passage.is_plausible()) {
             return std::nullopt;
         }
         passages.rows.push_back(passage);
@@ -268,7 +268,7 @@ std::optional<Passages> read_passages(ByteReader& reader) {
 
 SceneRules extract_scene_rules(const PeImage& image) {
     SceneRules rules;
-    auto hazards = find_table(image, "scene rules", "the pools and the fires", read_pools_and_fires);
+    auto hazards = find_table(image, "scene rules", "the pools and the fires", read_hazard_data);
     rules.pools = std::move(hazards.pools);
     rules.fires = std::move(hazards.fires);
     rules.trap_symbols = find_table(image, "scene rules", "the symbols of the traps", read_symbols);

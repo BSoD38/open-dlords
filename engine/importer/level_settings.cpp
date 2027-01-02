@@ -32,7 +32,7 @@ FormatError unknown_code() {
 }
 
 struct FrameRun {
-    bool reached_the_colour_routine = false;
+    bool has_reached_colour_routine = false;
     std::optional<std::uint32_t> colour_rule;
     std::vector<std::array<float, fog_numbers>> fog;
     std::vector<float> view_distances;
@@ -63,7 +63,7 @@ public:
                     if (site - candidate > max_entry_distance) {
                         break;
                     }
-                    if (loads_the_segment_number(candidate) && comes_to(candidate, site, segment_with_levels)) {
+                    if (loads_segment_number(candidate) && reaches_site(candidate, site, segment_with_levels)) {
                         entry = candidate;
                     }
                 }
@@ -101,7 +101,7 @@ private:
         });
         machine.replace_calls([&](X86Machine& m, std::uint32_t target) {
             if (target == code_.colour.routine) {
-                run.reached_the_colour_routine = m.instruction() == site;
+                run.has_reached_colour_routine = m.instruction() == site;
                 m.stop();
                 return true;
             }
@@ -132,15 +132,15 @@ private:
         return run;
     }
 
-    bool comes_to(std::uint32_t entry, std::uint32_t site, std::uint32_t segment) {
+    bool reaches_site(std::uint32_t entry, std::uint32_t site, std::uint32_t segment) {
         try {
-            return run_from(entry, site, segment, 1).reached_the_colour_routine;
+            return run_from(entry, site, segment, 1).has_reached_colour_routine;
         } catch (const FormatError&) {
             return false;
         }
     }
 
-    bool loads_the_segment_number(std::uint32_t entry) const {
+    bool loads_segment_number(std::uint32_t entry) const {
         try {
             return holds(x86_read_routine(image_, entry).loaded_globals, code_.segment_variable);
         } catch (const FormatError&) {
@@ -156,11 +156,11 @@ private:
 };
 
 // The settings of a level are those of the segment, with the values that the run set in their place.
-std::optional<SegmentSettings> settings_from(const FrameRun& run, const SegmentSettings& of_segment) {
-    if (!run.reached_the_colour_routine) {
+std::optional<SegmentSettings> settings_from(const FrameRun& run, const SegmentSettings& segment_settings) {
+    if (!run.has_reached_colour_routine) {
         throw FormatError("it does not come to the colour of the fog");
     }
-    SegmentSettings settings = of_segment;
+    SegmentSettings settings = segment_settings;
     if (!run.view_distances.empty()) {
         const float first = run.view_distances.front();
         if (std::any_of(run.view_distances.begin(), run.view_distances.end(), [first](float v) { return v != first; })) {
@@ -190,7 +190,7 @@ std::optional<SegmentSettings> settings_from(const FrameRun& run, const SegmentS
     if (!SegmentTable::valid_settings(settings)) {
         throw FormatError("it sets a view distance or a fog that makes no sense");
     }
-    if (settings == of_segment) {
+    if (settings == segment_settings) {
         return std::nullopt;
     }
     return settings;

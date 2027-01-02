@@ -16,8 +16,8 @@ std::optional<SceneLogic> scene_logic(const Install& install, std::size_t segmen
     const auto number = std::to_string(segment);
     // The Steam release keeps them in a folder of their own.
     const auto read = [&](const std::string& name) {
-        const auto in_the_folder = "SceneData/" + name;
-        return install.read(install.find(in_the_folder) ? in_the_folder : name);
+        const auto folder_path = "SceneData/" + name;
+        return install.read(install.find(folder_path) ? folder_path : name);
     };
     const auto table = [&](const std::string& kind) {
         return read("D6" + kind + (segment < 10 ? "0" : "") + number + ".DAT");
@@ -45,8 +45,8 @@ std::optional<simulation::NpcScript> npc_script(const Install& install, const Ta
             }
             return texts;
         };
-        const bool has_a_record = tables.characters && kind.npc < tables.characters->count();
-        const auto gold = has_a_record ? formats::NpcRecord::parse(tables.characters->record(kind.npc)).gold : 0U;
+        const bool has_record = tables.characters && kind.npc < tables.characters->count();
+        const auto gold = has_record ? formats::NpcRecord::parse(tables.characters->record(kind.npc)).gold : 0U;
         return simulation::NpcScript(
             formats::disassemble_npc_script(tables.scripts->bytecode(kind.npc)),
             static_cast<std::int32_t>(creature.instance), kind.npc,

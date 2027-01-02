@@ -345,7 +345,7 @@ std::uint32_t X86Machine::alu(int operation, std::uint32_t a, std::uint32_t b, i
 }
 
 // INC and DEC leave the carry flag as it is.
-std::uint32_t X86Machine::one_more_or_less(std::uint32_t value, bool less, int bytes) {
+std::uint32_t X86Machine::step_by_one(std::uint32_t value, bool less, int bytes) {
     const bool carry = carry_;
     const auto result = alu(less ? Sub : Add, value, 1, bytes);
     carry_ = carry;
@@ -418,8 +418,8 @@ void X86Machine::step() {
         }
     }
     const int bytes = (opcode & 1) != 0 ? operand_bytes : 1;
-    const bool on_the_stack = (opcode >= 0x50 && opcode <= 0x5F) || opcode == 0x68 || opcode == 0x6A;
-    if (operand_bytes == 2 && (on_the_stack || opcode == 0x99)) {
+    const bool is_stack_opcode = (opcode >= 0x50 && opcode <= 0x5F) || opcode == 0x68 || opcode == 0x6A;
+    if (operand_bytes == 2 && (is_stack_opcode || opcode == 0x99)) {
         unsupported();
     }
 
@@ -446,7 +446,7 @@ void X86Machine::step() {
     }
     if (opcode >= 0x40 && opcode <= 0x4F) {
         const int index = opcode & 7;
-        set_reg(index, one_more_or_less(get_reg(index, operand_bytes), opcode >= 0x48, operand_bytes), operand_bytes);
+        set_reg(index, step_by_one(get_reg(index, operand_bytes), opcode >= 0x48, operand_bytes), operand_bytes);
         return;
     }
     if (opcode >= 0x50 && opcode <= 0x57) {
@@ -641,7 +641,7 @@ void X86Machine::step() {
     case 0xFF: {
         const auto modrm = decode_modrm();
         if (modrm.reg == 0 || modrm.reg == 1) {
-            store(modrm.rm, one_more_or_less(load(modrm.rm, bytes), modrm.reg == 1, bytes), bytes);
+            store(modrm.rm, step_by_one(load(modrm.rm, bytes), modrm.reg == 1, bytes), bytes);
         } else if (bytes != 4) {
             unsupported();
         } else if (modrm.reg == 2) {
@@ -688,8 +688,8 @@ void X86Machine::multiply(std::uint32_t factor, int bytes, bool is_signed) {
                                    : std::uint64_t{regs_[EAX]} * std::uint64_t{factor};
     regs_[EAX] = static_cast<std::uint32_t>(product);
     regs_[EDX] = static_cast<std::uint32_t>(product >> 32);
-    const std::uint32_t nothing_above = is_signed && (regs_[EAX] & 0x80000000u) != 0 ? 0xFFFFFFFFu : 0;
-    carry_ = overflow_ = regs_[EDX] != nothing_above;
+    const std::uint32_t sign_extension = is_signed && (regs_[EAX] & 0x80000000u) != 0 ? 0xFFFFFFFFu : 0;
+    carry_ = overflow_ = regs_[EDX] != sign_extension;
 }
 
 void X86Machine::call_routine(std::uint32_t target) {

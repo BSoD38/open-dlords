@@ -34,10 +34,10 @@ struct Patch {
 };
 
 // Where in the lightmap the samples of a face lie, given where its first vertex falls among them.
-Patch patch_of(const level::LevelMesh& mesh, std::size_t first_vertex, std::array<float, 2> among_its_samples,
+Patch patch_of(const level::LevelMesh& mesh, std::size_t first_vertex, std::array<float, 2> among_samples,
                std::uint32_t width, std::uint32_t height) {
     const auto at = mesh.vertices.at(first_vertex).lightmap_coordinates;
-    const std::array<float, 2> corner{at[0] - among_its_samples[0], at[1] - among_its_samples[1]};
+    const std::array<float, 2> corner{at[0] - among_samples[0], at[1] - among_samples[1]};
     REQUIRE(corner[0] == std::floor(corner[0]));
     REQUIRE(corner[1] == std::floor(corner[1]));
     REQUIRE(corner[0] >= 0.0F);
@@ -214,7 +214,7 @@ TEST_CASE("a level mesh lights the vertices of water by the height of their face
     const auto mesh = level::LevelMesh::build(bsp, {}, &lightmaps);
 
     CHECK(mesh.water_faces == 3);
-    CHECK(mesh.faces_with_too_large_a_lightmap == 1);
+    CHECK(mesh.oversized_lightmap_faces == 1);
     CHECK(mesh.first_water_index == 0);
     CHECK(mesh.water_index_count == 12);
     REQUIRE(mesh.vertices.size() == 10);
@@ -274,7 +274,7 @@ TEST_CASE("a level mesh packs the samples of each lit face into its lightmap, an
     const auto mesh = level::LevelMesh::build(bsp, sizes, &lightmaps);
 
     CHECK(mesh.drawn_faces == 3);
-    CHECK(mesh.faces_with_too_large_a_lightmap == 1);
+    CHECK(mesh.oversized_lightmap_faces == 1);
     REQUIRE(mesh.vertices.size() == 10);
     CHECK(mesh.lightmap.width == 16);
     CHECK(mesh.lightmap.height == 16);

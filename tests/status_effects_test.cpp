@@ -124,8 +124,8 @@ TEST_CASE("status effects: in the Steam version sneaking has no end, and the Div
         in->update(on, player(), 2, random);
         CHECK(on.has(Status::Sneaking) == is_steam);
         CHECK(on.has(Status::DivineAura));
-        CHECK(in->past_the_aura(on, 10) == (is_steam ? 0 : 10));
-        CHECK(in->past_the_aura(on, 10) == (is_steam ? 5 : 10));
+        CHECK(in->absorb_with_aura(on, 10) == (is_steam ? 0 : 10));
+        CHECK(in->absorb_with_aura(on, 10) == (is_steam ? 5 : 10));
         in->update(on, player(), 1, random);
         CHECK(on.has(Status::DivineAura) == !is_steam);
     }
@@ -500,16 +500,16 @@ TEST_CASE("status effects: in the Steam version a player is held half as long ea
         CAPTURE(is_player);
         Being target = is_player ? player() : creature();
         StatusEffects on;
-        StatusEffects of_attacker;
+        StatusEffects attacker_statuses;
         for (const float times : {1.0F, 0.5F, 0.25F, 0.0F}) {
             on.held = 0;
             on.rooted = 0;
-            steam.hit(on, target, of_attacker, attacker, {weapon, {}, 1}, random);
+            steam.hit(on, target, attacker_statuses, attacker, {weapon, {}, 1}, random);
             CHECK(on.held == (is_player ? 8.0F * times : 20.0F));
         }
         steam.update(on, target, 20, random);
         on.held = 0;
-        steam.hit(on, target, of_attacker, attacker, {weapon, {}, 1}, random);
+        steam.hit(on, target, attacker_statuses, attacker, {weapon, {}, 1}, random);
         CHECK(on.held == (is_player ? 8.0F : 20.0F));
     }
 }
@@ -519,8 +519,8 @@ TEST_CASE("status effects: the effects of a weapon take hold on who is hit") {
     const Being attacker = player();
     const auto after = [&](std::uint16_t effect, std::uint16_t strength, const Being& target) {
         StatusEffects on;
-        StatusEffects of_attacker;
-        collectors.hit(on, target, of_attacker, attacker, {weapon_with(effect, strength), {}, 20}, random);
+        StatusEffects attacker_statuses;
+        collectors.hit(on, target, attacker_statuses, attacker, {weapon_with(effect, strength), {}, 20}, random);
         return on;
     };
     CHECK(left_of(after(1, 6, creature()), Condition::Asleep) == 6.0F);
@@ -561,8 +561,8 @@ TEST_CASE("status effects: a killing blow needs a weak target") {
         int times = 0;
         for (int i = 0; i < 1000; ++i) {
             StatusEffects on;
-            StatusEffects of_attacker;
-            times += collectors.hit(on, target, of_attacker, player(), {weapon, {}, 5}, random).kills ? 1 : 0;
+            StatusEffects attacker_statuses;
+            times += collectors.hit(on, target, attacker_statuses, player(), {weapon, {}, 5}, random).kills ? 1 : 0;
         }
         return times;
     };
@@ -599,8 +599,8 @@ TEST_CASE("status effects: the strike effect of a weapon burns or chills") {
     CHECK(rules::strike_effect_of(claw, beast) == StrikeEffect{0, 0, 3.0F});
 
     StatusEffects on;
-    StatusEffects of_attacker;
-    CHECK(!collectors.hit(on, creature(), of_attacker, player(), {blade, {8, 126}, 7}, random).kills);
+    StatusEffects attacker_statuses;
+    CHECK(!collectors.hit(on, creature(), attacker_statuses, player(), {blade, {8, 126}, 7}, random).kills);
     // Half of 7 as the strength, for 250 × (3 + 6) ms.
     CHECK(on.burn.sprite == 126);
     CHECK(on.burn.strength == 3);
@@ -612,26 +612,26 @@ TEST_CASE("status effects: the touches add to a hit and are spent on it") {
     for (const auto* in : {&collectors, &steam}) {
         const bool is_steam = in == &steam;
         CAPTURE(is_steam);
-        StatusEffects of_attacker;
-        in->apply_status(of_attacker, player(), Status::BurningHands, 60);
+        StatusEffects attacker_statuses;
+        in->apply_status(attacker_statuses, player(), Status::BurningHands, 60);
         StatusEffects on;
-        auto taken = in->hit(on, creature(), of_attacker, player(), {{}, {}, 40}, random);
+        auto taken = in->hit(on, creature(), attacker_statuses, player(), {{}, {}, 40}, random);
         CHECK(taken.shown.number == 5);
         CHECK(on.burn.sprite == 110);
         // 250 × (20 + 6) ms, 5 or 6 seconds at the most, and 100 × 10 ms.
         CHECK(on.burn.left == (is_steam ? 7.0F : 6.0F));
         CHECK(on.burn.strength == 22);
-        CHECK(of_attacker.statuses[0].left == (is_steam ? 57.0F : 57.5F));
+        CHECK(attacker_statuses.statuses[0].left == (is_steam ? 57.0F : 57.5F));
 
-        of_attacker = {};
-        in->apply_status(of_attacker, player(), Status::FreezingTouch, 60);
+        attacker_statuses = {};
+        in->apply_status(attacker_statuses, player(), Status::FreezingTouch, 60);
         on = {};
-        in->hit(on, creature(), of_attacker, player(), {{}, {}, 40, true}, random);
+        in->hit(on, creature(), attacker_statuses, player(), {{}, {}, 40, true}, random);
         CHECK(on == StatusEffects{});
-        CHECK(of_attacker.statuses[0].left == 60.0F);
-        in->hit(on, creature(), of_attacker, player(), {{}, {}, 40, false, {7.9F}}, random);
+        CHECK(attacker_statuses.statuses[0].left == 60.0F);
+        in->hit(on, creature(), attacker_statuses, player(), {{}, {}, 40, false, {7.9F}}, random);
         CHECK(left_of(on, Condition::Frozen) == 7.0F);
-        CHECK(of_attacker.statuses[0].left == 57.5F);
+        CHECK(attacker_statuses.statuses[0].left == 57.5F);
     }
 }
 
@@ -645,7 +645,7 @@ TEST_CASE("status effects: a creature that fights for a player does so for a tim
     // 5 × (17 + 20 − 5) percent.
     CHECK(steam.possess(on, creature(), 2, 15, by, random));
     CHECK(on.owner == 2);
-    CHECK(rules::turns_on_creatures(on, random));
+    CHECK(rules::roll_betrayal(on, random));
     CHECK(!steam.possess(on, creature(), 1, 15, by, random));
     steam.update(on, creature(), 15, random);
     CHECK(!on.owner);
@@ -671,7 +671,7 @@ TEST_CASE("status effects: a creature that fights for a player does so for a tim
 
 TEST_CASE("status effects: what a hit of the Collector's Edition does to them") {
     std::minstd_rand random(1);
-    StatusEffects of_attacker;
+    StatusEffects attacker_statuses;
     StatusEffects on;
     const auto weighed = [&](bool missile) {
         Fighter attacker;
@@ -682,14 +682,14 @@ TEST_CASE("status effects: what a hit of the Collector's Edition does to them") 
         target.worn_parry = 4;
         target.parry_skill = 3;
         target.armour = 20;
-        collectors.weigh(attacker, of_attacker, target, on, missile, random);
+        collectors.weigh(attacker, attacker_statuses, target, on, missile, random);
         return std::pair(attacker, target);
     };
     auto [attacker, target] = weighed(false);
     CHECK(attacker.strike == 40);
     CHECK(target.parry == 30);
 
-    of_attacker.statuses = {{Status::RuneStrike, 5}, {Status::RuneWarrior, 5}, {Status::Unseen, 5}};
+    attacker_statuses.statuses = {{Status::RuneStrike, 5}, {Status::RuneWarrior, 5}, {Status::Unseen, 5}};
     on.statuses = {{Status::RuneArmour, 5}, {Status::RuneWarrior, 5}, {Status::Faint, 5}, {Status::RuneShield, 5}};
     std::tie(attacker, target) = weighed(false);
     // 2 × (2 + 5 + 4 − 15).
@@ -703,9 +703,9 @@ TEST_CASE("status effects: what a hit of the Collector's Edition does to them") 
     CHECK(attacker.damage_bonus_percent == 10);
     CHECK(target.armour == 20);
 
-    of_attacker = {};
-    of_attacker.statuses = {{Status::Weakened, 5}, {Status::Bloodlust, 5}};
-    of_attacker.enchantment = {96, 30};
+    attacker_statuses = {};
+    attacker_statuses.statuses = {{Status::Weakened, 5}, {Status::Bloodlust, 5}};
+    attacker_statuses.enchantment = {96, 30};
     on = {};
     on.statuses = {{Status::Softened, 5}};
     on.stone = true;
@@ -717,9 +717,9 @@ TEST_CASE("status effects: what a hit of the Collector's Edition does to them") 
     CHECK(target.parry == 4);
     CHECK(target.parry_skill == 0);
 
-    of_attacker = {};
+    attacker_statuses = {};
     on = {};
-    collectors.apply_condition(of_attacker, creature(), Condition::Blind, 5, nullptr, random);
+    collectors.apply_condition(attacker_statuses, creature(), Condition::Blind, 5, nullptr, random);
     collectors.apply_condition(on, creature(), Condition::InVines, 1, nullptr, random);
     std::tie(attacker, target) = weighed(false);
     // 2 × (−10 + 10 + 4 quarters of a second + 4).
@@ -740,10 +740,10 @@ TEST_CASE("status effects: what a hit of the Steam version does to them") {
     target.level = 60;
     target.agility = 100;
     const rules::Weapon weapon{{0, 0, 40}};
-    const auto hits = [&](const StatusEffects& of_attacker, const StatusEffects& on) {
+    const auto hits = [&](const StatusEffects& attacker_statuses, const StatusEffects& on) {
         Fighter by = attacker;
         Fighter whom = target;
-        steam.weigh(by, of_attacker, whom, on, false, random);
+        steam.weigh(by, attacker_statuses, whom, on, false, random);
         int times = 0;
         int max_force = 0;
         for (int i = 0; i < 500; ++i) {
@@ -755,24 +755,24 @@ TEST_CASE("status effects: what a hit of the Steam version does to them") {
     };
     // The levels leave a chance of 5 percent, and the dodge most of the rest.
     CHECK(hits({}, {}).first < 30);
-    StatusEffects of_attacker;
-    of_attacker.statuses = {{Status::RuneStrike, 5}};
+    StatusEffects attacker_statuses;
+    attacker_statuses.statuses = {{Status::RuneStrike, 5}};
     StatusEffects on;
     on.stone = true;
-    CHECK(hits(of_attacker, on).first == 500);
-    CHECK(hits(of_attacker, on).second == 78);
-    of_attacker.statuses.push_back({Status::Weakened, 5});
-    CHECK(hits(of_attacker, on).second == 29);
+    CHECK(hits(attacker_statuses, on).first == 500);
+    CHECK(hits(attacker_statuses, on).second == 78);
+    attacker_statuses.statuses.push_back({Status::Weakened, 5});
+    CHECK(hits(attacker_statuses, on).second == 29);
 
     Fighter by;
     Fighter whom;
     whom.dodge = 9;
-    of_attacker = {};
-    of_attacker.enchantment = {107, 5};
+    attacker_statuses = {};
+    attacker_statuses.enchantment = {107, 5};
     on = {};
     on.statuses = {{Status::RuneArmour, 5}, {Status::Softened, 5}, {Status::RuneWarrior, 5}, {Status::Berserk, 5}};
     on.conditions[static_cast<std::size_t>(Condition::Afraid)] = 3;
-    steam.weigh(by, of_attacker, whom, on, false, random);
+    steam.weigh(by, attacker_statuses, whom, on, false, random);
     CHECK(by.skill == 12);
     CHECK(by.damage_bonus_percent == 125);
     CHECK(!by.never_misses);
@@ -801,20 +801,20 @@ TEST_CASE("status effects: a status of the Steam version strikes in place of the
 TEST_CASE("status effects: waits, casts and walks") {
     StatusEffects on;
     on.statuses = {{Status::RuneWarrior, 5}, {Status::Quickened, 5}, {Status::Flash, 5}, {Status::Slowed, 5}};
-    CHECK(collectors.wait_after_an_attack(on, 4, true) == 1.5F);
-    CHECK(collectors.wait_after_an_attack(on, 4, false) == 2.0F);
-    CHECK(steam.wait_after_an_attack(on, 4, true) == doctest::Approx(1.95F));
-    CHECK(collectors.time_of_a_cast(on, 4) == 2.0F);
-    CHECK(steam.time_of_a_cast(on, 4) == 0.5F);
+    CHECK(collectors.wait_after_attack(on, 4, true) == 1.5F);
+    CHECK(collectors.wait_after_attack(on, 4, false) == 2.0F);
+    CHECK(steam.wait_after_attack(on, 4, true) == doctest::Approx(1.95F));
+    CHECK(collectors.effective_cast_time(on, 4) == 2.0F);
+    CHECK(steam.effective_cast_time(on, 4) == 0.5F);
     CHECK(collectors.pace(on, false) == 1.0F);
     CHECK(steam.pace(on, false) == 0.5F);
     CHECK(steam.pace(on, true) == 1.35F);
-    CHECK(collectors.wait_after_an_attack({}, 4, true) == 4.0F);
+    CHECK(collectors.wait_after_attack({}, 4, true) == 4.0F);
 
     std::minstd_rand random(1);
     int broken = 0;
     for (int i = 0; i < 1000; ++i) {
-        broken += rules::breaks_off_combo(on, random) ? 1 : 0;
+        broken += rules::roll_combo_break(on, random) ? 1 : 0;
     }
     CHECK(broken > 700);
     CHECK(broken < 800);

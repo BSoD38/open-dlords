@@ -14,7 +14,7 @@ namespace odl::rules {
 
 namespace {
 
-constexpr int experience_of_a_skill_point = 100;
+constexpr int experience_per_skill_point = 100;
 
 bool is_dead(const data::Character& character) { return character.hit_points <= 0; }
 
@@ -54,15 +54,15 @@ int Growth::level_up(data::Character& character) const {
     if (!steam_version_) {
         character.level = collectors::level_of(character.experience);
         for (int reached = was + 1; reached <= character.level; ++reached) {
-            character.points += collectors::bonus_points_for_reaching(reached);
+            character.points += collectors::level_bonus_points(reached);
         }
         return std::max(character.level - was, 0);
     }
     character.level = steam::level_of(character.experience);
-    const int price_of_a_point = 1000 * character.level;
-    const int bought = character.bank / price_of_a_point;
+    const int point_price = 1000 * character.level;
+    const int bought = character.bank / point_price;
     character.points += bought;
-    character.bank -= bought * price_of_a_point;
+    character.bank -= bought * point_price;
     const int gained = character.level - was;
     if (gained <= 0) {
         return 0;
@@ -101,10 +101,11 @@ bool Growth::raise(data::Character& character, data::Attribute attribute) const 
 }
 
 bool Growth::may_have(const data::Character& character, std::size_t skill) const {
-    const auto lists_it = [&](std::uint8_t of_class) {
-        return of_class < rules_->classes.size() && std::ranges::count(rules_->classes[of_class].skills, skill) != 0;
+    const auto is_class_skill = [&](std::uint8_t class_number) {
+        return class_number < rules_->classes.size() &&
+               std::ranges::count(rules_->classes[class_number].skills, skill) != 0;
     };
-    return !rules_->skills[skill].of_classes || std::ranges::any_of(classes_of(character), lists_it);
+    return !rules_->skills[skill].is_class_only || std::ranges::any_of(classes_of(character), is_class_skill);
 }
 
 std::optional<int> Growth::price_of_skill(const data::Character& character, std::size_t skill) const {
@@ -114,9 +115,9 @@ std::optional<int> Growth::price_of_skill(const data::Character& character, std:
     const auto& asked = rules_->skills[skill];
     const int level = skill_of(character, static_cast<int>(skill));
     const bool builds_on_another = asked.required_level > 0;
-    const int of_the_other = builds_on_another ? skill_of(character, asked.required_skill) : 0;
-    if (level < 1 ? !may_have(character, skill) || of_the_other < asked.required_level
-                  : builds_on_another && of_the_other <= level) {
+    const int other_skill = builds_on_another ? skill_of(character, asked.required_skill) : 0;
+    if (level < 1 ? !may_have(character, skill) || other_skill < asked.required_level
+                  : builds_on_another && other_skill <= level) {
         return std::nullopt;
     }
     if (steam_version_) {
@@ -157,7 +158,7 @@ bool Growth::raise_skill(data::Character& character, std::size_t skill) const {
         character.skill_experience.erase(number);
         return true;
     }
-    if (!add_skill_experience(character, skill, experience_of_a_skill_point, character.level + 1)) {
+    if (!add_skill_experience(character, skill, experience_per_skill_point, character.level + 1)) {
         return false;
     }
     character.points -= *asked;
@@ -198,13 +199,13 @@ bool Growth::add_skill_experience(data::Character& character, std::size_t skill,
 
 void Growth::add_attack_experience(data::Character& character, std::size_t skill, int target_level,
                                    std::minstd_rand& random) const {
-    constexpr int levels_too_far_below = 10;
+    constexpr int max_level_gap = 10;
     if (skill == 0) {
         return;
     }
     if (!steam_version_) {
         add_skill_experience(character, skill, 1 + below(random, 5), target_level + 2);
-    } else if (character.level - target_level < levels_too_far_below) {
+    } else if (character.level - target_level < max_level_gap) {
         add_skill_experience(character, skill, 1 + below(random, 4), character.level + 1);
     }
 }

@@ -29,11 +29,12 @@ Wind wind_at(const WindPace& pace, double seconds) {
         const double branch = to > std::numbers::pi ? std::numbers::pi : 0.0;
         return 2.0 / root * (std::atan((pace.calm * std::tan(to / 2.0) - pace.quickening) / root) + branch);
     };
-    const double a_second = pace.gust * full_turn / turn;
-    const double in_a_gust = full_turn / root;
+    const double radians_per_second = pace.gust * full_turn / turn;
+    const double gust_rate = full_turn / root;
     const double gusts = std::floor(angle / full_turn);
-    const double phase = sway_pace / a_second * (std::fmod(gusts * in_a_gust, turn * a_second / sway_pace) +
-                                                 summed(within) - summed(0.0));
+    const double phase =
+        sway_pace / radians_per_second *
+        (std::fmod(gusts * gust_rate, turn * radians_per_second / sway_pace) + summed(within) - summed(0.0));
     wind.phase = static_cast<float>(phase - std::floor(phase / turn) * turn);
     return wind;
 }

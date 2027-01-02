@@ -111,20 +111,20 @@ Tables tables(bool steam) {
         item.use_effect = casts == 0 ? 0U : steam ? std::uint32_t{Effect::AttackSpell} : std::uint32_t{effect};
         return item;
     };
-    for (auto* of_the_arcane : {&add(page, ItemRecord::ArcaneSpell, dart),
-                                &add(later_page, ItemRecord::ArcaneSpell, storm),
-                                &add(blade_page, ItemRecord::ArcaneSpell, blade, Effect::EnchantHeldWeapon),
-                                &add(freeing_page, ItemRecord::ArcaneSpell, unbind, Effect::OtherSpell),
-                                &add(reviving_page, ItemRecord::ArcaneSpell, resurrection, Effect::Revive)}) {
-        of_the_arcane->recharge_seconds = 180;
-        of_the_arcane->mana_cost = 10;
-        of_the_arcane->cooldown_ms = 4000;
+    for (auto* arcane_item : {&add(page, ItemRecord::ArcaneSpell, dart),
+                              &add(later_page, ItemRecord::ArcaneSpell, storm),
+                              &add(blade_page, ItemRecord::ArcaneSpell, blade, Effect::EnchantHeldWeapon),
+                              &add(freeing_page, ItemRecord::ArcaneSpell, unbind, Effect::OtherSpell),
+                              &add(reviving_page, ItemRecord::ArcaneSpell, resurrection, Effect::Revive)}) {
+        arcane_item->recharge_seconds = 180;
+        arcane_item->mana_cost = 10;
+        arcane_item->cooldown_ms = 4000;
     }
-    for (auto* holds_a_hundred : {&add(crystal, ItemRecord::Crystal, glow, Effect::OtherSpell),
-                                  &add(large_crystal, ItemRecord::Crystal, dispel, Effect::OtherSpell),
-                                  &add(first_stone, ItemRecord::Rune), &add(second_stone, ItemRecord::Rune)}) {
-        holds_a_hundred->quantity = holds_a_hundred->charges_per_use = 100;
-        holds_a_hundred->recharge_seconds = 2;
+    for (auto* gem : {&add(crystal, ItemRecord::Crystal, glow, Effect::OtherSpell),
+                      &add(large_crystal, ItemRecord::Crystal, dispel, Effect::OtherSpell),
+                      &add(first_stone, ItemRecord::Rune), &add(second_stone, ItemRecord::Rune)}) {
+        gem->quantity = gem->charges_per_use = 100;
+        gem->recharge_seconds = 2;
     }
     auto& large = tables.items.items[large_crystal - 1];
     large.quantity = large.charges_per_use = 200;
@@ -286,9 +286,9 @@ TEST_CASE("reagents make as many mixtures as there are enough for, and a mixture
     character.give(mixture);
     CHECK(book.cast(character, 1, {}, random) == Refusal::None);
 
-    const auto of_steam = tables(true);
-    CHECK(SpellBook(true, of_steam.items, of_steam.spells)
-              .max_mixtures(character_with({{reagent, 5}}), of_steam.spells.reagents.front()) == 0);
+    const auto steam_tables = tables(true);
+    CHECK(SpellBook(true, steam_tables.items, steam_tables.spells)
+              .max_mixtures(character_with({{reagent, 5}}), steam_tables.spells.reagents.front()) == 0);
 }
 
 TEST_CASE("what a player of the Collector's Edition can cast while something is wrong with it") {
@@ -311,7 +311,7 @@ TEST_CASE("what a player of the Collector's Edition can cast while something is 
     CHECK(book.entries(dead, {})[0].refusal == Refusal::Dead);
     CHECK(book.entries(dead, {})[1].refusal == Refusal::None);
     // Without a target a spell goes off all the same.
-    CHECK(refusal(book, character_with({{large_crystal}}), {.has_a_target = false}) == Refusal::None);
+    CHECK(refusal(book, character_with({{large_crystal}}), {.has_any_target = false}) == Refusal::None);
 
     CHECK(refusal(book, character_with({{blade_page}})) == Refusal::NoWeapon);
     CHECK(refusal(book, character_with({{blade_page}, {bow, 1, true}})) == Refusal::NoWeapon);
@@ -337,11 +337,11 @@ TEST_CASE("a worn item with a spell and a magic weapon hold charges, which come 
         CHECK(book.entries(character, {}).size() == 1);
         CHECK(book.charges_of(character.carried[0]) == 2);
         CHECK(book.charges_of(character.carried[2]) == 0);
-        CHECK(!book.take_a_charge(character, 2));
+        CHECK(!book.use_charge(character, 2));
         for (int shot = 0; shot < 7; ++shot) {
-            CHECK(book.take_a_charge(character, 1));
+            CHECK(book.use_charge(character, 1));
         }
-        CHECK(!book.take_a_charge(character, 1));
+        CHECK(!book.use_charge(character, 1));
         book.pass_time(character, 25, {});
         CHECK(book.charges_of(character.carried[1]) == 2);
 
@@ -369,7 +369,7 @@ TEST_CASE("a player of the Steam release learns with the skill of the school and
     CHECK(book.entries(character, {}).empty());
     CHECK(!book.learn_from(character, 0));
     character.skills[arcane] = 1;
-    book.learn_the_kit(character);
+    book.learn_kit_spells(character);
     using Carried = Character::Carried;
     const auto learned = [](std::int32_t item) { return Carried{.item = item, .learned = true}; };
     CHECK(character.carried ==
@@ -382,18 +382,18 @@ TEST_CASE("a player of the Steam release learns with the skill of the school and
 
     character.classes[0] = 2;
     character.level = 3;
-    CHECK(book.learn_of_the_level(character) == std::vector<std::int32_t>{blade_page, freeing_page, reviving_page});
+    CHECK(book.learn_level_spells(character) == std::vector<std::int32_t>{blade_page, freeing_page, reviving_page});
     CHECK(!std::ranges::count(character.carried, learned(later_page)));
     CHECK(std::ranges::count(character.carried, learned(blade_page)) == 1);
     character.level = 4;
-    CHECK(book.learn_of_the_level(character) == std::vector<std::int32_t>{later_page});
-    CHECK(book.learn_of_the_level(character).empty());
+    CHECK(book.learn_level_spells(character) == std::vector<std::int32_t>{later_page});
+    CHECK(book.learn_level_spells(character).empty());
     CHECK(std::ranges::count(character.carried, learned(later_page)) == 1);
     CHECK(std::ranges::count(character.carried, learned(page)) == 1);
     CHECK(!std::ranges::count(character.carried, learned(crystal)));
 
-    const auto of_the_collectors_edition = tables(false);
-    CHECK(!SpellBook(false, of_the_collectors_edition.items, of_the_collectors_edition.spells).learn(character, page));
+    const auto collectors_tables = tables(false);
+    CHECK(!SpellBook(false, collectors_tables.items, collectors_tables.spells).learn(character, page));
 }
 
 TEST_CASE("in the Steam release a cast takes mana and starts a cooldown, and a Nether spell may use up its reagent") {
@@ -440,7 +440,7 @@ TEST_CASE("in the Steam release a cast without a target or a fit weapon takes no
     const auto [items, spells] = tables(true);
     const SpellBook book(true, items, spells);
     std::minstd_rand random;
-    const CasterState alone{.has_a_target = false};
+    const CasterState alone{.has_any_target = false};
     auto character = character_with({{.item = large_crystal, .learned = true},
                                      {.item = blade_page, .learned = true},
                                      {aimed_scroll, 2},
@@ -513,9 +513,9 @@ TEST_CASE("mana comes back by the Intellect and the level, faster in camp and sl
     character.hit_points = 0;
     CHECK(after(1, {}) == 0);
 
-    const auto of_the_collectors_edition = tables(false);
+    const auto collectors_tables = tables(false);
     character.hit_points = 20;
-    SpellBook(false, of_the_collectors_edition.items, of_the_collectors_edition.spells).pass_time(character, 10, {});
+    SpellBook(false, collectors_tables.items, collectors_tables.spells).pass_time(character, 10, {});
     CHECK(character.mana == 0);
 }
 
@@ -573,7 +573,7 @@ RELEASE_TEST_CASE("game data: a new Mage and a new Adept have spells that they c
         };
         const auto new_character = [&](std::uint8_t first_class) {
             auto character = odl::rules::new_character(rules, items, steam, {"", 0, false, first_class}, random);
-            book.learn_the_kit(character);
+            book.learn_kit_spells(character);
             return character;
         };
         auto mage = new_character(2);
@@ -593,7 +593,7 @@ RELEASE_TEST_CASE("game data: a new Mage and a new Adept have spells that they c
             continue;
         }
         mage.level = 5;
-        book.learn_of_the_level(mage);
+        book.learn_level_spells(mage);
         CHECK(std::ranges::count_if(mage.carried, [&](const Character::Carried& carried) {
                   const auto* spell = carried.learned ? spells.find(items.item(static_cast<std::size_t>(carried.item))
                                                                         .use_parameter)

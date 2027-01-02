@@ -69,7 +69,7 @@ std::vector<std::uint32_t> Code::routines_called_by(std::uint32_t entry) {
     return targets;
 }
 
-std::vector<std::uint32_t> Code::routines_saying(std::string_view text) {
+std::vector<std::uint32_t> Code::find_text_routines(std::string_view text) {
     std::vector<std::uint32_t> routines;
     for (const auto address : find_text(image_, text)) {
         for (const auto& section : image_.sections()) {

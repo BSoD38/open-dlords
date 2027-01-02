@@ -174,7 +174,7 @@ struct CharacterPage {
     // Throws sparks from an attribute or a skill that was raised, in place of those that fly (1.5C `0052a570`).
     void throw_sparks(const Spot& raised, const State& state, float screen_width, float screen_height);
     // The same from all along a row, whose middle is at `x`, `y` in pixels of the layout.
-    void throw_sparks_from_a_row(float x, float y);
+    void throw_row_sparks(float x, float y);
     // Moves the glow and the sparks on by `seconds`.
     void advance(float seconds);
     // Counts the bitmaps of the glow that have been shown.
@@ -193,17 +193,17 @@ private:
         // How long each texture of `sparks` still shows, one after the other.
         std::array<float, 2> left{};
     };
-    void start_the_burst();
+    void start_burst();
     void throw_one_spark();
 
     float glow_clock_ = 0;
     std::vector<Spark> flying_;
-    bool from_a_row_ = false;
+    bool is_row_burst_ = false;
     float source_x_ = 0;
     float source_y_ = 0;
     // How long more sparks still come, and how long ago the last one came.
-    float throws_for_ = 0;
-    float since_the_last_ = 0;
+    float burst_timer_ = 0;
+    float last_spark_age_ = 0;
     std::minstd_rand random_;
 };
 

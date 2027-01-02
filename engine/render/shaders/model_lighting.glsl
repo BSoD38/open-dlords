@@ -65,43 +65,43 @@ const uint no_lighting = 0xFFFFFFFFu;
 // The sun is the main light, without a specular highlight. `beside` is the index of the lighting
 // other than the sun, or `no_lighting`. Its ambient light is added to the sun's. If the alpha of
 // that ambient light is not 0, its first light is the main light instead of the sun.
-Lit lit_by_the_sun(Sun sun, uint beside, vec3 position, vec3 normal) {
+Lit sun_lighting(Sun sun, uint beside, vec3 position, vec3 normal) {
     vec3 to_sun = sun.position.xyz - position;
-    vec3 from_the_sun = sun.colour * (max(sun.position.w - length(to_sun), 0.0) / sun.position.w);
+    vec3 sun_colour = sun.colour * (max(sun.position.w - length(to_sun), 0.0) / sun.position.w);
     float sun_n_dot_l = max(dot(normal, normalized_or_zero(to_sun)), 0.0);
-    vec3 from_main = min(from_the_sun, vec3(1.0)) * min(sun_n_dot_l, 1.0);
-    vec3 from_the_rest = sun.ambient;
+    vec3 main_light = min(sun_colour, vec3(1.0)) * min(sun_n_dot_l, 1.0);
+    vec3 other_light = sun.ambient;
     vec3 specular = vec3(0.0);
     if (beside != no_lighting) {
         Lighting lighting = lightings[beside];
-        from_the_rest += lighting.ambient.rgb;
+        other_light += lighting.ambient.rgb;
         for (uint i = 0; i < lighting.light_count; ++i) {
             Incident light = incident(lights[lighting.first_light + i], position, normal);
             if (i == 0 && lighting.ambient.a != 0.0) {
-                from_the_rest += from_the_sun * sun_n_dot_l;
-                from_main = min(light.colour, vec3(1.0)) * min(light.n_dot_l, 1.0);
+                other_light += sun_colour * sun_n_dot_l;
+                main_light = min(light.colour, vec3(1.0)) * min(light.n_dot_l, 1.0);
                 specular = highlight(light.direction, position, normal) * lighting.specular.rgb;
             } else {
-                from_the_rest += light.colour * light.n_dot_l;
+                other_light += light.colour * light.n_dot_l;
             }
         }
     }
-    return Lit(min(from_main + min(from_the_rest, vec3(1.0)), vec3(1.0)), specular);
+    return Lit(min(main_light + min(other_light, vec3(1.0)), vec3(1.0)), specular);
 }
 
 Lit lit_by(uint lighting_index, vec3 position, vec3 normal) {
     Lighting lighting = lightings[lighting_index];
-    vec3 from_main = vec3(0.0);
-    vec3 from_the_rest = lighting.ambient.rgb;
+    vec3 main_light = vec3(0.0);
+    vec3 other_light = lighting.ambient.rgb;
     float specular = 0.0;
     for (uint i = 0; i < lighting.light_count; ++i) {
         Incident light = incident(lights[lighting.first_light + i], position, normal);
         if (i == 0) {
-            from_main = min(light.colour, vec3(1.0)) * min(light.n_dot_l, 1.0);
+            main_light = min(light.colour, vec3(1.0)) * min(light.n_dot_l, 1.0);
             specular = highlight(light.direction, position, normal);
         } else {
-            from_the_rest += light.colour * light.n_dot_l;
+            other_light += light.colour * light.n_dot_l;
         }
     }
-    return Lit(min(from_main + min(from_the_rest, vec3(1.0)), vec3(1.0)), specular * lighting.specular.rgb);
+    return Lit(min(main_light + min(other_light, vec3(1.0)), vec3(1.0)), specular * lighting.specular.rgb);
 }

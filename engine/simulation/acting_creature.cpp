@@ -21,7 +21,7 @@ constexpr float time_between_choices = 1.0F;
 // The delay before it searches for a path to its target again, after it found none.
 constexpr float time_between_tries = 0.5F;
 // A wandering creature picks its next destination when it is this close to the current one.
-constexpr float almost_there = 1024.0F;
+constexpr float arrival_distance = 1024.0F;
 constexpr float time_to_stand = 0.25F;
 // World units a second.
 constexpr float climbing_speed = 2048.0F;
@@ -29,24 +29,24 @@ constexpr float climbing_speed = 2048.0F;
 // Flying (1.5C `00497f80`, Steam `004b1470`). Speeds are in world units a second.
 constexpr float usual_flying_height = 1536.0F;
 constexpr float time_between_flight_rolls = 15.0F;
-constexpr float too_high_to_land = 1024.0F;
+constexpr float max_landing_height = 1024.0F;
 constexpr float rising_speed_in_flight = 2048.0F;
 constexpr float sinking_speed_in_flight = 1024.0F;
 constexpr float max_step_height_in_flight = 64.0F;
 // What flies or swims goes for a point this far under the top of its target.
-constexpr float under_the_top = 128.0F;
-// The fall of a body that is still being pushed: see `drop_in_a_fall`.
-constexpr float drop_in_a_push = 2048.0F;
-constexpr float out_of_the_world = 65536.0F;
+constexpr float top_margin = 128.0F;
+// The fall of a body that is still being pushed: see `fall_drop`.
+constexpr float push_drop = 2048.0F;
+constexpr float world_limit = 65536.0F;
 
 // Swimming (1.5C `0048f570` and `005419f0`, Steam `004a99b0` and `00575b10`). It swims once this share of its height is
 // under water, and stays at the surface with a little more than that under.
-constexpr float swims_from = 0.75F;
-constexpr float under_at_the_surface = 0.8F;
+constexpr float swim_depth_share = 0.75F;
+constexpr float surface_submersion = 0.8F;
 constexpr float sinking_speed_in_water = 500.0F;
 constexpr float rising_speed_in_water = 1500.0F;
-constexpr float rising_speed_of_one_that_rides = 2000.0F;
-constexpr float slack_of_a_swimmer = 128.0F;
+constexpr float rider_rising_speed = 2000.0F;
+constexpr float swimmer_slack = 128.0F;
 
 // The body types that stay on top of the water: the naga queen and the slimes.
 std::optional<float> riding_depth_of(std::size_t body_type) {
@@ -60,42 +60,42 @@ std::optional<float> riding_depth_of(std::size_t body_type) {
 
 // Sight (1.5C `004957e0`). Angles are in units of angle to either side.
 constexpr float time_between_looks = 0.1F;
-constexpr std::uint32_t looks_at_once = 8;
+constexpr std::uint32_t look_groups = 8;
 constexpr float max_sight_distance = 49152.0F;
-constexpr float half_the_view = 288.0F;
+constexpr float half_view_arc = 288.0F;
 // That of a creature on the side of the player (1.5C `00494f20`).
-constexpr float half_the_view_of_an_ally = 416.0F;
-constexpr float noticed_from_behind = 4096.0F;
+constexpr float ally_half_view_arc = 416.0F;
+constexpr float rear_notice_range = 4096.0F;
 // When it finds no path, it gives up a target that is farther away than this and that it no longer notices.
-constexpr float worth_waiting_for = 24576.0F;
+constexpr float max_waiting_distance = 24576.0F;
 
-// It starts to run when its target is `runs_from` away or farther, and walks again when nearer than `walks_from`.
-constexpr float runs_from = 4096.0F;
-constexpr float walks_from = 1536.0F;
+// It starts to run when its target is `run_distance` away or farther, and walks again when nearer than `walk_distance`.
+constexpr float run_distance = 4096.0F;
+constexpr float walk_distance = 1536.0F;
 constexpr float time_between_runs = 4.0F;
 // It stays this far from the one that it follows, the radii of the two aside, and runs after that one from
-// `runs_after_from` (1.5C `00495e70`, `00497f80`).
-constexpr float gap_to_the_followed = 1536.0F;
-constexpr float runs_after_from = 6144.0F;
+// `chase_run_distance` (1.5C `00495e70`, `00497f80`).
+constexpr float follow_gap = 1536.0F;
+constexpr float chase_run_distance = 6144.0F;
 constexpr std::size_t borloth = 73;
-constexpr float run_pace_of_a_borloth = 3.0F;
-// A thief reaches for gold that is within `reach_of_a_theft` world units, and its hand gets there after
-// `time_of_a_theft`, that of body type 22 sooner. It then waits half a second longer than after an attack (1.5C
+constexpr float borloth_run_pace = 3.0F;
+// A thief reaches for gold that is within `theft_reach` world units, and its hand gets there after
+// `theft_seconds`, that of body type 22 sooner. It then waits half a second longer than after an attack (1.5C
 // `0042ac30`).
-constexpr float reach_of_a_theft = 1664.0F;
-constexpr float time_of_a_theft = 0.75F;
-constexpr float time_of_a_quick_theft = 0.4F;
-constexpr float from_the_swing_to_a_theft = 0.1F;
-constexpr std::size_t body_type_of_a_quick_thief = 22;
-constexpr float more_wait_after_a_theft = 0.5F;
-// It runs off for `time_of_a_flight`, at first to a place `start_of_a_flight` behind it. One without a script, or
-// with the script `script_that_vanishes`, is gone once the player is `vanishes_from` away (1.5C `0042ad90`,
+constexpr float theft_reach = 1664.0F;
+constexpr float theft_seconds = 0.75F;
+constexpr float quick_theft_seconds = 0.4F;
+constexpr float swing_to_theft_seconds = 0.1F;
+constexpr std::size_t quick_thief_body_type = 22;
+constexpr float extra_wait_after_theft = 0.5F;
+// It runs off for `flee_seconds`, at first to a place `flee_start_distance` behind it. One without a script, or
+// with the script `vanishing_script`, is gone once the player is `vanish_distance` away (1.5C `0042ad90`,
 // `004965c0`).
-constexpr float time_of_a_flight = 60.0F;
-constexpr float start_of_a_flight = 480.0F;
-constexpr float vanishes_from = 8192.0F;
-constexpr std::int32_t script_that_vanishes = 157;
-constexpr std::size_t body_type_with_one_weapon_in_a_leap = 16;
+constexpr float flee_seconds = 60.0F;
+constexpr float flee_start_distance = 480.0F;
+constexpr float vanish_distance = 8192.0F;
+constexpr std::int32_t vanishing_script = 157;
+constexpr std::size_t one_weapon_leap_body_type = 16;
 // A creature that never runs uses the combat walk only when its target is nearer than this, or for a big body type
 // twice this.
 constexpr float combat_walk_range = 4096.0F;
@@ -104,41 +104,41 @@ constexpr std::array<std::size_t, 14> big_body_types{8, 16, 25, 35, 36, 40, 44, 
 // How close it approaches (1.5C `0053ae90`, and `0049a0b6` for one that only wants to talk).
 constexpr float min_radius = 512.0F;
 constexpr float talking_distance = 2560.0F;
-constexpr float next_to_it = 64.0F;
+constexpr float adjacent_distance = 64.0F;
 
 // It chooses its next action in a fight only while its target is within this angle to either side (1.5C `00492010`).
-constexpr float half_the_arc_of_a_choice = 192.0F;
+constexpr float choice_half_arc = 192.0F;
 // A melee weapon counts as usable from this much nearer than the distance it attacks from (1.5C `0053afd0`).
-constexpr float hit_through_for_a_choice = 960.0F;
+constexpr float choice_hit_depth = 960.0F;
 // A shot is aimed from and at this share of a body's height, and nothing may be this near its line.
-constexpr float share_of_height_aimed_at = 0.75F;
-constexpr float width_of_a_clear_shot = 384.0F;
+constexpr float aim_height_share = 0.75F;
+constexpr float clear_shot_width = 384.0F;
 // Steps aside and back (1.5C `00429b80`, `00493bf0` and `00497f80`).
 constexpr float time_between_steps = 0.5F;
-constexpr float time_until_a_step_after_giving_ground = 0.25F;
-constexpr float length_of_a_step = 1024.0F;
-constexpr float end_of_a_step = 64.0F;
+constexpr float step_delay_after_retreat = 0.25F;
+constexpr float step_length = 1024.0F;
+constexpr float step_end_distance = 64.0F;
 constexpr float pace_aside = 1.25F;
-constexpr float time_to_stand_after_a_step_back = 0.5F;
+constexpr float stand_seconds_after_step_back = 0.5F;
 // Beyond this distance a creature that holds back closes in on its target again.
-constexpr float too_far_to_hold_back = 6000.0F;
-constexpr std::size_t body_type_that_never_holds_back = 9;
-constexpr float time_between_thoughts_of_a_shield = 0.5F;
-constexpr float time_after_a_guard = 0.2F;
+constexpr float max_hold_back_distance = 6000.0F;
+constexpr std::size_t relentless_body_type = 9;
+constexpr float shield_decision_interval = 0.5F;
+constexpr float seconds_after_guard = 0.2F;
 
 // A hiding creature has its head this far under the ground. It rises at this speed, in world units per second.
-constexpr float deep_enough = 512.0F;
+constexpr float hiding_depth = 512.0F;
 constexpr float rising_speed = 768.0F;
-constexpr float time_to_come_out = 1.0F;
-constexpr float hears_steps_within = 4096.0F;
-constexpr float hears_steps_on_the_overworld_within = 8192.0F;
-constexpr float time_to_come_to = 0.1F;
+constexpr float emerge_seconds = 1.0F;
+constexpr float step_hearing_range = 4096.0F;
+constexpr float overworld_step_hearing_range = 8192.0F;
+constexpr float recovery_seconds = 0.1F;
 // How long a corpse stays (1.5C `0041ba50`).
 constexpr float time_to_lie = 5.0F;
 // Scripts that the game's code treats specially (1.5C `00449fb0`). After the NPC gets up, the mimic script makes it
 // roam at once, and the other script makes it stay where it is.
 constexpr std::int32_t script_of_mimics = 139;
-constexpr std::int32_t script_that_stays = 93;
+constexpr std::int32_t staying_script = 93;
 
 Medium medium_of(const MonsterRecord& kind) {
     if ((kind.flags & MonsterRecord::Amphibious) != 0) {
@@ -155,17 +155,17 @@ ActingCreature::ActingCreature(const level::Creature& creature, const MonsterRec
       record_radius_(kind.radius > 0 ? static_cast<float>(kind.radius) : min_radius), reach_(creature.reach),
       melee_reach_(creature.reach), can_run_((kind.flags & MonsterRecord::NeverRuns) == 0),
       long_combat_walk_(std::ranges::find(big_body_types, creature.body_type) != big_body_types.end()),
-      never_holds_back_(creature.body_type == body_type_that_never_holds_back),
+      never_holds_back_(creature.body_type == relentless_body_type),
       hunts_((kind.flags & MonsterRecord::Hunts) != 0), bystander_((kind.flags & MonsterRecord::Bystander) != 0),
-      hides_(creature.hides), comes_out_by_itself_(creature.comes_out_by_itself),
-      depth_(creature.hides ? body_height_ + deep_enough : 0.0F), medium_(medium_of(kind)),
-      lands_and_flies_((kind.flags & MonsterRecord::LandsAndFlies) != 0),
-      flies_((kind.flags & MonsterRecord::StartsInTheAir) != 0), fly_chance_(kind.chances.fly),
+      hides_(creature.hides), wakes_on_approach_(creature.wakes_on_approach),
+      depth_(creature.hides ? body_height_ + hiding_depth : 0.0F), medium_(medium_of(kind)),
+      walks_and_flies_((kind.flags & MonsterRecord::LandsAndFlies) != 0),
+      flies_((kind.flags & MonsterRecord::StartsAirborne) != 0), fly_chance_(kind.chances.fly),
       flying_height_(kind.flying_height > 0 ? static_cast<float>(kind.flying_height) : usual_flying_height),
-      until_flight_roll_(time_between_flight_rolls), rides_at_(riding_depth_of(creature.body_type)),
-      until_look_(time_between_looks * static_cast<float>(creature.number % looks_at_once) / looks_at_once),
+      flight_roll_timer_(time_between_flight_rolls), riding_depth_(riding_depth_of(creature.body_type)),
+      look_timer_(time_between_looks * static_cast<float>(creature.number % look_groups) / look_groups),
       doing_(creature.action) {
-    behaviour_.mode = creature.dormant ? Behaviour::dormant : Behaviour::goes_about;
+    behaviour_.mode = creature.dormant ? Behaviour::dormant : Behaviour::roaming;
     behaviour_.provoked = !script_;
     walk_.position = creature.position;
     height_ = creature.position.y;
@@ -175,11 +175,11 @@ ActingCreature::ActingCreature(const level::Creature& creature, const MonsterRec
     walk_.body = body_of(kind);
     walk_.number = creature.number;
     walk_.turn_rate = turn_rate_of(creature.body_type);
-    if (rides_at_) {
-        walk_.own_depth = *rides_at_ / 2.0F;
+    if (riding_depth_) {
+        walk_.own_depth = *riding_depth_ / 2.0F;
     }
     if (creature.body_type == borloth) {
-        walk_.run_pace = run_pace_of_a_borloth;
+        walk_.run_pace = borloth_run_pace;
     }
 }
 
@@ -196,12 +196,12 @@ data::CreatureState ActingCreature::state() const {
     state.position = walk_.position;
     state.heading = walk_.heading;
     state.action = gait_ || fights() || held_ ? level::creature_action::stand : doing_;
-    if (until_gone_) {
-        state.lies_for = std::max(*until_gone_, 0.0F);
+    if (corpse_timer_) {
+        state.corpse_seconds = std::max(*corpse_timer_, 0.0F);
     }
     state.hides = hides_;
     state.cannot_be_hurt = cannot_be_hurt_;
-    if (lands_and_flies_) {
+    if (walks_and_flies_) {
         state.flies = flies_;
     }
     state.behaviour = behaviour_;
@@ -217,7 +217,7 @@ data::CreatureState ActingCreature::state() const {
 void ActingCreature::resume(const data::CreatureState& was) {
     set_position(was.position);
     walk_.heading = was.heading;
-    until_gone_ = was.lies_for;
+    corpse_timer_ = was.corpse_seconds;
     hides_ = was.hides;
     cannot_be_hurt_ = was.cannot_be_hurt;
     flies_ = was.flies.value_or(flies_);
@@ -239,8 +239,8 @@ void ActingCreature::wake() {
         return;
     }
     hides_ = false;
-    behaviour_.mode = depth_ > 0.0F ? Behaviour::waking : Behaviour::goes_about;
-    behaviour_.stays_awake_in_place = false;
+    behaviour_.mode = depth_ > 0.0F ? Behaviour::waking : Behaviour::roaming;
+    behaviour_.is_stationary = false;
     behaviour_.has_target = !behaviour_.ally && !behaviour_.target;
 }
 
@@ -255,7 +255,7 @@ void ActingCreature::set_can_be_hurt(bool can) {
 void ActingCreature::arrive(float seconds) {
     hides_ = false;
     behaviour_.mode = Behaviour::waking;
-    until_awake_ = seconds;
+    wake_timer_ = seconds;
 }
 
 void ActingCreature::side_with_player(bool ally) {
@@ -274,14 +274,14 @@ void ActingCreature::drop_target() {
 }
 
 void ActingCreature::die() {
-    until_gone_ = time_to_lie;
-    until_guard_falls_ = 0.0F;
+    corpse_timer_ = time_to_lie;
+    guard_timer_ = 0.0F;
     coming_.clear();
     attack_sounds.clear();
     landed_.clear();
-    until_theft_.reset();
-    until_loaded_.reset();
-    until_fired_.reset();
+    theft_timer_.reset();
+    reload_timer_.reset();
+    fire_timer_.reset();
     casting_.stop();
     step_.reset();
     combo_state_ = 0;
@@ -291,29 +291,29 @@ void ActingCreature::die() {
     start(level::creature_action::die);
 }
 
-bool ActingCreature::stands_for_a_talk(const std::optional<Target>& player) const {
-    return player && player->talks && (!script_ || script_->stands_during_a_talk());
+bool ActingCreature::is_waiting_for_conversation(const std::optional<Target>& player) const {
+    return player && player->talks && (!script_ || script_->must_stand_in_conversation());
 }
 
 bool ActingCreature::is_ready() const {
-    return !dead() && !gone() && !hidden() && behaviour_.mode == Behaviour::goes_about && dares_ &&
-           rules::can_act(status_effects) && until_ready_ <= 0.0F && until_free_ <= 0.0F && until_recovered_ <= 0.0F &&
-           combo_state_ == 0 && !guards() && !in_the_air_for_ && !casting_.under_way() && !casting_.is_steady();
+    return !dead() && !gone() && !hidden() && behaviour_.mode == Behaviour::roaming && dares_ &&
+           rules::can_act(status_effects) && ready_timer_ <= 0.0F && busy_timer_ <= 0.0F && recovery_timer_ <= 0.0F &&
+           combo_state_ == 0 && !guards() && !airborne_seconds_ && !casting_.under_way() && !casting_.is_steady();
 }
 
 bool ActingCreature::is_ready_for(const Target& target) const {
     const float aside = heading_towards(walk_.position, target.feet) - walk_.heading;
-    return fights() && is_ready() && looks_at_ == target.number && in_sight_ &&
-           std::abs(std::remainder(aside, heading_units_per_turn)) < half_the_arc_of_a_choice;
+    return fights() && is_ready() && watched_creature_ == target.number && in_sight_ &&
+           std::abs(std::remainder(aside, heading_units_per_turn)) < choice_half_arc;
 }
 
 void ActingCreature::cast(const rules::Cast& cast) {
     casting_.begin(cast);
-    until_ready_ = cast.ready_after;
-    until_free_ = cast.busy;
-    holds_back_ = !never_holds_back_;
+    ready_timer_ = cast.ready_after;
+    busy_timer_ = cast.busy;
+    is_holding_back_ = !never_holds_back_;
     step_.reset();
-    until_choice_ = 0.0F;
+    choice_timer_ = 0.0F;
     walk_.stay();
     gait_.reset();
     start(cast.action.value_or(level::creature_action::stand), cast.rate);
@@ -324,9 +324,9 @@ void ActingCreature::stand_held() {
     casting_.stop();
     coming_.clear();
     attack_sounds.clear();
-    until_theft_.reset();
-    until_fired_.reset();
-    until_guard_falls_ = 0.0F;
+    theft_timer_.reset();
+    fire_timer_.reset();
+    guard_timer_ = 0.0F;
     combo_state_ = 0;
     step_.reset();
     walk_.stay();
@@ -339,34 +339,34 @@ void ActingCreature::counter() {
         return;
     }
     // An attack in progress still hits.
-    until_ready_ = 0.0F;
+    ready_timer_ = 0.0F;
     for (const auto& coming : coming_) {
-        until_ready_ = std::max(until_ready_, coming.after);
+        ready_timer_ = std::max(ready_timer_, coming.after);
     }
-    until_free_ = std::min(until_free_, until_ready_);
-    until_shield_ = time_after_a_guard;
+    busy_timer_ = std::min(busy_timer_, ready_timer_);
+    shield_timer_ = seconds_after_guard;
     if (guards()) {
-        until_guard_falls_ = 0.0F;
+        guard_timer_ = 0.0F;
         start(level::creature_action::stand);
     }
 }
 
 void ActingCreature::stagger(float seconds, rules::Stagger::Severity severity) {
     using Severity = rules::Stagger::Severity;
-    until_guard_falls_ = 0.0F;
-    until_shield_ = time_after_a_guard;
-    until_recovered_ = std::max(until_recovered_, seconds);
+    guard_timer_ = 0.0F;
+    shield_timer_ = seconds_after_guard;
+    recovery_timer_ = std::max(recovery_timer_, seconds);
     coming_.clear();
     attack_sounds.clear();
-    until_theft_.reset();
-    until_free_ = 0.0F;
+    theft_timer_.reset();
+    busy_timer_ = 0.0F;
     if (severity != Severity::Light) {
         combo_state_ = 0;
     }
     step_.reset();
-    until_step_ = 0.0F;
-    stands_for_ = 0.0F;
-    steps_back_ = false;
+    step_timer_ = 0.0F;
+    stand_timer_ = 0.0F;
+    is_stepping_back_ = false;
     gait_.reset();
     start(severity == Severity::Knockdown ? level::creature_action::fall_down : level::creature_action::stagger_medium);
 }
@@ -387,15 +387,15 @@ void ActingCreature::set_position(const Vec3& feet) {
 }
 
 void ActingCreature::send_to(const data::ScriptState::Destination& where) {
-    behaviour_.mode = Behaviour::goes_about;
-    behaviour_.stays_awake_in_place = false;
+    behaviour_.mode = Behaviour::roaming;
+    behaviour_.is_stationary = false;
     if (script_) {
         script_->send_to(where);
     }
 }
 
 void ActingCreature::stand_by() {
-    behaviour_ = {.mode = Behaviour::stays, .stays_awake_in_place = true, .ignores = true};
+    behaviour_ = {.mode = Behaviour::stays, .is_stationary = true, .ignores = true};
     if (script_) {
         script_->send_to(std::nullopt);
     }
@@ -412,8 +412,8 @@ bool ActingCreature::speak() {
     if (dead()) {
         return false;
     }
-    const float beside_it = player_seen_.distance - std::max(record_radius_ - min_radius, 0.0F);
-    return script_ && script_->speak({beside_it, player_seen_.in_sight});
+    const float player_gap = player_seen_.distance - std::max(record_radius_ - min_radius, 0.0F);
+    return script_ && script_->speak({player_gap, player_seen_.in_sight});
 }
 
 void ActingCreature::finish(std::size_t action) {
@@ -422,13 +422,13 @@ void ActingCreature::finish(std::size_t action) {
     }
     switch (script_->number()) {
     case script_of_mimics:
-        behaviour_.mode = Behaviour::goes_about;
-        behaviour_.stays_awake_in_place = false;
+        behaviour_.mode = Behaviour::roaming;
+        behaviour_.is_stationary = false;
         break;
-    case script_that_stays: behaviour_.mode = Behaviour::stays; break;
+    case staying_script: behaviour_.mode = Behaviour::stays; break;
     default:
         behaviour_.mode = Behaviour::waking;
-        until_awake_ = time_to_come_to;
+        wake_timer_ = recovery_seconds;
         break;
     }
 }
@@ -447,23 +447,23 @@ ActingCreature::Seen ActingCreature::look_at(const Target& somebody, const Paths
                 ? *known_in_sight
                 : distance <= max_sight_distance && paths.sees(feet, body_height_, somebody.feet, somebody.body.height),
             std::abs(std::remainder(aside, heading_units_per_turn)) <
-                (behaviour_.ally ? half_the_view_of_an_ally : half_the_view)};
+                (behaviour_.ally ? ally_half_view_arc : half_view_arc)};
 }
 
 void ActingCreature::look(float seconds, const Surroundings& around) {
-    until_look_ -= seconds;
-    const bool looks = until_look_ <= 0.0F;
+    look_timer_ -= seconds;
+    const bool looks = look_timer_ <= 0.0F;
     if (looks) {
-        until_look_ = time_between_looks;
+        look_timer_ = time_between_looks;
     }
     const auto known = [looks](bool before) { return looks ? std::nullopt : std::optional(before); };
     // A clear line to somebody else tells nothing about this one.
-    const bool in_sight = in_sight_ && around.target && looks_at_ == around.target->number;
+    const bool in_sight = in_sight_ && around.target && watched_creature_ == around.target->number;
     const auto seen = around.target ? look_at(*around.target, around.paths, known(in_sight)) : Seen{};
     distance_ = seen.distance;
     in_sight_ = seen.in_sight;
     in_front_ = seen.in_front;
-    looks_at_ = around.target ? std::optional(around.target->number) : std::nullopt;
+    watched_creature_ = around.target ? std::optional(around.target->number) : std::nullopt;
     if (!around.target) {
         behaviour_.has_target = false;
     }
@@ -475,7 +475,7 @@ void ActingCreature::look(float seconds, const Surroundings& around) {
 }
 
 bool ActingCreature::notices(const Seen& seen) {
-    return seen.in_sight && (seen.in_front || seen.distance < noticed_from_behind);
+    return seen.in_sight && (seen.in_front || seen.distance < rear_notice_range);
 }
 
 std::optional<float> ActingCreature::notices(const Target& somebody, float within, const Paths& paths) const {
@@ -521,21 +521,21 @@ void ActingCreature::follow_script(float seconds, const Surroundings& around, co
 }
 
 void ActingCreature::recover(float seconds, const Surroundings& around) {
-    const float hears_within =
-        around.level == overworld_level ? hears_steps_on_the_overworld_within : hears_steps_within;
+    const float hearing_range =
+        around.level == overworld_level ? overworld_step_hearing_range : step_hearing_range;
     const auto& player = around.player();
-    if (behaviour_.mode == Behaviour::dormant && comes_out_by_itself_ && player &&
-        walk_.distance_to(player->feet) <= hears_within) {
+    if (behaviour_.mode == Behaviour::dormant && wakes_on_approach_ && player &&
+        walk_.distance_to(player->feet) <= hearing_range) {
         wake();
-        until_awake_ = time_to_come_out;
+        wake_timer_ = emerge_seconds;
     }
     if (behaviour_.mode != Behaviour::waking) {
         return;
     }
-    until_awake_ -= around.held ? 0.0F : seconds;
+    wake_timer_ -= around.held ? 0.0F : seconds;
     depth_ = std::max(depth_ - rising_speed * seconds, 0.0F);
-    if (until_awake_ <= 0.0F && depth_ <= 0.0F) {
-        behaviour_.mode = behaviour_.stays_awake_in_place ? Behaviour::stays : Behaviour::goes_about;
+    if (wake_timer_ <= 0.0F && depth_ <= 0.0F) {
+        behaviour_.mode = behaviour_.is_stationary ? Behaviour::stays : Behaviour::roaming;
     }
 }
 
@@ -547,33 +547,34 @@ bool ActingCreature::is_near_enough(const Target& target) const {
     if (!in_sight_) {
         return false;
     }
-    return gets_to(target, reach_, hit_depth_);
+    return can_reach(target, reach_, hit_depth_);
 }
 
 Vec3 ActingCreature::point_of(const Target& target) const {
-    return walk_.floats ? target.feet + Vec3{0.0F, target.body.height - under_the_top, 0.0F} : target.eyes();
+    return walk_.floats ? target.feet + Vec3{0.0F, target.body.height - top_margin, 0.0F} : target.eyes();
 }
 
-bool ActingCreature::gets_to(const Target& target, float reach, float through) const {
+bool ActingCreature::can_reach(const Target& target, float reach, float through) const {
     const float away = walk_.distance_to(target.feet);
-    const bool as_high =
+    const bool is_same_height =
         height_ - reach <= target.feet.y + target.body.height && target.feet.y <= height_ + body_height_ + reach;
-    const float strikes_within =
+    const float strike_range =
         std::max(record_radius_, min_radius) + std::max(target.record_radius, min_radius) + reach - through;
-    return (as_high && away < strikes_within) || away <= walk_.body.radius + target.body.radius + next_to_it;
+    return (is_same_height && away < strike_range) ||
+           away <= walk_.body.radius + target.body.radius + adjacent_distance;
 }
 
 bool ActingCreature::is_within(const Target& target, float reach) const {
     reach += std::max(record_radius_ - min_radius, 0.0F);
-    const bool as_high =
+    const bool is_same_height =
         height_ - reach <= target.feet.y + target.body.height && target.feet.y <= height_ + body_height_ + reach;
-    return as_high && walk_.distance_to(target.feet) - target.record_radius <= reach;
+    return is_same_height && walk_.distance_to(target.feet) - target.record_radius <= reach;
 }
 
 bool ActingCreature::reaches(const Target& target, float more_reach) const {
     const float aside =
         std::remainder(heading_towards(walk_.position, target.feet) - walk_.heading, heading_units_per_turn);
-    return in_sight_ && std::abs(aside) < half_the_arc_of_an_attack && is_within(target, reach_ + more_reach);
+    return in_sight_ && std::abs(aside) < attack_half_arc && is_within(target, reach_ + more_reach);
 }
 
 float ActingCreature::reach_with(bool second) const {
@@ -584,8 +585,8 @@ std::optional<float> ActingCreature::hit_score_on(const Target& struck, float mo
                                                   const Paths& paths) const {
     const float aside = std::abs(
         std::remainder(heading_towards(walk_.position, struck.feet) - walk_.heading, heading_units_per_turn));
-    if (aside >= half_the_arc_of_an_attack || !is_within(struck, reach_with(second) + more_reach) ||
-        !(looks_at_ == struck.number ? in_sight_ : look_at(struck, paths, std::nullopt).in_sight)) {
+    if (aside >= attack_half_arc || !is_within(struck, reach_with(second) + more_reach) ||
+        !(watched_creature_ == struck.number ? in_sight_ : look_at(struck, paths, std::nullopt).in_sight)) {
         return std::nullopt;
     }
     return 2.0F * aside + walk_.distance_to(struck.feet) - struck.record_radius;
@@ -594,15 +595,15 @@ std::optional<float> ActingCreature::hit_score_on(const Target& struck, float mo
 void ActingCreature::attack(const Target& target, const Surroundings& around) {
     auto& random = around.random;
     auto who = melee_attack_->who;
-    who.combo_state = until_next_ <= 0.0F ? combo_state_ : std::uint8_t{0};
+    who.combo_state = combo_step_timer_ <= 0.0F ? combo_state_ : std::uint8_t{0};
     who.distance = distance_;
     who.leaps = leaps();
     who.flies = hovers();
     const auto& second = melee_attack_->second;
-    const bool with_second = second && who.combo_state == 0 && random_below(random, 3) == 0 &&
-                             gets_to(target, second->reach, hit_through_for_a_choice) &&
-                             !(who.leaps && who.body_type == body_type_with_one_weapon_in_a_leap);
-    if (with_second) {
+    const bool uses_second = second && who.combo_state == 0 && random_below(random, 3) == 0 &&
+                             can_reach(target, second->reach, choice_hit_depth) &&
+                             !(who.leaps && who.body_type == one_weapon_leap_body_type);
+    if (uses_second) {
         who.weapon = second->weapon;
         who.stance = second->stance;
         who.claws = second->claws;
@@ -612,30 +613,30 @@ void ActingCreature::attack(const Target& target, const Surroundings& around) {
     const auto light = rules::claw_light_of(who, move);
     if (light) {
         bool lit_one = false;
-        for (std::size_t claw = 0; claw < claws_lit_.size(); ++claw) {
-            if (light->lights[claw] && !claws_lit_[claw]) {
-                claws_lit_[claw] = light->emitter;
+        for (std::size_t claw = 0; claw < lit_claws_.size(); ++claw) {
+            if (light->lights[claw] && !lit_claws_[claw]) {
+                lit_claws_[claw] = light->emitter;
                 lit_one = true;
             }
         }
-        if (lit_one && light->takes_the_try) {
-            until_ready_ = light->wait + light->of_its_wait * melee_attack_->wait;
+        if (lit_one && light->uses_attempt) {
+            ready_timer_ = light->wait + light->wait_share * melee_attack_->wait;
             return;
         }
-        until_claws_out_ = light->out_after;
+        claws_timer_ = light->claws_delay;
     }
     combo_state_ = move.combo_state;
-    until_next_ = move.takes + move.takes_more * static_cast<float>(random_below(random, 100)) / 100.0F;
-    until_free_ = move.busy;
-    until_ready_ = std::max({status_rules_.wait_after_an_attack(status_effects, melee_attack_->wait, true),
-                             move.min_wait, move.busy, until_next_});
-    holds_back_ = !never_holds_back_;
+    combo_step_timer_ = move.takes + move.extra_time * static_cast<float>(random_below(random, 100)) / 100.0F;
+    busy_timer_ = move.busy;
+    ready_timer_ = std::max({status_rules_.wait_after_attack(status_effects, melee_attack_->wait, true),
+                             move.min_wait, move.busy, combo_step_timer_});
+    is_holding_back_ = !never_holds_back_;
     step_.reset();
     for (const auto& hit : move.hits) {
         Landing landing{.bonus = move.bonus,
                         .style = move.style,
-                        .pushes_less = move.pushes_less(hit),
-                        .second_weapon = with_second};
+                        .has_reduced_push = move.has_reduced_push(hit),
+                        .second_weapon = uses_second};
         if (!hit.sweep) {
             coming_.push_back({hit.after, landing});
             continue;
@@ -643,8 +644,8 @@ void ActingCreature::attack(const Target& target, const Surroundings& around) {
         landing.sweeps = true;
         const auto sweep_over = [&](const Target& somebody, std::optional<bool> in_sight) {
             const auto swept =
-                rules::met_along(*hit.sweep, heading_towards(walk_.position, somebody.feet) - walk_.heading);
-            if (swept && is_within(somebody, reach_with(with_second)) &&
+                rules::arc_position(*hit.sweep, heading_towards(walk_.position, somebody.feet) - walk_.heading);
+            if (swept && is_within(somebody, reach_with(uses_second)) &&
                 look_at(somebody, around.paths, in_sight).in_sight) {
                 landing.on = somebody.number;
                 coming_.push_back({hit.after + *swept * hit.sweep->seconds, landing});
@@ -670,7 +671,7 @@ void ActingCreature::attack(const Target& target, const Surroundings& around) {
 }
 
 void ActingCreature::choose_weapon(const Target& target) {
-    const bool can_strike = melee_attack_ && gets_to(target, melee_reach_, hit_through_for_a_choice);
+    const bool can_strike = melee_attack_ && can_reach(target, melee_reach_, choice_hit_depth);
     const bool can_shoot = distance_ >= ranged_attack_->min_range && distance_ <= ranged_attack_->max_range;
     // A creature without a melee weapon keeps its ranged weapon once it has taken it.
     const bool ranged = can_shoot ? !can_strike : ranged_in_hand_ && !melee_attack_;
@@ -679,39 +680,39 @@ void ActingCreature::choose_weapon(const Target& target) {
     }
     ranged_in_hand_ = ranged;
     reach_ = ranged ? ranged_attack_->max_range : melee_reach_;
-    until_loaded_.reset();
+    reload_timer_.reset();
     if (ranged) {
         loaded_ = ranged_attack_->shot.ready;
     }
 }
 
-bool ActingCreature::has_a_clear_shot(const Target& target, const Paths& paths) const {
-    const Vec3 from{walk_.position.x, height_ + body_height_ * share_of_height_aimed_at, walk_.position.z};
-    const Vec3 to{target.feet.x, target.feet.y + target.body.height * share_of_height_aimed_at, target.feet.z};
+bool ActingCreature::has_clear_shot(const Target& target, const Paths& paths) const {
+    const Vec3 from{walk_.position.x, height_ + body_height_ * aim_height_share, walk_.position.z};
+    const Vec3 to{target.feet.x, target.feet.y + target.body.height * aim_height_share, target.feet.z};
     if (paths.meets(from, to)) {
         return false;
     }
-    const auto met = paths.obstacles().first_creature_on(from, to, width_of_a_clear_shot, walk_.number);
+    const auto met = paths.obstacles().first_creature_on(from, to, clear_shot_width, walk_.number);
     return !met || *met == target.number;
 }
 
 void ActingCreature::shoot_at(const Target& target, const Paths& paths) {
     const float aside = heading_towards(walk_.position, target.feet) - walk_.heading;
-    if (std::abs(std::remainder(aside, heading_units_per_turn)) >= half_the_arc_of_a_choice ||
-        !is_near_enough(target) || !has_a_clear_shot(target, paths)) {
+    if (std::abs(std::remainder(aside, heading_units_per_turn)) >= choice_half_arc ||
+        !is_near_enough(target) || !has_clear_shot(target, paths)) {
         return;
     }
     const auto& shot = ranged_attack_->shot;
-    until_ready_ =
-        std::max(status_rules_.wait_after_an_attack(status_effects, ranged_attack_->wait, false), shot.leaves);
-    until_free_ = std::max(shot.busy, shot.leaves);
-    holds_back_ = !never_holds_back_;
+    ready_timer_ =
+        std::max(status_rules_.wait_after_attack(status_effects, ranged_attack_->wait, false), shot.leaves);
+    busy_timer_ = std::max(shot.busy, shot.leaves);
+    is_holding_back_ = !never_holds_back_;
     step_.reset();
     combo_state_ = 0;
     if (!loaded_) {
-        until_loaded_ = shot.appears;
+        reload_timer_ = shot.appears;
     }
-    until_fired_ = shot.leaves;
+    fire_timer_ = shot.leaves;
     attack_sounds.start(rules::sounds_of(shot));
     start(shot.action);
 }
@@ -719,49 +720,49 @@ void ActingCreature::shoot_at(const Target& target, const Paths& paths) {
 // A stagger does not stop a missile that is about to leave, as in the game.
 // shortcut: death stops it, which the game may not do; read what a death does to a pending shot once a missile is seen
 // to leave a corpse there.
-void ActingCreature::handle_the_missile(float seconds) {
-    if (until_loaded_ && (*until_loaded_ -= seconds) <= 0.0F) {
-        until_loaded_.reset();
+void ActingCreature::update_missile(float seconds) {
+    if (reload_timer_ && (*reload_timer_ -= seconds) <= 0.0F) {
+        reload_timer_.reset();
         loaded_ = true;
     }
-    if (until_fired_ && (*until_fired_ -= seconds) <= 0.0F) {
-        until_fired_.reset();
+    if (fire_timer_ && (*fire_timer_ -= seconds) <= 0.0F) {
+        fire_timer_.reset();
         fired_ = std::exchange(loaded_, false);
         const auto& shot = ranged_attack_->shot;
-        if (shot.appears_again && ranged_in_hand_) {
-            until_loaded_ = *shot.appears_again - shot.leaves;
+        if (shot.reappear_delay && ranged_in_hand_) {
+            reload_timer_ = *shot.reappear_delay - shot.leaves;
         }
     }
 }
 
-void ActingCreature::think_of_a_step(const Surroundings& around) {
+void ActingCreature::consider_step(const Surroundings& around) {
     // One that does not dare to attack holds back as if it could not (1.5C `00429b80`, Steam `00426570`).
-    const bool can_attack = until_ready_ <= 0.0F && dares_;
+    const bool can_attack = ready_timer_ <= 0.0F && dares_;
     if (can_attack) {
-        holds_back_ = false;
+        is_holding_back_ = false;
     }
-    const bool steps_back = std::exchange(steps_back_, false);
+    const bool steps_back = std::exchange(is_stepping_back_, false);
     if (!fights() || !around.target || walk_.speed <= 0.0F) {
         return;
     }
     if (steps_back) {
-        until_free_ = 0.0F;
+        busy_timer_ = 0.0F;
         start_step(Side::Back, around);
-        until_step_ = time_until_a_step_after_giving_ground;
+        step_timer_ = step_delay_after_retreat;
         return;
     }
-    if (can_attack || step_ || until_step_ > 0.0F) {
+    if (can_attack || step_ || step_timer_ > 0.0F) {
         return;
     }
-    until_step_ = time_between_steps;
+    step_timer_ = time_between_steps;
     const auto& target = *around.target;
-    const std::size_t minds_it = 1 + (target.strikes ? 1 : 0) + (target.foe == walk_.number ? 2 : 0);
+    const std::size_t step_chance = 1 + (target.strikes ? 1 : 0) + (target.foe == walk_.number ? 2 : 0);
     auto& random = around.random;
-    if (random_below(random, minds_it + 1) == 0) {
-        holds_back_ = holds_back_ && distance_ <= too_far_to_hold_back;
+    if (random_below(random, step_chance + 1) == 0) {
+        is_holding_back_ = is_holding_back_ && distance_ <= max_hold_back_distance;
         return;
     }
-    holds_back_ = !never_holds_back_;
+    is_holding_back_ = !never_holds_back_;
     const auto wants = [&random](int chance) {
         return static_cast<int>(random_below(random, 100)) < chance;
     };
@@ -786,8 +787,8 @@ void ActingCreature::start_step(Side side, const Surroundings& around) {
     const auto& from = walk_.position;
     const float direction =
         (heading_towards(from, around.target->feet) + turn) * 2.0F * std::numbers::pi_v<float> / heading_units_per_turn;
-    const Vec3 to{from.x + std::sin(direction) * length_of_a_step, from.y,
-                  from.z + std::cos(direction) * length_of_a_step};
+    const Vec3 to{from.x + std::sin(direction) * step_length, from.y,
+                  from.z + std::cos(direction) * step_length};
     const auto stands = around.paths.walkable(from, to) ? around.paths.footing(to) : std::nullopt;
     if (!stands || !around.paths.allows(from, *stands, walk_.depth(), walk_.medium)) {
         return;
@@ -804,14 +805,14 @@ void ActingCreature::take_step(float seconds, const Surroundings& around) {
     const float stride = std::min(walk_.speed * Walk::speed_unit * step_->pace * seconds, left);
     const Vec3 by{(step_->to.x - from.x) * stride / left, 0.0F, (step_->to.z - from.z) * stride / left};
     const auto beside =
-        out_of_the_way(paths, walk_.number, walk_.body, from, slide(paths, walk_.body, from, by, Walk::max_step_height),
-                       Walk::max_step_height);
+        resolve_overlap(paths, walk_.number, walk_.body, from,
+                        slide(paths, walk_.body, from, by, Walk::max_step_height), Walk::max_step_height);
     const auto stands = beside ? paths.footing(*beside) : std::nullopt;
-    constexpr float min_share_of_a_stride = 0.5F;
+    constexpr float min_stride_share = 0.5F;
     if (!stands || !paths.allows(from, *stands, walk_.depth(), walk_.medium) ||
-        walk_.distance_to(*stands) < min_share_of_a_stride * stride) {
+        walk_.distance_to(*stands) < min_stride_share * stride) {
         step_.reset();
-        until_step_ = time_between_steps;
+        step_timer_ = time_between_steps;
         return;
     }
     walk_.position = *stands;
@@ -819,12 +820,12 @@ void ActingCreature::take_step(float seconds, const Surroundings& around) {
         gait_ = step_->action;
         start(*gait_);
     }
-    until_standing_ = time_to_stand;
-    if (walk_.distance_to(step_->to) <= end_of_a_step) {
+    get_up_timer_ = time_to_stand;
+    if (walk_.distance_to(step_->to) <= step_end_distance) {
         if (step_->action == level::creature_action::step_back) {
-            stands_for_ = std::max(until_step_, time_to_stand_after_a_step_back);
+            stand_timer_ = std::max(step_timer_, stand_seconds_after_step_back);
         }
-        until_step_ = 0.0F;
+        step_timer_ = 0.0F;
         step_.reset();
     }
 }
@@ -833,19 +834,19 @@ std::optional<float> ActingCreature::hit_score_from(const Target& player, float 
                                                     const Paths& paths) const {
     const Vec3 feet = position();
     const float within = reach + std::max(player.body.radius - min_radius, 0.0F);
-    const bool as_high =
+    const bool is_same_height =
         player.feet.y - within <= feet.y + body_height_ && feet.y <= player.feet.y + player.body.height + within;
     const float aside = std::abs(std::remainder(heading_towards(player.feet, feet) - heading, heading_units_per_turn));
     const float away = std::max(walk_.distance_to(player.feet) - record_radius_, 0.0F);
-    if (dead() || gone() || hidden() || !as_high || aside >= half_the_arc_of_an_attack || away > within ||
+    if (dead() || gone() || hidden() || !is_same_height || aside >= attack_half_arc || away > within ||
         !paths.sees(player.feet, player.body.height, feet, body_height_)) {
         return std::nullopt;
     }
     return 2.0F * aside + away;
 }
 
-std::optional<float> ActingCreature::away_as_a_foe(const Target& player, float heading, float reach,
-                                                   std::optional<float> arc, const Paths& paths) const {
+std::optional<float> ActingCreature::foe_distance(const Target& player, float heading, float reach,
+                                                  std::optional<float> arc, const Paths& paths) const {
     const Vec3 feet = position();
     const float aside = std::abs(std::remainder(heading_towards(player.feet, feet) - heading, heading_units_per_turn));
     const float away = walk_.distance_to(player.feet);
@@ -856,22 +857,22 @@ std::optional<float> ActingCreature::away_as_a_foe(const Target& player, float h
 }
 
 bool ActingCreature::be_struck(std::uint32_t by) {
-    const bool by_a_player = by == level::player_number;
+    const bool is_by_player = by == level::player_number;
     const bool struck = !script_ || script_->can_be_struck();
     // The script is told of every attack when the creature cannot be hit, and of the attack that provokes it.
-    if (by_a_player && script_ && !(struck && behaviour_.provoked)) {
+    if (is_by_player && script_ && !(struck && behaviour_.provoked)) {
         script_->be_attacked();
     }
     if (!struck) {
         return false;
     }
-    if (by_a_player) {
+    if (is_by_player) {
         behaviour_.provoked = true;
         behaviour_.has_target = !behaviour_.ally && !behaviour_.target;
     }
     if (!script_) {
-        runs_off_for_.reset();
-        keeps_running_ = false;
+        flee_timer_.reset();
+        is_running_off_ = false;
     }
     if (!can_be_hurt()) {
         return false;
@@ -880,25 +881,27 @@ bool ActingCreature::be_struck(std::uint32_t by) {
     return true;
 }
 
-bool ActingCreature::reaches_to_rob(const Target& player) const { return reaches(player, reach_of_a_theft - reach_); }
+bool ActingCreature::is_in_theft_reach(const Target& player) const {
+    return reaches(player, theft_reach - reach_);
+}
 
-bool ActingCreature::tries_to_steal(const Surroundings& around) {
-    if (steal_chance_ <= 0 || !melee_attack_ || target() != level::player_number || !around.target || runs_off_for_ ||
-        until_theft_ || !is_ready_for(*around.target)) {
+bool ActingCreature::try_theft(const Surroundings& around) {
+    if (steal_chance_ <= 0 || !melee_attack_ || target() != level::player_number || !around.target || flee_timer_ ||
+        theft_timer_ || !is_ready_for(*around.target)) {
         return false;
     }
     const auto& target = *around.target;
     if (random_below(around.random, 100) >= static_cast<std::size_t>(steal_chance_) ||
-        length(target.feet - position()) >= reach_of_a_theft || !reaches_to_rob(target)) {
+        length(target.feet - position()) >= theft_reach || !is_in_theft_reach(target)) {
         return false;
     }
-    const bool quick = melee_attack_->who.body_type == body_type_of_a_quick_thief;
-    until_theft_ = quick ? time_of_a_quick_theft : time_of_a_theft;
-    until_free_ = *until_theft_;
-    attack_sounds.start({{rules::AttackSound::Of::Swing, *until_theft_ - from_the_swing_to_a_theft}});
-    until_ready_ = melee_attack_->wait + more_wait_after_a_theft;
+    const bool quick = melee_attack_->who.body_type == quick_thief_body_type;
+    theft_timer_ = quick ? quick_theft_seconds : theft_seconds;
+    busy_timer_ = *theft_timer_;
+    attack_sounds.start({{rules::AttackSound::Of::Swing, *theft_timer_ - swing_to_theft_seconds}});
+    ready_timer_ = melee_attack_->wait + extra_wait_after_theft;
     step_.reset();
-    until_choice_ = 0.0F;
+    choice_timer_ = 0.0F;
     walk_.stay();
     gait_.reset();
     start(level::creature_action::steal);
@@ -906,88 +909,88 @@ bool ActingCreature::tries_to_steal(const Surroundings& around) {
 }
 
 void ActingCreature::run_off(const Paths& paths) {
-    runs_off_for_ = time_of_a_flight;
-    keeps_running_ = true;
+    flee_timer_ = flee_seconds;
+    is_running_off_ = true;
     drop_target();
     pursues_ = false;
-    until_ready_ = 0.0F;
-    until_free_ = 0.0F;
+    ready_timer_ = 0.0F;
+    busy_timer_ = 0.0F;
     combo_state_ = 0;
-    until_choice_ = time_between_choices;
+    choice_timer_ = time_between_choices;
     const float facing = walk_.heading * 2.0F * std::numbers::pi_v<float> / heading_units_per_turn;
     const auto& from = walk_.position;
-    const Vec3 behind{from.x - std::sin(facing) * start_of_a_flight, from.y,
-                      from.z - std::cos(facing) * start_of_a_flight};
+    const Vec3 behind{from.x - std::sin(facing) * flee_start_distance, from.y,
+                      from.z - std::cos(facing) * flee_start_distance};
     if (!paths.walkable(from, behind, walk_.floats.has_value()) || !walk_.go_to(behind, paths)) {
         walk_.stay();
     }
 }
 
-void ActingCreature::go_on_running_off(float seconds, const Surroundings& around) {
-    if (!runs_off_for_) {
+void ActingCreature::update_flight_from_foe(float seconds, const Surroundings& around) {
+    if (!flee_timer_) {
         return;
     }
     drop_target();
-    if ((*runs_off_for_ -= seconds) <= 0.0F) {
-        runs_off_for_.reset();
-        if (turns_back_) {
-            keeps_running_ = false;
+    if ((*flee_timer_ -= seconds) <= 0.0F) {
+        flee_timer_.reset();
+        if (is_turning_back_) {
+            is_running_off_ = false;
             notice();
         }
         return;
     }
-    const bool vanishes = !script_ || script_->number() == script_that_vanishes;
+    const bool vanishes = !script_ || script_->number() == vanishing_script;
     const auto& player = around.player();
-    if (vanishes && (!player || walk_.distance_to(player->feet) > vanishes_from)) {
+    if (vanishes && (!player || walk_.distance_to(player->feet) > vanish_distance)) {
         leave();
     }
 }
 
-void ActingCreature::think_of_a_leap(float seconds, const Surroundings& around, bool pursues) {
+void ActingCreature::consider_leap(float seconds, const Surroundings& around, bool pursues) {
     namespace action = level::creature_action;
-    until_leap_roll_ = std::max(until_leap_roll_ - seconds, 0.0F);
+    leap_roll_timer_ = std::max(leap_roll_timer_ - seconds, 0.0F);
     const bool on_foot = gait_ == action::walk || gait_ == action::run;
     const bool sent = script_ && script_->orders().destination;
-    if (leap_chance_ <= 0 || !pursues || in_the_air_for_ || walk_.floats || walk_.held() || until_leap_roll_ > 0.0F ||
-        !on_foot || step_ || sent || runs_off_for_ || walk_.left_to_go() <= Walk::arrival ||
+    if (leap_chance_ <= 0 || !pursues || airborne_seconds_ || walk_.floats || walk_.held() || leap_roll_timer_ > 0.0F ||
+        !on_foot || step_ || sent || flee_timer_ || walk_.left_to_go() <= Walk::arrival ||
         distance_ <= rules::Leap::min_distance || distance_ >= rules::Leap::max_distance) {
         return;
     }
-    until_leap_roll_ = rules::Leap::between_rolls;
+    leap_roll_timer_ = rules::Leap::leap_roll_interval;
     if (random_below(around.random, 100) >= static_cast<std::size_t>(leap_chance_)) {
         return;
     }
-    in_the_air_for_ = 0.0F;
-    left_the_ground_at_ = walk_.position;
+    airborne_seconds_ = 0.0F;
+    takeoff_position_ = walk_.position;
     walk_.leaps = true;
     gait_ = action::jump;
     start(action::jump);
 }
 
-void ActingCreature::take_to_its_medium(const Paths& paths) {
+void ActingCreature::update_medium(const Paths& paths) {
     const auto& feet = walk_.position;
     const bool floated = walk_.floats.has_value();
     walk_.floats.reset();
     walk_.medium = medium_;
     if (flies()) {
         const auto ground = ground_below(paths, feet, max_step_height_in_flight);
-        keeps_at_ = ground ? *ground + flying_height_ : feet.y;
-        // On its way it only comes down. What lifts it is `keep_its_height`.
-        walk_.floats = {std::min(keeps_at_, feet.y), feet.y, max_step_height_in_flight};
+        cruise_height_ = ground ? *ground + flying_height_ : feet.y;
+        // On its way it only comes down. What lifts it is `update_height`.
+        walk_.floats = {std::min(cruise_height_, feet.y), feet.y, max_step_height_in_flight};
         walk_.medium = Medium::Both;
     } else if (medium_ != Medium::Land && !dead() && rules::can_walk(status_effects)) {
         const float depth = depth_in(Liquid::Water, paths, {walk_.body.radius, body_height_}, feet);
-        const float min_depth = rides_at_.value_or(swims_from * body_height_);
-        const float slack = floated ? std::min(slack_of_a_swimmer, min_depth / 2.0F) : 0.0F;
+        const float min_depth = riding_depth_.value_or(swim_depth_share * body_height_);
+        const float slack = floated ? std::min(swimmer_slack, min_depth / 2.0F) : 0.0F;
         if (depth > 0.0F && depth >= min_depth - slack) {
             constexpr float anywhere = std::numeric_limits<float>::infinity();
-            submerged_ = depth >= body_height_ && !rides_at_;
-            keeps_at_ = feet.y + depth - rides_at_.value_or(under_at_the_surface * body_height_);
-            walk_.floats = {-anywhere, submerged_ ? anywhere : keeps_at_, Walk::max_step_height};
+            submerged_ = depth >= body_height_ && !riding_depth_;
+            cruise_height_ = feet.y + depth - riding_depth_.value_or(surface_submersion * body_height_);
+            walk_.floats = {-anywhere, submerged_ ? anywhere : cruise_height_, Walk::max_step_height};
         }
     }
     if (walk_.floats && !floated) {
-        in_the_air_for_.reset();
+        airborne_seconds_.reset();
         walk_.leaps = false;
     } else if (!walk_.floats && floated) {
         fall();
@@ -995,81 +998,81 @@ void ActingCreature::take_to_its_medium(const Paths& paths) {
     if (floated != walk_.floats.has_value()) {
         step_.reset();
         walk_.stay();
-        until_choice_ = 0.0F;
+        choice_timer_ = 0.0F;
     }
-    if (std::exchange(unsettled_, false) && !walk_.floats && !in_the_air_for_ && has_a_drop_under(paths, feet)) {
+    if (std::exchange(unsettled_, false) && !walk_.floats && !airborne_seconds_ && is_over_drop(paths, feet)) {
         fall();
     }
 }
 
 void ActingCreature::think_of_flying(float seconds, std::minstd_rand& random) {
-    if (!lands_and_flies_ || fly_chance_ <= 0 || (until_flight_roll_ -= seconds) > 0.0F) {
+    if (!walks_and_flies_ || fly_chance_ <= 0 || (flight_roll_timer_ -= seconds) > 0.0F) {
         return;
     }
-    until_flight_roll_ = time_between_flight_rolls;
-    if (behaviour_.mode != Behaviour::goes_about) {
+    flight_roll_timer_ = time_between_flight_rolls;
+    if (behaviour_.mode != Behaviour::roaming) {
         return;
     }
     const auto roll = static_cast<int>(random_below(random, 100));
     if (!flies_) {
         flies_ = roll < fly_chance_;
-    } else if (roll > fly_chance_ && walk_.position.y < keeps_at_ + too_high_to_land) {
+    } else if (roll > fly_chance_ && walk_.position.y < cruise_height_ + max_landing_height) {
         flies_ = false;
     }
 }
 
 void ActingCreature::fall() {
-    in_the_air_for_ = 0.0F;
-    left_the_ground_at_ = walk_.position;
+    airborne_seconds_ = 0.0F;
+    takeoff_position_ = walk_.position;
     walk_.leaps = false;
     walk_.stay();
 }
 
-void ActingCreature::go_on_in_the_air(float seconds, const Paths& paths) {
+void ActingCreature::update_airborne(float seconds, const Paths& paths) {
     auto& feet = walk_.position;
     if (leaps() && walk_.held()) {
         fall();
     }
-    const float from = *in_the_air_for_;
+    const float from = *airborne_seconds_;
     const float to = from + seconds;
-    in_the_air_for_ = to;
+    airborne_seconds_ = to;
     float climb = leaps() ? leap_.height(to) - leap_.height(from)
-                          : -drop_between(push_.over() ? drop_in_a_fall : drop_in_a_push, from, to);
+                          : -drop_between(push_.over() ? fall_drop : push_drop, from, to);
     if (falls() && paths.liquid_at(feet) == Liquid::Water) {
         climb = -sinking_speed_in_water * seconds;
-        in_the_air_for_ = 0.0F;
+        airborne_seconds_ = 0.0F;
     }
-    const auto moved = climbed(paths, walk_.body, feet, climb, max_step_height_in_the_air);
+    const auto moved = climbed(paths, walk_.body, feet, climb, max_airborne_step_height);
     feet = moved.feet;
-    if (moved.hits_its_head) {
+    if (moved.hits_head) {
         fall();
     }
-    if (left_the_ground_at_.y - feet.y > out_of_the_world) {
-        feet = left_the_ground_at_;
+    if (takeoff_position_.y - feet.y > world_limit) {
+        feet = takeoff_position_;
     } else if (!moved.floor) {
         return;
     }
-    in_the_air_for_.reset();
+    airborne_seconds_.reset();
     walk_.leaps = false;
     if (gait_ == level::creature_action::jump) {
         gait_.reset();
-        if (!dead() && until_free_ <= 0.0F && until_recovered_ <= 0.0F) {
+        if (!dead() && busy_timer_ <= 0.0F && recovery_timer_ <= 0.0F) {
             start(level::creature_action::land);
         }
     }
 }
 
-void ActingCreature::keep_its_height(float seconds, const Surroundings& around) {
+void ActingCreature::update_height(float seconds, const Surroundings& around) {
     auto& feet = walk_.position;
-    const float left = keeps_at_ - feet.y;
+    const float left = cruise_height_ - feet.y;
     float climb = 0.0F;
     if (flies()) {
-        const float sinks = walk_.on_its_way() ? 0.0F : sinking_speed_in_flight;
+        const float sinks = walk_.has_destination() ? 0.0F : sinking_speed_in_flight;
         climb = std::clamp(left, -sinks * seconds, rising_speed_in_flight * seconds);
     } else if (!submerged_) {
-        const float rises = rides_at_ ? rising_speed_of_one_that_rides : rising_speed_in_water;
+        const float rises = riding_depth_ ? rider_rising_speed : rising_speed_in_water;
         climb = std::clamp(left, -sinking_speed_in_water * seconds, rises * seconds);
-    } else if (!walk_.on_its_way()) {
+    } else if (!walk_.has_destination()) {
         const float max_step = walk_.speed * Walk::speed_unit * seconds;
         climb = target() && around.target
                     ? std::clamp(point_of(*around.target).y - body_height_ / 2.0F - feet.y, -max_step, max_step)
@@ -1080,10 +1083,10 @@ void ActingCreature::keep_its_height(float seconds, const Surroundings& around) 
     }
 }
 
-std::optional<Vec3> ActingCreature::stay_with_the_followed(const Surroundings& around) {
-    follows_from_afar_ = false;
+std::optional<Vec3> ActingCreature::find_follow_position(const Surroundings& around) {
+    is_distant_follower_ = false;
     const auto whom = behaviour_.follows;
-    if (!whom || target() || behaviour_.mode != Behaviour::goes_about ||
+    if (!whom || target() || behaviour_.mode != Behaviour::roaming ||
         (script_ && script_->orders().destination)) {
         return std::nullopt;
     }
@@ -1106,30 +1109,30 @@ std::optional<Vec3> ActingCreature::stay_with_the_followed(const Surroundings& a
     const auto& [feet, radius] = *followed;
     const Vec3 apart = feet - walk_.position;
     const float away = length(apart);
-    follows_from_afar_ = away >= runs_after_from;
+    is_distant_follower_ = away >= chase_run_distance;
     if (away <= 0.0F) {
         return std::nullopt;
     }
-    const Vec3 beside = feet - apart * ((radius + walk_.body.radius + gap_to_the_followed) / away);
+    const Vec3 beside = feet - apart * ((radius + walk_.body.radius + follow_gap) / away);
     return around.paths.walkable(walk_.position, beside, walk_.floats.has_value()) ? beside : feet;
 }
 
 void ActingCreature::choose_path(const Surroundings& around, const std::optional<Vec3>& destination,
                                  const std::optional<Vec3>& beside) {
     const auto& paths = around.paths;
-    walk_.goes_after = pursues_ ? std::optional(around.target->number) : behaviour_.follows;
+    walk_.pursued_creature = pursues_ ? std::optional(around.target->number) : behaviour_.follows;
     if (pursues_) {
         if (walk_.go_to(point_of(*around.target), paths)) {
             return;
         }
-        until_choice_ = time_between_tries;
-        if (distance_ > worth_waiting_for && !hunts_ && !notices()) {
+        choice_timer_ = time_between_tries;
+        if (distance_ > max_waiting_distance && !hunts_ && !notices()) {
             drop_target();
         }
         return;
     }
     if (destination) {
-        if (!walk_.on_its_way() && walk_.distance_to(*destination) > Walk::arrival) {
+        if (!walk_.has_destination() && walk_.distance_to(*destination) > Walk::arrival) {
             walk_.go_to(*destination, paths);
         }
         return;
@@ -1141,8 +1144,8 @@ void ActingCreature::choose_path(const Surroundings& around, const std::optional
         return;
     }
     const bool wanders =
-        behaviour_.mode == Behaviour::goes_about && !target() && !(script_ && script_->orders().destination);
-    if (!wanders || walk_.left_to_go() >= almost_there) {
+        behaviour_.mode == Behaviour::roaming && !target() && !(script_ && script_->orders().destination);
+    if (!wanders || walk_.left_to_go() >= arrival_distance) {
         return;
     }
     const auto from = paths.nearest(walk_.eyes(), walk_.medium);
@@ -1173,14 +1176,14 @@ void ActingCreature::choose_pace() {
     }
     // An NPC that its script has sent somewhere never starts to run because its target is far away.
     const bool sent = script_ && script_->orders().destination;
-    if (keeps_running_ || (script_ && (script_->orders().runs || script_->orders().flees))) {
+    if (is_running_off_ || (script_ && (script_->orders().runs || script_->orders().flees))) {
         walk_.runs = true;
     } else if (!walk_.runs) {
-        const bool far_from_its_target = target() && distance_ >= runs_from;
-        walk_.runs = (far_from_its_target || follows_from_afar_) && !sent && until_running_ <= 0.0F;
-    } else if (!follows_from_afar_ && (!target() || distance_ < walks_from)) {
+        const bool is_far_from_target = target() && distance_ >= run_distance;
+        walk_.runs = (is_far_from_target || is_distant_follower_) && !sent && run_timer_ <= 0.0F;
+    } else if (!is_distant_follower_ && (!target() || distance_ < walk_distance)) {
         walk_.runs = false;
-        until_running_ = time_between_runs;
+        run_timer_ = time_between_runs;
     }
 }
 
@@ -1201,10 +1204,10 @@ void ActingCreature::update(float seconds, const Surroundings& around) {
         return;
     }
     const auto& paths = around.paths;
-    take_to_its_medium(paths);
-    const auto off_the_ground = [this] { return in_the_air_for_ || walk_.floats; };
-    const bool was_off_the_ground = off_the_ground();
-    const float was_at = walk_.position.y;
+    update_medium(paths);
+    const auto is_off_ground = [this] { return airborne_seconds_ || walk_.floats; };
+    const bool was_off_ground = is_off_ground();
+    const float earlier_height = walk_.position.y;
     act(seconds, around);
     if (around.held) {
         return;
@@ -1212,12 +1215,12 @@ void ActingCreature::update(float seconds, const Surroundings& around) {
     if (!push_.over()) {
         be_thrown_back(seconds, paths);
     }
-    if (in_the_air_for_) {
-        go_on_in_the_air(seconds, paths);
+    if (airborne_seconds_) {
+        update_airborne(seconds, paths);
     } else if (walk_.floats) {
-        keep_its_height(seconds, around);
+        update_height(seconds, around);
     }
-    const float moved = was_off_the_ground || off_the_ground() ? std::abs(walk_.position.y - was_at) : 0.0F;
+    const float moved = was_off_ground || is_off_ground() ? std::abs(walk_.position.y - earlier_height) : 0.0F;
     const float max_step = climbing_speed * seconds + moved;
     height_ += std::clamp(walk_.position.y - height_, -max_step, max_step);
 }
@@ -1226,44 +1229,44 @@ void ActingCreature::be_thrown_back(float seconds, const Paths& paths) {
     constexpr float in_water = 0.5F;
     const auto& from = walk_.position;
     const auto offset = push_.step(seconds) * (paths.liquid_at(from) == Liquid::Water ? in_water : 1.0F);
-    const float max_step_height = falls() ? max_step_height_in_the_air : walk_.steps_over();
+    const float max_step_height = falls() ? max_airborne_step_height : walk_.max_step_up();
     const auto along = slide(paths, walk_.body, from, offset, max_step_height);
-    const auto beside = out_of_the_way(paths, walk_.number, walk_.body, from, along, max_step_height);
-    const bool off_the_ground = in_the_air_for_ || walk_.floats;
-    const auto to = !beside || off_the_ground ? beside : paths.footing(*beside);
+    const auto beside = resolve_overlap(paths, walk_.number, walk_.body, from, along, max_step_height);
+    const bool is_off_ground = airborne_seconds_ || walk_.floats;
+    const auto to = !beside || is_off_ground ? beside : paths.footing(*beside);
     if (to) {
         if (paths.allows(from, *to, walk_.depth(), walk_.medium)) {
             walk_.position = *to;
         }
-    } else if (beside && has_a_drop_under(paths, *beside)) {
+    } else if (beside && is_over_drop(paths, *beside)) {
         walk_.position = *beside;
         fall();
     }
 }
 
 void ActingCreature::act(float seconds, const Surroundings& around) {
-    if (until_gone_) {
-        *until_gone_ -= seconds;
+    if (corpse_timer_) {
+        *corpse_timer_ -= seconds;
         return;
     }
-    if (gone() || (behaviour_.mode == Behaviour::dormant && !script_ && !comes_out_by_itself_)) {
+    if (gone() || (behaviour_.mode == Behaviour::dormant && !script_ && !wakes_on_approach_)) {
         return;
     }
     walk_.speed = speed_ * status_rules_.pace(status_effects, false);
     dares_ = rules::dares(status_effects, around.random);
     if (!around.held) {
-        until_ready_ -= status_effects.has(data::Status::Slowed) ? 0.5F * seconds : seconds;
-        until_free_ -= seconds;
+        ready_timer_ -= status_effects.has(data::Status::Slowed) ? 0.5F * seconds : seconds;
+        busy_timer_ -= seconds;
     }
-    until_step_ = std::max(until_step_ - seconds, 0.0F);
-    stands_for_ -= seconds;
-    if (combo_state_ != 0 && until_next_ <= 0.0F) {
+    step_timer_ = std::max(step_timer_ - seconds, 0.0F);
+    stand_timer_ -= seconds;
+    if (combo_state_ != 0 && combo_step_timer_ <= 0.0F) {
         combo_state_ = 0;
-    } else if (combo_state_ != 0 && (until_next_ -= seconds) <= 0.0F) {
+    } else if (combo_state_ != 0 && (combo_step_timer_ -= seconds) <= 0.0F) {
         // Two times in three the next move of the combo follows at once, if its target is then in reach.
-        if (random_below(around.random, 3) != 0 && !rules::breaks_off_combo(status_effects, around.random)) {
-            until_ready_ = 0.0F;
-            until_free_ = 0.0F;
+        if (random_below(around.random, 3) != 0 && !rules::roll_combo_break(status_effects, around.random)) {
+            ready_timer_ = 0.0F;
+            busy_timer_ = 0.0F;
         } else {
             combo_state_ = 0;
         }
@@ -1276,26 +1279,26 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         }
         return coming.after <= 0.0F;
     });
-    if (until_claws_out_ && (*until_claws_out_ -= seconds) <= 0.0F) {
-        until_claws_out_.reset();
-        claws_lit_ = {};
+    if (claws_timer_ && (*claws_timer_ -= seconds) <= 0.0F) {
+        claws_timer_.reset();
+        lit_claws_ = {};
     }
-    if (until_theft_ && (*until_theft_ -= seconds) <= 0.0F) {
-        until_theft_.reset();
+    if (theft_timer_ && (*theft_timer_ -= seconds) <= 0.0F) {
+        theft_timer_.reset();
         robs_ = true;
     }
-    handle_the_missile(seconds);
+    update_missile(seconds);
     casting_.update(seconds);
     look(seconds, around);
-    go_on_running_off(seconds, around);
+    update_flight_from_foe(seconds, around);
     if (script_) {
         follow_script(seconds, around, destination(around));
     }
     recover(seconds, around);
-    if (around.held || stands_for_a_talk(around.player())) {
-        until_shield_ -= seconds;
+    if (around.held || is_waiting_for_conversation(around.player())) {
+        shield_timer_ -= seconds;
         if (guards()) {
-            hold_its_guard(seconds);
+            update_guard(seconds);
         }
         return;
     }
@@ -1308,144 +1311,144 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         if (!was_held || held_anew) {
             stand_held();
         }
-        until_recovered_ -= seconds;
+        recovery_timer_ -= seconds;
         return;
     }
     if (was_held) {
         start(level::creature_action::stand);
     }
-    if (until_recovered_ > 0.0F) {
-        until_recovered_ -= seconds;
+    if (recovery_timer_ > 0.0F) {
+        recovery_timer_ -= seconds;
         return;
     }
     think_of_flying(seconds, around.random);
     if (falls()) {
         return;
     }
-    if (behaviour_.mode == Behaviour::goes_about && behaviour_.provoked && !behaviour_.ignores && !behaviour_.ally &&
-        !behaviour_.target && !runs_off_for_ && around.target) {
-        const bool keeps_it = behaviour_.has_target && distance_ <= max_sight_distance;
-        behaviour_.has_target = hunts_ || keeps_it || notices();
+    if (behaviour_.mode == Behaviour::roaming && behaviour_.provoked && !behaviour_.ignores && !behaviour_.ally &&
+        !behaviour_.target && !flee_timer_ && around.target) {
+        const bool keeps_target = behaviour_.has_target && distance_ <= max_sight_distance;
+        behaviour_.has_target = hunts_ || keeps_target || notices();
     }
     if (guards()) {
         if (target() && around.target) {
             walk_.turn_to(heading_towards(walk_.position, around.target->feet), seconds);
         }
-        hold_its_guard(seconds);
+        update_guard(seconds);
         return;
     }
-    if (tries_to_steal(around)) {
+    if (try_theft(around)) {
         return;
     }
-    until_shield_ -= seconds;
+    shield_timer_ -= seconds;
     if (raises_shield(around)) {
-        until_guard_falls_ = 1.0F + static_cast<float>(random_below(around.random, 1000)) / 1000.0F;
+        guard_timer_ = 1.0F + static_cast<float>(random_below(around.random, 1000)) / 1000.0F;
         step_.reset();
-        until_choice_ = 0.0F;
+        choice_timer_ = 0.0F;
         walk_.stay();
         gait_.reset();
         start(level::creature_action::guard);
         return;
     }
-    if (ranged_attack_ && fights() && around.target && until_ready_ <= 0.0F && until_free_ <= 0.0F) {
+    if (ranged_attack_ && fights() && around.target && ready_timer_ <= 0.0F && busy_timer_ <= 0.0F) {
         choose_weapon(*around.target);
     }
     if (!leaps()) {
-        think_of_a_step(around);
+        consider_step(around);
     }
-    if (step_ && around.target && until_free_ <= 0.0F) {
+    if (step_ && around.target && busy_timer_ <= 0.0F) {
         take_step(seconds, around);
         return;
     }
     move(seconds, around, destination(around));
 }
 
-void ActingCreature::hold_its_guard(float seconds) {
-    until_guard_falls_ -= seconds;
+void ActingCreature::update_guard(float seconds) {
+    guard_timer_ -= seconds;
     step_.reset();
     if (!guards()) {
-        until_shield_ = time_after_a_guard;
+        shield_timer_ = seconds_after_guard;
         start(level::creature_action::stand);
     }
 }
 
 bool ActingCreature::raises_shield(const Surroundings& around) {
-    if (shield_chance_ <= 0 || !around.target || until_shield_ > 0.0F || !is_ready_for(*around.target)) {
+    if (shield_chance_ <= 0 || !around.target || shield_timer_ > 0.0F || !is_ready_for(*around.target)) {
         return false;
     }
     const auto& target = *around.target;
-    const bool thinks_of_it = random_below(around.random, 100) < static_cast<std::size_t>(shield_chance_);
-    if (thinks_of_it || !melee_attack_ || !reaches(target)) {
-        until_shield_ = time_between_thoughts_of_a_shield;
+    const bool wants_shield = random_below(around.random, 100) < static_cast<std::size_t>(shield_chance_);
+    if (wants_shield || !melee_attack_ || !reaches(target)) {
+        shield_timer_ = shield_decision_interval;
     }
     // It never raises its shield against a player that has another foe and is not attacking.
     const std::size_t strikes = target.strikes ? 1 : 0;
-    const std::size_t minds_it = target.foe == walk_.number ? 2 + strikes : 0;
-    return thinks_of_it && random_below(around.random, 1 + strikes + minds_it) != 0;
+    const std::size_t foe_weight = target.foe == walk_.number ? 2 + strikes : 0;
+    return wants_shield && random_below(around.random, 1 + strikes + foe_weight) != 0;
 }
 
 void ActingCreature::move(float seconds, const Surroundings& around, const std::optional<Vec3>& sent_to) {
     const bool pursues =
-        target() && around.target && behaviour_.mode == Behaviour::goes_about && (behaviour_.provoked || !sent_to);
-    const auto beside = stay_with_the_followed(around);
+        target() && around.target && behaviour_.mode == Behaviour::roaming && (behaviour_.provoked || !sent_to);
+    const auto beside = find_follow_position(around);
     if (walk_.speed > 0.0F) {
-        until_choice_ -= seconds;
-        until_running_ -= seconds;
+        choice_timer_ -= seconds;
+        run_timer_ -= seconds;
         if (sent_to != sent_to_ || pursues != pursues_) {
             sent_to_ = sent_to;
             pursues_ = pursues;
             walk_.stay();
-            until_choice_ = 0.0F;
+            choice_timer_ = 0.0F;
         }
-        const bool stays = until_free_ > 0.0F || stands_for_ > 0.0F;
-        if (stays || (pursues && (holds_back_ || is_near_enough(*around.target)))) {
+        const bool stays = busy_timer_ > 0.0F || stand_timer_ > 0.0F;
+        if (stays || (pursues && (is_holding_back_ || is_near_enough(*around.target)))) {
             walk_.stay();
-        } else if (until_choice_ <= 0.0F) {
-            until_choice_ = time_between_choices;
+        } else if (choice_timer_ <= 0.0F) {
+            choice_timer_ = time_between_choices;
             choose_path(around, sent_to, beside);
         } else if (pursues) {
             walk_.follow(point_of(*around.target));
         }
         choose_pace();
-        think_of_a_leap(seconds, around, pursues);
+        consider_leap(seconds, around, pursues);
     }
-    const bool on_its_way = walk_.on_its_way();
-    if (on_its_way) {
+    const bool has_destination = walk_.has_destination();
+    if (has_destination) {
         const bool patient = walk_.update(seconds, around.paths);
-        if (!walk_.on_its_way()) {
-            until_choice_ = patient ? 0.0F : time_between_choices;
+        if (!walk_.has_destination()) {
+            choice_timer_ = patient ? 0.0F : time_between_choices;
         }
     }
     if (leaps()) {
         // In the air it strikes as soon as it is free to and reaches its target.
         const bool can_attack = fights() && around.target && melee_attack_ && !ranged_in_hand_ &&
-                                until_ready_ <= 0.0F && dares_ && rules::can_act(status_effects);
+                                ready_timer_ <= 0.0F && dares_ && rules::can_act(status_effects);
         if (can_attack && reaches(*around.target)) {
             attack(*around.target, around);
         }
         return;
     }
-    if (on_its_way && !walk_.held()) {
+    if (has_destination && !walk_.held()) {
         if (gait_ != gait()) {
             gait_ = gait();
             start(*gait_);
         }
-        until_standing_ = time_to_stand;
+        get_up_timer_ = time_to_stand;
         return;
     }
     if (gait_) {
-        until_standing_ -= seconds;
-        if (until_standing_ <= 0.0F) {
+        get_up_timer_ -= seconds;
+        if (get_up_timer_ <= 0.0F) {
             gait_.reset();
             start(level::creature_action::stand);
         }
     }
-    if (on_its_way) {
+    if (has_destination) {
         return;
     }
     if (target() && around.target) {
         walk_.turn_to(heading_towards(walk_.position, around.target->feet), seconds);
-        const bool can_attack = fights() && !gait_ && until_ready_ <= 0.0F && dares_ && rules::can_act(status_effects);
+        const bool can_attack = fights() && !gait_ && ready_timer_ <= 0.0F && dares_ && rules::can_act(status_effects);
         if (can_attack && ranged_in_hand_) {
             shoot_at(*around.target, around.paths);
         } else if (can_attack && melee_attack_ && reaches(*around.target)) {

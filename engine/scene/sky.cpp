@@ -28,10 +28,10 @@ void Sky::load_models(const assets::Tables& tables, const assets::ModelLibrary& 
     sky_models_ = tables.sky_models;
     light_factors_ = tables.prop_lights.usual;
     domes_.clear();
-    models_in_the_sky_.reset();
+    loaded_sky_models_.reset();
 
     auto loaded = library.load_sky_models();
-    dome_of_file_ = std::move(loaded.of_file);
+    dome_of_file_ = std::move(loaded.model_by_file);
     std::vector<render::SkyRenderer::DomeModel> models;
     domes_.reserve(loaded.models.size());
     for (const auto& model : loaded.models) {
@@ -67,24 +67,24 @@ void Sky::draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& vie
         const std::size_t sky = sky::sky_at(moment.hour, red_sky);
         const std::size_t weather = std::min(moment.weather, sky::weather_count - 1);
         // The first frame shows the sky of its hour; the game instead fades to it from the fair sky of the day.
-        if (!models_in_the_sky_) {
-            models_in_the_sky_.emplace(sky::SkyModels::Model{sky, weather});
+        if (!loaded_sky_models_) {
+            loaded_sky_models_.emplace(sky::SkyModels::Model{sky, weather});
         }
-        models_in_the_sky_->advance(seconds_since_drawn_, sky, weather);
+        loaded_sky_models_->advance(seconds_since_drawn_, sky, weather);
         const auto add = [&](const sky::SkyModels::Model& model, float opacity) {
             const auto dome = model.sky < sky_models_.skies()
                                   ? dome_of_file_[model.sky * sky_models_.weathers + model.weather]
                                   : std::nullopt;
             if (dome) {
                 const auto light =
-                    moment.under_water ? sky::dome_light_under_water(domes_[*dome], moment.fog, light_factors_)
+                    moment.under_water ? sky::underwater_dome_light(domes_[*dome], moment.fog, light_factors_)
                                        : sky::dome_light(domes_[*dome], day, weather, light_factors_);
                 domes.push_back({*dome, opacity, light});
             }
         };
-        add(models_in_the_sky_->shown(), 1.0F);
-        if (const auto& incoming = models_in_the_sky_->incoming()) {
-            add(*incoming, models_in_the_sky_->opacity());
+        add(loaded_sky_models_->shown(), 1.0F);
+        if (const auto& incoming = loaded_sky_models_->incoming()) {
+            add(*incoming, loaded_sky_models_->opacity());
         }
     }
     seconds_since_drawn_ = 0.0F;
@@ -101,7 +101,7 @@ void Sky::draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& vie
         view.clouds = clouds;
     }
     view.cloud_light = day;
-    view.red_sky_clouds = sky::clouds_of_the_red_sky(moment.segment, moment.x, moment.z);
+    view.red_sky_clouds = sky::has_red_sky_clouds(moment.segment, moment.x, moment.z);
     renderer_.draw(commands, extent, view);
 }
 

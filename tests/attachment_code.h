@@ -15,7 +15,7 @@
 struct TestReplacement {
     std::int32_t body_type = 0;
     std::int32_t model = 0;
-    std::int32_t shown_as = 0;
+    std::int32_t shown_model = 0;
 };
 
 struct TestShoulderPair {
@@ -68,7 +68,7 @@ inline constexpr std::string_view test_face_texture = "Face";
 inline constexpr std::string_view test_scalp_texture = "Scalp";
 inline constexpr std::string_view test_head_folder = "heads/";
 inline constexpr std::size_t test_variant_slots = 8;
-inline constexpr std::size_t test_variants_of_a_slot = 8;
+inline constexpr std::size_t slot_test_variants = 8;
 inline constexpr std::uint32_t first_body_type_with_variants = 24;
 
 // The texture of a kind of armour on a part of a body, before a body type's letter takes the place
@@ -85,7 +85,7 @@ struct TestAttachments {
     // The shield socket, the other one that the listed body types use, and the body types without one.
     std::uint8_t shield = 2;
     std::uint8_t other_shield = 3;
-    std::vector<std::uint32_t> with_the_other_shield = {1, 4};
+    std::vector<std::uint32_t> with_other_shield = {1, 4};
     std::vector<std::uint32_t> without_shield = {6};
     // The left shoulder socket, and the low one that the listed body types use. The right shoulder socket is the one
     // before the left.
@@ -103,7 +103,7 @@ struct TestAttachments {
     std::vector<TestHair> hair = {{1, {30, 31, 0, 30, 0, 30}}, {4, {32, 0, 0, 33, 0, 0}}, {5, {4, 0, 9, 0, 0, 0}}};
     // The body type whose hair depends on the looks its creature picked: the skin, twice the hair style and three times
     // the hair colour are added to each item.
-    std::uint32_t hair_by_the_looks = 5;
+    std::uint32_t hair_by_looks = 5;
     // The body types that a player character can have, and their head textures by skin and by hair colour.
     std::vector<std::uint32_t> players = {1, 5};
     std::array<std::string_view, 3> faces = {"FaceFair", "FaceTan", "FaceGrey"};
@@ -125,12 +125,12 @@ struct TestAttachmentCode {
     std::string_view message = "DAK: INVALID ATTACHITEM RECORD FOR OBJECT: %d";
     // How many items the dresser attaches besides two shoulder pieces and a shield.
     std::size_t other_attachments = 1;
-    bool maker_marks_the_mirrored = true;
+    bool maker_marks_mirrored = true;
     // The attaching routine looks a model up in the table of shoulder pieces for the left
     // side too.
     bool looks_up_left_shoulders = true;
     // The attaching routine looks the model of a helm and of each shoulder piece up for a player character.
-    bool players_have_models_of_their_own = true;
+    bool have_players_own_models = true;
     bool looks_up_player_left_shoulders = true;
     bool dresser_picks_hair = true;
     bool dresser_names_armour = true;
@@ -140,7 +140,7 @@ struct TestAttachmentCode {
     std::string_view variant_folder = "grn_texture/monster/";
     // The two routines that dress a player character call the one that names the textures of its head, and a second
     // that names them as the first does.
-    bool names_player_heads = true;
+    bool has_player_heads = true;
     bool heads_named_twice = false;
 };
 
@@ -170,7 +170,7 @@ inline constexpr std::uint32_t armour_letters_at = 0x3B4;
 inline constexpr std::uint32_t armour_substitutes_at = 0x3BC;
 inline constexpr std::uint32_t variant_body_types_room = 4;
 inline constexpr std::uint32_t variants_at = 0x540;
-inline constexpr std::uint32_t variants_of_a_body_type_size = 4 * (1 + 8) * 8;
+inline constexpr std::uint32_t body_type_size_variants = 4 * (1 + 8) * 8;
 inline constexpr std::uint32_t attachment_texts_at = 0x9C0;
 // The size of a creature's record and the offset of its 16-bit body type field.
 inline constexpr std::uint32_t creature_size = 8;
@@ -209,7 +209,7 @@ inline std::vector<std::byte> build_attachment_data(std::uint32_t address, const
     pad_to(attachment_replacements_at);
     for (const auto& replacement : attachments.replacements) {
         data.u32(static_cast<std::uint32_t>(replacement.body_type)).u32(static_cast<std::uint32_t>(replacement.model));
-        data.u32(static_cast<std::uint32_t>(replacement.shown_as));
+        data.u32(static_cast<std::uint32_t>(replacement.shown_model));
     }
     pad_to(attachment_pairs_at);
     for (const auto& pair : attachments.pairs) {
@@ -271,7 +271,7 @@ inline std::vector<std::byte> build_attachment_data(std::uint32_t address, const
         for (std::size_t slot = 0; slot < test_variant_slots; ++slot) {
             const auto found = body_type.find(slot);
             name(found != body_type.end() ? found->second.texture : std::string_view());
-            for (std::size_t variant = 0; variant < test_variants_of_a_slot; ++variant) {
+            for (std::size_t variant = 0; variant < slot_test_variants; ++variant) {
                 name(found != body_type.end() && variant < found->second.substitutes.size()
                          ? found->second.substitutes[variant]
                          : std::string_view());
@@ -305,7 +305,7 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
         }
     };
     // PUSH 0 / PUSH 0 / MOV EDX, EDI / MOV ECX, ESI / CALL set_up
-    const auto set_the_body_up = [&code, set_up] {
+    const auto set_body_up = [&code, set_up] {
         code.hex("6A 00  6A 00  8B D7  8B CE  E8");
         code.u32(set_up - (code.here() + 4));
     };
@@ -329,13 +329,13 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
 
     // ESI = creature, EDI = body type. A player character is never marked.
     code.label("make").hex("56 57  8B F1  8B FA  83 FE 08  0F 8D").relative("monster");
-    set_the_body_up();
+    set_body_up();
     code.jump("made");
     code.label("monster");
-    set_the_body_up();
+    set_body_up();
     branch_for("81 FF", attachments.never_mirrored, "made");
     code.hex("F7 C6 01 00 00 00  0F 84").relative("made");
-    if (shape.maker_marks_the_mirrored) {
+    if (shape.maker_marks_mirrored) {
         code.hex("C6 80").u32(mirrored_mark_at).hex("01");
     }
     code.label("made").hex("5F 5E  C3");
@@ -370,8 +370,8 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
         // of the room that the variants have, past the table's end.
         code.hex("3D").u32(data + variants_at + 4);
         code.hex("3D").u32(data + variants_at +
-                           variants_of_a_body_type_size * static_cast<std::uint32_t>(attachments.variants.size()));
-        code.hex("3D").u32(data + variants_at + variants_of_a_body_type_size * variant_body_types_room);
+                           body_type_size_variants * static_cast<std::uint32_t>(attachments.variants.size()));
+        code.hex("3D").u32(data + variants_at + body_type_size_variants * variant_body_types_room);
     }
     code.hex("5E  C3");
 
@@ -387,7 +387,7 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
         // MOV EAX, [EDX * 4 + table]
         code.label("hair" + std::to_string(i)).hex("8B 04 95");
         code.u32(data + attachment_hair_at + attachment_hair_size * static_cast<std::uint32_t>(i));
-        if (attachments.hair[i].body_type == attachments.hair_by_the_looks) {
+        if (attachments.hair[i].body_type == attachments.hair_by_looks) {
             // TEST EAX, EAX / JZ / ADD EAX, [ESP + 4] / ADD EAX, [ESP + 8], twice /
             // ADD EAX, [ESP + 0xC], three times
             code.hex("85 C0  74 18  03 44 24 04  03 44 24 08  03 44 24 08  03 44 24 0C  03 44 24 0C  03 44 24 0C");
@@ -399,7 +399,7 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
     for (const auto* dresser : {"dress_player", "dress_figure"}) {
         code.label(dresser).hex("56  8B F1");
         code.hex("6A 00  6A 00  6A 00  6A 00  6A 00  33 D2  8B CE").call("name_armour");
-        if (shape.names_player_heads) {
+        if (shape.has_player_heads) {
             code.hex("6A 00  6A 00  6A 00  33 D2  8B CE").call("name_head");
         }
         if (shape.heads_named_twice) {
@@ -457,11 +457,11 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
         code.hex("85 D2  74 07  B8").u32(static_cast<std::uint32_t>(attachments.armour_body_types.size() + 1));
         code.hex("2B C2");
         // MOV BL, [EAX + letters] / MOV [EDI], BL
-        const auto write_the_letter = [&] { code.hex("8A 98").u32(data + armour_letters_at).hex("88 1F"); };
+        const auto write_letter = [&] { code.hex("8A 98").u32(data + armour_letters_at).hex("88 1F"); };
         // MOV EDX, [ESP + 0x14] / MOV ESI, [EDX * 4 + textures] / MOV EDI, [ESP + 0x18]
         code.hex("8B 54 24 14  8B 34 95").u32(data + armour_textures_at).hex("8B 7C 24 18").call("copy_name");
         code.hex("8B 7C 24 18");
-        write_the_letter();
+        write_letter();
         // MOV ESI, [EAX * 4 + folders] / MOV EDI, [ESP + 0x1C]
         code.hex("8B 34 85").u32(data + armour_folders_at).hex("8B 7C 24 1C").call("copy_name");
         // MOV ECX, [ESP + 0x10] / LEA ECX, [ECX + ECX * 4] / ADD ECX, EDX
@@ -469,7 +469,7 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
         // MOV ESI, [ECX * 4 + substitutes] / MOV EDI, [ESP + 0x20]
         code.hex("8B 34 8D").u32(data + armour_substitutes_at).hex("8B 7C 24 20").call("copy_name");
         code.hex("8B 7C 24 20");
-        write_the_letter();
+        write_letter();
         code.hex("5F 5E 5B  C2 14 00");
     };
     name_armour("name_armour");
@@ -488,7 +488,7 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
     // ECX = creature. IMUL ECX, ECX, size / MOVSX EAX, word ptr [ECX + creatures + body type]
     code.label("shield").hex("6B C9").u8(static_cast<std::uint8_t>(creature_size));
     code.hex("0F BF 81").u32(creatures + creature_body_type_at);
-    branch_for("81 F8", attachments.with_the_other_shield, "other_shield");
+    branch_for("81 F8", attachments.with_other_shield, "other_shield");
     branch_for("81 F8", attachments.without_shield, "no_shield");
     code.hex("B8").u32(attachments.shield).hex("C3");
     code.label("other_shield").hex("B8").u32(attachments.other_shield).hex("C3");
@@ -502,7 +502,7 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
     if (shape.looks_up_left_shoulders) {
         code.hex("8B D0  8B CE").call("left_shoulder");
     }
-    if (shape.players_have_models_of_their_own) {
+    if (shape.have_players_own_models) {
         // PUSH 0 / XOR EDX, EDX / MOV ECX, EAX / CALL
         for (const auto* routine : {"player_helm", "player_right_shoulder", "player_left_shoulder"}) {
             if (shape.looks_up_player_left_shoulders || std::string_view(routine) != "player_left_shoulder") {
@@ -515,7 +515,7 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
     // A loop over the models of a table. It returns a field of the row for the model in ECX, the race in EDX and the
     // sex on the stack, or the model when none matches.
     const auto player_model_lookup = [&code](const std::string& name, const std::string& models, std::size_t count,
-                                             std::string_view load_the_field, const std::string& rows,
+                                             std::string_view load_field, const std::string& rows,
                                              std::uint32_t given_at) {
         code.label(name).hex("33 C0");
         code.label(name + "_next").hex("81 F8").u32(static_cast<std::uint32_t>(count * 8));
@@ -523,7 +523,7 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
         code.hex("39 88").absolute(models).hex("0F 85").relative(name + "_skip");
         // MOV EAX, [EAX + models + 4] / SHL EAX, 4 / ADD EAX, EDX / ADD EAX, EAX / ADD EAX, [ESP + 4]
         code.hex("8B 80").absolute(models, 4).hex("C1 E0 04  03 C2  03 C0  03 44 24 04");
-        code.hex(load_the_field).absolute(rows, given_at).hex("C2 04 00");
+        code.hex(load_field).absolute(rows, given_at).hex("C2 04 00");
         code.label(name + "_skip").hex("83 C0 08").jump(name + "_next");
         code.label(name + "_missed").hex("8B C1  C2 04 00");
     };

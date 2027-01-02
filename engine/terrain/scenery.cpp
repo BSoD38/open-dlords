@@ -24,7 +24,7 @@ constexpr std::uint16_t wide_bush = 17;
 // The kinds that `Rules::tree_widening` applies to, in ascending order.
 constexpr std::array<std::int16_t, 13> widening_trees{16, 18, 21, 22, 23, 60, 65, 66, 67, 68, 70, 73, 74};
 
-// The area that `Rules::halves_a_place` applies to.
+// The area that `Rules::has_halved_area` applies to.
 bool halved(const formats::Vec3& position) {
     return position.x >= 836608.0F && position.x <= 844800.0F && position.z >= 1548288.0F &&
            position.z <= 1559552.0F;
@@ -122,8 +122,9 @@ void make(Scenery& scenery, const Asked& asked, const Corner& corner, const form
                                             tables.models.models[model].scale * asked.scale);
     if (tables.lights != nullptr) {
         const auto bone_position = [&](std::string_view bone) -> std::optional<formats::Vec3> {
-            const auto in_the_model = tables.bone_position ? tables.bone_position(model, bone) : std::nullopt;
-            return in_the_model ? std::optional(level::world_position(prop.transform, *in_the_model)) : std::nullopt;
+            const auto model_position = tables.bone_position ? tables.bone_position(model, bone) : std::nullopt;
+            return model_position ? std::optional(level::world_position(prop.transform, *model_position))
+                                  : std::nullopt;
         };
         const level::PlacedProp placed{number, model, prop.position, asked.angles, prop.transform};
         for (const auto& light : level::carried_lights(*tables.lights, placed, kind, bone_position)) {
@@ -154,7 +155,7 @@ void make(Scenery& scenery, const Asked& asked, const Corner& corner, const form
     if (number == wide_bush) {
         prop.radius = 2.0F * (sized ? std::max(kind.radius, kind.height) : unsized);
     }
-    if (std::binary_search(tables.lit_by_their_models.begin(), tables.lit_by_their_models.end(), number)) {
+    if (std::binary_search(tables.model_lit_kinds.begin(), tables.model_lit_kinds.end(), number)) {
         prop.factors = tables.models.models[model].light;
     }
     prop.without_highlight =
@@ -203,7 +204,7 @@ Scenery scenery_of(std::span<const formats::TerrainObject> objects, std::size_t 
     for (const auto& object : objects) {
         ++number;
         if (object.kind == formats::TerrainObject::Kind::Prop) {
-            const float scale = rules.halves_a_place && halved(object.position) ? 0.5F : object.scale;
+            const float scale = rules.has_halved_area && halved(object.position) ? 0.5F : object.scale;
             const bool tree = std::ranges::binary_search(widening_trees, object.number);
             const float widening = tree ? std::max(1.0F, rules.tree_widening * scale) : 1.0F;
             make(scenery, {object.number, object.position, object.angles, scale, widening, number}, corner, grid,
@@ -220,12 +221,12 @@ Scenery placed_scenery_of(std::span<const formats::TerrainPlacement> placements,
     for (const auto& placement : placements) {
         if (placement.kind == formats::TerrainPlacement::Kind::Prop && made(placement) &&
             inside(placement.position, corner)) {
-            const auto made_before = scenery.props.size();
+            const auto earlier_count = scenery.props.size();
             const auto emitters_before = scenery.emitters.size();
             const auto object = static_cast<std::uint32_t>(std::max(placement.id, 0));
             make(scenery, {placement.number, placement.position, placement.angles, 1.0F, 1.0F, object}, corner, grid,
                  tables, shade_at);
-            if (scenery.props.size() > made_before) {
+            if (scenery.props.size() > earlier_count) {
                 scenery.props.back().object = object;
                 scenery.props.back().heading = placement.angles.y;
             }
@@ -302,8 +303,8 @@ bool add_monster(Monsters& monsters, const level::Creature& creature, const Mons
     }
     monsters.monsters.push_back(monster);
     monsters.numbers.push_back(creature.number);
-    if (!creature.swaps.empty() && tables.dressed_can_be_had &&
-        tables.dressed_can_be_had(creature.body_type, creature.swaps)) {
+    if (!creature.swaps.empty() && tables.can_dress &&
+        tables.can_dress(creature.body_type, creature.swaps)) {
         monsters.dressed.push_back({monsters.monsters.size() - 1, creature.swaps});
     }
     const auto add_piece = [&](const level::Attachment& attachment, bool put_away) {
@@ -316,13 +317,13 @@ bool add_monster(Monsters& monsters, const level::Creature& creature, const Mons
                          : model::size_against_body(tables.gear->models.find(attachment.model)->scale,
                                                     tables.bodies.body_type(creature.body_type).model.scale);
         }
-        const bool worn_on_the_body = !attachment.socket;
-        if ((worn_on_the_body || piece.bone) &&
-            tables.piece_can_be_had(attachment.model,
-                                    worn_on_the_body ? std::optional(creature.body_type) : std::nullopt)) {
+        const bool is_worn_on_body = !attachment.socket;
+        if ((is_worn_on_body || piece.bone) &&
+            tables.can_attach_piece(attachment.model,
+                                    is_worn_on_body ? std::optional(creature.body_type) : std::nullopt)) {
             monsters.pieces.push_back(piece);
         } else {
-            ++monsters.pieces_skipped;
+            ++monsters.skipped_pieces;
         }
     };
     for (const auto& attachment : creature.gear) {
@@ -379,7 +380,7 @@ level::GroundItemResult ground_item_of(const formats::TerrainPlacement& placemen
                                        const data::ItemModelTable& models, const GroundAt& ground) {
     auto position = placement.position;
     if (position.y == 0.0F && !made_without_flags(placement)) {
-        position.y = ground(position.x, position.z) + level::item_over_the_ground;
+        position.y = ground(position.x, position.z) + level::item_ground_clearance;
     }
     auto made = level::ground_item(placement.number, position, placement.angles, items, models);
     if (made.item) {
@@ -438,9 +439,9 @@ Items placed_items_of(std::span<const formats::TerrainPlacement> placements, std
 }
 
 PropDrawDistance prop_draw_distance(float view_distance) {
-    constexpr float fade_starts_short_by = 8192.0F;
-    constexpr float fade_ends_short_by = 2048.0F;
-    return {view_distance - fade_starts_short_by, view_distance - fade_ends_short_by};
+    constexpr float fade_start_margin = 8192.0F;
+    constexpr float fade_end_margin = 2048.0F;
+    return {view_distance - fade_start_margin, view_distance - fade_end_margin};
 }
 
 } // namespace odl::terrain

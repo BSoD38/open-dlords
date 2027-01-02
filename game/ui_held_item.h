@@ -61,7 +61,7 @@ public:
     std::optional<Asked> use(const Pointer& pointer, std::optional<Slot> over, const odl::data::Character& character) {
         using Action = Asked::Action;
         check(character);
-        const bool on_an_item = over && item_in(*over, character) != 0;
+        const bool is_over_item = over && item_in(*over, character) != 0;
         if (pointer.pressed == Pointer::Button::Right) {
             const auto held = item();
             const bool was_empty = is_empty();
@@ -69,7 +69,7 @@ public:
             if (held) {
                 return Asked{Action::Drop, *held, *held};
             }
-            return was_empty && on_an_item ? std::optional(Asked{Action::Use, *over, *over}) : std::nullopt;
+            return was_empty && is_over_item ? std::optional(Asked{Action::Use, *over, *over}) : std::nullopt;
         }
         if (quick_item() != 0) {
             is_dragged_ = is_dragged_ && pointer.released != Pointer::Button::Left;
@@ -77,7 +77,7 @@ public:
         }
         if (pointer.pressed == Pointer::Button::Left && over) {
             if (mends_) {
-                return on_an_item ? std::optional(Asked{Action::Mend, *slot_, *over}) : std::nullopt;
+                return is_over_item ? std::optional(Asked{Action::Mend, *slot_, *over}) : std::nullopt;
             }
             if (slot_) {
                 return put_down(*over);

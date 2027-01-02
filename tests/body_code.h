@@ -83,7 +83,7 @@ inline std::vector<std::byte> build_body_code(std::uint32_t address, std::uint32
     const auto hand_on = [&code](const std::string& name, std::uint8_t number) {
         code.hex("68").absolute(name).hex("BA").u32(number).hex("8B CE");
     };
-    const auto complain_past_the_room = [&code] {
+    const auto complain_past_room = [&code] {
         // CMP ECX, 0x818 / JLE / MOV ECX, message / CALL complain
         code.hex("81 F9").u32(0x818).hex("7E 0A  B9").absolute("message").call("complain");
     };
@@ -91,7 +91,7 @@ inline std::vector<std::byte> build_body_code(std::uint32_t address, std::uint32
     code.call("set_up").call("styles").call("swap_style").hex("C3");
 
     code.label("set_up");
-    complain_past_the_room();
+    complain_past_room();
     // EBX = slot, EDI = body type, ESI = record
     code.hex("53 56 57  8B D9  8B FA  BE").u32(memory).call("prepare");
     code.hex("81 FF").u32(static_cast<std::uint32_t>(body_types.size())).hex("72 02  33 FF");
@@ -132,7 +132,7 @@ inline std::vector<std::byte> build_body_code(std::uint32_t address, std::uint32
 
     code.label("styles");
     if (shape.style_routine_complains) {
-        complain_past_the_room();
+        complain_past_room();
     }
     // ESI = record, EDI = the body type's prefix, EAX = style, EBX = whether to give
     code.hex("53 56 57  BE").u32(memory);

@@ -10,7 +10,7 @@ namespace odl::ui {
 
 namespace {
 
-constexpr float seconds_of_a_notice = 1.5F;
+constexpr float notice_seconds = 1.5F;
 constexpr float seconds_of_damage = 1.0F;
 constexpr float top = 571.0F;
 constexpr float text_top = top + 5.0F;
@@ -30,7 +30,7 @@ void MessageBar::push(std::string notice, bool waits) {
         return;
     }
     shown_ = std::move(notice);
-    seconds_left_ = seconds_of_a_notice;
+    seconds_left_ = notice_seconds;
     waiting_.reset();
 }
 
@@ -44,7 +44,7 @@ void MessageBar::advance(float seconds) {
         return;
     }
     shown_ = std::exchange(waiting_, std::nullopt);
-    seconds_left_ = seconds_of_a_notice;
+    seconds_left_ = notice_seconds;
 }
 
 void MessageBar::add(std::vector<Sprite>& sprites, const InteractableName& interactable, float screen_width,
@@ -71,7 +71,7 @@ void MessageBar::add_line(const CollectorsCanvas& canvas, const Font& font, std:
     if (text.empty()) {
         return;
     }
-    const auto capitals = with_ascii_capitals(std::string(text));
+    const auto capitals = to_ascii_upper(std::string(text));
     const float half = std::trunc(std::max(width_of(font, capitals) + 32.0F, min_width) / 2.0F);
     const float shown = std::min(half, plate.width);
     canvas.put(Region{plate.number, {0.0F, 0.0F, shown, plate.height}}, middle - half, top);
@@ -81,7 +81,7 @@ void MessageBar::add_line(const CollectorsCanvas& canvas, const Font& font, std:
 
 // 1.5C `00538160`, `004e6c40`.
 void MessageBar::add_damage(const CollectorsCanvas& canvas, const Damage& damage, float middle) const {
-    auto name = with_ascii_capitals(damage.name);
+    auto name = to_ascii_upper(damage.name);
     name.resize(count_fitting(text_font, name, max_name_width));
     const bool dies = damage.hit_points < 1;
     const bool is_word = damage.killing_blow || dies;

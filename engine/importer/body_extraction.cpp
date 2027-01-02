@@ -35,7 +35,7 @@ constexpr std::uint32_t slot = 0x200;
 // at its start.
 constexpr std::uint32_t scale_offset = 0x4200;
 // The game sets up every number without a body type as body type 0.
-constexpr std::size_t copies_of_body_type_0_that_end_the_table = 64;
+constexpr std::size_t end_marker_copies = 64;
 
 using Animations = std::map<std::uint8_t, std::string>;
 
@@ -100,7 +100,7 @@ public:
             machine.replace_calls([&](X86Machine& m, std::uint32_t target) {
                 const auto stack = m.reg(X86Machine::ESP);
                 const auto release = stack_releases_.of(target);
-                const bool for_the_slot = m.reg(X86Machine::ECX) == slot;
+                const bool is_for_slot = m.reg(X86Machine::ECX) == slot;
                 const auto done = [&] {
                     m.set_reg(X86Machine::ESP, stack + release);
                     return true;
@@ -115,7 +115,7 @@ public:
                     }
                     return done();
                 }
-                if (keeps_a_file(m, target, release, for_the_slot)) {
+                if (stores_file(m, target, release, is_for_slot)) {
                     const auto name = m.text(m.read_u32(stack), ModelTable::max_file_length);
                     const auto number = m.reg(X86Machine::EDX);
                     if (!name || number >= animation_numbers || (record && *record != m.reg(X86Machine::ECX))) {
@@ -125,12 +125,12 @@ public:
                     animations[static_cast<std::uint8_t>(number)] = *name;
                     return done();
                 }
-                if (for_the_slot && release == 4) {
+                if (is_for_slot && release == 4) {
                     // Once the files are named, the routine goes on to create the object, so stop here.
                     m.stop();
                     return true;
                 }
-                if (for_the_slot && release == 8 && !calls_the_style_routine(target)) {
+                if (is_for_slot && release == 8 && !calls_style_routine(target)) {
                     // The leaf routine takes a sprite kind, a second one or 0, and a scale.
                     const auto kind = m.reg(X86Machine::EDX);
                     const auto second = m.read_u32(stack);
@@ -216,11 +216,11 @@ private:
 
     // The file routine takes the slot's record, an animation number and a file name. It is the first
     // routine that the setup passes a file name to in this way.
-    bool keeps_a_file(const X86Machine& m, std::uint32_t target, std::uint32_t release, bool for_the_slot) {
+    bool stores_file(const X86Machine& m, std::uint32_t target, std::uint32_t release, bool is_for_slot) {
         if (file_routine_) {
             return target == *file_routine_;
         }
-        if (release != 4 || for_the_slot || m.reg(X86Machine::EDX) >= animation_numbers) {
+        if (release != 4 || is_for_slot || m.reg(X86Machine::EDX) >= animation_numbers) {
             return false;
         }
         const auto name = m.text(m.read_u32(m.reg(X86Machine::ESP)), ModelTable::max_file_length);
@@ -231,15 +231,15 @@ private:
         return true;
     }
 
-    bool calls_the_style_routine(std::uint32_t target) {
+    bool calls_style_routine(std::uint32_t target) {
         if (!style_routine_) {
             return false;
         }
-        auto found = callers_of_the_style_routine_.find(target);
-        if (found == callers_of_the_style_routine_.end()) {
+        auto found = style_routine_callers_.find(target);
+        if (found == style_routine_callers_.end()) {
             const auto targets = x86_read_routine(image_, target).call_targets;
             const bool calls = std::find(targets.begin(), targets.end(), *style_routine_) != targets.end();
-            found = callers_of_the_style_routine_.emplace(target, calls).first;
+            found = style_routine_callers_.emplace(target, calls).first;
         }
         return found->second;
     }
@@ -249,17 +249,17 @@ private:
     std::optional<std::uint32_t> file_routine_;
     std::optional<std::uint32_t> style_routine_;
     StackReleases stack_releases_{image_};
-    std::unordered_map<std::uint32_t, bool> callers_of_the_style_routine_;
+    std::unordered_map<std::uint32_t, bool> style_routine_callers_;
 };
 
-std::vector<Mention> routines_that_complain(const PeImage& image) {
-    return routines_mentioning(image, find_text(image, out_of_room_message), max_message_from_entry);
+std::vector<Mention> find_error_routines(const PeImage& image) {
+    return find_mentions(image, find_text(image, out_of_room_message), max_message_from_entry);
 }
 
-std::vector<BodyType> body_types_set_up_by(Routines& routines) {
+std::vector<BodyType> find_body_types(Routines& routines) {
     std::vector<BodyType> body_types;
     std::size_t copies_of_body_type_0 = 0;
-    for (std::uint32_t number = 0; copies_of_body_type_0 < copies_of_body_type_0_that_end_the_table; ++number) {
+    for (std::uint32_t number = 0; copies_of_body_type_0 < end_marker_copies; ++number) {
         const auto set_up = routines.set_up(number);
         if (!set_up.finished || !ModelTable::valid_model(set_up.body_type.model)) {
             throw FormatError("bodies: a body type the importer cannot make sense of");
@@ -305,11 +305,11 @@ std::uint32_t take_set_up(Routines& routines, const std::vector<Mention>& candid
 
 std::uint32_t body_set_up_routine(const PeImage& image) {
     Routines routines(image);
-    return take_set_up(routines, routines_that_complain(image));
+    return take_set_up(routines, find_error_routines(image));
 }
 
 BodyTable extract_bodies(const PeImage& image) {
-    const auto candidates = routines_that_complain(image);
+    const auto candidates = find_error_routines(image);
     Routines routines(image);
     take_set_up(routines, candidates);
     if (std::none_of(candidates.begin(), candidates.end(),
@@ -317,7 +317,7 @@ BodyTable extract_bodies(const PeImage& image) {
         throw FormatError("bodies: no routine in the executable gives a body type the animations of a style");
     }
     BodyTable table;
-    table.body_types = body_types_set_up_by(routines);
+    table.body_types = find_body_types(routines);
     read_styles(routines, table);
     return table;
 }

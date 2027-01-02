@@ -45,23 +45,24 @@ std::array<float, 3> in_daylight(const std::array<float, 3>& colour, const std::
             std::floor(colour[2] * day[2] / full)};
 }
 
-data::SegmentSettings under_red_sky(data::SegmentSettings of_segment) {
-    of_segment.fog_colour = red_sky_fog_colour;
-    of_segment.fog_start = 2560.0F;
-    of_segment.fog_end = 6540.0F;
-    of_segment.device_fog_start = 25600.0F;
-    of_segment.device_fog_end = 65400.0F;
-    return of_segment;
+data::SegmentSettings under_red_sky(data::SegmentSettings segment_settings) {
+    segment_settings.fog_colour = red_sky_fog_colour;
+    segment_settings.fog_start = 2560.0F;
+    segment_settings.fog_end = 6540.0F;
+    segment_settings.device_fog_start = 25600.0F;
+    segment_settings.device_fog_end = 65400.0F;
+    return segment_settings;
 }
 
-data::SegmentSettings under_water(const Rules& rules, data::SegmentSettings of_segment) {
-    const bool by_the_segment = rules.device_fog_under_water == 0.0F;
-    of_segment.fog_colour = level::fog_colour_under_water;
-    of_segment.fog_start = 0.0F;
-    of_segment.fog_end = rules.fog_end_under_water;
-    of_segment.device_fog_start = -rules.device_fog_under_water;
-    of_segment.device_fog_end = by_the_segment ? of_segment.device_fog_end / 2.0F : rules.device_fog_under_water;
-    return of_segment;
+data::SegmentSettings under_water(const Rules& rules, data::SegmentSettings segment_settings) {
+    const bool uses_segment_fog = rules.underwater_device_fog == 0.0F;
+    segment_settings.fog_colour = level::fog_colour_under_water;
+    segment_settings.fog_start = 0.0F;
+    segment_settings.fog_end = rules.underwater_fog_end;
+    segment_settings.device_fog_start = -rules.underwater_device_fog;
+    segment_settings.device_fog_end =
+        uses_segment_fog ? segment_settings.device_fog_end / 2.0F : rules.underwater_device_fog;
+    return segment_settings;
 }
 
 level::Fog fog_of(const data::SegmentSettings& settings, const level::Colour& colour) {
@@ -69,18 +70,18 @@ level::Fog fog_of(const data::SegmentSettings& settings, const level::Colour& co
             settings.fog_end * world_units_per_ground_fog_unit, settings.device_fog_start, settings.device_fog_end};
 }
 
-float share_of_the_day(float hour) {
-    constexpr float hours_a_day = 24.0F;
-    const float clock = std::clamp(hour, 0.0F, hours_a_day);
-    return std::min(clock, hours_a_day - clock) / hours_a_day;
+float day_fraction(float hour) {
+    constexpr float hours_per_day = 24.0F;
+    const float clock = std::clamp(hour, 0.0F, hours_per_day);
+    return std::min(clock, hours_per_day - clock) / hours_per_day;
 }
 
 Sun sun_of(const Rules& rules, const std::array<float, 3>& day, float hour, const data::LightFactors& factors) {
     constexpr float ambient_share = 0.33F;
     constexpr std::array<float, 3> sky{81.0F, 91.8F, 255.75F};
 
-    const float of_the_day = share_of_the_day(hour);
-    const float of_the_sky = 1.0F - of_the_day;
+    const float day_share = day_fraction(hour);
+    const float sky_share = 1.0F - day_share;
 
     Sun sun;
     sun.offset_per_radius = {-4.0F, 0.0F, -4.0F};
@@ -88,13 +89,13 @@ Sun sun_of(const Rules& rules, const std::array<float, 3>& day, float hour, cons
     sun.range_per_radius = 32.0F;
     for (std::size_t part = 0; part < 3; ++part) {
         const float reaching = rules.sky_lights_objects
-                                   ? of_the_day * day[part] + of_the_sky * 0.5F * (day[part] + sky[part])
+                                   ? day_share * day[part] + sky_share * 0.5F * (day[part] + sky[part])
                                    : day[part];
         sun.colour[part] = factors.diffuse * reaching / full;
         sun.ambient[part] = ambient_share * factors.ambient * reaching / full;
     }
     const float blue = day[2] / full;
-    const float lift = rules.sky_lights_objects ? blue * (0.8F + 0.2F * of_the_sky) : 0.5F * blue * blue;
+    const float lift = rules.sky_lights_objects ? blue * (0.8F + 0.2F * sky_share) : 0.5F * blue * blue;
     sun.ambient_boost_in_shade = lift * 32.0F / full;
     sun.ambient_boost_by_light = lift * 0.25F;
     return sun;

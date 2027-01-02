@@ -43,7 +43,7 @@ public:
         : steam_version_(steam_version), frequency_(frequency), difficulty_(difficulty) {}
 
     // The settings of a segment with what the encounter option adds to each number.
-    data::SegmentEncounters timing(data::SegmentEncounters of_segment) const;
+    data::SegmentEncounters timing(data::SegmentEncounters timing_settings) const;
     // Whether a check starts an encounter. `about`: the creatures spawned this way that are there. `fighting`: those of
     // them that are no bystanders. `since_rest`: the seconds since the rest after the last encounter ran out.
     bool starts(std::uint8_t segment, bool with_terrain, const Players& players, int about, int fighting,
@@ -51,12 +51,12 @@ public:
     // Whether an encounter of this segment tells water from land.
     bool distinguishes_water(std::uint8_t segment) const;
     // Whether a monster that hides in the ground is put near the player in this segment.
-    bool brings_nearer(std::uint8_t segment, const formats::MonsterRecord& kind) const;
+    bool is_spawned_nearer(std::uint8_t segment, const formats::MonsterRecord& kind) const;
     // Draws the monster of a random encounter, 0 for none. `table` is the table of the place.
     std::uint16_t monster(const data::EncounterTable& tables, std::uint8_t table, std::uint8_t segment, bool in_water,
                           std::minstd_rand& random) const;
     // `first` is the monster of the first group. `count`: the creatures that an event asks for, 0 for no count.
-    Plan plan(std::uint8_t segment, const Players& players, const formats::MonsterRecord& first, bool for_an_event,
+    Plan plan(std::uint8_t segment, const Players& players, const formats::MonsterRecord& first, bool is_for_event,
               int count, std::minstd_rand& random) const;
     // How many creatures of a monster come in a group, the first included.
     int group(const formats::MonsterRecord& kind, int strength, int players, std::minstd_rand& random) const;

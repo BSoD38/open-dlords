@@ -26,7 +26,7 @@ Side side_of(const PlayerCharacter& player);
 
 // 1.5C `00426d60`: a guard blocks an attack that comes from within an eighth of a turn to either side of where it
 // faces.
-bool is_at_the_guard_of(const Side& struck, const formats::Vec3& from, float half_the_arc = 128.0F);
+bool is_within_guard(const Side& struck, const formats::Vec3& from, float half_arc = 128.0F);
 // The unit vector from one place towards another.
 formats::Vec3 direction_towards(const formats::Vec3& from, const formats::Vec3& to);
 

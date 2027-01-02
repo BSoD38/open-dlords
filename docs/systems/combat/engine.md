@@ -68,7 +68,7 @@ What counts so far:
   creatures (`odl::simulation::Actor::wear_weapon`). A worn weapon rolls less damage.
 - **The push** (`odl::rules::push_of` and `odl::simulation::Push`), of a player and of creatures, dead or alive. It
   wears off as in the game at 30 frames a second, whatever the frame rate is. The first of a move's two hits pushes
-  less (`odl::rules::Move::pushes_less`), for a player as for a creature.
+  less (`odl::rules::Move::has_reduced_push`), for a player as for a creature.
 - **The second weapon of a creature** (`odl::level::second_weapon_of`): it is drawn, and the creature attacks with it
   one time in three by [this rule](missiles.md#which-weapon-a-creature-holds). The attack then deals damage, pushes and
   shows its effect with that item.
@@ -84,13 +84,13 @@ What counts so far:
   player character, by the roll of each version (`odl::rules::CombatRules::resolve_missile`), with the push of items 324
   and 356. The scenes draw the arrow in the hand and the missile in the air.
 - **The bow and the weapon to throw of the player character.** An attack with either of them in the hand shoots or
-  throws in [these times](missiles.md#how-a-player-shoots-and-throws) (`odl::rules::shot_of_a_player`,
+  throws in [these times](missiles.md#how-a-player-shoots-and-throws) (`odl::rules::player_shot`,
   `odl::rules::CombatRules::shot_delay`). The shot goes at the enemy ahead or at the target, by the rule of each
   version, or where the player looks. It uses nothing up (`odl::rules::missile_in_hand`).
 - The missile of the player lands on the first creature in its way by the roll of a missile, with the range and the aim
   of the player's skill. A missile that misses flies on past that creature and sinks. The missile of a creature lands
   on another creature in the same way. A weapon that was thrown lies for 5 seconds and cannot be picked up.
-- **The weapons that shoot magic** (`odl::rules::cast_of_a_weapon`), of players and of creatures: the attack launches
+- **The weapons that shoot magic** (`odl::rules::weapon_cast`), of players and of creatures: the attack launches
   [the missiles of the weapon](../effects/launching.md#weapons-and-items). They do the damage of a spell and not the
   damage of an attack.
 - **The statuses and conditions** of players and creatures (`odl::rules::StatusRules::weigh`), and [what a hit may

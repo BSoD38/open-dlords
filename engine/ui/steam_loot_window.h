@@ -14,7 +14,7 @@ namespace odl::ui {
 // The window of the Steam version with what a dead creature left (steam `004fe4f0`):
 // docs/systems/ui/loot-and-spells.md#the-loot-window.
 struct SteamLootWindow {
-    static constexpr std::size_t rows_on_a_page = 4;
+    static constexpr std::size_t rows_per_page = 4;
     // From the folder of the game. It has an alpha channel.
     static constexpr const char* texture_file = "interface_DL2012/LootBag_DL2012_GUI_V03_RM.bmp";
     // The numbers of the atlas fonts.

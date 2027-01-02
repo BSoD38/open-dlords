@@ -41,8 +41,8 @@ TEST_CASE("collectors rules: experience, levels and the points they give") {
             CHECK(level_of(totals[i] - 1) == level - 1);
         }
     }
-    CHECK(bonus_points_for_reaching(2) == 2500);
-    CHECK(bonus_points_for_reaching(5) == 10000);
+    CHECK(level_bonus_points(2) == 2500);
+    CHECK(level_bonus_points(5) == 10000);
 }
 
 TEST_CASE("collectors rules: what attributes and skills cost") {
@@ -214,11 +214,11 @@ TEST_CASE("a hit pushes by its force, the harder the bigger the attacker and the
     using odl::rules::Hit;
     odl::rules::Move move;
     move.hits = {Hit{0.3F}, Hit{0.4F, Hit::Sweep{}}, Hit{0.6F, {}, true}};
-    CHECK(move.pushes_less(move.hits[0]));
-    CHECK(!move.pushes_less(move.hits[1]));
-    CHECK(!move.pushes_less(move.hits[2]));
+    CHECK(move.has_reduced_push(move.hits[0]));
+    CHECK(!move.has_reduced_push(move.hits[1]));
+    CHECK(!move.has_reduced_push(move.hits[2]));
     move.hits = {Hit{0.3F}, Hit{0.6F, Hit::Sweep{}, true}};
-    CHECK(!move.pushes_less(move.hits[0]));
+    CHECK(!move.has_reduced_push(move.hits[0]));
 }
 
 TEST_CASE("a creature that avoids an attack counters it now and then, by the rule of each release") {
@@ -227,7 +227,7 @@ TEST_CASE("a creature that avoids an attack counters it now and then, by the rul
         std::minstd_rand random(1);
         int count = 0;
         for (int i = 0; i < 6000; ++i) {
-            count += odl::rules::CombatRules(steam).counters_at_once({outcome}, random) ? 1 : 0;
+            count += odl::rules::CombatRules(steam).roll_instant_counter({outcome}, random) ? 1 : 0;
         }
         return count;
     };
@@ -287,11 +287,11 @@ TEST_CASE("the claws of a few body types and the strike effects of weapons show 
 
     for (const auto outcome :
          {AttackResult::Outcome::Hit, AttackResult::Outcome::Blocked, AttackResult::Outcome::Absorbed}) {
-        CHECK(AttackResult{outcome}.shows_hit_effect());
+        CHECK(AttackResult{outcome}.has_hit_effect());
     }
     for (const auto outcome :
          {AttackResult::Outcome::Missed, AttackResult::Outcome::Parried, AttackResult::Outcome::Dodged}) {
-        CHECK(!AttackResult{outcome}.shows_hit_effect());
+        CHECK(!AttackResult{outcome}.has_hit_effect());
     }
 }
 
@@ -299,10 +299,10 @@ TEST_CASE("a shield and armour throw sparks, and a hit that does no damage throw
     using odl::rules::AttackResult;
     for (const auto outcome : {AttackResult::Outcome::Missed, AttackResult::Outcome::Parried,
                                AttackResult::Outcome::Dodged, AttackResult::Outcome::Hit}) {
-        CHECK(!AttackResult{outcome}.throws_sparks());
+        CHECK(!AttackResult{outcome}.has_sparks());
     }
-    CHECK(AttackResult{AttackResult::Outcome::Blocked}.throws_sparks());
-    CHECK(AttackResult{AttackResult::Outcome::Absorbed}.throws_sparks());
+    CHECK(AttackResult{AttackResult::Outcome::Blocked}.has_sparks());
+    CHECK(AttackResult{AttackResult::Outcome::Absorbed}.has_sparks());
     // With a damage bonus of -100%, the player's 1 damage becomes 0.
     odl::rules::Fighter player;
     player.is_player = true;
@@ -318,11 +318,11 @@ TEST_CASE("a shield and armour throw sparks, and a hit that does no damage throw
     CHECK(odl::rules::sparks_of(man).apart == 380.0F);
     CHECK(odl::rules::sparks_of(dragon).apart == 1024.0F);
     CHECK(odl::rules::sparks_of(dragon).lower == 768.0F);
-    CHECK(odl::rules::sparks_of(man).kind_at_its_guard == 109);
+    CHECK(odl::rules::sparks_of(man).guard_kind == 109);
     CHECK(odl::rules::sparks_of(dragon).kind == 109);
-    CHECK(odl::rules::sparks_of(dragon).kind_at_its_guard == 118);
-    CHECK(!odl::rules::is_felt_though_stopped(man));
-    CHECK(odl::rules::is_felt_though_stopped(dragon));
+    CHECK(odl::rules::sparks_of(dragon).guard_kind == 118);
+    CHECK(!odl::rules::is_felt_when_stopped(man));
+    CHECK(odl::rules::is_felt_when_stopped(dragon));
 }
 
 TEST_CASE("the Strength of a player of the Collector's Edition adds to the damage in percent, the rest as a chance") {
@@ -418,7 +418,7 @@ TEST_CASE("a creature fights with the numbers of its record, which the difficult
 
     SUBCASE("the Collector's Edition at the normal difficulty") {
         const odl::rules::CombatRules combat_rules(false);
-        const float strength = combat_rules.strength_of_a_creature(random);
+        const float strength = combat_rules.roll_creature_strength(random);
         CHECK(strength == 1.0F);
         const auto plain = combat_rules.creature(kind, strength, random);
         CHECK(plain.level == 2);
@@ -437,7 +437,7 @@ TEST_CASE("a creature fights with the numbers of its record, which the difficult
     }
     SUBCASE("the Collector's Edition at the hard difficulty, and what an encounter adds") {
         const odl::rules::CombatRules combat_rules(false, 2);
-        const float strength = combat_rules.strength_of_a_creature(random);
+        const float strength = combat_rules.roll_creature_strength(random);
         CHECK(strength == 1.75F);
         const auto tough = combat_rules.creature(kind, strength, random);
         CHECK(tough.strike == 26);
@@ -451,14 +451,14 @@ TEST_CASE("a creature fights with the numbers of its record, which the difficult
         CHECK(unscaled(combat_rules, strength));
 
         const odl::rules::CombatRules normal(false);
-        const float met = normal.strength_of_a_creature(random, 3);
+        const float met = normal.roll_creature_strength(random, 3);
         CHECK(met == doctest::Approx(1.3F));
         CHECK(normal.creature(kind, met, random).strike == 21);
         CHECK(normal.hit_points(kind, 100, met) == 115);
     }
     SUBCASE("the Collector's Edition at the easy difficulty") {
         const odl::rules::CombatRules combat_rules(false, 0);
-        const float strength = combat_rules.strength_of_a_creature(random);
+        const float strength = combat_rules.roll_creature_strength(random);
         CHECK(strength == 0.65F);
         // A value from 4 to 7 loses 4 and any other loses 3, by the precision of a float.
         for (const int value : {-2, 0, 3, 4, 7, 8, 18}) {
@@ -473,7 +473,7 @@ TEST_CASE("a creature fights with the numbers of its record, which the difficult
     SUBCASE("the Steam release at the normal difficulty") {
         const odl::rules::CombatRules combat_rules(true);
         for (int i = 0; i < 100; ++i) {
-            const float strength = combat_rules.strength_of_a_creature(random);
+            const float strength = combat_rules.roll_creature_strength(random);
             CHECK((strength == 1.25F || strength == 1.5F || strength == 1.75F));
             const auto tough = combat_rules.creature(kind, strength, random);
             CHECK(tough.level == 2);
@@ -491,11 +491,11 @@ TEST_CASE("a creature fights with the numbers of its record, which the difficult
         CHECK(combat_rules.experience(kind, 1.5F) == 225);
         CHECK(combat_rules.speed(kind, 1.5F) == 113.0F);
         CHECK(unscaled(combat_rules, 1.5F));
-        CHECK(combat_rules.strength_of_a_creature(random, 4) >= 1.64F);
+        CHECK(combat_rules.roll_creature_strength(random, 4) >= 1.64F);
     }
     SUBCASE("the Steam release at the easy difficulty and at the hardest") {
         const odl::rules::CombatRules easy(true, 0);
-        const float strength = easy.strength_of_a_creature(random);
+        const float strength = easy.roll_creature_strength(random);
         CHECK(strength == 0.65F);
         const auto weak = easy.creature(kind, strength, random);
         CHECK(weak.agility == -1);
@@ -509,10 +509,10 @@ TEST_CASE("a creature fights with the numbers of its record, which the difficult
 
         const odl::rules::CombatRules hardest(true, 3);
         for (int i = 0; i < 100; ++i) {
-            const float max_strength = hardest.strength_of_a_creature(random);
+            const float max_strength = hardest.roll_creature_strength(random);
             CHECK((max_strength == 3.0F || max_strength == 3.25F || max_strength == 3.5F));
         }
-        CHECK(odl::rules::CombatRules(true, 2).strength_of_a_creature(random) >= 2.0F);
+        CHECK(odl::rules::CombatRules(true, 2).roll_creature_strength(random) >= 2.0F);
     }
 }
 
@@ -745,21 +745,21 @@ TEST_CASE("a shield blocks every attack that reaches one who holds its guard up 
         CHECK(open.of(Outcome::Blocked) == 0);
 
         // A parry, a miss and a dodge come before the block, as often as without a shield.
-        auto behind_it = player;
-        behind_it.shield = 1;
-        behind_it.guards = true;
-        const auto blocked = tally(combat_rules, creature, sword, behind_it);
+        auto player_behind = player;
+        player_behind.shield = 1;
+        player_behind.guards = true;
+        const auto blocked = tally(combat_rules, creature, sword, player_behind);
         CHECK(blocked.of(Outcome::Hit) + blocked.of(Outcome::Absorbed) == 0);
         CHECK(about(blocked.of(Outcome::Blocked), open.of(Outcome::Hit) + open.of(Outcome::Absorbed)));
         CHECK(about(blocked.of(Outcome::Parried), open.of(Outcome::Parried)));
         CHECK(about(blocked.of(Outcome::Missed), open.of(Outcome::Missed)));
 
         // A guard without a shield stops nothing, and neither does a shield that is not held up.
-        behind_it.shield = 0;
-        CHECK(tally(combat_rules, creature, sword, behind_it).of(Outcome::Blocked) == 0);
-        behind_it.shield = 1;
-        behind_it.guards = false;
-        CHECK(tally(combat_rules, creature, sword, behind_it).of(Outcome::Blocked) == 0);
+        player_behind.shield = 0;
+        CHECK(tally(combat_rules, creature, sword, player_behind).of(Outcome::Blocked) == 0);
+        player_behind.shield = 1;
+        player_behind.guards = false;
+        CHECK(tally(combat_rules, creature, sword, player_behind).of(Outcome::Blocked) == 0);
     }
     // Steam release: a creature strikes back at once after half of the attacks at its shield.
     odl::rules::Fighter shielded;
@@ -772,7 +772,7 @@ TEST_CASE("a shield blocks every attack that reaches one who holds its guard up 
     for (int i = 0; i < 6000; ++i) {
         const auto result = steams.resolve_attack(player, sword, shielded, random);
         blocks += result.outcome == Outcome::Blocked ? 1 : 0;
-        answers += steams.counters_at_once(result, random) && result.outcome == Outcome::Blocked ? 1 : 0;
+        answers += steams.roll_instant_counter(result, random) && result.outcome == Outcome::Blocked ? 1 : 0;
     }
     CHECK(blocks > 3000);
     CHECK(about(answers, blocks / 2));
@@ -784,7 +784,7 @@ TEST_CASE("a shield blocks every attack that reaches one who holds its guard up 
     CHECK(collectors.sideways.pace == 0.6F);
     CHECK(collectors.back.pace == 1.0F);
     CHECK(collectors.forward.speed == 1.0F);
-    CHECK(!collectors.while_held);
+    CHECK(!collectors.is_held_guard);
     CHECK(!collectors.back_before_sideways);
     CHECK(collectors.seconds == 1.0F);
     CHECK(collectors.more_seconds == 1.0F);
@@ -795,7 +795,7 @@ TEST_CASE("a shield blocks every attack that reaches one who holds its guard up 
     CHECK(steam.forward.speed == 1.675F);
     CHECK(steam.sideways.speed == 1.5F);
     CHECK(steam.back.speed == 1.35F);
-    CHECK(steam.while_held);
+    CHECK(steam.is_held_guard);
     CHECK(steam.back_before_sideways);
     CHECK(steam.seconds == 0.0F);
 }
@@ -816,12 +816,12 @@ TEST_CASE(
 
     // By the rules of the other version the character keeps its own Athletics.
     character.skills = {{18, 7}, {32, 8}};
-    odl::rules::CombatRules collectors_by_steam(false);
-    collectors_by_steam.survive_as_in(true);
-    CHECK(collectors_by_steam.max_breath(character) == 130);
-    odl::rules::CombatRules steam_by_collectors(true);
-    steam_by_collectors.survive_as_in(false);
-    CHECK(steam_by_collectors.max_breath(character) == 110);
+    odl::rules::CombatRules collectors_with_steam_rules(false);
+    collectors_with_steam_rules.set_survival_rules(true);
+    CHECK(collectors_with_steam_rules.max_breath(character) == 130);
+    odl::rules::CombatRules steam_with_collectors_rules(true);
+    steam_with_collectors_rules.set_survival_rules(false);
+    CHECK(steam_with_collectors_rules.max_breath(character) == 110);
 
     // Drowning damage: a tenth of the 100 hit points plus 1 to 10.
     std::minstd_rand random;
@@ -851,7 +851,7 @@ TEST_CASE("a player heals by itself by its Vitality, and in the Steam release by
         }
         return character.hit_points - before;
     };
-    const auto wear_a_ring = [&](float regeneration) {
+    const auto wear_ring = [&](float regeneration) {
         items.items[ring - 1].regeneration_seconds = regeneration;
         character.carried = {{.item = ring, .worn = true}};
     };
@@ -862,7 +862,7 @@ TEST_CASE("a player heals by itself by its Vitality, and in the Steam release by
         CHECK(healed(rules, 1, 1.0F) == 1);
         CHECK(healed(rules, 80, 1.0F, true) == 10);
         // 8 seconds and 30 make 8 × 30 / 38.
-        wear_a_ring(30.0F);
+        wear_ring(30.0F);
         clock = 0.0F;
         CHECK(healed(rules, 64, 1.0F) == 10);
         character.status_effects.diseased = true;
@@ -884,7 +884,7 @@ TEST_CASE("a player heals by itself by its Vitality, and in the Steam release by
         CHECK(healed(rules, 100, 0.03125F) == 14);
         CHECK(healed(rules, 100, 0.03125F, true) == 0);
         CHECK(clock == 0.0F);
-        wear_a_ring(2.0F);
+        wear_ring(2.0F);
         CHECK(healed(rules, 32, 0.03125F) == 8);
         character.status_effects.poison = 1;
         CHECK(healed(rules, 100, 0.03125F) == 0);
@@ -893,22 +893,22 @@ TEST_CASE("a player heals by itself by its Vitality, and in the Steam release by
         CHECK(healed(rules, 100, 0.03125F) == 1);
     }
     SUBCASE("by the rules of the other version, with gear that does what it does in its own") {
-        odl::rules::CombatRules collectors_by_steam(false);
-        collectors_by_steam.heal_as_in(true);
-        CHECK(healed(collectors_by_steam, 100, 0.03125F) == 14);
-        CHECK(healed(collectors_by_steam, 100, 0.03125F, true) == 0);
+        odl::rules::CombatRules collectors_with_steam_rules(false);
+        collectors_with_steam_rules.set_healing_rules(true);
+        CHECK(healed(collectors_with_steam_rules, 100, 0.03125F) == 14);
+        CHECK(healed(collectors_with_steam_rules, 100, 0.03125F, true) == 0);
         // A point every half second besides makes 7 points a second, and one every fifth step.
-        wear_a_ring(0.5F);
-        CHECK(healed(collectors_by_steam, 100, 0.03125F) == 20);
+        wear_ring(0.5F);
+        CHECK(healed(collectors_with_steam_rules, 100, 0.03125F) == 20);
 
-        odl::rules::CombatRules steam_by_collectors(true);
-        steam_by_collectors.heal_as_in(false);
+        odl::rules::CombatRules steam_with_collectors_rules(true);
+        steam_with_collectors_rules.set_healing_rules(false);
         character.carried.clear();
         character.hit_points = 1;
         clock = 0.0F;
-        CHECK(healed(steam_by_collectors, 80, 1.0F, true) == 10);
-        wear_a_ring(2.0F);
-        CHECK(healed(steam_by_collectors, 80, 1.0F) == 20);
+        CHECK(healed(steam_with_collectors_rules, 80, 1.0F, true) == 10);
+        wear_ring(2.0F);
+        CHECK(healed(steam_with_collectors_rules, 80, 1.0F) == 20);
     }
     SUBCASE("below one point a second the Steam release gives more than that, after the first") {
         const odl::rules::CombatRules rules(true);
@@ -948,17 +948,17 @@ TEST_CASE("a deep fall hurts a player, less with its Athletics, and in the Steam
     CHECK(damage(false, 4096.0F) == std::pair{1, 1});
     CHECK(damage(true, 5119.0F) == std::pair{0, 0});
     // By the rules of the other version the character keeps its own Athletics.
-    odl::rules::CombatRules collectors_by_steam(false);
-    collectors_by_steam.survive_as_in(true);
-    CHECK(damage_by(collectors_by_steam, 4607.0F) == std::pair{0, 0});
-    CHECK(damage_by(collectors_by_steam, 4.0F * 3584.0F) == std::pair{56, 100});
-    CHECK(collectors_by_steam.stagger_of_a_fall().seconds == 1.4F);
-    odl::rules::CombatRules steam_by_collectors(true);
-    steam_by_collectors.survive_as_in(false);
-    CHECK(damage_by(steam_by_collectors, 4607.0F) == std::pair{0, 0});
-    CHECK(damage_by(steam_by_collectors, 4608.0F) == std::pair{1, 1});
-    CHECK(steam_by_collectors.stagger_of_a_fall().seconds == 1.5F);
-    character.heraldries = std::uint64_t{1} << odl::rules::the_acrobat;
+    odl::rules::CombatRules collectors_with_steam_rules(false);
+    collectors_with_steam_rules.set_survival_rules(true);
+    CHECK(damage_by(collectors_with_steam_rules, 4607.0F) == std::pair{0, 0});
+    CHECK(damage_by(collectors_with_steam_rules, 4.0F * 3584.0F) == std::pair{56, 100});
+    CHECK(collectors_with_steam_rules.fall_stagger().seconds == 1.4F);
+    odl::rules::CombatRules steam_with_collectors_rules(true);
+    steam_with_collectors_rules.set_survival_rules(false);
+    CHECK(damage_by(steam_with_collectors_rules, 4607.0F) == std::pair{0, 0});
+    CHECK(damage_by(steam_with_collectors_rules, 4608.0F) == std::pair{1, 1});
+    CHECK(steam_with_collectors_rules.fall_stagger().seconds == 1.5F);
+    character.heraldries = std::uint64_t{1} << odl::rules::acrobat_heraldry;
     CHECK(damage(false, 5119.0F) == std::pair{0, 0});
     CHECK(damage(true, 6655.0F) == std::pair{0, 0});
 }
@@ -1290,12 +1290,12 @@ TEST_CASE("a player of the Steam release gains levels, which bring points, and b
     CHECK(growth.price_of_skill(character, 1) == 1);
     CHECK(growth.price_of_skill(character, 8) == 1);
     CHECK(!growth.price_of_skill(character, 5));
-    auto of_no_class = character;
-    of_no_class.classes = {};
-    CHECK(!growth.may_have(of_no_class, 1));
-    CHECK(growth.raise_skill(of_no_class, 8));
-    CHECK(of_no_class.skills.at(8) == 1);
-    CHECK(of_no_class.points == character.points - 1);
+    auto classless = character;
+    classless.classes = {};
+    CHECK(!growth.may_have(classless, 1));
+    CHECK(growth.raise_skill(classless, 8));
+    CHECK(classless.skills.at(8) == 1);
+    CHECK(classless.points == character.points - 1);
     CHECK(growth.raise_skill(character, 1));
     CHECK(character.skills.at(1) == 1);
     CHECK(character.points == 3);
@@ -1414,7 +1414,7 @@ TEST_CASE("claws are lit before an attack, which costs the first try of a combo"
     };
     // The attack interval is half a second and the delay of the record: one second here.
     constexpr float attack_delay = 1.5F;
-    const auto lost = [&](const odl::rules::ClawLight& light) { return light.wait + light.of_its_wait * attack_delay; };
+    const auto lost = [&](const odl::rules::ClawLight& light) { return light.wait + light.wait_share * attack_delay; };
     CHECK(!claw_light_of({.body_type = 38}, move(0xC, 0.5F)));
     CHECK(!claw_light_of({.body_type = 20, .claws = true}, move(0xC, 0.5F)));
 
@@ -1422,38 +1422,38 @@ TEST_CASE("claws are lit before an attack, which costs the first try of a combo"
     REQUIRE(opener);
     CHECK(opener->emitter == 58);
     CHECK(opener->lights == Lit{true, true});
-    CHECK(opener->takes_the_try);
+    CHECK(opener->uses_attempt);
     CHECK(lost(*opener) == doctest::Approx(0.4F + 0.5F));
-    CHECK(opener->out_after == doctest::Approx(1.5F));
-    const auto ends_a_row = claw_light_of({.body_type = 154, .claws = true}, move(0xE, 0.5F));
-    REQUIRE(ends_a_row);
-    CHECK(ends_a_row->emitter == 60);
-    CHECK(ends_a_row->lights == Lit{true, false});
-    CHECK(!ends_a_row->takes_the_try);
-    CHECK(ends_a_row->out_after == doctest::Approx(0.75F));
+    CHECK(opener->claws_delay == doctest::Approx(1.5F));
+    const auto ends_row = claw_light_of({.body_type = 154, .claws = true}, move(0xE, 0.5F));
+    REQUIRE(ends_row);
+    CHECK(ends_row->emitter == 60);
+    CHECK(ends_row->lights == Lit{true, false});
+    CHECK(!ends_row->uses_attempt);
+    CHECK(ends_row->claws_delay == doctest::Approx(0.75F));
 
-    const auto of_a_big_one = claw_light_of({.body_type = 72, .claws = true}, move(0x15, 0.6F));
-    REQUIRE(of_a_big_one);
-    CHECK(of_a_big_one->emitter == 58);
-    CHECK(of_a_big_one->lights == Lit{true, false});
-    CHECK(of_a_big_one->takes_the_try);
-    CHECK(lost(*of_a_big_one) == doctest::Approx(0.3F + 0.5F));
-    CHECK(!claw_light_of({.body_type = 72, .claws = true}, move(0x16, 0.2F))->takes_the_try);
+    const auto big_claw_light = claw_light_of({.body_type = 72, .claws = true}, move(0x15, 0.6F));
+    REQUIRE(big_claw_light);
+    CHECK(big_claw_light->emitter == 58);
+    CHECK(big_claw_light->lights == Lit{true, false});
+    CHECK(big_claw_light->uses_attempt);
+    CHECK(lost(*big_claw_light) == doctest::Approx(0.3F + 0.5F));
+    CHECK(!claw_light_of({.body_type = 72, .claws = true}, move(0x16, 0.2F))->uses_attempt);
 
-    const auto of_a_small_one = claw_light_of({.body_type = 12, .claws = true}, move(3, 0.45F));
-    REQUIRE(of_a_small_one);
-    CHECK(of_a_small_one->emitter == 50);
-    CHECK(of_a_small_one->lights == Lit{true, false});
-    CHECK(of_a_small_one->takes_the_try);
-    CHECK(lost(*of_a_small_one) == doctest::Approx(attack_delay));
-    CHECK(of_a_small_one->out_after == doctest::Approx(0.7F));
+    const auto small_claw_light = claw_light_of({.body_type = 12, .claws = true}, move(3, 0.45F));
+    REQUIRE(small_claw_light);
+    CHECK(small_claw_light->emitter == 50);
+    CHECK(small_claw_light->lights == Lit{true, false});
+    CHECK(small_claw_light->uses_attempt);
+    CHECK(lost(*small_claw_light) == doctest::Approx(attack_delay));
+    CHECK(small_claw_light->claws_delay == doctest::Approx(0.7F));
 
     const auto any = claw_light_of({.body_type = 85, .claws = true}, move(2, 0.4F));
     REQUIRE(any);
     CHECK(any->emitter == 74);
     CHECK(any->lights == Lit{true, true});
-    CHECK(!any->takes_the_try);
-    CHECK(claw_light_of({.body_type = 157, .claws = true}, move(0x15, 0.4F))->takes_the_try);
+    CHECK(!any->uses_attempt);
+    CHECK(claw_light_of({.body_type = 157, .claws = true}, move(0x15, 0.4F))->uses_attempt);
     CHECK(claw_light_of({.body_type = 157, .claws = true}, move(0x15, 0.4F))->emitter == 85);
     CHECK(claw_light_of({.body_type = 45, .claws = true}, move(0xC, 0.5F))->emitter == 85);
 }
@@ -1475,16 +1475,16 @@ TEST_CASE("a thief takes gold by the level of its victim, and a leap rises and c
     CHECK(theft::pile(500) == 729);
     CHECK(theft::pile(501) == 720);
     CHECK(theft::pile(1001) == 731);
-    CHECK(theft::chance_to_run_off(1) == 73);
-    CHECK(theft::chance_to_run_off(40) == 20);
+    CHECK(theft::flee_chance(1) == 73);
+    CHECK(theft::flee_chance(40) == 20);
 
     const auto leap = odl::rules::leap_of(20, false);
     CHECK(leap.pace == 4.0F);
     CHECK(leap.height(0.3125F) == doctest::Approx(666.7F).epsilon(0.001));
     CHECK(leap.height(0.5413F) == doctest::Approx(0.0F).epsilon(1.0));
-    const auto of_steam = odl::rules::leap_of(20, true);
-    CHECK(of_steam.height(0.3608F) == doctest::Approx(769.8F).epsilon(0.001));
-    CHECK(of_steam.height(0.625F) == doctest::Approx(0.0F).epsilon(1.0));
+    const auto steam_leap = odl::rules::leap_of(20, true);
+    CHECK(steam_leap.height(0.3608F) == doctest::Approx(769.8F).epsilon(0.001));
+    CHECK(steam_leap.height(0.625F) == doctest::Approx(0.0F).epsilon(1.0));
     CHECK(odl::rules::leap_of(73, false).pace == 7.0F);
 }
 
@@ -1515,7 +1515,7 @@ TEST_CASE("each body type has its own moves: a goblin's two attacks, an ogre's h
         CHECK(first.action == 71);
         CHECK(first.hits == std::vector<Hit>{{0.45F}});
         CHECK(first.takes == doctest::Approx(0.6F));
-        CHECK(first.takes_more == doctest::Approx(0.1F));
+        CHECK(first.extra_time == doctest::Approx(0.1F));
         CHECK(first.window == doctest::Approx(0.2F));
         CHECK(first.combo_state != 0);
         const auto second = next_move({.body_type = goblin, .combo_state = first.combo_state}, min_roll);
@@ -1568,27 +1568,27 @@ TEST_CASE("each body type has its own moves: a goblin's two attacks, an ogre's h
         CHECK(odl::rules::attack_actions({.body_type = man}) == Actions{101, 102, 103, 106, 107, 108, 121, 122});
     }
     SUBCASE("a sweep meets whoever is inside its arc, the later the further along") {
-        using odl::rules::met_along;
+        using odl::rules::arc_position;
         const Hit::Sweep round{0.0F, 1023.0F, 0.58F};
-        CHECK(met_along(round, 0.0F) == doctest::Approx(0.0F));
-        CHECK(met_along(round, -512.0F) == doctest::Approx(512.0F / 1023.0F));
+        CHECK(arc_position(round, 0.0F) == doctest::Approx(0.0F));
+        CHECK(arc_position(round, -512.0F) == doctest::Approx(512.0F / 1023.0F));
         const Hit::Sweep back_round{1023.0F, 0.0F, 0.43F};
-        CHECK(met_along(back_round, 0.0F) == doctest::Approx(1.0F));
-        CHECK(met_along(back_round, 256.0F) == doctest::Approx(767.0F / 1023.0F));
+        CHECK(arc_position(back_round, 0.0F) == doctest::Approx(1.0F));
+        CHECK(arc_position(back_round, 256.0F) == doctest::Approx(767.0F / 1023.0F));
         // A quarter of a turn to the one side, and to the other.
         const Hit::Sweep quarter{0.0F, 256.0F, 0.16F};
-        CHECK(met_along(quarter, 128.0F) == doctest::Approx(0.5F));
-        CHECK(!met_along(quarter, -128.0F));
-        CHECK(!met_along(quarter, 300.0F));
+        CHECK(arc_position(quarter, 128.0F) == doctest::Approx(0.5F));
+        CHECK(!arc_position(quarter, -128.0F));
+        CHECK(!arc_position(quarter, 300.0F));
         const Hit::Sweep other_quarter{1024.0F, 768.0F, 0.16F};
-        CHECK(met_along(other_quarter, -128.0F) == doctest::Approx(0.5F));
-        CHECK(met_along(other_quarter, 896.0F) == doctest::Approx(0.5F));
-        CHECK(!met_along(other_quarter, 128.0F));
+        CHECK(arc_position(other_quarter, -128.0F) == doctest::Approx(0.5F));
+        CHECK(arc_position(other_quarter, 896.0F) == doctest::Approx(0.5F));
+        CHECK(!arc_position(other_quarter, 128.0F));
         // The half in front, from one side to the other.
         const Hit::Sweep front{768.0F, 1280.0F, 0.23F};
-        CHECK(met_along(front, 0.0F) == doctest::Approx(0.5F));
-        CHECK(met_along(front, 2048.0F - 256.0F) == doctest::Approx(0.0F));
-        CHECK(!met_along(front, 512.0F));
+        CHECK(arc_position(front, 0.0F) == doctest::Approx(0.5F));
+        CHECK(arc_position(front, 2048.0F - 256.0F) == doctest::Approx(0.0F));
+        CHECK(!arc_position(front, 512.0F));
     }
     SUBCASE("what it holds and how far its target is change the moves of some body types") {
         CHECK(next_move({.body_type = 10}, min_roll).action == 10);
@@ -1669,8 +1669,8 @@ TEST_CASE("a player opens a combo by how it moves, and ends it by its skill or, 
         CHECK(last.busy == doctest::Approx(1.4F));
         CHECK(last.bonus == StyleBonus{4, 100, 256.0F});
         // That of a pair: a hit of each weapon, then a sweep of each to its side.
-        const auto of_a_pair = next_move({.weapon_stance = 3, .combo_state = 0x3F, .skilled = true}, min_roll);
-        CHECK(of_a_pair.hits == std::vector<Hit>{{0.73F},
+        const auto pair_move = next_move({.weapon_stance = 3, .combo_state = 0x3F, .skilled = true}, min_roll);
+        CHECK(pair_move.hits == std::vector<Hit>{{0.73F},
                                                  {0.76F, std::nullopt, true},
                                                  {1.1F, Hit::Sweep{0, 256, 0.16F}},
                                                  {1.1F, Hit::Sweep{1024, 768, 0.16F}, true}});
@@ -1765,10 +1765,10 @@ TEST_CASE("a player strikes with its skill in the weapon that deals the hit, or 
         const CombatRules combat_rules(false);
         character.skills = {{1, 5}, {2, 7}, {3, 6}, {7, 2}, {8, 4}};
         const int strike = combat_rules.player_fighter(character, items).strike;
-        const auto with_the_sword = combat_rules.attacker(character, items, item(2), swing, false);
-        CHECK(with_the_sword.strike == strike + 12);
-        CHECK(with_the_sword.weapon_skill == 6);
-        CHECK(with_the_sword.kung_fu == 0);
+        const auto with_sword = combat_rules.attacker(character, items, item(2), swing, false);
+        CHECK(with_sword.strike == strike + 12);
+        CHECK(with_sword.weapon_skill == 6);
+        CHECK(with_sword.kung_fu == 0);
         // The second hit: half the skill, 10 less, and the 4 of the skill of two such weapons.
         const auto second = combat_rules.attacker(character, items, item(2), swing, true);
         CHECK(second.strike == strike + 6 - 10 + 4);
@@ -2113,29 +2113,29 @@ TEST_CASE("a new character is given the kit of everyone and that of its class, a
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         const auto rules = test_character_rules(steam);
-        const auto of_class = [&](std::uint8_t number) {
+        const auto class_member = [&](std::uint8_t number) {
             return odl::rules::new_character(rules, items, steam, {"", 0, false, number}, random);
         };
         // The fighter takes off the first armour to wear that of its class. In the Steam release the second sword is
         // not worn at all.
-        const auto fighter = of_class(1);
+        const auto fighter = class_member(1);
         CHECK(fighter.carried ==
               Carried{{21, 1, false}, {22, 1, true}, {12, 3, false}, {30, 1, true}, {23, 1, true}, {14, 1, !steam}});
         CHECK(odl::rules::weapon_in_hand(fighter, items) == &item(30));
         CHECK(odl::rules::weapon_stance(fighter, items, kung_fu) == 1);
 
-        const auto mage = of_class(2);
+        const auto mage = class_member(2);
         CHECK(mage.carried == Carried{{21, 1, true}, {22, 1, true}, {12, 3, false}, {31, 1, true}, {15, 200, false}});
         CHECK(odl::rules::weapon_stance(mage, items, kung_fu) == 5);
 
         // A class without its own kit has only the common kit, and fights with its fists.
-        const auto adept = of_class(3);
+        const auto adept = class_member(3);
         CHECK(adept.carried == Carried{{21, 1, true}, {22, 1, true}, {12, 3, false}});
         CHECK(odl::rules::weapon_in_hand(adept, items) == nullptr);
         CHECK(odl::rules::weapon_stance(adept, items, kung_fu) == 0);
 
         // A second visible melee weapon is in the other hand. A throwing weapon is in neither.
-        auto rogue = of_class(4);
+        auto rogue = class_member(4);
         CHECK(rogue.carried == Carried{{21, 1, true}, {22, 1, true}, {12, 3, false}, {32, 1, true}, {32, 1, true},
                                        {33, 1, true}});
         CHECK(odl::rules::weapon_in_hand(rogue, items) == &item(32));
@@ -2273,7 +2273,7 @@ odl::data::ItemTable treasure_items() {
     item(arrows).category = ItemRecord::Ammunition;
     item(knife).kind = 1;
     item(tail).flags = ItemRecord::BoundToOwner;
-    item(altar).flags = ItemRecord::CannotBePickedUp;
+    item(altar).flags = ItemRecord::NotPickable;
     item(relic).pickup_trigger = 0x8007;
     item(letter).pickup_text = 12;
     item(spear).flags = ItemRecord::EndlessShopStock;
@@ -2305,12 +2305,12 @@ TEST_CASE("a treasure record yields what each of its entries rolls by its chance
 
     // One of the two pairs of the list, then any item from the pair's first to its second.
     std::map<std::uint16_t, int> drawn;
-    std::map<std::uint16_t, int> drawn_by_the_lucky;
+    std::map<std::uint16_t, int> lucky_draws;
     std::size_t by_chance = 0;
     constexpr int rolls = 6000;
     for (int i = 0; i < rolls; ++i) {
         ++drawn[odl::rules::rolled_treasure(2, tables, false, random).items.at(0)];
-        ++drawn_by_the_lucky[odl::rules::rolled_treasure(2, tables, true, random).items.at(0)];
+        ++lucky_draws[odl::rules::rolled_treasure(2, tables, true, random).items.at(0)];
         by_chance += odl::rules::rolled_treasure(3, tables, false, random).items.size();
     }
     CHECK(drawn.size() == 4);
@@ -2318,12 +2318,12 @@ TEST_CASE("a treasure record yields what each of its entries rolls by its chance
     CHECK(drawn[knife] == doctest::Approx(rolls / 6.0).epsilon(0.15));
     CHECK(static_cast<double>(by_chance) == doctest::Approx(rolls / 4.0).epsilon(0.1));
     // The amulet, which is worth the least, is kept unless a second roll has another: 1/2 x (1 - 1/3 x 1/2).
-    CHECK(drawn_by_the_lucky[amulet] == doctest::Approx(rolls * 5.0 / 12.0).epsilon(0.1));
+    CHECK(lucky_draws[amulet] == doctest::Approx(rolls * 5.0 / 12.0).epsilon(0.1));
 
     odl::data::Character character;
-    CHECK(!odl::rules::finds_better_treasure(character));
+    CHECK(!odl::rules::has_treasure_luck(character));
     character.heraldries = 0x10;
-    CHECK(odl::rules::finds_better_treasure(character));
+    CHECK(odl::rules::has_treasure_luck(character));
 }
 
 TEST_CASE("a prop that breaks has one of three treasures, and often a better one in the last segments") {
@@ -2331,7 +2331,7 @@ TEST_CASE("a prop that breaks has one of three treasures, and often a better one
     const auto shares = [&](std::size_t kind, std::size_t segment) {
         std::map<std::size_t, double> found;
         for (int i = 0; i < 10000; ++i) {
-            found[odl::rules::treasure_of_a_broken_prop(kind, segment, random)] += 0.0001;
+            found[odl::rules::broken_prop_treasure(kind, segment, random)] += 0.0001;
         }
         return found;
     };
@@ -2368,10 +2368,10 @@ TEST_CASE("the dead leave what they had: about them in the Collector's Edition, 
     CHECK(odl::rules::loot_left_on_corpse(had, items, true).empty());
 
     SUBCASE("some body types hold nothing") {
-        const auto of_one = odl::rules::roll_loot({1, 85, worn, attached}, tables, true, random);
-        CHECK(of_one.on_corpse.empty());
-        CHECK(of_one.dropped == Numbers{key, sword, relic, letter});
-        CHECK(of_one.unidentified == Numbers{potion});
+        const auto one_loot = odl::rules::roll_loot({1, 85, worn, attached}, tables, true, random);
+        CHECK(one_loot.on_corpse.empty());
+        CHECK(one_loot.dropped == Numbers{key, sword, relic, letter});
+        CHECK(one_loot.unidentified == Numbers{potion});
     }
     SUBCASE("what a shop never runs out of is left one time in three") {
         int left = 0;
@@ -2406,36 +2406,36 @@ TEST_CASE("the dead leave what they had: about them in the Collector's Edition, 
             many[record - 1] = {{TreasureRecord::Item, sword}};
         }
         const auto theirs = treasures_of(many);
-        const odl::rules::TreasureTables of_many{theirs, lists, items};
+        const odl::rules::TreasureTables many_tables{theirs, lists, items};
         for (int i = 0; i < 50; ++i) {
-            CHECK(odl::rules::roll_loot({0, 88, {}, {}}, of_many, false, random).dropped == Numbers{amulet});
-            CHECK(odl::rules::roll_loot({0, 90, {}, {}}, of_many, false, random).dropped == Numbers{sword});
-            CHECK(odl::rules::roll_loot({0, 91, {}, {}}, of_many, false, random).dropped.empty());
+            CHECK(odl::rules::roll_loot({0, 88, {}, {}}, many_tables, false, random).dropped == Numbers{amulet});
+            CHECK(odl::rules::roll_loot({0, 90, {}, {}}, many_tables, false, random).dropped == Numbers{sword});
+            CHECK(odl::rules::roll_loot({0, 91, {}, {}}, many_tables, false, random).dropped.empty());
         }
     }
 }
 
 TEST_CASE("what the dead leave lies there for a time by what it is, and a quest item for ever") {
     const auto items = treasure_items();
-    CHECK(odl::rules::seconds_to_lie(items.item(key)) == std::nullopt);
-    CHECK(odl::rules::seconds_to_lie(items.item(arrows)) == 0.0F);
-    CHECK(odl::rules::seconds_to_lie(items.item(knife)) == 5.0F);
-    CHECK(odl::rules::seconds_to_lie(items.item(potion)) == 120.0F);
-    CHECK(odl::rules::seconds_to_lie(items.item(sword)) == 60.0F);
+    CHECK(odl::rules::ground_lifetime(items.item(key)) == std::nullopt);
+    CHECK(odl::rules::ground_lifetime(items.item(arrows)) == 0.0F);
+    CHECK(odl::rules::ground_lifetime(items.item(knife)) == 5.0F);
+    CHECK(odl::rules::ground_lifetime(items.item(potion)) == 120.0F);
+    CHECK(odl::rules::ground_lifetime(items.item(sword)) == 60.0F);
 }
 
 TEST_CASE("a few items set a flag of a segment as they are picked up") {
     ItemRecord item;
-    CHECK(!odl::rules::flag_of_a_pickup(item, 0, 0));
+    CHECK(!odl::rules::pickup_flag(item, 0, 0));
     item.pickup_trigger = 7;
-    CHECK(!odl::rules::flag_of_a_pickup(item, 0, 0));
+    CHECK(!odl::rules::pickup_flag(item, 0, 0));
     item.pickup_trigger = 0x8007;
-    CHECK(odl::rules::flag_of_a_pickup(item, 3, 0) == odl::rules::PickupFlag{0, 37});
+    CHECK(odl::rules::pickup_flag(item, 3, 0) == odl::rules::PickupFlag{0, 37});
     // This pickup trigger counts only for an item that the game has placed.
     item.pickup_trigger = 0x8003;
-    CHECK(odl::rules::flag_of_a_pickup(item, 45, 100139) == odl::rules::PickupFlag{45, 130});
-    CHECK(!odl::rules::flag_of_a_pickup(item, 45, 100140));
-    CHECK(!odl::rules::flag_of_a_pickup(item, 44, 100139));
+    CHECK(odl::rules::pickup_flag(item, 45, 100139) == odl::rules::PickupFlag{45, 130});
+    CHECK(!odl::rules::pickup_flag(item, 45, 100140));
+    CHECK(!odl::rules::pickup_flag(item, 44, 100139));
 }
 
 TEST_CASE("the death of a few monsters settles quests, some of them others in the Steam version") {
@@ -2611,13 +2611,13 @@ TEST_CASE("an item that somebody finds is made the better the higher the level o
 TEST_CASE("the kit of a player is made as its records say, and the grade of an item counts in a fight") {
     using odl::data::ItemMake;
     odl::data::ItemRecord item;
-    CHECK(!odl::rules::make_in_a_kit(item));
+    CHECK(!odl::rules::kit_item_make(item));
     item.quality = odl::data::ItemRecord::rolled_quality;
-    CHECK(odl::rules::make_in_a_kit(item) == ItemMake{0, 1, {}});
+    CHECK(odl::rules::kit_item_make(item) == ItemMake{0, 1, {}});
     item.min_rolled_quality = 2;
-    CHECK(odl::rules::make_in_a_kit(item) == ItemMake{2, 1, {}});
+    CHECK(odl::rules::kit_item_make(item) == ItemMake{2, 1, {}});
     item.min_rolled_quality = 3;
-    CHECK(odl::rules::make_in_a_kit(item) == ItemMake{3, 2, {}});
+    CHECK(odl::rules::kit_item_make(item) == ItemMake{3, 2, {}});
 
     CHECK(odl::rules::grade_of(item, std::nullopt) == 3);
     CHECK(odl::rules::grade_of(item, ItemMake{1, 0, {}}) == 1);
@@ -2695,8 +2695,8 @@ TEST_CASE("a shield wears from the hits on it that are harder than it is, and br
     CHECK(CombatRules(true).condition_after({AttackResult::Outcome::Hit, 9, 9}, {shield, 50}, random) == 50);
     shield.flags = odl::data::ItemRecord::NeverWears;
     CHECK(after(false, 200, 20).untouched == 10000);
-    CHECK(odl::rules::wears_out_its_shield(30));
-    CHECK(!odl::rules::wears_out_its_shield(63));
+    CHECK(odl::rules::has_shield_wear(30));
+    CHECK(!odl::rules::has_shield_wear(63));
 }
 
 TEST_CASE("a critical hit of a player in the Steam release does twice the damage") {
@@ -2781,8 +2781,8 @@ TEST_CASE("a worn shield of the Steam release lets a share of some attacks throu
     std::minstd_rand random(1);
     for (int i = 0; i < 100; ++i) {
         const auto result = combat_rules.resolve_attack(creature, club, player, random);
-        CHECK(result.meets_shield() == (result.outcome == Outcome::Hit || result.outcome == Outcome::Blocked));
-        CHECK(result.throws_sparks() == result.meets_shield());
+        CHECK(result.has_hit_shield() == (result.outcome == Outcome::Hit || result.outcome == Outcome::Blocked));
+        CHECK(result.has_sparks() == result.has_hit_shield());
     }
 }
 
@@ -2798,15 +2798,15 @@ TEST_CASE("the shield of a player wears on its arm, and is gone once it breaks")
     }
     items.items[0].category = ItemRecord::Armour;
     const odl::rules::AttackResult result{odl::rules::AttackResult::Outcome::Blocked, 0, 40, 40};
-    const std::vector<Character::Carried> with_one{{2, 1, false}, {1, 1, true}, {2, 1, true}};
+    const std::vector<Character::Carried> one_carried{{2, 1, false}, {1, 1, true}, {2, 1, true}};
     std::minstd_rand random(1);
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         const odl::rules::CombatRules combat_rules(steam);
         Character character;
-        character.carried = with_one;
+        character.carried = one_carried;
         combat_rules.wear_shield(character, items, {odl::rules::AttackResult::Outcome::Hit, 40, 40}, random);
-        CHECK(character.carried == with_one);
+        CHECK(character.carried == one_carried);
         int attacks = 0;
         while (character.carried.size() == 3 && character.carried[2].condition != 0 && attacks < 1000) {
             combat_rules.wear_shield(character, items, result, random);
@@ -2814,8 +2814,8 @@ TEST_CASE("the shield of a player wears on its arm, and is gone once it breaks")
         }
         CHECK(attacks > 1);
         CHECK(attacks < 1000);
-        CHECK(character.carried[0] == with_one[0]);
-        CHECK(character.carried[1] == with_one[1]);
+        CHECK(character.carried[0] == one_carried[0]);
+        CHECK(character.carried[1] == one_carried[1]);
         CHECK(character.wears(2) == steam);
         CHECK(combat_rules.player_fighter(character, items).shield == (steam ? 3 : 0));
         CHECK(combat_rules.player_fighter(character, items).armour == 3);
@@ -2938,14 +2938,14 @@ TEST_CASE("the weapon of a player wears in the Steam release, and does less dama
 
     const CombatRules combat_rules(true);
     // A hit of the weapon in the second hand wears that one.
-    Character with_two;
-    with_two.level = 5;
-    with_two.carried = {{1, 1, true}, {1, 1, true}};
+    Character two_class_character;
+    two_class_character.level = 5;
+    two_class_character.carried = {{1, 1, true}, {1, 1, true}};
     for (int i = 0; i < 100; ++i) {
-        combat_rules.wear_weapon(with_two, items, hit, target, random, true);
+        combat_rules.wear_weapon(two_class_character, items, hit, target, random, true);
     }
-    CHECK(!with_two.carried.front().condition);
-    CHECK(with_two.carried.back().condition.value_or(100) < 100);
+    CHECK(!two_class_character.carried.front().condition);
+    CHECK(two_class_character.carried.back().condition.value_or(100) < 100);
 
     odl::rules::Fighter attacker;
     attacker.is_player = true;
@@ -3020,9 +3020,9 @@ TEST_CASE("a missile is rolled as an attack with the dice of the item that flies
         Fighter player;
         player.is_player = true;
         player.level = 2;
-        const auto on_a_player = shots(combat_rules, archer, player, 0.0F);
-        CHECK(on_a_player.max >= 12);
-        CHECK(on_a_player.max < 15 * 2);
+        const auto on_player = shots(combat_rules, archer, player, 0.0F);
+        CHECK(on_player.max >= 12);
+        CHECK(on_player.max < 15 * 2);
         // A raised shield that is whole stops all of it.
         player.guards = true;
         player.shield = 5;
@@ -3046,22 +3046,22 @@ TEST_CASE("a creature waits longer after a shot than after a melee attack, and e
     CHECK(shot_of(14, false) == Shot{.action = 61, .appears = 0.3F, .leaves = 0.6F});
     CHECK(shot_of(57, false) == Shot{.action = 61, .appears = 0.3F, .leaves = 1.0F});
     CHECK(shot_of(20, true) ==
-          Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.6F, .appears_again = 1.0F,
-               .heard_before = 0.1F});
+          Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.6F, .reappear_delay = 1.0F,
+               .is_drawn_silently = 0.1F});
     CHECK(shot_of(77, true).leaves == 0.43F);
     // The ballista loads its next spear late, and stands still meanwhile.
     CHECK(shot_of(61, true) == Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 1.73F,
-                                    .appears_again = 2.75F, .busy = 3.0F, .heard_before = 0.06F});
+                                    .reappear_delay = 2.75F, .busy = 3.0F, .is_drawn_silently = 0.06F});
     // This body type takes its weapon out for each throw.
-    CHECK(shot_of(79, true) == Shot{.action = 60, .appears = 0.43F, .leaves = 1.36F, .heard_before = 0.06F});
+    CHECK(shot_of(79, true) == Shot{.action = 60, .appears = 0.43F, .leaves = 1.36F, .is_drawn_silently = 0.06F});
 }
 
 TEST_CASE("a player shoots and throws in its own time, and waits 700 and 600 ms longer than its gear has it wait") {
     using odl::rules::Shot;
-    CHECK(odl::rules::shot_of_a_player(false) == Shot{.action = 61, .appears = 0.3F, .leaves = 0.6F});
-    CHECK(odl::rules::shot_of_a_player(true) ==
-          Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.43F, .appears_again = 1.0F,
-               .heard_before = 0.05F});
+    CHECK(odl::rules::player_shot(false) == Shot{.action = 61, .appears = 0.3F, .leaves = 0.6F});
+    CHECK(odl::rules::player_shot(true) ==
+          Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.43F, .reappear_delay = 1.0F,
+               .is_drawn_silently = 0.05F});
 
     odl::data::ItemTable items;
     auto& bow = items.items.emplace_back();

@@ -24,10 +24,10 @@ std::vector<std::uint32_t> find_text(const PeImage& image, std::string_view text
         for (std::size_t i = 0; i + text.size() < data.size(); ++i) {
             // A string may directly follow a constant with no zero byte between them, but the compiler
             // aligns strings to four bytes.
-            const bool starts_a_string = i == 0 || data[i - 1] == std::byte{0} || (section.address + i) % 4 == 0;
+            const bool is_string_start = i == 0 || data[i - 1] == std::byte{0} || (section.address + i) % 4 == 0;
             const bool matches = std::equal(text.begin(), text.end(), data.begin() + static_cast<std::ptrdiff_t>(i),
                                             [](char c, std::byte b) { return static_cast<std::byte>(c) == b; });
-            if (starts_a_string && matches && data[i + text.size()] == std::byte{0}) {
+            if (is_string_start && matches && data[i + text.size()] == std::byte{0}) {
                 found.push_back(section.address + static_cast<std::uint32_t>(i));
             }
         }
@@ -101,8 +101,8 @@ std::vector<std::uint32_t> call_targets_in(const PeImage& image, const PeImage::
     return targets;
 }
 
-std::vector<Mention> routines_mentioning(const PeImage& image, const std::vector<std::uint32_t>& values,
-                                         std::uint32_t max_distance) {
+std::vector<Mention> find_mentions(const PeImage& image, const std::vector<std::uint32_t>& values,
+                                   std::uint32_t max_distance) {
     std::vector<Mention> found;
     for (const auto& section : image.sections()) {
         if (!section.executable) {

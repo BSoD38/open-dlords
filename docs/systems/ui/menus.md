@@ -398,7 +398,7 @@ time. Here each character has **one autosave**, which the next one replaces.
 
 - **On the way to another segment** the game is saved before the player leaves, as in the game (`00456c8c`, before
   `00452730`). So the player is still at the door in the saved game, and its picture shows the place that the player
-  leaves. `Play::set_on_leaving_a_segment` is the call for it.
+  leaves. `Play::set_on_segment_exit` is the call for it.
 - The old autosave stays until the new one is complete.
 - The menu lists the autosave, loads it, deletes it and writes over it like any other saved game. Home does not load it.
 - Text 3042 or 3043 shows among [the notices](notices.md#the-notices-of-steam-here), as in the game. When the file

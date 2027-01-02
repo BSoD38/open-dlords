@@ -83,7 +83,7 @@ std::vector<std::string> texts_from(const std::map<std::uint32_t, std::string>& 
 
 // The pointer that a page gets with `event`, from `pointer` at rest before it. Nothing for an event that is not of the
 // mouse, and for a press or a turn of the wheel over a window of Dear ImGui.
-std::optional<Pointer> pointer_after(Pointer pointer, const SDL_Event& event, bool over_a_plain_window);
+std::optional<Pointer> pointer_after(Pointer pointer, const SDL_Event& event, bool is_over_plain_window);
 
 // The lines of a description as the frames draw them. They show the texts of `lines`, which have to last.
 std::vector<odl::ui::FrameLine> frame_lines(std::span<const odl::rules::DescriptionLine> lines);
@@ -135,12 +135,12 @@ public:
     void open_main_menu();
     // Whether the main menu is open, or a screen that leads back to it. `Play` is then neither advanced nor drawn nor
     // heard, and the next game has not begun yet.
-    bool in_the_menu() const { return windows_.in_the_menu(); }
+    bool is_in_menu() const { return windows_.is_in_menu(); }
     // What the entries of the main menu do. New Game: opens the window where the player creates a character.
     void create_character();
-    // Load Game, with the page `OpenWindows::list_before_a_game`. Opens the list of the saved games of all characters,
+    // Load Game, with the page `OpenWindows::main_menu_list`. Opens the list of the saved games of all characters,
     // to load one.
-    void choose_a_save(std::size_t page = OpenWindows::list_to_load);
+    void choose_save(std::size_t page = OpenWindows::list_to_load);
     // Options: opens the page of the settings that the version in play has, or the plain window.
     void open_options();
     void quit() { quits_ = true; }
@@ -154,15 +154,15 @@ public:
     // Whether the player has asked to end the program.
     bool quits() const { return quits_; }
     // Whether the player has asked for the start screen, to choose another main game.
-    bool changes_the_main_game() const { return changes_the_main_game_; }
+    bool wants_other_main_game() const { return wants_other_main_game_; }
     // Whether the player types a name into a naming box, which needs the text input of SDL.
-    bool types_a_name() const { return menu_.typed || (shows_new_character() && new_character_->typed); }
+    bool is_typing_name() const { return menu_.typed || (is_new_character_open() && new_character_->typed); }
     // The file of the saved game that the player has chosen since the last call.
     std::optional<std::filesystem::path> take_chosen_save() { return std::exchange(chosen_save_, std::nullopt); }
     // The films to play now, which the player has asked for, or the end of the game, or a main menu left alone.
     Films take_films() { return std::exchange(films_, {}); }
     // To be called once a saved game is loaded: the window that it was chosen in stays open until then.
-    void close_window() { forget_the_game(); }
+    void close_window() { reset_game_ui(); }
     // Opens the message box. Once it has closed, `answered` gets the answer.
     void ask(OpenWindows::Message message, std::function<void(OpenWindows::Answer)> answered = {});
     void tell_not_loaded(const std::filesystem::path& file, const std::exception& error) {
@@ -198,47 +198,48 @@ public:
     // The same with their keys.
     void set_keys(const decltype(odl::data::Settings::keys)& keys) { keys_ = keys; }
     // `loading` is called before the window for a new character starts its game, which takes a while.
-    void set_before_a_new_game(std::function<void()> loading) { before_a_new_game_ = std::move(loading); }
+    void set_on_new_game(std::function<void()> loading) { on_new_game_ = std::move(loading); }
     // In ui_cursor.cpp. Where the game puts the cursor as it frees the mouse for what is open, in pixels of a screen of
     // `screen`. Nothing where it leaves the cursor alone.
     std::optional<SDL_FPoint> cursor_place(const Play& play, VkExtent2D screen) const;
     // Whether the icon of what the pointer holds is in the place of the cursor, or the help is open, which has none.
-    bool hides_the_cursor(const Play& play) const;
+    bool hides_cursor(const Play& play) const;
     // Lays out the debug window that Pause opens, which offers the display, the volumes, the fixes, the rules and the
     // skins of `settings`, the compass, and the cone over the target.
     // Returns the settings that the player has changed there or on a page of the game, if any. The options of
     // `settings` are those of the last `set_options`. `window` is on the display whose modes it lists.
     std::optional<odl::data::Settings> show_settings(const odl::data::Settings& settings, SDL_Window* window);
     // Whether the player holds a thumb of the page of the settings, whose changes go into the file once it is let go.
-    bool holds_a_slider() const;
+    bool is_dragging_slider() const;
     // Gives the key that the event presses to the box of the page of the keys, while that asks for one. To be called
     // before anything else gets the event. Returns whether the box has taken it.
-    bool take_the_key_to_bind(const SDL_Event& event);
+    bool bind_pressed_key(const SDL_Event& event);
     // To be played once the settings of the last `show_settings` apply.
     std::optional<VolumeSound> take_volume_sound() { return std::exchange(volume_sound_, std::nullopt); }
     // Whether a window has the mouse. It also has the keyboard, unless it is the window of a corpse's loot, that of a
     // conversation by the rules of Steam, Steam's window of the heraldries or the debug window of the settings.
     bool is_open() const {
-        return takes_keys() || talks_ || searched_ || settings_open_ || chooses_a_heraldry();
+        return has_keyboard_focus() || talks_ || searched_ || settings_open_ || is_choosing_heraldry();
     }
-    // For `Play::set_behind_a_page`. A conversation and a lock are not among them.
-    bool shows_a_page() const {
-        return windows_.has_a_page(steam_version_) || (!steam_version_ && shows_heraldry_page());
+    // For `Play::set_behind_page`. A conversation and a lock are not among them.
+    bool is_page_open() const {
+        return windows_.has_page(steam_version_) || (!steam_version_ && is_heraldry_page_open());
     }
     // Whether the message box stops the whole play, with its clock: 1.5C `0049eed0`, `0049f2d0`, steam `004b76e0`.
     // Behind a question of Steam it goes on as behind a page. The main menu and the screens that load a game stop it
     // too.
-    bool stops_play() const {
-        return (windows_.box() != nullptr && !is_steam_question()) || in_the_menu() || shows_load_screen() ||
-               (menu_.steam && shows_menu() && !menu_.steam->state.in_play);
+    bool is_play_stopped() const {
+        return (windows_.box() != nullptr && !is_steam_question()) || is_in_menu() || is_load_screen_open() ||
+               (menu_.steam && is_menu_open() && !menu_.steam->state.in_play);
     }
 
 private:
     using Role = odl::data::UiRole;
     using Names = std::map<std::uint32_t, std::string>;
 
-    bool takes_keys() const {
-        return windows_.any() || stands_in_a_talk_ || at_a_lock_ || windows_.box() != nullptr || shows_heraldry_page();
+    bool has_keyboard_focus() const {
+        return windows_.any() || is_held_by_conversation_ || is_at_lock_ || windows_.box() != nullptr ||
+               is_heraldry_page_open();
     }
     bool is_steam_question() const { return steam_version_ && windows_.box() != nullptr && windows_.box()->asks; }
     std::optional<odl::data::UiSkin> skin_of(Role role) const {
@@ -273,9 +274,9 @@ private:
     void add_pages(const Play& play, float width, float height);
     void load_message_box(const Game& game);
     void add_message_box(float width, float height);
-    void press_the_message_box(float x, float y);
+    void press_message_box(float x, float y);
     void load_lock_screen(const Game& game);
-    bool shows_lock_screen(const Play& play) const {
+    bool is_lock_screen_open(const Play& play) const {
         return play.lock() != nullptr && (lock_screen_ || steam_lock_screen_);
     }
     void add_lock_screen(const Play& play, float width, float height);
@@ -285,7 +286,7 @@ private:
     void use_pointer(const Pointer& pointer, Play& play);
     // Does what a press of the left mouse button at `x`, `y` asks of the lock screen, in pixels of the screen that
     // `draw` last drew on.
-    void press_the_lock_screen(float x, float y, Play& play);
+    void press_lock_screen(float x, float y, Play& play);
     // Steam's icon of an item as its slot shows it while the item is on the pointer.
     std::optional<odl::ui::Region> grey_item_icon(std::int32_t item) const;
     void load_steam_bags(const Game& game);
@@ -300,23 +301,24 @@ private:
     // Does what the player asks for with a press over the slots of its pack.
     void perform(const HeldItem::Asked& asked, Play& play);
     // What a right press on the item at `place` of `Character::carried` does.
-    void use_from_the_pack(std::size_t place, Play& play);
+    void use_pack_item(std::size_t place, Play& play);
     // Steam's equipment window: reads its art and its texts, adds its sprites, does what a press on `spot` asks for,
     // and says what it shows of the player.
     void load_steam_equipment(const Game& game);
-    bool shows_steam_equipment() const {
+    bool is_steam_equipment_open() const {
         return steam_equipment_ && windows_.window() == Role::Character && windows_.page() == OpenWindows::equipment;
     }
     void add_steam_equipment(const Play& play, float width, float height);
-    void press_the_steam_equipment(const odl::ui::SteamEquipment::Spot& spot, Play& play);
+    void press_steam_equipment(const odl::ui::SteamEquipment::Spot& spot, Play& play);
     odl::ui::SteamEquipment::State shown_equipment(const Play& play) const;
-    // What a lock screen shows of the lock or the trap that the player is at. `to_find` keeps the symbols to find
-    // for it, and has room for `rules::LockAttempt::max_to_find`.
-    odl::ui::LockScreen::Attempt shown_attempt(const Play& play, std::span<odl::ui::LockScreen::ToFind> to_find) const;
+    // What a lock screen shows of the lock or the trap that the player is at. `wanted_symbols` keeps the symbols to
+    // find for it, and has room for `rules::LockAttempt::max_wanted_symbols`.
+    odl::ui::LockScreen::Attempt shown_attempt(const Play& play,
+                                               std::span<odl::ui::LockScreen::WantedSymbol> wanted_symbols) const;
     // Reads the art and the texts of the character page of the Collector's Edition.
     odl::ui::CharacterPage read_character_page(const Game& game);
-    bool shows_character_page() const { return character_page_ && windows_.window() == Role::Character; }
-    void press_the_character_page(float x, float y, Play& play);
+    bool is_character_page_open() const { return character_page_ && windows_.window() == Role::Character; }
+    void press_character_page(float x, float y, Play& play);
     // What the character page shows of a player.
     odl::ui::CharacterPage::State shown_character(const odl::data::Character& character) const;
     odl::ui::StatusBar read_status_bar(const Game& game);
@@ -328,13 +330,13 @@ private:
     // The same for Steam's window of the classes and the skills. `describe_steam_classes` adds what it says of what is
     // under the pointer, which goes over the bags.
     void load_steam_classes(const Game& game);
-    bool shows_steam_classes() const {
+    bool is_steam_classes_open() const {
         return steam_classes_ && windows_.window() == Role::Character &&
                windows_.page() == OpenWindows::classes_and_skills;
     }
     void add_steam_classes(const Play& play, float width, float height);
     void describe_steam_classes(const Play& play, float width, float height);
-    void press_the_steam_classes(float x, float y, Play& play);
+    void press_steam_classes(float x, float y, Play& play);
     odl::ui::SteamClasses::State shown_classes(const Play& play) const;
     void load_item_icons(const Game& game);
     std::vector<odl::ui::Region> in_one_texture(std::span<const odl::formats::Image> images);
@@ -370,7 +372,7 @@ private:
         // Of the quantity box, or of the mixture.
         odl::ui::AmountSlider slider;
         // The item that the quantity box is open for, by its number in the table.
-        std::int32_t in_the_box = 0;
+        std::int32_t quantity_item = 0;
         // The reagents of the mixture, by theirs.
         std::vector<std::int32_t> reagents;
         Dragged dragged = Dragged::Nothing;
@@ -396,61 +398,61 @@ private:
         odl::ui::MixturePanel::State state;
     };
     void load_pack(const Game& game);
-    bool shows_pack() const { return pack_pages_ && windows_.window() == Role::Inventory; }
-    bool shows_gear(const Play& play) const;
-    bool shows_mixture() const;
+    bool is_pack_open() const { return pack_pages_ && windows_.window() == Role::Inventory; }
+    bool is_gear_shown(const Play& play) const;
+    bool is_mixture_open() const;
     // Starts anew when the player has opened another tab, and forgets a box whose item is gone.
-    void keep_the_pack_in_step(const Play& play);
+    void sync_pack(const Play& play);
     odl::ui::PackIcon pack_icon(const odl::data::Character::Carried& carried) const;
     ShownPack shown_pack(const Play& play) const;
     ShownGear shown_gear(const Play& play) const;
     ShownMixture shown_mixture(const Play& play) const;
     odl::ui::QuantityBox::State shown_box(const Play& play, std::size_t place) const;
     // How many the slider goes up to: of the item in the quantity box, or of the mixture.
-    int most_of_the_slider(const Play& play) const;
+    int slider_maximum(const Play& play) const;
     void add_pack(const Play& play, float width, float height);
-    void use_the_pack(const Pointer& pointer, Play& play);
-    void press_an_item(std::size_t place, Pointer::Button button, Play& play);
+    void use_pack(const Pointer& pointer, Play& play);
+    void press_item(std::size_t place, Pointer::Button button, Play& play);
     void close_and_use(std::size_t place, Play& play);
-    void press_the_box(std::size_t place, Play& play);
-    void press_the_mixture(Play& play);
+    void press_quantity_box(std::size_t place, Play& play);
+    void press_mixture(Play& play);
 
     // In ui_quick_keys.cpp: the quick keys of the Collector's Edition.
     void load_quick_keys(const Game& game);
-    bool has_quick_keys_beside_the_pack() const;
+    bool has_pack_quick_keys() const;
     odl::ui::QuickKeys::State shown_quick_keys(const Play& play) const;
     // The place in `Character::carried` of the item that the pointer is over on the panel.
-    std::optional<std::size_t> under_the_quick_keys(const Play& play, float width, float height) const;
+    std::optional<std::size_t> quick_key_hover(const Play& play, float width, float height) const;
     // Adds the panel beside the pack, and in play while a spell is ready.
     void add_quick_keys(const Play& play, float width, float height);
     void describe_quick_key(const Play& play, float width, float height);
-    void put_on_a_quick_key(std::size_t key, Play& play);
+    void assign_quick_key(std::size_t key, Play& play);
 
     // In ui_main_menu.cpp: the main menu, and where one game ends and another begins.
     void load_main_menu(const Game& game);
-    bool shows_main_menu() const {
+    bool is_main_menu_open() const {
         return (main_menu_ || steam_main_menu_) && windows_.window() == Role::MainMenu;
     }
-    void advance_the_main_menu(float seconds);
-    void wait_for_the_films(float seconds);
+    void advance_main_menu(float seconds);
+    void wait_for_films(float seconds);
     void add_main_menu(float width, float height);
-    void press_the_main_menu(float x, float y);
+    void press_main_menu(float x, float y);
     // Opens what the menu has closed for. Once the player is back, the menu of the Collector's Edition begins anew.
-    void follow_the_main_menu();
+    void apply_main_menu_choice();
     void show_plain_main_menu();
     // The window for a new character begins its game with this, in every skin.
-    void begin_the_game(const odl::rules::Choice& choice, Play& play);
+    void begin_new_game(const odl::rules::Choice& choice, Play& play);
     // Closes every window and clears what the parts keep of a game: to be called as one ends, begins or is loaded.
-    void forget_the_game();
+    void reset_game_ui();
 
     // In ui_menu.cpp: the menu in play, and the screens that load a game.
     void load_menu(const Game& game);
     void read_load_screen(const Game& game);
-    bool shows_menu() const {
+    bool is_menu_open() const {
         return windows_.window() == Role::SavedGames && (menu_.steam || menu_.collectors);
     }
     // The screen of the Collector's Edition, in place of its menu or of Steam's.
-    bool shows_load_screen() const {
+    bool is_load_screen_open() const {
         return menu_.load_screen && windows_.window() == Role::SavedGames &&
                windows_.page() != OpenWindows::menu_in_play;
     }
@@ -464,28 +466,28 @@ private:
               const std::optional<odl::formats::Image>& screenshot);
     void list_slots(std::string_view character_id);
     // `save` in a slot, with its picture under the number of `picture`.
-    odl::ui::SaveSlots::SavedGame in_a_slot(const odl::data::SaveSummary& save, odl::ui::Texture& picture);
+    odl::ui::SaveSlots::SavedGame to_saved_slot(const odl::data::SaveSummary& save, odl::ui::Texture& picture);
     // Lists the saved games of the page that the load screen is on, and chooses the first.
-    void list_the_page();
-    void use_the_load_screen(const Pointer& pointer);
+    void list_page();
+    void use_load_screen(const Pointer& pointer);
     odl::data::SaveSlot chosen_slot(const Play& play) const;
     void add_menu(float width, float height);
     // Does `does` when the player says YES.
-    void ask_in_the_menu(std::string text, std::function<void()> does);
+    void ask_in_menu(std::string text, std::function<void()> does);
     void ask_to_quit(Play& play);
-    void use_the_menu(const Pointer& pointer, Play& play);
+    void use_menu(const Pointer& pointer, Play& play);
     void list_rows();
     void show_preview();
     // What the pointer is over in Steam's menu, and nothing while a question is open.
-    std::optional<odl::ui::SteamGameMenu::Press> lit_in_the_menu() const;
-    void use_the_steam_menu(const Pointer& pointer, Play& play);
+    std::optional<odl::ui::SteamGameMenu::Press> menu_hover() const;
+    void use_steam_menu(const Pointer& pointer, Play& play);
     // The question with the number `string` about the chosen saved game.
-    std::string about_the_chosen(std::uint32_t string) const;
-    void save_in_a_new_file(Play& play);
-    void delete_the_chosen_save();
+    std::string chosen_save_text(std::uint32_t string) const;
+    void save_new_file(Play& play);
+    void delete_chosen_save();
     // Returns true for an event of the keyboard that the menu takes.
-    bool use_a_menu_key(const SDL_Event& event, Play& play);
-    void close_the_name_box(odl::ui::TypedName::Answer answer, Play& play);
+    bool use_menu_key(const SDL_Event& event, Play& play);
+    void close_name_box(odl::ui::TypedName::Answer answer, Play& play);
     void show_saves(Play& play);
     void list_saves();
 
@@ -497,20 +499,20 @@ private:
     void take_mouse_settings();
     void toggle_mouse_y_lock();
     void open_help();
-    void turn_the_help(bool forward);
-    void use_the_collectors_page(const Pointer& pointer);
+    void turn_help_page(bool forward);
+    void use_collectors_page(const Pointer& pointer);
     void add_collectors_page(float width, float height);
 
     // In ui_new_character.cpp: the screen where the player makes a new character. Its art is read as it first opens.
     void load_new_character(const Game& game);
     NewCharacter::Steam read_steam_new_character(const Game& game);
     odl::ui::NewCharacterPages read_new_character_pages(const Game& game);
-    bool shows_new_character() const { return new_character_ && windows_.window() == Role::NewCharacter; }
-    void begin_a_new_hero();
+    bool is_new_character_open() const { return new_character_ && windows_.window() == Role::NewCharacter; }
+    void begin_new_hero();
     // The first step of the Collector's Edition: the hero that was made last, or the race and the class that were
     // chosen last. Does nothing on Steam's screen.
-    void show_the_last_hero();
-    bool shows_a_finished_hero() const;
+    void show_last_hero();
+    bool is_hero_finished() const;
     // `hero` has to outlive it.
     odl::ui::NewCharacterPages::State shown_new_character(const odl::data::Character& hero) const;
     odl::ui::SteamNewCharacter::State shown_steam_new_character() const;
@@ -518,76 +520,76 @@ private:
     odl::data::Character new_hero() const;
     // Draws the backdrop and the hero, and adds the sprites that go over them.
     void draw_new_character(VkCommandBuffer commands, VkExtent2D extent);
-    void press_the_new_character(float x, float y, Play& play);
-    void press_the_steam_new_character(float x, float y, Play& play);
-    void press_a_button_of_the_new_character(std::size_t button, Play& play);
+    void press_new_character(float x, float y, Play& play);
+    void press_steam_new_character(float x, float y, Play& play);
+    void press_new_character_button(std::size_t button, Play& play);
     // Opens a step of the Collector's Edition.
     void go_to_step(odl::ui::NewCharacterPages::Step step);
     // Of the Collector's Edition.
-    void raise_for_the_new_hero(const odl::ui::CharacterPage::Spot& raised);
-    void forget_what_was_bought();
-    void choose_the_figure(std::uint8_t race, bool is_female);
+    void raise_new_hero(const odl::ui::CharacterPage::Spot& raised);
+    void clear_purchases();
+    void choose_figure(std::uint8_t race, bool is_female);
     // Goes `step` further in a row of `ui::SteamNewCharacter::Look`, and round at its ends.
-    void change_the_look(std::size_t row, int step);
-    void type_the_name();
+    void change_look(std::size_t row, int step);
+    void open_name_entry();
     // Ends the typing. Returns false, and goes on with it, while there is no name.
-    bool take_the_typed_name();
+    bool take_typed_name();
     // Returns true for an event of the keyboard that the screen takes.
-    bool use_a_key_for_the_new_character(const SDL_Event& event);
-    void play_the_new_hero(Play& play);
+    bool use_new_character_key(const SDL_Event& event);
+    void play_new_hero(Play& play);
 
     // In ui_options.cpp: the page of the settings and that of the keys. Their art is read as one of them first opens.
     void load_settings_page(const Game& game);
     SettingsPage::Collectors read_settings_page(const Game& game);
     SettingsPage::Steam read_steam_settings_page(const Game& game);
-    bool shows_settings_page() const { return settings_page_ && windows_.window() == Role::Options; }
+    bool is_settings_page_open() const { return settings_page_ && windows_.window() == Role::Options; }
     // Has the page show `options_`, and offer the sizes of the display with `present`, that of the screen.
-    void keep_the_settings_page_in_step(const ScreenSize& present, SDL_Window* window);
-    void fill_the_settings_page();
+    void sync_settings_page(const ScreenSize& present, SDL_Window* window);
+    void fill_settings_page();
     // Has the page show `keys_`.
-    void fill_the_keys_page();
+    void fill_keys_page();
     std::string shown_command(const KeyCommand& command) const;
     // Of the page that is open of the two.
     void add_settings_page(float width, float height);
-    void use_the_settings_page(const Pointer& pointer);
-    void use_the_keys_page(const Pointer& pointer);
+    void use_settings_page(const Pointer& pointer);
+    void use_keys_page(const Pointer& pointer);
     // `Button` is that of either version.
     template <typename Button>
-    void press_an_options_button(Button button);
-    void set_the_defaults();
+    void press_options_button(Button button);
+    void set_defaults();
     void bind(const odl::ui::KeyField& field, const std::string& key);
 
     // In ui_action_bar.cpp: the action bar of Steam.
     void load_action_bar(const Game& game);
     // Only while the pointer is shown: without a window the mouse turns the player.
     bool action_bar_answers() const {
-        return steam_action_bar_ && is_open() && !shows_a_page() && !at_a_lock_ && !stands_in_a_talk_;
+        return steam_action_bar_ && is_open() && !is_page_open() && !is_at_lock_ && !is_held_by_conversation_;
     }
     odl::ui::SteamActionBar::State shown_action_bar(const Play& play) const;
     void add_action_bar(const Play& play, float width, float height);
     void describe_action_bar(const Play& play, float width, float height);
     // Returns true for an event that the bar takes from what is under it.
     bool use_action_bar(const Pointer& pointer, Play& play);
-    bool use_slot_of_the_bar(const Pointer& pointer, std::size_t slot, Play& play);
+    bool use_bar_slot(const Pointer& pointer, std::size_t slot, Play& play);
     // The place in `Character::carried` of what the pointer holds, when it fits a quick slot.
-    std::optional<std::size_t> held_for_a_quick_slot(const Play& play) const;
+    std::optional<std::size_t> held_quick_slot_item(const Play& play) const;
 
     // In ui_talk.cpp: the window of a conversation with what was said, and the box for what a character says in
     // passing.
     void load_talk(const Game& game);
-    bool shows_talk(const Play& play) const {
+    bool is_conversation_open(const Play& play) const {
         return play.talk() != nullptr && (conversation_page_ || steam_conversation_);
     }
     // To be called in each frame. By the rules of Steam a conversation closes the windows as it begins and as it ends.
-    void keep_the_talk_in_step(const Play& play);
+    void sync_conversation(const Play& play);
     odl::ui::Conversation shown_talk(const Play& play) const;
     std::vector<odl::ui::SaidLine> shown_lines(const Play& play) const;
-    std::optional<odl::ui::TalkSpot> under_the_talk(const odl::ui::Conversation& shown, float x, float y, float width,
-                                                    float height) const;
+    std::optional<odl::ui::TalkSpot> conversation_hover(const odl::ui::Conversation& shown, float x, float y,
+                                                        float width, float height) const;
     void add_talk(const Play& play, float width, float height);
     // Returns true for an event that the window takes from what is under it.
-    bool use_the_talk(const Pointer& pointer, Play& play);
-    void press_in_the_talk(Controls::Action action, Play& play);
+    bool use_conversation(const Pointer& pointer, Play& play);
+    void press_conversation_key(Controls::Action action, Play& play);
     // Whether a window does not open because of the conversation, which ends in its place by the rules of Steam.
     bool talk_keeps_shut(Role window, std::size_t page, Play& play) const;
     void load_remark_box(const Game& game);
@@ -596,16 +598,16 @@ private:
     // In ui_heraldry.cpp: the choice of a heraldry, in the skin of the conversation that it comes from.
     void load_heraldries(const Game& game);
     // To be called in each frame.
-    void keep_the_heraldries_in_step(const Play& play);
+    void sync_heraldries(const Play& play);
     // A page hides the choice, which goes on after it.
-    bool chooses_a_heraldry() const {
-        return !offered_heraldries_.empty() && !windows_.has_a_page_below_the_box(steam_version_) && !shows_text_page();
+    bool is_choosing_heraldry() const {
+        return !offered_heraldries_.empty() && !windows_.has_page_below_box(steam_version_) && !is_text_page_open();
     }
     // Whether the choice is in place of the conversation, and has the keys: in every part but Steam's.
-    bool shows_heraldry_page() const { return chooses_a_heraldry() && !steam_heraldry_window_; }
+    bool is_heraldry_page_open() const { return is_choosing_heraldry() && !steam_heraldry_window_; }
     void add_heraldries(float width, float height);
     // Returns true for an event that the page or the window takes from what is under it.
-    bool press_the_heraldries(const Pointer& pointer, Play& play);
+    bool press_heraldries(const Pointer& pointer, Play& play);
     void take_heraldry(std::uint8_t number, Play& play);
     // The plain list.
     void show_heraldries(Play& play);
@@ -614,11 +616,11 @@ private:
 
     // In ui_loot.cpp: Steam's window of a body that the player searches.
     void load_loot_window(const Game& game);
-    bool shows_loot_window(const Play& play) const { return steam_loot_window_ && play.searched() != nullptr; }
+    bool is_loot_window_open(const Play& play) const { return steam_loot_window_ && play.searched() != nullptr; }
     odl::ui::SteamLootWindow::State shown_loot(const Play& play) const;
     void add_loot_window(const Play& play, float width, float height);
     // Returns true for an event that the window takes from what is under it.
-    bool press_the_loot_window(const Pointer& pointer, Play& play);
+    bool press_loot_window(const Pointer& pointer, Play& play);
     // `ui::SteamBags::pressed` for the bags that are open, and nothing where the window of a body lies over them.
     std::optional<odl::ui::SteamBags::Press> pressed_bag(const Play& play, float x, float y, float width,
                                                          float height) const;
@@ -630,24 +632,24 @@ private:
         std::array<std::size_t, odl::ui::SteamSpellbook::spell_count> places{};
     };
     void load_steam_spellbook(const Game& game);
-    bool shows_steam_spellbook() const { return steam_spellbook_ && windows_.window() == Role::Spells; }
+    bool is_steam_spellbook_open() const { return steam_spellbook_ && windows_.window() == Role::Spells; }
     // As the book opens, it goes on from a school that the player has no level in.
-    void leave_an_empty_school(const Play& play);
+    void leave_empty_school(const Play& play);
     ShownSpellbook shown_spellbook(const Play& play) const;
     // What the pointer is over, and nothing where a bag lies over the book.
-    std::optional<odl::ui::SteamSpellbook::Spot> lit_in_the_spellbook(const Play& play,
-                                                                      const odl::ui::SteamSpellbook::State& state,
-                                                                      float width, float height) const;
+    std::optional<odl::ui::SteamSpellbook::Spot> spellbook_hover(const Play& play,
+                                                                 const odl::ui::SteamSpellbook::State& state,
+                                                                 float width, float height) const;
     void add_steam_spellbook(const Play& play, float width, float height);
     void describe_steam_spellbook(const Play& play, float width, float height);
     // `is_empty_handed` says that the pointer held nothing before the press.
-    void press_the_steam_spellbook(const Pointer& pointer, bool is_empty_handed, Play& play);
+    void press_steam_spellbook(const Pointer& pointer, bool is_empty_handed, Play& play);
 
     // In ui_target.cpp: Steam's frame of whom the player speaks to, or else has as its target.
     void load_target_frame(const Game& game);
     // Null for nobody.
-    const odl::simulation::Actor* in_the_target_frame(const Play& play) const;
-    void take_portrait_of_the_target(Play& play);
+    const odl::simulation::Actor* target_frame_actor(const Play& play) const;
+    void take_target_portrait(Play& play);
     void add_target_frame(const Play& play, float width, float height);
 
     // In ui_hits.cpp: what shows the hits, the name of what the use key takes, and in Steam why an ability cannot be
@@ -659,7 +661,7 @@ private:
     void add_hits(const Play& play, float width, float height);
     std::string name_of_creature(std::uint16_t kind) const;
     // An NPC that looks like a chest has the name of one.
-    static bool is_a_chest(const odl::simulation::Actor& actor);
+    static bool is_chest(const odl::simulation::Actor& actor);
     std::string name_of_actor(const odl::simulation::Actor& actor) const;
     // An item on the ground as its description has it.
     odl::data::Character::Carried as_carried(const odl::simulation::GroundItems::Item& lying) const;
@@ -669,14 +671,14 @@ private:
         bool is_passage = false;
     };
     InteractableName name_of_interaction_target(const Play& play) const;
-    InteractableName name_of_prop(const Play& play, std::uint32_t object, bool in_the_tooltip = false) const;
+    InteractableName name_of_prop(const Play& play, std::uint32_t object, bool is_for_tooltip = false) const;
     std::string name_of_prop_kind(std::size_t kind) const;
 
     // In ui_tooltip.cpp: Steam's tooltip of what the free pointer is over, in the scene or on the frame of the player.
     void load_tooltip(const Game& game);
     void add_tooltip(const Play& play, float width, float height);
     void describe_mouse_pick(const Play& play, float width, float height);
-    void describe_the_player(const Play& play, float width, float height);
+    void describe_player(const Play& play, float width, float height);
 
     // Has the part for the notices show `text`, which is of `kind` in Steam. One that `waits` lets the bar of the
     // Collector's Edition finish what it shows.
@@ -694,29 +696,29 @@ private:
     void take_texts(Play& play);
     void open_text(OpenWindows::Text text);
     // Closes a text when the game would: as a conversation ends and as the player comes to another segment.
-    void close_a_past_text(const Play& play);
+    void close_outdated_text(const Play& play);
     void load_text_page(const Game& game);
-    bool shows_text_page() const {
+    bool is_text_page_open() const {
         return text_page_ && (windows_.text() || windows_.window() == Role::Quests);
     }
-    bool shows_item_text() const {
+    bool is_item_text_open() const {
         return windows_.text() && windows_.text()->of == OpenWindows::Text::Of::Item;
     }
-    std::vector<std::string> texts_of_the_page() const;
+    std::vector<std::string> page_texts() const;
     void add_text_page(float width, float height);
-    void use_the_text_page(const Pointer& pointer);
+    void use_text_page(const Pointer& pointer);
     // Steam's panel and its quest log.
     void load_steam_quests(const Game& game);
     // Steam `00453d80`: not over the choice of a heraldry.
-    bool shows_steam_text_panel() const { return steam_text_panel_ && windows_.text() && !chooses_a_heraldry(); }
+    bool is_steam_text_panel_open() const { return steam_text_panel_ && windows_.text() && !is_choosing_heraldry(); }
     void add_steam_text_panel(float width, float height);
     // Returns true for a press that the panel takes from what is under it.
-    bool press_the_steam_text_panel(const Pointer& pointer);
-    bool shows_steam_quest_log() const { return steam_quest_log_ && windows_.window() == Role::Quests; }
+    bool press_steam_text_panel(const Pointer& pointer);
+    bool is_steam_quest_log_open() const { return steam_quest_log_ && windows_.window() == Role::Quests; }
     // `names` and `task` keep what the log shows of the quests.
     odl::ui::SteamQuestLog::State shown_quests(std::vector<std::string>& names, std::string& task) const;
     void add_steam_quest_log(float width, float height);
-    void press_the_steam_quest_log(float x, float y);
+    void press_steam_quest_log(float x, float y);
 
     void show_notices() const;
     void show_overhead_texts(const Play& play) const;
@@ -753,24 +755,24 @@ private:
     std::vector<odl::data::SaveSummary> saves_;
     Menu menu_;
     bool quits_ = false;
-    bool changes_the_main_game_ = false;
+    bool wants_other_main_game_ = false;
     std::optional<std::filesystem::path> chosen_save_;
-    std::function<void()> before_a_new_game_ = [] {};
+    std::function<void()> on_new_game_ = [] {};
     // From `create_character` until the new game begins or a saved one is loaded.
     UiSounds sounds_{steam_version_};
     std::minstd_rand random_{std::random_device{}()};
     std::int32_t offered_sound_ = 25;
     bool talks_ = false;
     // By the rules of the Collector's Edition the player stands still in a conversation.
-    bool stands_in_a_talk_ = false;
-    bool talks_by_steam_ = false;
+    bool is_held_by_conversation_ = false;
+    bool is_steam_conversation_ = false;
     // `Play::Talk::speaker` of the conversation that the scroll is of.
     std::optional<std::size_t> speaker_;
     odl::ui::TopicScroll talk_scroll_;
     // `Creature::number` of the body that the player searches, and the page of its window.
     std::optional<std::uint32_t> searched_;
     std::size_t loot_page_ = 0;
-    bool at_a_lock_ = false;
+    bool is_at_lock_ = false;
     bool settings_open_ = false;
     std::size_t lines_shown_ = 0;
     std::array<char, 32> name_{"Adventurer"};
@@ -792,12 +794,12 @@ private:
     odl::formats::GameOptions options_;
     decltype(odl::data::Settings::keys) keys_ = odl::data::Settings().keys;
     // What an image of the player was last taken of, and for which screen.
-    struct ImageOfThePlayer {
+    struct PlayerImage {
         std::optional<odl::level::PlayerOutfit> dress;
         VkExtent2D screen{};
 
-        bool is_of(const odl::level::PlayerOutfit& worn, VkExtent2D shown_on) const {
-            return dress == worn && screen.width == shown_on.width && screen.height == shown_on.height;
+        bool is_of(const odl::level::PlayerOutfit& worn, VkExtent2D target_extent) const {
+            return dress == worn && screen.width == target_extent.width && screen.height == target_extent.height;
         }
     };
     // Has `image` under the number of `shown`, or under the next free one when that has no size yet.
@@ -810,13 +812,13 @@ private:
     VkRenderPass render_pass_;
     VkFormat colour_format_;
     std::unique_ptr<odl::render::OffscreenTarget> figure_target_;
-    ImageOfThePlayer figure_;
+    PlayerImage figure_;
     // For the portraits of the player frame and of the target frame: what the play draws a creature into, and the image
     // of the frames' texture, which has the mask.
     odl::render::OffscreenTarget portrait_target_;
     // For the pictures of the saved games.
     odl::render::OffscreenTarget screenshots_;
-    ImageOfThePlayer portrait_;
+    PlayerImage portrait_;
     odl::formats::Image frame_art_;
     // There when the part of either version shows the message box: a message of Steam has the box of the Collector's
     // Edition too.
@@ -872,7 +874,7 @@ private:
     // There when Steam's part shows them.
     std::optional<odl::ui::SteamCombatText> steam_combat_text_;
     // Of the last hits: `Play::loads` and the level, which is that of the overworld outside the levels.
-    std::pair<std::uint32_t, std::optional<odl::assets::LevelPlace>> scene_of_the_hits_;
+    std::pair<std::uint32_t, std::optional<odl::assets::LevelPlace>> hit_scene_;
     // There when the Collector's Edition's part shows a conversation, and when Steam's does.
     std::optional<odl::ui::ConversationPage> conversation_page_;
     std::optional<odl::ui::SteamConversation> steam_conversation_;
@@ -890,14 +892,14 @@ private:
     odl::ui::SteamMainMenu::State steam_main_menu_state_{
         .unavailable = {odl::ui::MainMenuEntry::Multiplayer, odl::ui::MainMenuEntry::Tutorial}};
     // How long the main menu has been open without a click.
-    float seconds_without_a_click_ = 0;
+    float idle_seconds_ = 0;
     Films films_;
     // There once the version's own part has shown the making of a new character.
     std::optional<NewCharacter> new_character_;
     // There once the version's own part has shown the settings.
     std::optional<SettingsPage::Either> settings_page_;
     // Which of the two pages was open last.
-    bool shows_the_keys_ = false;
+    bool is_keys_page_last_ = false;
     // What its resolution can be, from the narrowest on, and the index of the present one.
     std::vector<ScreenSize> sizes_;
     std::size_t present_size_ = 0;
@@ -909,7 +911,7 @@ private:
     // There when Steam's part shows the spells.
     std::optional<odl::ui::SteamSpellbook> steam_spellbook_;
     // The item that teaches each spell, by the number of the spell.
-    std::map<std::uint16_t, std::int32_t> items_that_teach_;
+    std::map<std::uint16_t, std::int32_t> teaching_items_;
     // They stay from one opening to the next.
     std::size_t spellbook_tab_ = 0;
     std::size_t spellbook_page_ = 0;
@@ -920,7 +922,7 @@ private:
     std::optional<PackPages> pack_pages_;
     PackInUse pack_;
     // The size of the screen that `draw` last drew on, in pixels, and the pointer on it, at rest.
-    VkExtent2D drawn_on_{};
+    VkExtent2D drawn_extent_{};
     Pointer pointer_;
     // There in a game of the Collector's Edition, and of no role: a game of Steam has the action bar.
     std::optional<odl::ui::QuickKeys> quick_keys_;

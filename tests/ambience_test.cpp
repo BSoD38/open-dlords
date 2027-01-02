@@ -63,21 +63,21 @@ TEST_CASE("ambience: a slot plays 3 to 6 seconds after its last sound, or later 
     std::minstd_rand random;
     Ambience ambience;
     constexpr float frame = 0.1F;
-    const auto frames_until_the_next = [&](const std::array<bool, Ambience::slots>& playing, int most) {
+    const auto frames_until_next = [&](const std::array<bool, Ambience::slots>& playing, int most) {
         int frames = 1;
         while (frames < most && ambience.advance(frame, {.segment = 35}, playing, random).empty()) {
             ++frames;
         }
         return frames;
     };
-    CHECK(frames_until_the_next(silent, 100) == 1);
+    CHECK(frames_until_next(silent, 100) == 1);
     for (int i = 0; i < 100; ++i) {
-        const int frames = frames_until_the_next(silent, 100);
+        const int frames = frames_until_next(silent, 100);
         CHECK(frames >= 30);
         CHECK(frames <= 61);
     }
-    CHECK(frames_until_the_next({true, false, false}, 1000) == 1000);
-    CHECK(frames_until_the_next(silent, 100) <= 61);
+    CHECK(frames_until_next({true, false, false}, 1000) == 1000);
+    CHECK(frames_until_next(silent, 100) <= 61);
 }
 
 TEST_CASE("ambience: a sound comes from far off, towards the high end of each axis") {
@@ -101,7 +101,7 @@ TEST_CASE("the sounds of a player in a liquid") {
     CHECK(heard.loop == 683);
     CHECK(heard.splash == 50);
     CHECK(!heard.gasp);
-    CHECK(sounds.advance({.within = Within::Water, .in_a_level = true}).loop == 49);
+    CHECK(sounds.advance({.within = Within::Water, .is_in_level = true}).loop == 49);
     heard = sounds.advance({.within = Within::DeepWater});
     CHECK(heard.loop == 684);
     CHECK(!heard.splash);

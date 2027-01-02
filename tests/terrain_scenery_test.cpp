@@ -86,17 +86,17 @@ terrain::ShadeAt shades(std::map<std::pair<std::int32_t, std::int32_t>, std::uin
 constexpr std::size_t block = 17;
 constexpr float corner = Terrain::block_size;
 
-TerrainObject prop(std::int16_t kind, formats::Vec3 from_the_corner, formats::Vec3 angles = {}, float scale = 1.0F) {
+TerrainObject prop(std::int16_t kind, formats::Vec3 from_corner, formats::Vec3 angles = {}, float scale = 1.0F) {
     return {TerrainObject::Kind::Prop, kind,
-            {corner + from_the_corner.x, from_the_corner.y, corner + from_the_corner.z}, angles, scale, false};
+            {corner + from_corner.x, from_corner.y, corner + from_corner.z}, angles, scale, false};
 }
 
-formats::TerrainPlacement placed(std::int32_t kind, formats::Vec3 from_the_corner, formats::Vec3 angles = {},
+formats::TerrainPlacement placed(std::int32_t kind, formats::Vec3 from_corner, formats::Vec3 angles = {},
                                  std::uint16_t flags = formats::TerrainPlacement::Present) {
     formats::TerrainPlacement placement;
     placement.number = kind;
     placement.flags = flags;
-    placement.position = {corner + from_the_corner.x, from_the_corner.y, corner + from_the_corner.z};
+    placement.position = {corner + from_corner.x, from_corner.y, corner + from_corner.z};
     placement.angles = angles;
     return placement;
 }
@@ -104,16 +104,16 @@ formats::TerrainPlacement placed(std::int32_t kind, formats::Vec3 from_the_corne
 } // namespace
 
 TEST_CASE("an object is lit by the shade of the grid point under it, weighted with the eight points around it") {
-    const auto around_5_5 = shades({{{4, 4}, 10}, {{5, 4}, 20}, {{6, 4}, 30}, {{4, 5}, 40}, {{5, 5}, 200},
-                                    {{6, 5}, 60}, {{4, 6}, 70}, {{5, 6}, 80}, {{6, 6}, 90}},
-                                   0);
+    const auto shades_near_5 = shades({{{4, 4}, 10}, {{5, 4}, 20}, {{6, 4}, 30}, {{4, 5}, 40}, {{5, 5}, 200},
+                                       {{6, 5}, 60}, {{4, 6}, 70}, {{5, 6}, 80}, {{6, 6}, 90}},
+                                      0);
     // Half the point's own shade, plus a sixteenth of each of the eight around it: 100 + 400 / 16.
-    CHECK(terrain::shade_under(around_5_5, 5.0F * 1024.0F, 5.0F * 1024.0F) == 125);
+    CHECK(terrain::shade_under(shades_near_5, 5.0F * 1024.0F, 5.0F * 1024.0F) == 125);
 
     SUBCASE("the point is the corner of lowest x and z of the cell the position is in") {
-        CHECK(terrain::shade_under(around_5_5, 5.99F * 1024.0F, 5.5F * 1024.0F) == 125);
+        CHECK(terrain::shade_under(shades_near_5, 5.99F * 1024.0F, 5.5F * 1024.0F) == 125);
         // Around (6, 5): 8 x 60, and 20 + 30 + 200 + 80 + 90.
-        CHECK(terrain::shade_under(around_5_5, 6.0F * 1024.0F, 5.99F * 1024.0F) == 56);
+        CHECK(terrain::shade_under(shades_near_5, 6.0F * 1024.0F, 5.99F * 1024.0F) == 56);
     }
     SUBCASE("the sum is truncated to an integer") {
         CHECK(terrain::shade_under(shades({{{2, 2}, 1}, {{3, 3}, 7}}, 0), 2500.0F, 2500.0F) == 0);
@@ -132,10 +132,10 @@ TEST_CASE("an object is lit by the shade of the grid point under it, weighted wi
     }
     SUBCASE("the smooth shade is the same at a point, and goes from one to the next in between") {
         const auto smooth = [&](float x, float z) {
-            return terrain::smooth_shade_under(around_5_5, x * 1024.0F, z * 1024.0F);
+            return terrain::smooth_shade_under(shades_near_5, x * 1024.0F, z * 1024.0F);
         };
         const auto at = [&](float x, float z) {
-            return static_cast<float>(terrain::shade_under(around_5_5, x * 1024.0F, z * 1024.0F));
+            return static_cast<float>(terrain::shade_under(shades_near_5, x * 1024.0F, z * 1024.0F));
         };
         CHECK(smooth(5.0F, 5.0F) == 125);
         CHECK(smooth(6.0F, 5.0F) == 56);
@@ -194,37 +194,37 @@ TEST_CASE("the scenery of a block is its props, each of its kind's model at the 
     CHECK(turned.radius == doctest::Approx(8.0).epsilon(fine));
 
     SUBCASE("a prop at height 0 is set on the ground, and any other keeps its height") {
-        const auto on_the_ground =
+        const auto place_on_ground =
             terrain::scenery_of(std::vector{prop(1, {1536, 0, 2560}), prop(1, {1536, 0.5F, 2560})}, block, grid, tables,
                                 everywhere_40);
-        REQUIRE(on_the_ground.props.size() == 2);
-        CHECK(on_the_ground.props[0].position == formats::Vec3{corner + 1536, 265, corner + 2560});
-        CHECK(on_the_ground.props[0].transform ==
+        REQUIRE(place_on_ground.props.size() == 2);
+        CHECK(place_on_ground.props[0].position == formats::Vec3{corner + 1536, 265, corner + 2560});
+        CHECK(place_on_ground.props[0].transform ==
               model::world_transform({corner + 1536, 265, corner + 2560}, {}, 2.0F));
-        CHECK(on_the_ground.props[0].centre.y == doctest::Approx(265.0F));
-        CHECK(on_the_ground.props[1].position.y == 0.5F);
+        CHECK(place_on_ground.props[0].centre.y == doctest::Approx(265.0F));
+        CHECK(place_on_ground.props[1].position.y == 0.5F);
     }
     SUBCASE("the shade is the one under the centre of the prop's bounding sphere") {
         // The rock is placed in cell (131, 136), and its bounding sphere's centre two units along x in the next.
-        const auto under_the_sphere =
+        const auto under_sphere =
             terrain::scenery_of(std::vector{prop(1, {4095, 700, 8192})}, block, grid, tables,
                                 shades({{{128 + 3, 128 + 8}, 40}, {{128 + 4, 128 + 8}, 200}}, 40));
-        REQUIRE(under_the_sphere.props.size() == 1);
-        CHECK(under_the_sphere.props[0].shade == 120);
+        REQUIRE(under_sphere.props.size() == 1);
+        CHECK(under_sphere.props[0].shade == 120);
     }
     SUBCASE("props of kinds and models that the game does not have are refused") {
         const auto few = kinds_of({{1}, {9}, {0}});
-        const auto with_a_gap = models_of({{"", 1.0F}, {"rock.grn", 1.0F}, {"", 1.0F}});
+        const auto with_gap = models_of({{"", 1.0F}, {"rock.grn", 1.0F}, {"", 1.0F}});
         const auto refusing = terrain::scenery_of(
             std::vector{prop(0, {}), prop(-3, {}), prop(4, {}), prop(2, {}), prop(1, {100, 0, 100})}, block, grid,
-            {few, with_a_gap, tables.bounds_vertices}, everywhere_40);
+            {few, with_gap, tables.bounds_vertices}, everywhere_40);
         CHECK(refusing.refused == 4);
         CHECK(refusing.without_model == 0);
         CHECK(refusing.props.size() == 1);
 
         const auto empty_file = kinds_of({{2}});
         CHECK(terrain::scenery_of(std::vector{prop(1, {})}, block, grid,
-                                  {empty_file, with_a_gap, tables.bounds_vertices},
+                                  {empty_file, with_gap, tables.bounds_vertices},
                                   everywhere_40)
               .refused == 1);
     }
@@ -264,8 +264,8 @@ TEST_CASE("the scenery of a block is its props, each of its kind's model at the 
               level::PropSound{601, 2048, {corner + 900, 20, corner + 100}, 512, made.sounds[1].object});
         const auto beside = terrain::scenery_of(two, block + 1, grid, loud, everywhere_40);
         std::set<std::uint32_t> numbers;
-        for (const auto& scenery_of_a_block : {made, beside}) {
-            for (const auto& sound : scenery_of_a_block.sounds) {
+        for (const auto& block_scenery : {made, beside}) {
+            for (const auto& sound : block_scenery.sounds) {
                 numbers.insert(sound.object);
             }
         }
@@ -299,9 +299,9 @@ TEST_CASE("the scenery of a block is its props, each of its kind's model at the 
         auto lit = models;
         lit.models[1].light = {1.5F, 0.0F, 0.25F};
         lit.models[2].light = {0.75F, 0.5F, 1.0F};
-        const std::vector<std::uint16_t> by_their_models{2};
+        const std::vector<std::uint16_t> model_lit{2};
         const auto made = terrain::scenery_of(std::vector{prop(1, {}), prop(2, {})}, block, grid,
-                                              {kinds, lit, tables.bounds_vertices, by_their_models}, everywhere_40);
+                                              {kinds, lit, tables.bounds_vertices, model_lit}, everywhere_40);
         REQUIRE(made.props.size() == 2);
         CHECK_FALSE(made.props[0].factors.has_value());
         CHECK(made.props[1].factors == data::LightFactors{0.75F, 0.5F, 1.0F});
@@ -330,11 +330,11 @@ TEST_CASE("a prop of the overworld has the height of the ground under the centre
     CHECK(scenery.props[0].ground == doctest::Approx(840.0 + 20.0 / 1024.0));
 
     SUBCASE("of its block's edge, where the centre is over the next block") {
-        const auto at_the_edge = terrain::scenery_of(std::vector{prop(1, {Terrain::block_size - 1.0F, 700, 8192})},
-                                                     block, grid, tables, shades({}, 40));
-        REQUIRE(at_the_edge.props.size() == 1);
-        CHECK(at_the_edge.props[0].centre.x > corner + Terrain::block_size);
-        CHECK(at_the_edge.props[0].ground == doctest::Approx(1280.0 + 800.0));
+        const auto edge_scenery = terrain::scenery_of(std::vector{prop(1, {Terrain::block_size - 1.0F, 700, 8192})},
+                                                      block, grid, tables, shades({}, 40));
+        REQUIRE(edge_scenery.props.size() == 1);
+        CHECK(edge_scenery.props[0].centre.x > corner + Terrain::block_size);
+        CHECK(edge_scenery.props[0].ground == doctest::Approx(1280.0 + 800.0));
     }
     SUBCASE("what is placed by hand has it too") {
         const auto by_hand = terrain::placed_scenery_of(std::vector{placed(1, {4096, 700, 8192})}, block, grid, tables,
@@ -462,21 +462,21 @@ TEST_CASE("the placed props of a block are those of the overworld's list positio
     models.models[2].light = {1.5F, 0.0F, 0.25F};
     const std::vector<formats::Vec3> stick{{0, 0, 0}, {2, 0, 0}};
     const std::vector<formats::Vec3> cube{{-1, -1, -1}, {1, 1, 1}};
-    const std::vector<std::uint16_t> by_their_models{2};
+    const std::vector<std::uint16_t> model_lit{2};
     const terrain::SceneryTables tables{kinds, models, [&](std::size_t model) { return model == 1 ? &stick : &cube; },
-                                        by_their_models};
+                                        model_lit};
     const auto grid = sloping_ground();
     const auto everywhere_40 = shades({}, 40);
     constexpr float side = Terrain::block_size;
 
-    auto an_item = placed(1, {600, 700, 600});
-    an_item.kind = TerrainPlacement::Kind::Item;
-    auto a_monster = placed(1, {700, 700, 700});
-    a_monster.kind = TerrainPlacement::Kind::Monster;
+    auto level_item = placed(1, {600, 700, 600});
+    level_item.kind = TerrainPlacement::Kind::Item;
+    auto level_monster = placed(1, {700, 700, 700});
+    level_monster.kind = TerrainPlacement::Kind::Monster;
     const std::vector<TerrainPlacement> placements{
         placed(2, {1536, -50, 2560}, {32, 200, -16}),
-        an_item,
-        a_monster,
+        level_item,
+        level_monster,
         placed(1, {0, 700, 0}),
         placed(1, {side, 700, 100}),
         placed(1, {100, 700, side}),
@@ -504,15 +504,15 @@ TEST_CASE("the placed props of a block are those of the overworld's list positio
     CHECK(house.shade == 40);
     CHECK(house.factors == data::LightFactors{1.5F, 0.0F, 0.25F});
 
-    const auto& at_the_corner = made.props[1];
-    CHECK(at_the_corner.position == formats::Vec3{corner, 700, corner});
-    CHECK(at_the_corner.radius == doctest::Approx(2.0).epsilon(fine));
-    CHECK_FALSE(at_the_corner.factors.has_value());
+    const auto& at_corner = made.props[1];
+    CHECK(at_corner.position == formats::Vec3{corner, 700, corner});
+    CHECK(at_corner.radius == doctest::Approx(2.0).epsilon(fine));
+    CHECK_FALSE(at_corner.factors.has_value());
     CHECK(made.props[2].position == formats::Vec3{corner + 500, 700, corner + 500});
 
     SUBCASE("a block has what is placed from its corner on, up to the next block's") {
-        const auto only = [&](std::size_t of_block) {
-            const auto there = terrain::placed_scenery_of(placements, of_block, grid, tables, everywhere_40);
+        const auto only = [&](std::size_t block_number) {
+            const auto there = terrain::placed_scenery_of(placements, block_number, grid, tables, everywhere_40);
             REQUIRE(there.props.size() == 1);
             return there.props[0].position;
         };
@@ -523,11 +523,11 @@ TEST_CASE("the placed props of a block are those of the overworld's list positio
         CHECK(terrain::placed_scenery_of(placements, 0, grid, tables, everywhere_40).props.empty());
     }
     SUBCASE("one at height 0 is set on the ground of its block") {
-        const auto on_the_ground = terrain::placed_scenery_of(
+        const auto place_on_ground = terrain::placed_scenery_of(
             std::vector{placed(1, {1536, 0, 2560}, {0, 256, 0})}, block, grid, tables, everywhere_40);
-        REQUIRE(on_the_ground.props.size() == 1);
-        CHECK(on_the_ground.props[0].position == formats::Vec3{corner + 1536, 265, corner + 2560});
-        CHECK(on_the_ground.props[0].transform ==
+        REQUIRE(place_on_ground.props.size() == 1);
+        CHECK(place_on_ground.props[0].position == formats::Vec3{corner + 1536, 265, corner + 2560});
+        CHECK(place_on_ground.props[0].transform ==
               model::world_transform({corner + 1536, 265, corner + 2560}, {0, 256, 0}, 2.0F));
     }
     SUBCASE("those the game refuses, leaves without a model or makes switched off are counted") {
@@ -550,29 +550,29 @@ TEST_CASE("the placed props of a block are those of the overworld's list positio
         CHECK(asked == std::vector<std::size_t>{1, 2});
     }
     SUBCASE("the shade is the one under the centre of the prop's bounding sphere") {
-        const auto under_the_sphere =
+        const auto under_sphere =
             terrain::placed_scenery_of(std::vector{placed(1, {4095, 700, 8192})}, block, grid, tables,
                                        shades({{{128 + 3, 128 + 8}, 40}, {{128 + 4, 128 + 8}, 200}}, 40));
-        REQUIRE(under_the_sphere.props.size() == 1);
-        CHECK(under_the_sphere.props[0].shade == 120);
+        REQUIRE(under_sphere.props.size() == 1);
+        CHECK(under_sphere.props[0].shade == 120);
     }
 }
 
 namespace {
 
-formats::TerrainPlacement placed_monster(std::int32_t kind, formats::Vec3 from_the_corner, formats::Vec3 angles = {},
+formats::TerrainPlacement placed_monster(std::int32_t kind, formats::Vec3 from_corner, formats::Vec3 angles = {},
                                          std::int32_t spawn_flags = 0,
                                          std::uint16_t flags = formats::TerrainPlacement::Present) {
-    auto placement = placed(kind, from_the_corner, angles, flags);
+    auto placement = placed(kind, from_corner, angles, flags);
     placement.kind = formats::TerrainPlacement::Kind::Monster;
     placement.spawn_flags = spawn_flags;
     return placement;
 }
 
-formats::TerrainPlacement placed_item(std::int32_t number, formats::Vec3 from_the_corner, formats::Vec3 angles = {},
+formats::TerrainPlacement placed_item(std::int32_t number, formats::Vec3 from_corner, formats::Vec3 angles = {},
                                       std::int32_t id = 1,
                                       std::uint16_t flags = formats::TerrainPlacement::Present) {
-    auto placement = placed(number, from_the_corner, angles, flags);
+    auto placement = placed(number, from_corner, angles, flags);
     placement.kind = formats::TerrainPlacement::Kind::Item;
     placement.id = id;
     return placement;
@@ -584,7 +584,7 @@ TEST_CASE("the monsters placed on a block are put on its ground, each as its kin
           "placed") {
     using formats::MonsterRecord;
     using formats::TerrainPlacement;
-    const auto monsters = monsters_of({{1}, {2, MonsterRecord::Hidden}, {2, MonsterRecord::HidesInTheGround},
+    const auto monsters = monsters_of({{1}, {2, MonsterRecord::Hidden}, {2, MonsterRecord::HidesUnderground},
                                        {2, 0, 300}, {2, 0, -300}});
     const auto bodies = bodies_of({1.0F, 2.0F, 3.0F});
     const std::vector<formats::Vec3> stick{{0, 0, 0}, {2, 0, 0}};
@@ -598,11 +598,11 @@ TEST_CASE("the monsters placed on a block are put on its ground, each as its kin
     const auto everywhere_40 = shades({}, 40);
     constexpr float side = Terrain::block_size;
 
-    auto an_item = placed(1, {600, 700, 600});
-    an_item.kind = TerrainPlacement::Kind::Item;
+    auto level_item = placed(1, {600, 700, 600});
+    level_item.kind = TerrainPlacement::Kind::Item;
     const std::vector<TerrainPlacement> placements{
         placed_monster(1, {1536, 700, 2560}, {32, 200, -16}),
-        an_item,
+        level_item,
         placed(1, {700, 700, 700}),
         placed_monster(4, {1536, 700, 2560}, {}, level::KeepsPosition),
         placed_monster(1, {side, 700, 1024}),
@@ -688,11 +688,11 @@ TEST_CASE("the monsters placed on a block are put on its ground, each as its kin
         CHECK(spheres.monsters[2].radius == 0.0F);
     }
     SUBCASE("the shade is the one under the centre of the monster's bounding sphere") {
-        const auto under_the_sphere =
+        const auto under_sphere =
             terrain::placed_monsters_of(std::vector{placed_monster(1, {4095, 700, 8192})}, block, grid, tables,
                                         shades({{{128 + 3, 128 + 8}, 40}, {{128 + 4, 128 + 8}, 200}}, 40));
-        REQUIRE(under_the_sphere.monsters.size() == 1);
-        CHECK(under_the_sphere.monsters[0].shade == 120);
+        REQUIRE(under_sphere.monsters.size() == 1);
+        CHECK(under_sphere.monsters[0].shade == 120);
     }
 }
 
@@ -741,12 +741,12 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
     const auto grid = sloping_ground();
     const auto everywhere_40 = shades({}, 40);
 
-    auto an_item = placed(1, {600, 700, 600});
-    an_item.kind = TerrainPlacement::Kind::Item;
+    auto level_item = placed(1, {600, 700, 600});
+    level_item.kind = TerrainPlacement::Kind::Item;
     // Numbers 8 to 12: one of another block, one of this, two that the game does not make, one of this.
     const std::vector<TerrainPlacement> placements{
         placed_monster(1, {Terrain::block_size, 700, 1024}),
-        an_item,
+        level_item,
         placed_monster(1, {1536, 700, 2560}, {0, 200, 0}),
         placed_monster(1, {200, 700, 200}, {}, 0, 0),
         placed(1, {700, 700, 700}),
@@ -768,7 +768,7 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
                                                          {0, 2, std::nullopt, 1.0F},
                                                          {1, 1, std::size_t{4}, 1.5F},
                                                          {1, 2, std::nullopt, 1.0F}});
-    CHECK(made.pieces_skipped == 2);
+    CHECK(made.skipped_pieces == 2);
     CHECK(bones_asked == std::vector<std::pair<std::size_t, std::string>>{
                              {1, "Socket0"}, {1, "Socket10"}, {1, "Socket0"}, {1, "Socket10"}});
     CHECK(pieces_asked == std::vector<std::pair<std::size_t, std::optional<std::size_t>>>{
@@ -810,7 +810,7 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
         const auto without_swords = terrain::placed_monsters_of(placements, block, grid, tables, everywhere_40);
         CHECK(without_swords.pieces ==
               std::vector<terrain::WornPiece>{{0, 2, std::nullopt, 1.0F}, {1, 2, std::nullopt, 1.0F}});
-        CHECK(without_swords.pieces_skipped == 4);
+        CHECK(without_swords.skipped_pieces == 4);
         missing_model = 2;
         CHECK(terrain::placed_monsters_of(placements, block, grid, tables, everywhere_40).pieces.size() == 2);
     }
@@ -828,7 +828,7 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
         many_bodies.body_types.resize(26, bodies.body_types[1]);
         const auto kinds = monsters_of({{25, 0, 0, 0, {{8, 100, 3}}}, {1, 0, 0, 0, {{8, 100, 3}}}});
         std::vector<std::pair<std::size_t, std::vector<data::TextureSwap>>> asked;
-        bool to_be_had = true;
+        bool is_available = true;
         const auto tables_with = [&](bool asks) {
             return terrain::MonsterTables{
                 kinds,
@@ -839,7 +839,7 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
                 [](std::size_t, std::optional<std::size_t>) { return true; },
                 asks ? [&](std::size_t body_type, const std::vector<data::TextureSwap>& swaps) {
                     asked.emplace_back(body_type, swaps);
-                    return to_be_had;
+                    return is_available;
                 } : std::function<bool(std::size_t, const std::vector<data::TextureSwap>&)>()};
         };
         const std::vector<TerrainPlacement> ogres{placed_monster(1, {1536, 700, 2560}),
@@ -853,10 +853,10 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
         CHECK(asked == std::vector<std::pair<std::size_t, std::vector<data::TextureSwap>>>{{25, hair}, {25, hair}});
         CHECK(dressed.pieces.size() == 3);
 
-        to_be_had = false;
-        const auto as_they_are = terrain::placed_monsters_of(ogres, block, grid, tables_with(true), everywhere_40);
-        CHECK(as_they_are.monsters == dressed.monsters);
-        CHECK(as_they_are.dressed.empty());
+        is_available = false;
+        const auto unchanged = terrain::placed_monsters_of(ogres, block, grid, tables_with(true), everywhere_40);
+        CHECK(unchanged.monsters == dressed.monsters);
+        CHECK(unchanged.dressed.empty());
         CHECK(terrain::placed_monsters_of(ogres, block, grid, tables_with(false), everywhere_40).dressed.empty());
         CHECK(asked.size() == 4);
     }
@@ -867,7 +867,7 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
         CHECK(undressed.monsters[0].transform ==
               model::world_transform(undressed.monsters[0].position, {0, 200, 0}, 2.0F));
         CHECK(undressed.pieces.empty());
-        CHECK(undressed.pieces_skipped == 0);
+        CHECK(undressed.skipped_pieces == 0);
     }
 }
 
@@ -945,10 +945,10 @@ TEST_CASE("the items placed on a block are positioned as the overworld's list ha
     SUBCASE("but for the two of the list that the game makes with no flags") {
         data::ItemTable many;
         many.items.assign(0x395, items.item(1));
-        const terrain::ItemTables of_many{many, models, [&](std::size_t) { return &stick; }};
+        const terrain::ItemTables many_tables{many, models, [&](std::size_t) { return &stick; }};
         const auto heights = [&](std::int32_t number, std::int32_t id) {
             const auto placed = terrain::placed_items_of(std::vector{placed_item(number, {1536, 0, 2560}, {}, id)},
-                                                         block, grid, of_many, everywhere_40);
+                                                         block, grid, many_tables, everywhere_40);
             REQUIRE(placed.items.size() == 1);
             return placed.items[0].position.y;
         };
@@ -986,11 +986,11 @@ TEST_CASE("the items placed on a block are positioned as the overworld's list ha
         CHECK(sphere.items[0].radius == 128.0F);
     }
     SUBCASE("the shade is the one under the centre of the item's bounding sphere") {
-        const auto under_the_sphere =
+        const auto under_sphere =
             terrain::placed_items_of(std::vector{placed_item(1, {4095, 700, 8192})}, block, grid, tables,
                                      shades({{{128 + 3, 128 + 8}, 40}, {{128 + 4, 128 + 8}, 200}}, 40));
-        REQUIRE(under_the_sphere.items.size() == 1);
-        CHECK(under_the_sphere.items[0].shade == 120);
+        REQUIRE(under_sphere.items.size() == 1);
+        CHECK(under_sphere.items[0].shade == 120);
     }
 }
 
@@ -1052,18 +1052,18 @@ TEST_CASE("the Steam release widens a tree by nine tenths of its scale and halve
         CHECK(made.widening == 1.0F);
     }
 
-    constexpr std::size_t block_of_the_place = 182;
+    constexpr std::size_t place_block = 182;
     const formats::Vec3 inside{844800, 50, 1548288};
     const formats::Vec3 outside{844801, 50, 1548288};
     const std::vector there{TerrainObject{TerrainObject::Kind::Prop, 16, inside, {}, 3.0F, false},
                             TerrainObject{TerrainObject::Kind::Prop, 16, outside, {}, 3.0F, false}};
-    const auto halved = terrain::scenery_of(there, block_of_the_place, grid, tables, no_shade, terrain::steam_rules);
+    const auto halved = terrain::scenery_of(there, place_block, grid, tables, no_shade, terrain::steam_rules);
     REQUIRE(halved.props.size() == 2);
     CHECK(halved.props[0].transform == model::world_transform(inside, {}, 1.0F));
     CHECK(halved.props[0].widening == 1.0F);
     CHECK(halved.props[1].transform == model::world_transform(outside, {}, 6.0F));
     CHECK(halved.props[1].widening == doctest::Approx(2.7));
-    CHECK(terrain::scenery_of(there, block_of_the_place, grid, tables, no_shade).props.at(0).transform ==
+    CHECK(terrain::scenery_of(there, place_block, grid, tables, no_shade).props.at(0).transform ==
           model::world_transform(inside, {}, 6.0F));
 }
 
@@ -1076,9 +1076,9 @@ TEST_CASE("a prop fades out over the 6144 world units before its fade end, 2048 
 
 namespace {
 
-TerrainObject sprite(std::int16_t kind, formats::Vec3 from_the_corner, float scale = 1.0F) {
+TerrainObject sprite(std::int16_t kind, formats::Vec3 from_corner, float scale = 1.0F) {
     return {TerrainObject::Kind::Sprite, kind,
-            {corner + from_the_corner.x, from_the_corner.y, corner + from_the_corner.z}, {}, scale, false};
+            {corner + from_corner.x, from_corner.y, corner + from_corner.z}, {}, scale, false};
 }
 
 // Kind 1 is 100 wide with an image twice as high as wide, kind 2 is 40 wide with a square
@@ -1201,13 +1201,13 @@ TEST_CASE("a cover cell holds as many sprites as the release lets it, and the ga
     // One in the cell beside it, which is not full.
     objects.push_back(sprite(2, {terrain::Cover::cell_size + 50, 0, 50}));
 
-    const auto in_the_edition =
+    const auto in_edition =
         terrain::cover_of(objects, block, grid, cover_tables(), shades({}, 255), terrain::collectors_rules);
     CHECK(terrain::collectors_rules.cover_per_cell == 49);
-    CHECK(in_the_edition.sprites.size() == 50);
-    CHECK(in_the_edition.refused == 71);
-    CHECK(in_the_edition.sprites[48].position.x == corner + 48.0F * 30.0F);
-    CHECK(in_the_edition.sprites[49].kind == 2);
+    CHECK(in_edition.sprites.size() == 50);
+    CHECK(in_edition.refused == 71);
+    CHECK(in_edition.sprites[48].position.x == corner + 48.0F * 30.0F);
+    CHECK(in_edition.sprites[49].kind == 2);
 
     const auto on_steam =
         terrain::cover_of(objects, block, grid, cover_tables(), shades({}, 255), terrain::steam_rules);

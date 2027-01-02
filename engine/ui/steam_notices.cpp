@@ -29,10 +29,10 @@ void SteamNotices::Queue::advance(float seconds) {
     if (notices.empty()) {
         return;
     }
-    shown_for += notices.size() > unhurried ? 2.0F * seconds : seconds;
-    if (shown_for >= seconds_each) {
+    seconds_shown += notices.size() > unhurried ? 2.0F * seconds : seconds;
+    if (seconds_shown >= seconds_each) {
         notices.pop_front();
-        shown_for = 0;
+        seconds_shown = 0;
         pause_left = seconds_between;
     }
 }

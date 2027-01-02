@@ -133,7 +133,7 @@ struct MonsterRecord {
         Passable = 0x20,
         // Starts hidden: the game does not draw it until something shows it.
         Hidden = 0x40,
-        StartsInTheAir = 0x100,
+        StartsAirborne = 0x100,
         Mount = 0x200,
         // Stays in the water.
         Swims = 0x800,
@@ -147,7 +147,7 @@ struct MonsterRecord {
         // Keeps its flying height while it has a target.
         StaysHigh = 0x40000,
         // Can wait under the ground where a record that places it asks for that.
-        HidesInTheGround = 0x80000,
+        HidesUnderground = 0x80000,
         // Not scaled with the difficulty setting.
         Unscaled = 0x100000,
         // Not despawned when the player is far away.

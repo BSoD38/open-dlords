@@ -16,8 +16,8 @@ TEST_CASE("a passage has the string of its row, another one or none by the flags
     rules.other_strings_of_passages = {3501, 3502, 3503, 3504, 3505, 3506};
     using String = std::optional<std::uint16_t>;
     const auto string_of = [&](std::size_t segment, std::uint32_t prop, std::int32_t set_flag) {
-        return rules::string_of_a_prop(rules, segment, {prop},
-                                       [&](std::int32_t flag) { return flag == set_flag ? 1 : 0; });
+        return rules::prop_string(rules, segment, {prop},
+                                  [&](std::int32_t flag) { return flag == set_flag ? 1 : 0; });
     };
     constexpr std::int32_t none = -1;
     CHECK(string_of(0, 8, none) == String(0));
@@ -43,7 +43,7 @@ TEST_CASE("a loose book is made out with the skill Scout alone, from nearer outs
         CAPTURE(steam);
         data::Character character;
         const auto made_out = [&](std::size_t kind, float distance, std::size_t segment) {
-            return rules::makes_out_a_prop(character, steam, kind, distance, segment);
+            return rules::can_identify_prop(character, steam, kind, distance, segment);
         };
         CHECK(made_out(chest, 2048.0F, 1));
         CHECK(!made_out(loose_book, 10.0F, 0));
@@ -61,9 +61,9 @@ TEST_CASE("a loose book is made out with the skill Scout alone, from nearer outs
 TEST_CASE("the tooltip of Steam names a loose book that is near without the skill Scout, and with it one farther away") {
     data::Character character;
     const auto made_out = [&](float distance) {
-        return rules::makes_out_a_prop_in_the_tooltip(character, 302, distance);
+        return rules::can_identify_prop_in_tooltip(character, 302, distance);
     };
-    CHECK(rules::makes_out_a_prop_in_the_tooltip(character, 32, 9000.0F));
+    CHECK(rules::can_identify_prop_in_tooltip(character, 32, 9000.0F));
     CHECK(made_out(1152.0F));
     CHECK(!made_out(1153.0F));
     character.skills[33] = 2;

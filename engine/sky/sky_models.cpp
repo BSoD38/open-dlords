@@ -15,10 +15,10 @@ constexpr float start_of_day = 6.0F;
 constexpr float start_of_dusk = 18.0F;
 constexpr float start_of_night = 20.0F;
 
-constexpr std::uint32_t hours_to_a_new_weather = 12;
+constexpr std::uint32_t hours_per_weather = 12;
 
 constexpr float full = 255.0F;
-constexpr std::size_t last_fog_rule_of_the_day = 1;
+constexpr std::size_t last_day_fog_rule = 1;
 constexpr std::array<float, 3> overcast_fog_of_blue = {0.48F * 0.8F, 0.63F * 0.8F, 0.69F * 0.8F};
 constexpr float overcast_light = 102.0F;
 constexpr float range_per_radius = 32.0F;
@@ -40,8 +40,8 @@ std::size_t sky_at(float hour, bool under_red_sky) {
     return hour < start_of_dusk ? day_sky : dusk_sky;
 }
 
-std::size_t weather_after_an_hour(Random& random, std::size_t weather) {
-    if (random.below(hours_to_a_new_weather) != 0) {
+std::size_t next_weather(Random& random, std::size_t weather) {
+    if (random.below(hours_per_weather) != 0) {
         return weather;
     }
     return random.below(static_cast<std::uint32_t>(weather_count));
@@ -53,7 +53,7 @@ data::FogColour::Rgb fog_colour(std::span<const data::FogColour> rules, std::siz
         return {};
     }
     const auto& rule = rules[number];
-    if (weather != overcast || number > last_fog_rule_of_the_day) {
+    if (weather != overcast || number > last_day_fog_rule) {
         return rule.at(daylight);
     }
     const float share = std::clamp(daylight, 0.0F, 1.0F);
@@ -130,15 +130,15 @@ terrain::Sunlight dome_light(const Dome& dome, const std::array<float, 3>& day, 
     terrain::Sunlight light;
     light.range = std::max(range_per_radius * dome.radius, 1.0F);
     for (std::size_t part = 0; part < 3; ++part) {
-        const float of_day = weather == overcast ? day[2] * day[2] / 256.0F * overcast_light / full
-                                                 : day[part] * day[part] / 256.0F;
-        light.colour[part] = factors.diffuse * of_day / full;
+        const float day_colour = weather == overcast ? day[2] * day[2] / 256.0F * overcast_light / full
+                                                     : day[part] * day[part] / 256.0F;
+        light.colour[part] = factors.diffuse * day_colour / full;
     }
     return light;
 }
 
-terrain::Sunlight dome_light_under_water(const Dome& dome, const data::FogColour::Rgb& fog,
-                                         const data::LightFactors& factors) {
+terrain::Sunlight underwater_dome_light(const Dome& dome, const data::FogColour::Rgb& fog,
+                                        const data::LightFactors& factors) {
     constexpr std::array<float, 3> gains{3.0F * 1.9F, 1.35F * 1.9F, 0.5F * 1.9F};
     terrain::Sunlight light;
     light.range = std::max(range_per_radius * dome.radius, 1.0F);

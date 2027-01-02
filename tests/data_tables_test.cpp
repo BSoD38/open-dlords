@@ -96,11 +96,11 @@ TEST_CASE("TreasureRecord") {
     CHECK(treasure.entries[1].list_weights == std::array<std::uint16_t, 2>{70, 30});
     CHECK(treasure.entries[2].kind == TreasureRecord::Empty);
 
-    const auto of_experience = [](std::uint32_t count) {
+    const auto with_experience = [](std::uint32_t count) {
         return ByteBuilder().u16(TreasureRecord::Experience).u16(100).u32(count).u32(6).u32(0).pad_to(200).bytes;
     };
-    CHECK(TreasureRecord::parse(of_experience(Dice::max_value)).entries[0].roll.count == Dice::max_value);
-    CHECK_THROWS_AS(TreasureRecord::parse(of_experience(Dice::max_value + 1)), FormatError);
+    CHECK(TreasureRecord::parse(with_experience(Dice::max_value)).entries[0].roll.count == Dice::max_value);
+    CHECK_THROWS_AS(TreasureRecord::parse(with_experience(Dice::max_value + 1)), FormatError);
 }
 
 namespace {

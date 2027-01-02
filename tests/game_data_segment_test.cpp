@@ -49,7 +49,7 @@ std::optional<std::size_t> reference_limit(const SceneSlot& scene, std::string_v
     return std::nullopt;
 }
 
-bool triggers_fit_their_events(const SceneSlot& scene, const EventScripts& scripts) {
+bool triggers_fit_events(const SceneSlot& scene, const EventScripts& scripts) {
     for (const auto& trigger : scene.triggers.triggers) {
         const auto* event = scripts.find(trigger.event);
         if (event == nullptr || (trigger.active && trigger.argument_count != event->arguments.size())) {
@@ -67,19 +67,22 @@ bool triggers_fit_their_events(const SceneSlot& scene, const EventScripts& scrip
 
 bool scene_references_fit(const SceneSlot& scene, std::size_t treasure_count) {
     const auto trigger_count = static_cast<int>(scene.triggers.triggers.size());
-    const auto in_a_level_slot = [](SceneObjectId id) { return id.level() <= static_cast<std::uint32_t>(scene_max_level); };
+    const auto in_level_slot = [](SceneObjectId id) {
+        return id.level() <= static_cast<std::uint32_t>(scene_max_level);
+    };
     bool fit = true;
     for (const auto& area : scene.bounds.areas) {
-        fit &= area.trigger <= trigger_count && in_a_level_slot(area.creature);
+        fit &= area.trigger <= trigger_count && in_level_slot(area.creature);
     }
     for (const auto& special : scene.specials.specials) {
         fit &= special.trigger <= trigger_count;
     }
     for (const auto& entry : scene.switches.switches) {
-        fit &= entry.target >= -trigger_count && in_a_level_slot(entry.object) && entry.key >= 0;
+        fit &= entry.target >= -trigger_count && in_level_slot(entry.object) && entry.key >= 0;
     }
     for (const auto& trap : scene.traps.traps) {
-        fit &= in_a_level_slot(trap.object) && trap.treasure >= 0 && static_cast<std::size_t>(trap.treasure) <= treasure_count;
+        fit &= in_level_slot(trap.object) && trap.treasure >= 0 &&
+               static_cast<std::size_t>(trap.treasure) <= treasure_count;
     }
     return fit;
 }
@@ -138,7 +141,7 @@ RELEASE_TEST_CASE("game data: the scene tables of every segment parse and their 
         for (int slot = 0; slot < slot_count; ++slot) {
             CAPTURE(slot);
             const auto scene = load_scene_slot(declarations.parent_path(), slot);
-            CHECK(triggers_fit_their_events(scene, scripts));
+            CHECK(triggers_fit_events(scene, scripts));
             CHECK(scene_references_fit(scene, treasure_count));
             trigger_total += scene.triggers.triggers.size();
         }
@@ -282,7 +285,7 @@ RELEASE_TEST_CASE("game data: the imported segment table gives the levels that t
         std::size_t level_total = 0;
         std::size_t named_objects = 0;
         std::size_t passages_of_levels = 0;
-        std::vector<std::string> outside_their_footprint;
+        std::vector<std::string> outside_footprint;
         std::vector<std::size_t> scenes_without_levels;
         for (std::size_t number = 0; number < SegmentTable::segment_count; ++number) {
             CAPTURE(number);
@@ -305,7 +308,7 @@ RELEASE_TEST_CASE("game data: the imported segment table gives the levels that t
                 REQUIRE(bol.has_value());
                 objects.levels.push_back(LevelObjects::parse(read_file(*bol)));
                 if (!geometry_inside_footprint(LevelBsp::parse(read_file(*bsp)), level)) {
-                    outside_their_footprint.push_back(level.name);
+                    outside_footprint.push_back(level.name);
                 }
             }
 
@@ -319,8 +322,8 @@ RELEASE_TEST_CASE("game data: the imported segment table gives the levels that t
             }
             for (const auto& area : scene.bounds.areas) {
                 if (area.active) {
-                    const bool on_a_level = area.level >= 1 && area.level <= static_cast<int>(levels.size());
-                    CHECK((area.level == SceneBounds::terrain || on_a_level));
+                    const bool on_level = area.level >= 1 && area.level <= static_cast<int>(levels.size());
+                    CHECK((area.level == SceneBounds::terrain || on_level));
                 }
                 if (area.watch == SceneBounds::Watch::NamedCreature) {
                     CHECK(objects.has(area.creature, LevelObjects::Kind::Monster));
@@ -360,7 +363,7 @@ RELEASE_TEST_CASE("game data: the imported segment table gives the levels that t
         CHECK(level_total == 54);
         CHECK(named_objects == (is_steam_edition(root) ? 723 : 721));
         CHECK(passages_of_levels == 67);
-        CHECK(outside_their_footprint == std::vector<std::string>{"NAGA_CHAMBER_FINAL26"});
+        CHECK(outside_footprint == std::vector<std::string>{"NAGA_CHAMBER_FINAL26"});
         CHECK(scenes_without_levels == std::vector<std::size_t>{32, 39});
     }
 }
@@ -582,11 +585,11 @@ RELEASE_TEST_CASE("game data: the imported arrivals lie in the terrain and insid
             if (segment.levels.empty()) {
                 continue;
             }
-            const bool inside_a_level = std::any_of(segment.levels.begin(), segment.levels.end(), [&](const auto& level) {
+            const bool inside_level = std::any_of(segment.levels.begin(), segment.levels.end(), [&](const auto& level) {
                 const auto bsp = find_file_ignoring_case(level_directory, level.name + ".bsp");
                 return bsp && inside_geometry(LevelBsp::parse(read_file(*bsp)), level, *segment.arrival);
             });
-            if (!inside_a_level) {
+            if (!inside_level) {
                 outside_every_level.push_back(number);
             }
         }

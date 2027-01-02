@@ -48,11 +48,11 @@ struct Flicker {
 
     template <std::uniform_random_bit_generator Random>
     static Flicker drawn(Random& random) {
-        std::uniform_real_distribution<float> below_one(0.0F, 1.0F);
-        const float tint = below_one(random);
-        const float shade = below_one(random);
-        const float radius = below_one(random);
-        return {tint, shade, radius, below_one(random)};
+        std::uniform_real_distribution<float> unit_random(0.0F, 1.0F);
+        const float tint = unit_random(random);
+        const float shade = unit_random(random);
+        const float radius = unit_random(random);
+        return {tint, shade, radius, unit_random(random)};
     }
 };
 

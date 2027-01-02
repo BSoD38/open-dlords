@@ -89,39 +89,39 @@ TEST_CASE("act has a prop play the animation of an action") {
         CHECK(playback == Playback{{Layer{Role::Base, 100, 5.5}}});
     }
     SUBCASE("a model without the animation of the action plays nothing afterwards") {
-        const auto without_a_way_there = set_of({100, 102});
-        REQUIRE(playback.play(without_a_way_there, 100, 0.0));
-        simulation::act(playback, without_a_way_there, PropAction::TurnOn, chest, 5.0);
+        const auto without_way_there = set_of({100, 102});
+        REQUIRE(playback.play(without_way_there, 100, 0.0));
+        simulation::act(playback, without_way_there, PropAction::TurnOn, chest, 5.0);
         CHECK(playback == Playback{});
 
-        const auto without_what_follows = set_of({100, 101});
-        simulation::act(playback, without_what_follows, PropAction::TurnOn, chest, 5.0);
+        const auto without_followers = set_of({100, 101});
+        simulation::act(playback, without_followers, PropAction::TurnOn, chest, 5.0);
         CHECK(playback == Playback{{Layer{Role::Base, 101, 5.0, 7.0, 1}}});
     }
     SUBCASE("but a talking head goes on with what it played") {
         constexpr std::uint16_t head = 460;
-        const auto of_a_head = set_of({90, 100, 102});
-        REQUIRE(playback.play(of_a_head, 100, 0.0));
+        const auto head_animations = set_of({90, 100, 102});
+        REQUIRE(playback.play(head_animations, 100, 0.0));
 
         // What is queued after an animation that loops without end never starts.
-        simulation::act(playback, of_a_head, PropAction::TurnOn, head, 5.0);
+        simulation::act(playback, head_animations, PropAction::TurnOn, head, 5.0);
         CHECK(playback == Playback{{Layer{Role::Base, 100, 0.0}, Layer{Role::Next, 102, Playback::never}}});
 
         // Eased from one to the next over half a second, as from every animation to that of an action.
-        simulation::act(playback, of_a_head, PropAction::StayOn, head, 6.0);
+        simulation::act(playback, head_animations, PropAction::StayOn, head, 6.0);
         REQUIRE(playback.layers.size() == 2);
         CHECK(playback.find(Role::Leaving)->number == 100);
         CHECK(playback.find(Role::Leaving)->ends == 6.5);
         CHECK(playback.find(Role::Base)->number == 102);
         CHECK(playback.find(Role::Base)->weight_at(6.25) == doctest::Approx(0.5F));
 
-        simulation::act(playback, of_a_head, PropAction::TalkShort, head, 8.0);
+        simulation::act(playback, head_animations, PropAction::TalkShort, head, 8.0);
         CHECK(playback.find(Role::Base)->number == 90);
         CHECK(playback.find(Role::Base)->ends == 10.0);
         // The `Next` layer does not blend in.
         CHECK(*playback.find(Role::Next) == Layer{Role::Next, 102, 10.0});
         const auto before = playback;
-        simulation::act(playback, of_a_head, PropAction::TalkLong, head, 8.25);
+        simulation::act(playback, head_animations, PropAction::TalkLong, head, 8.25);
         CHECK(playback == before);
     }
 }

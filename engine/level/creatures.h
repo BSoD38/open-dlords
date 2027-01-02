@@ -47,8 +47,8 @@ inline constexpr std::size_t die = 12;
 inline constexpr std::size_t stagger_medium = 11;
 // Guarding: standing, then stepping left, right, back and forward with the guard up.
 inline constexpr std::size_t guard = 13;
-inline constexpr std::size_t guard_to_the_left = 42;
-inline constexpr std::size_t guard_to_the_right = 43;
+inline constexpr std::size_t guard_left = 42;
+inline constexpr std::size_t guard_right = 43;
 inline constexpr std::size_t guard_back = 44;
 inline constexpr std::size_t guard_forward = 62;
 // The walk near a target in combat, if the body type has an animation for that.
@@ -62,7 +62,7 @@ inline constexpr std::size_t second_statue = 83;
 // Drinks a potion or uses a crystal.
 inline constexpr std::size_t use_item = 52;
 // A player character bends over a prop and works at its lock or its trap.
-inline constexpr std::size_t work_at_a_prop = 57;
+inline constexpr std::size_t work_at_prop = 57;
 // Goes through the air. Only the kinds that both walk and fly have it.
 inline constexpr std::size_t fly = 88;
 inline constexpr std::size_t swim = 99;
@@ -76,7 +76,7 @@ inline constexpr std::size_t land_hard = 153;
 inline constexpr std::size_t steal = 166;
 // A player character pulls itself up a ledge.
 inline constexpr std::size_t climb = 29;
-inline constexpr std::size_t climb_a_ladder = 80;
+inline constexpr std::size_t climb_ladder = 80;
 // A player character's moves of Athletics.
 inline constexpr std::size_t hop_left = 128;
 inline constexpr std::size_t hop_right = 129;
@@ -105,7 +105,7 @@ struct Creature {
     // It waits under the ground, unseen until it wakes.
     bool hides = false;
     // A hiding creature wakes when somebody is near.
-    bool comes_out_by_itself = false;
+    bool wakes_on_approach = false;
     bool dead = false;
     bool dormant = false;
     // Its number among the creatures.

@@ -26,7 +26,7 @@ inline constexpr std::size_t red_sky_segment = 0;
 
 // Under the red sky the game draws no moon or stars and lights the clouds red.
 bool under_red_sky(const Rules& rules, std::size_t segment, double x, double z);
-bool clouds_of_the_red_sky(std::size_t segment, double x, double z);
+bool has_red_sky_clouds(std::size_t segment, double x, double z);
 
 // Whether level `level` of a segment, counted from 1, has a sky (1.5C `0043a630` and `00442b90`).
 bool over_level(const data::SegmentTable& segments, std::size_t segment, std::size_t level);
@@ -65,7 +65,7 @@ std::vector<Star> stars(Random& random);
 float star_intensity(float daylight);
 
 // 1.5C `0052d180`
-inline constexpr float star_twinkles_a_second = 20.0F;
+inline constexpr float star_twinkles_per_second = 20.0F;
 inline constexpr std::uint32_t star_twinkle_chances = 8;
 // The change to a star's brightness for twinkle chance `chance`, counted from 0.
 int star_twinkle(std::uint32_t chance);
@@ -84,7 +84,7 @@ formats::Vec3 moon_direction(float hour);
 
 inline constexpr float moon_distance = 16384.0F;
 // World units per texel of the moon's texture.
-inline constexpr float moon_units_a_pixel = 12.0F;
+inline constexpr float moon_units_per_pixel = 12.0F;
 // The index of the image of the moon's file that the game shows.
 inline constexpr std::size_t moon_phase = 4;
 

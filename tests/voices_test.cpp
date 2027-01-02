@@ -93,19 +93,19 @@ TEST_CASE("the voice of the player goes by sex and race, and the eighth race has
 }
 
 TEST_CASE("a creature speaks as it casts, and a silenced one only as it breathes") {
-    CHECK(CreatureVoices::of_a_cast(0x28, false) == CreatureVoices::Casts);
-    CHECK(CreatureVoices::of_a_cast({}, false) == CreatureVoices::Casts);
-    CHECK_FALSE(CreatureVoices::of_a_cast(0x28, true));
-    CHECK(CreatureVoices::of_a_cast(0x5E, true) == CreatureVoices::Breathes);
-    CHECK(CreatureVoices::of_a_cast(0xA1, true) == CreatureVoices::BreathesOtherwise);
+    CHECK(CreatureVoices::cast_group(0x28, false) == CreatureVoices::Casts);
+    CHECK(CreatureVoices::cast_group({}, false) == CreatureVoices::Casts);
+    CHECK_FALSE(CreatureVoices::cast_group(0x28, true));
+    CHECK(CreatureVoices::cast_group(0x5E, true) == CreatureVoices::Breathes);
+    CHECK(CreatureVoices::cast_group(0xA1, true) == CreatureVoices::BreathesOtherwise);
 }
 
 TEST_CASE("some body types shout with every attack") {
-    CHECK(rules::always_shouts(0x10, 2));
-    CHECK(rules::always_shouts(0x3E, 0x15));
-    CHECK_FALSE(rules::always_shouts(0, 0));
-    CHECK(rules::always_shouts(0x53, 0xB));
-    CHECK_FALSE(rules::always_shouts(0x53, 0xF));
+    CHECK(rules::is_shout_certain(0x10, 2));
+    CHECK(rules::is_shout_certain(0x3E, 0x15));
+    CHECK_FALSE(rules::is_shout_certain(0, 0));
+    CHECK(rules::is_shout_certain(0x53, 0xB));
+    CHECK_FALSE(rules::is_shout_certain(0x53, 0xF));
 }
 
 TEST_CASE("a creature is heard when it is hurt and dies, and only with the sounds of the monsters") {
@@ -115,7 +115,7 @@ TEST_CASE("a creature is heard when it is hurt and dies, and only with the sound
         if (with_voices) {
             field.simulation->set_voices(CreatureVoices(sets));
         }
-        field.send_the_player_away();
+        field.send_player_away();
         field.add(start, first, monster, {.sounds = 1});
         auto& actor = field.actor(first);
         const auto after_damage = [&](std::int32_t damage) {
@@ -136,18 +136,18 @@ TEST_CASE("a creature calls out and shouts in a fight, and the player cries out"
     field.simulation->set_voices(CreatureVoices(sets));
     field.add(start + formats::Vec3{0.0F, 0.0F, 1200.0F}, first, monster, {.body_type = 0x10, .sounds = 1});
     field.actor(first).life.notice();
-    std::set<std::int32_t> of_the_creature;
-    std::set<std::int32_t> of_the_player;
+    std::set<std::int32_t> creature_case;
+    std::set<std::int32_t> player_case;
     for (int i = 0; i < 20; ++i) {
         field.live(1.0F);
         for (const auto& sound : field.simulation->take_sounds()) {
-            (sound.creature == first ? of_the_creature : of_the_player).insert(sound.number);
+            (sound.creature == first ? creature_case : player_case).insert(sound.number);
         }
     }
-    CHECK(of_the_creature.contains(100 + CreatureVoices::Calls));
-    CHECK(of_the_creature.contains(100 + CreatureVoices::Attacks));
-    CHECK_FALSE(of_the_creature.contains(100 + CreatureVoices::Dies));
-    CHECK_FALSE(of_the_player.empty());
+    CHECK(creature_case.contains(100 + CreatureVoices::Calls));
+    CHECK(creature_case.contains(100 + CreatureVoices::Attacks));
+    CHECK_FALSE(creature_case.contains(100 + CreatureVoices::Dies));
+    CHECK_FALSE(player_case.empty());
 }
 
 TEST_CASE("a player coughs when it is ill, and is heard drowning") {

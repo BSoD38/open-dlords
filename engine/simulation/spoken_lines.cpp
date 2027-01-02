@@ -9,7 +9,7 @@ namespace {
 
 constexpr std::size_t max_spoken = 32;
 // 1.5C `0044d5c0`, Steam `00460a00`.
-constexpr float shown_when_over = 2.0F;
+constexpr float finished_line_seconds = 2.0F;
 
 // 1.5C `004c6a50`, which counts the code of the text's colour as a letter.
 float reading_seconds(const std::string& text) {
@@ -17,7 +17,7 @@ float reading_seconds(const std::string& text) {
 }
 
 // The script whose NPC another one lets finish (1.5C `0051d580`).
-std::int32_t waits_for(std::int32_t script) {
+std::int32_t awaited_script(std::int32_t script) {
     return script == 55 || script == 59 ? script - 1 : -1;
 }
 
@@ -48,21 +48,21 @@ void SpokenLines::cut_off_conversation(std::size_t speaker) {
 }
 
 float SpokenLines::speak(const Line& line) {
-    float silent_in = 0;
+    float start_seconds = 0;
     for (const auto& other : spoken_) {
-        if (other.speaker == line.speaker || other.script == waits_for(line.script)) {
-            silent_in = std::max(silent_in, other.ends_in);
+        if (other.speaker == line.speaker || other.script == awaited_script(line.script)) {
+            start_seconds = std::max(start_seconds, other.ends_in);
         }
     }
     if (!line.recording || spoken_.size() == max_spoken) {
-        return silent_in + reading_seconds(line.text);
+        return start_seconds + reading_seconds(line.text);
     }
-    const float over_in = silent_in + line.recording->seconds;
-    spoken_.push_back({line.speaker, line.script, line.recording->file, silent_in, over_in, line.overhead});
-    return over_in;
+    const float end_seconds = start_seconds + line.recording->seconds;
+    spoken_.push_back({line.speaker, line.script, line.recording->file, start_seconds, end_seconds, line.overhead});
+    return end_seconds;
 }
 
-void SpokenLines::advance(float seconds, bool in_a_conversation) {
+void SpokenLines::advance(float seconds, bool is_in_conversation) {
     for (auto& spoken : spoken_) {
         spoken.starts_in -= seconds;
         spoken.ends_in -= seconds;
@@ -70,28 +70,28 @@ void SpokenLines::advance(float seconds, bool in_a_conversation) {
     if (!overhead_.empty() && overhead_.front().seconds_left) {
         *overhead_.front().seconds_left -= seconds;
     }
-    if (over_ && (*over_->seconds_left -= seconds) <= 0.0F) {
-        over_.reset();
+    if (ended_line_ && (*ended_line_->seconds_left -= seconds) <= 0.0F) {
+        ended_line_.reset();
     }
     while (!overhead_.empty()) {
         auto& [line, seconds_left] = overhead_.front();
         if (!seconds_left) {
             // The text is shown from now on, and the voice has to go with it.
-            if (!in_a_conversation) {
+            if (!is_in_conversation) {
                 cut_off_if([&](const Spoken& spoken) { return spoken.speaker == line.speaker; });
             }
             seconds_left = speak(line);
-            over_.reset();
+            ended_line_.reset();
         }
-        if (*seconds_left > 0.0F && !in_a_conversation) {
+        if (*seconds_left > 0.0F && !is_in_conversation) {
             break;
         }
-        *seconds_left += shown_when_over;
-        over_ = std::move(overhead_.front());
+        *seconds_left += finished_line_seconds;
+        ended_line_ = std::move(overhead_.front());
         overhead_.pop_front();
     }
-    if (in_a_conversation || (over_ && *over_->seconds_left <= 0.0F)) {
-        over_.reset();
+    if (is_in_conversation || (ended_line_ && *ended_line_->seconds_left <= 0.0F)) {
+        ended_line_.reset();
     }
     cut_off_ = std::exchange(newly_cut_off_, {});
     started_.clear();
@@ -105,7 +105,7 @@ void SpokenLines::advance(float seconds, bool in_a_conversation) {
 
 const SpokenLines::Line* SpokenLines::overhead() const {
     return !overhead_.empty() && overhead_.front().seconds_left ? &overhead_.front().line
-           : over_                                              ? &over_->line
+           : ended_line_                                        ? &ended_line_->line
                                                                 : nullptr;
 }
 

@@ -65,17 +65,17 @@ TEST_CASE("a cast launches the missile of the spell from the hand, lit by an emi
         CHECK(fire.emitters.front().until == doctest::Approx(0.7F / 0.3F));
         CHECK(fire.ready_after == doctest::Approx(2.1F));
         CHECK(fire.held_for == 2.0F);
-        CHECK(fire.steady_for == 1.0F);
-        const auto of_a_creature = cast(spell_of(2), {.steam_version = true, .body_type = man, .time_ms = 2000});
-        CHECK(of_a_creature.held_for == 2.0F);
-        CHECK_MESSAGE(!of_a_creature.launches.front().held, "damage does not delay the missile of a creature");
+        CHECK(fire.steady_seconds == 1.0F);
+        const auto creature_cast = cast(spell_of(2), {.steam_version = true, .body_type = man, .time_ms = 2000});
+        CHECK(creature_cast.held_for == 2.0F);
+        CHECK_MESSAGE(!creature_cast.launches.front().held, "damage does not delay the missile of a creature");
     }
 }
 
 TEST_CASE("a spell without a missile works when the cast starts, in the Steam version mostly when it ends") {
     auto summons = spell_of(6);
     summons.caster_action = with_both_arms;
-    const auto of_the_cast = [&](const Spell& spell, bool steam) {
+    const auto cast_sound = [&](const Spell& spell, bool steam) {
         const auto launches =
             cast(spell, {.steam_version = steam, .is_player = true, .body_type = man, .time_ms = 3000}).launches;
         REQUIRE(!launches.empty());
@@ -83,12 +83,12 @@ TEST_CASE("a spell without a missile works when the cast starts, in the Steam ve
         CHECK(launches.front().spell == spell.number);
         return std::pair(launches.front().after, launches.front().at);
     };
-    CHECK(of_the_cast(summons, false) == std::pair(0.0F, At::Caster));
-    CHECK(of_the_cast(summons, true) == std::pair(3.0F, At::Target));
-    CHECK(of_the_cast(spell_of(53), true) == std::pair(0.0F, At::Caster));
-    CHECK(of_the_cast(spell_of(14), false) == std::pair(0.0F, At::Target));
-    CHECK(of_the_cast(spell_of(14), true) == std::pair(3.0F, At::Enemy));
-    CHECK(of_the_cast(spell_of(92), true) == std::pair(0.0F, At::Friend));
+    CHECK(cast_sound(summons, false) == std::pair(0.0F, At::Caster));
+    CHECK(cast_sound(summons, true) == std::pair(3.0F, At::Target));
+    CHECK(cast_sound(spell_of(53), true) == std::pair(0.0F, At::Caster));
+    CHECK(cast_sound(spell_of(14), false) == std::pair(0.0F, At::Target));
+    CHECK(cast_sound(spell_of(14), true) == std::pair(3.0F, At::Enemy));
+    CHECK(cast_sound(spell_of(92), true) == std::pair(0.0F, At::Friend));
     CHECK(cast(spell_of(22), {.is_player = true, .body_type = man, .time_ms = 3000}).launches.empty());
 }
 
@@ -112,21 +112,21 @@ TEST_CASE("a volley follows a breath with missiles of another spell to either si
     CHECK(two[1].effect == 32);
     CHECK(two[1].spell == 37);
     CHECK(cast(spell_of(79), {.body_type = man, .time_ms = 3000}).launches.size() == 5);
-    const auto of_two_hands = cast(spell_of(16), {.is_player = true, .body_type = man, .time_ms = 3000}).launches;
-    REQUIRE(of_two_hands.size() == 2);
-    CHECK(of_two_hands[0].socket == 0);
-    CHECK(of_two_hands[1].socket == 1);
+    const auto two_handed_cast = cast(spell_of(16), {.is_player = true, .body_type = man, .time_ms = 3000}).launches;
+    REQUIRE(two_handed_cast.size() == 2);
+    CHECK(two_handed_cast[0].socket == 0);
+    CHECK(two_handed_cast[1].socket == 1);
 }
 
 TEST_CASE("a creature breathes as its body type does, on the ground and in the air") {
-    const auto on_the_ground = cast(spell_of(18), {.body_type = 0x24, .time_ms = 1000});
-    CHECK(on_the_ground.action == 0x44);
-    CHECK(times_of(on_the_ground) == std::vector<float>{1.2F});
-    CHECK(on_the_ground.busy == 2.8F);
-    CHECK_MESSAGE(on_the_ground.ready_after == 3.0F, "a breath has a time of its own");
+    const auto place_on_ground = cast(spell_of(18), {.body_type = 0x24, .time_ms = 1000});
+    CHECK(place_on_ground.action == 0x44);
+    CHECK(times_of(place_on_ground) == std::vector<float>{1.2F});
+    CHECK(place_on_ground.busy == 2.8F);
+    CHECK_MESSAGE(place_on_ground.ready_after == 3.0F, "a breath has a time of its own");
     CHECK(cast(spell_of(18), {.body_type = 0x24, .flies = true, .time_ms = 1000}).action == 0x5E);
-    const auto of_steam = cast(spell_of(18), {.steam_version = true, .body_type = 0x24, .time_ms = 1000});
-    CHECK_MESSAGE(times_of(of_steam) == std::vector<float>{1.2F}, "the breath of a creature is not slowed down");
+    const auto steam_cast = cast(spell_of(18), {.steam_version = true, .body_type = 0x24, .time_ms = 1000});
+    CHECK_MESSAGE(times_of(steam_cast) == std::vector<float>{1.2F}, "the breath of a creature is not slowed down");
 }
 
 TEST_CASE("how long a cast takes") {
@@ -146,7 +146,7 @@ TEST_CASE("how long a cast takes") {
         CHECK(ready_after({.steam_version = true, .is_player = true, .time_ms = 4000}) == doctest::Approx(4.1F));
         CHECK(ready_after({.steam_version = true, .is_player = true, .time_ms = 4000, .quick = true}) ==
               doctest::Approx(0.6F));
-        CHECK(ready_after({.steam_version = true, .is_player = true, .drinks_a_potion = true, .time_ms = 4000}) ==
+        CHECK(ready_after({.steam_version = true, .is_player = true, .is_from_potion = true, .time_ms = 4000}) ==
               0.0F);
     }
     SUBCASE("a few body types are quicker or slower") {
@@ -192,19 +192,19 @@ TEST_CASE("a player of the Collector's Edition invokes a spell from an item") {
 
 TEST_CASE("a weapon that shoots magic sends the missiles of its number") {
     const Caster player{.steam_version = true, .is_player = true, .body_type = man, .time_ms = 1500};
-    const auto five = cast_of_a_weapon(10, player);
+    const auto five = weapon_cast(10, player);
     REQUIRE(five);
     CHECK(times_of(*five) == std::vector<float>{0.5F, 0.625F, 0.75F, 0.875F, 1.0F});
     CHECK(five->launches.front() == Launch{.effect = 126, .spell = 15, .after = 0.5F, .turn = -18.0F, .sound = 16});
     CHECK(five->launches.back().turn == 54.0F);
     CHECK(five->action == 0x33);
     CHECK(five->ready_after == 1.5F);
-    CHECK(five->steady_for == 1.0F);
-    CHECK(!cast_of_a_weapon(5, player)->action);
-    CHECK(!cast_of_a_weapon(4, {.body_type = man})->action);
-    CHECK(cast_of_a_weapon(4, {.body_type = 7})->action == 0x33);
-    CHECK(!cast_of_a_weapon(3, player));
-    CHECK(!cast_of_a_weapon(13, player));
+    CHECK(five->steady_seconds == 1.0F);
+    CHECK(!weapon_cast(5, player)->action);
+    CHECK(!weapon_cast(4, {.body_type = man})->action);
+    CHECK(weapon_cast(4, {.body_type = 7})->action == 0x33);
+    CHECK(!weapon_cast(3, player));
+    CHECK(!weapon_cast(13, player));
 }
 
 TEST_CASE("a cast is heard at each launch, and a spell without a missile as the version has it") {
@@ -252,8 +252,8 @@ TEST_CASE("a cast is heard at each launch, and a spell without a missile as the 
     CHECK(invoked_cast_of(spell_of(6), player)->sound == 36);
     CHECK(heard(*invoked_cast_of(spell_of(6), player)) == Sounds{0});
     CHECK(heard(*invoked_cast_of(spell_of(71), player)) == Sounds{60, 0});
-    CHECK(heard(*cast_of_a_weapon(5, player)) == Sounds{1});
-    CHECK(heard(*cast_of_a_weapon(11, player)) == Sounds{16, 16, 16});
+    CHECK(heard(*weapon_cast(5, player)) == Sounds{1});
+    CHECK(heard(*weapon_cast(11, player)) == Sounds{16, 16, 16});
 }
 
 TEST_CASE("damage delays a cast, less each time") {
@@ -267,18 +267,18 @@ TEST_CASE("damage delays a cast, less each time") {
 
 TEST_CASE("a creature strays from a target that is far, by up to a sixteenth of the way beyond") {
     std::minstd_rand random(11);
-    CHECK(stray_of_a_spell(2048.0F, random) == std::array{0.0F, 0.0F});
+    CHECK(spell_miss_offset(2048.0F, random) == std::array{0.0F, 0.0F});
     float farthest = 0;
     for (int i = 0; i < 1000; ++i) {
-        for (const float aside : stray_of_a_spell(2048.0F + 1600.0F, random)) {
+        for (const float aside : spell_miss_offset(2048.0F + 1600.0F, random)) {
             CHECK((aside >= -100.0F && aside < 100.0F));
             farthest = std::max(farthest, aside);
         }
     }
     CHECK(farthest > 90.0F);
-    CHECK(aim_of_a_spell(false, false).strays);
-    CHECK(aim_of_a_spell(true, false).without_a_target == 49152.0F);
-    CHECK(aim_of_a_spell(true, true).without_a_target == 65536.0F);
+    CHECK(spell_aim(false, false).strays);
+    CHECK(spell_aim(true, false).untargeted_range == 49152.0F);
+    CHECK(spell_aim(true, true).untargeted_range == 65536.0F);
 }
 
 TEST_CASE("a creature pays for its spells from the pool of the school, which comes back point by point") {
@@ -323,7 +323,7 @@ TEST_CASE("a creature chooses its spell by its distance, its pool and who needs 
         Chosen all;
         for (int i = 0; i < 300; ++i) {
             const auto spell = next_spell(kind, spells, kind.magic, situation, random);
-            all.emplace(spell ? spell->spell : 0, spell && spell->on_who_is_hurt);
+            all.emplace(spell ? spell->spell : 0, spell && spell->targets_wounded);
         }
         return all;
     };

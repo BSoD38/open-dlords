@@ -13,8 +13,8 @@ struct Aimed {
 };
 
 // The nearest visible creature on the line of sight within `reach`, in world units.
-std::optional<Aimed> aimed_at(std::span<odl::simulation::Actor> actors, const odl::formats::Vec3& eye,
-                              const odl::formats::Vec3& ahead, float reach);
+std::optional<Aimed> find_aimed(std::span<odl::simulation::Actor> actors, const odl::formats::Vec3& eye,
+                                const odl::formats::Vec3& ahead, float reach);
 
 // The visible creature nearest to `place`. Null when no creature is visible.
 odl::simulation::Actor* nearest_to(std::span<odl::simulation::Actor> actors, const odl::formats::Vec3& place);

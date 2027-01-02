@@ -25,7 +25,7 @@ constexpr float border = 24.0F;
 struct Layout {
     std::vector<MarkedLine> lines;
     // What a line that starts a paragraph has above it.
-    float above_a_paragraph;
+    float paragraph_spacing;
     // Of the lines below the title.
     float room = 0;
     Rect frame;
@@ -33,7 +33,7 @@ struct Layout {
     float alpha;
 
     float height_of(const MarkedLine& line) const {
-        return line_step + (line.starts_paragraph ? above_a_paragraph : 0.0F);
+        return line_step + (line.starts_paragraph ? paragraph_spacing : 0.0F);
     }
 };
 
@@ -58,7 +58,7 @@ Layout layout_of(const TextPage& page, const TextPage::State& state, const Colle
     return layout;
 }
 
-Rect place_of_the_cross(const Texture& cross, const Rect& frame) {
+Rect cross_rect(const Texture& cross, const Rect& frame) {
     return {frame.x + frame.width + border - cross.width, frame.y + frame.height + border - cross.height, cross.width,
             cross.height};
 }
@@ -95,20 +95,20 @@ void TextPage::add(std::vector<Sprite>& sprites, const State& state, const ItemF
         top = bottom;
     }
 
-    const auto place = place_of_the_cross(cross, layout.frame);
+    const auto place = cross_rect(cross, layout.frame);
     canvas.put(cross, place.x, place.y);
-    if (is_on_the_cross(state, pointer_x, pointer_y, screen_width, screen_height)) {
+    if (is_on_cross(state, pointer_x, pointer_y, screen_width, screen_height)) {
         canvas.put(lit_cross, place.x, place.y);
     }
 }
 
 Rect TextPage::cross_place(const State& state, float screen_width, float screen_height) const {
     const CollectorsLayout screen(screen_width, screen_height);
-    const auto place = place_of_the_cross(cross, layout_of(*this, state, screen).frame);
+    const auto place = cross_rect(cross, layout_of(*this, state, screen).frame);
     return {place.x * screen.scale, place.y * screen.scale, place.width * screen.scale, place.height * screen.scale};
 }
 
-bool TextPage::is_on_the_cross(const State& state, float x, float y, float screen_width, float screen_height) const {
+bool TextPage::is_on_cross(const State& state, float x, float y, float screen_width, float screen_height) const {
     return contains(cross_place(state, screen_width, screen_height), x, y);
 }
 

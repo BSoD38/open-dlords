@@ -14,10 +14,10 @@ namespace odl::importer {
 
 // Returns the table at the only place in the image's data where `read` succeeds and whose address the code
 // holds, or nothing. `read` returns nothing for a place without such a table. The code may hold the address
-// of a field of the first row, `named_at` bytes into it, instead of the address of the row.
+// of a field of the first row, `field_offset` bytes into it, instead of the address of the row.
 template <typename Read>
 auto search_table(const PeImage& image, const std::string& file, const std::string& what, Read read,
-                  std::uint32_t named_at = 0) {
+                  std::uint32_t field_offset = 0) {
     decltype(read(std::declval<formats::ByteReader&>())) found;
     for (const auto& section : image.sections()) {
         if (section.executable) {
@@ -34,7 +34,7 @@ auto search_table(const PeImage& image, const std::string& file, const std::stri
             } catch (const formats::FormatError&) {
                 continue;
             }
-            if (!table || !code_mentions(image, address + named_at)) {
+            if (!table || !code_mentions(image, address + field_offset)) {
                 continue;
             }
             if (found) {
@@ -50,8 +50,8 @@ auto search_table(const PeImage& image, const std::string& file, const std::stri
 
 template <typename Read>
 auto find_table(const PeImage& image, const std::string& file, const std::string& what, Read read,
-                std::uint32_t named_at = 0) {
-    auto found = search_table(image, file, what, read, named_at);
+                std::uint32_t field_offset = 0) {
+    auto found = search_table(image, file, what, read, field_offset);
     if (!found) {
         throw formats::FormatError(file + ": nothing in the executable looks like " + what);
     }

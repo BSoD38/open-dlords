@@ -160,9 +160,9 @@ Move only_swept(std::uint8_t style, float after, const Hit::Sweep& sweep, float 
 }
 
 // The times of a combo are in milliseconds here, as the game has them.
-Move combo(Move move, float takes, float window, float takes_more = 0) {
+Move combo(Move move, float takes, float window, float extra_time = 0) {
     move.takes = takes / 1000.0F;
-    move.takes_more = takes_more / 1000.0F;
+    move.extra_time = extra_time / 1000.0F;
     move.window = window / 1000.0F;
     return move;
 }
@@ -240,7 +240,7 @@ Move fist_move(const Attacker& who, const Roll& roll, std::optional<std::uint8_t
     const auto high_kick = [](std::uint8_t style, std::size_t action) {
         return showing(combo(twice(hit(style, 0.2F, 1.46F), 1.03F), 1350, 350), action);
     };
-    const auto jump_kick = hit(kick_of_a_jump, 0.23F);
+    const auto jump_kick = hit(jump_kick_style, 0.23F);
     if (who.leaps) {
         return jump_kick;
     }
@@ -260,7 +260,7 @@ Move fist_move(const Attacker& who, const Roll& roll, std::optional<std::uint8_t
     default: break;
     }
     if (opener) {
-        return *opener == kick_of_a_jump ? jump_kick
+        return *opener == jump_kick_style ? jump_kick
                : *opener == back_swing   ? twice(hit(back_swing, 0.2F), 0.53F)
                                          : punch(*opener);
     }
@@ -725,20 +725,20 @@ Move move_of(const Attacker& who, const Roll& roll) {
 
 } // namespace
 
-bool Move::pushes_less(const Hit& hit) const {
-    const auto is_a_second = [](const Hit& other) { return other.second && !other.sweep; };
-    return !hit.second && !hit.sweep && std::ranges::any_of(hits, is_a_second);
+bool Move::has_reduced_push(const Hit& hit) const {
+    const auto is_second_hit = [](const Hit& other) { return other.second && !other.sweep; };
+    return !hit.second && !hit.sweep && std::ranges::any_of(hits, is_second_hit);
 }
 
-std::optional<float> met_along(const Hit::Sweep& sweep, float aside) {
+std::optional<float> arc_position(const Hit::Sweep& sweep, float aside) {
     constexpr float turn = 1024.0F;
-    const auto within_a_turn = [](float angle) {
+    const auto wrapped_angle = [](float angle) {
         const float left = std::fmod(angle, turn);
         return left < 0.0F ? left + turn : left;
     };
     const bool backwards = sweep.to < sweep.from;
-    const float arc = within_a_turn(backwards ? sweep.from - sweep.to : sweep.to - sweep.from);
-    const float swept = within_a_turn(backwards ? sweep.from - aside : aside - sweep.from);
+    const float arc = wrapped_angle(backwards ? sweep.from - sweep.to : sweep.to - sweep.from);
+    const float swept = wrapped_angle(backwards ? sweep.from - aside : aside - sweep.from);
     if (swept > arc) {
         return std::nullopt;
     }
@@ -752,7 +752,7 @@ Move next_move(const Attacker& who, const Roll& roll) {
     return move;
 }
 
-bool always_shouts(std::size_t body_type, std::uint8_t style) {
+bool is_shout_certain(std::size_t body_type, std::uint8_t style) {
     switch (body_type) {
     case 0x10:
     case 0x22:
@@ -787,7 +787,7 @@ std::optional<ClawLight> claw_light_of(const Attacker& who, const Move& move) {
         return std::ranges::find(styles, move.style) != styles.end();
     };
     const float hits_after = move.hits.empty() ? 0.0F : move.hits.front().after;
-    const auto out_after = [&](bool soon) { return hits_after + (soon ? 0.25F : 1.0F); };
+    const auto claws_delay = [&](bool soon) { return hits_after + (soon ? 0.25F : 1.0F); };
     constexpr std::uint8_t fire = 58;
     constexpr std::uint8_t blood = 60;
     constexpr std::uint8_t ice = 74;
@@ -809,7 +809,7 @@ std::optional<ClawLight> claw_light_of(const Attacker& who, const Move& move) {
                          is({0xA, 0xC}),
                          0.15F,
                          0.5F,
-                         out_after(is({0xB, 0xE}))};
+                         claws_delay(is({0xB, 0xE}))};
     case 69:
     case 72:
     case 74:
@@ -818,12 +818,12 @@ std::optional<ClawLight> claw_light_of(const Attacker& who, const Move& move) {
                          is({0xA, 0xC, 0x15}),
                          0.05F,
                          0.5F,
-                         out_after(is({0xB, 0xE, 0x18}))};
+                         claws_delay(is({0xB, 0xE, 0x18}))};
     case 85:
     case 156:
     case 157:
         return ClawLight{who.body_type == 85 ? ice : crystal, {true, true}, is({0xC, 0x15}), 0.15F, 0.5F,
-                         out_after(is({0xE, 0x18}))};
+                         claws_delay(is({0xE, 0x18}))};
     default: return std::nullopt;
     }
 }
@@ -845,7 +845,7 @@ std::uint16_t pile(int gold) {
     return found != piles.end() ? found->second : std::uint16_t{731};
 }
 
-int chance_to_run_off(int thief_level) { return std::max(75 - 2 * thief_level, 20); }
+int flee_chance(int thief_level) { return std::max(75 - 2 * thief_level, 20); }
 
 } // namespace theft
 
@@ -869,7 +869,7 @@ Move next_move(const PlayerAttacker& who, const Roll& roll) {
         case Footing::Left: return stance == kung_fu ? 0x37 : 0x1B;
         case Footing::Right: return stance == kung_fu ? 0x33 : 0x1B;
         case Footing::Back: return back_swing;
-        case Footing::Jump: return stance == kung_fu ? kick_of_a_jump : back_swing;
+        case Footing::Jump: return stance == kung_fu ? jump_kick_style : back_swing;
         case Footing::Ahead: break;
         }
         return stance == kung_fu ? 0x2F : 0x15;
@@ -884,15 +884,15 @@ Move next_move(const PlayerAttacker& who, const Roll& roll) {
         move.combo_state = 0;
     }
     // The states from which the next move ends the combo.
-    const bool ends_next = (move.combo_state == 0x3F && stance != two_handed && stance != 5) ||
-                           move.combo_state == 0x40 || (move.combo_state == 0x49 && stance != two_handed) ||
-                           move.combo_state == 0x4A;
+    const bool ends_combo = (move.combo_state == 0x3F && stance != two_handed && stance != 5) ||
+                            move.combo_state == 0x40 || (move.combo_state == 0x49 && stance != two_handed) ||
+                            move.combo_state == 0x4A;
     if (!who.steam_version) {
-        move.combo_state = ends_next && !who.skilled ? std::uint8_t{0} : move.combo_state;
+        move.combo_state = ends_combo && !who.skilled ? std::uint8_t{0} : move.combo_state;
         return move;
     }
     const bool was_held = is_one_of(who.combo_state, {0x40, 0x4A, 0x22, 0x2C, 0x36});
-    if (ends_next || was_held || is_one_of(move.combo_state, {0x21, 0x22, 0x2B, 0x2C, 0x35, 0x36})) {
+    if (ends_combo || was_held || is_one_of(move.combo_state, {0x21, 0x22, 0x2B, 0x2C, 0x35, 0x36})) {
         move.combo_state = 0;
     }
     if (!who.skilled || was_held) {
@@ -962,8 +962,8 @@ Shot shot_of(std::size_t body_type, bool thrown) {
         }
         return shot;
     }
-    Shot shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.6F, .appears_again = 1.0F,
-              .heard_before = 0.1F};
+    Shot shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.6F, .reappear_delay = 1.0F,
+              .is_drawn_silently = 0.1F};
     switch (body_type) {
     case 22: shot.leaves = 0.525F; break;
     case 38:
@@ -972,14 +972,14 @@ Shot shot_of(std::size_t body_type, bool thrown) {
         shot.ready = false;
         shot.appears = 0.5F;
         shot.leaves = 0.8F;
-        shot.heard_as_a_swing = true;
-        shot.appears_again.reset();
+        shot.sounds_like_swing = true;
+        shot.reappear_delay.reset();
         break;
     case 61:
         shot.leaves = 1.73F;
-        shot.appears_again = 2.75F;
+        shot.reappear_delay = 2.75F;
         shot.busy = 3.0F;
-        shot.heard_before = 0.06F;
+        shot.is_drawn_silently = 0.06F;
         break;
     case 77:
     case 78:
@@ -999,23 +999,23 @@ Shot shot_of(std::size_t body_type, bool thrown) {
     case 143:
     case 144:
         shot.leaves = 0.43F;
-        shot.heard_before = 0.05F;
+        shot.is_drawn_silently = 0.05F;
         break;
     case 79:
         shot.ready = false;
         shot.appears = 0.43F;
         shot.leaves = 1.36F;
-        shot.heard_before = 0.06F;
-        shot.appears_again.reset();
+        shot.is_drawn_silently = 0.06F;
+        shot.reappear_delay.reset();
         break;
     default: break;
     }
     return shot;
 }
 
-Shot shot_of_a_player(bool thrown) {
-    return thrown ? Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.43F, .appears_again = 1.0F,
-                         .heard_before = 0.05F}
+Shot player_shot(bool thrown) {
+    return thrown ? Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.43F, .reappear_delay = 1.0F,
+                         .is_drawn_silently = 0.05F}
                   : Shot{.action = 61, .appears = 0.3F, .leaves = 0.6F};
 }
 

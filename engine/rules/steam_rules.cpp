@@ -57,8 +57,8 @@ int late_growth(int level, int attribute) {
     return total;
 }
 
-bool casts_by_intellect(std::uint8_t of_class) {
-    return of_class == Mage || of_class == Adept;
+bool casts_by_intellect(std::uint8_t class_number) {
+    return class_number == Mage || class_number == Adept;
 }
 
 } // namespace

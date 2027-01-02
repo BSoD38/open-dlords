@@ -9,7 +9,7 @@ layout(set = 0, binding = 1) uniform sampler2D image;
 layout(location = 0) in vec2 coordinates;
 layout(location = 1) in vec3 diffuse;
 layout(location = 2) in vec3 specular;
-layout(location = 3) in float left_by_the_fog;
+layout(location = 3) in float fog_factor;
 
 layout(location = 0) out vec4 colour;
 
@@ -19,5 +19,5 @@ void main() {
     if (floor(texel.a * 255.0 + 0.5) < batch.alpha_reference) {
         discard;
     }
-    colour = vec4(mix(frame.fog_colour.rgb, diffuse * texel.rgb + specular, left_by_the_fog), texel.a);
+    colour = vec4(mix(frame.fog_colour.rgb, diffuse * texel.rgb + specular, fog_factor), texel.a);
 }

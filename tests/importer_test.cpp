@@ -741,11 +741,11 @@ std::uint32_t test_value(std::uint32_t item) {
 constexpr std::uint32_t undefined_item = 9;
 
 // The world model of the third item. Every other item that exists uses model 1.
-constexpr std::uint32_t model_of_the_third_item = 3;
+constexpr std::uint32_t third_item_model = 3;
 
 // A caller followed by a routine shaped like the game's: per item, clear the record and
 // store constants into it; return the last item number.
-std::vector<std::byte> builder_code(std::uint32_t third_items_model = model_of_the_third_item) {
+std::vector<std::byte> builder_code(std::uint32_t third_items_model = third_item_model) {
     ByteBuilder code;
     code.u8(0xE8).u32(0x0B).u8(0xC3).fill(10, 0xCC);
     for (std::uint32_t item = 1; item <= item_count; ++item) {
@@ -784,7 +784,7 @@ constexpr std::uint32_t body_memory_size = 0x5000;
 
 std::vector<std::byte> game_executable(const std::vector<TestModel>& models = test_models(),
                                        const std::vector<TestBodyType>& body_types = test_body_types(),
-                                       std::uint32_t third_items_model = model_of_the_third_item,
+                                       std::uint32_t third_items_model = third_item_model,
                                        const TestAttachments& attachments = {}) {
     const auto loader = build_segment_loader(0x414000, 0x415000, test_segments());
     const auto model_code = build_model_code(0x417000, model_memory_address, models, test_animations());
@@ -887,11 +887,11 @@ PeImage image_with_bodies(const std::vector<TestBodyType>& body_types, const Tes
 
 constexpr std::uint32_t attachment_code_address = 0x408000;
 constexpr std::uint32_t attachment_data_address = 0x409000;
-constexpr std::uint32_t creatures_in_the_image = 0x40A000;
+constexpr std::uint32_t creatures_in_image = 0x40A000;
 
 // Includes the code for the body types, whose set-up routine is called by the routine that makes a creature's object.
 PeImage image_with_attachments(const TestAttachments& attachments, const TestAttachmentCode& shape = {},
-                               std::uint32_t creatures = creatures_in_the_image) {
+                               std::uint32_t creatures = creatures_in_image) {
     const auto body_code = build_body_code(code_address, 0x403000, test_body_types(), test_styles());
     const auto code = build_attachment_code(attachment_code_address, attachment_data_address,
                                             code_address + body_set_up_at, creatures, attachments, shape);
@@ -910,10 +910,10 @@ AttachmentTable attachments_as_imported(const TestAttachments& attachments, std:
     };
     const auto rules_of = [&](std::size_t body_type) {
         AttachmentTable::BodyTypeRules rules;
-        rules.mirrored_when_odd = !listed(attachments.never_mirrored, body_type);
+        rules.is_odd_mirrored = !listed(attachments.never_mirrored, body_type);
         if (!listed(attachments.without_shield, body_type)) {
             rules.shield =
-                listed(attachments.with_the_other_shield, body_type) ? attachments.other_shield : attachments.shield;
+                listed(attachments.with_other_shield, body_type) ? attachments.other_shield : attachments.shield;
         }
         rules.left_shoulder = listed(attachments.with_low_shoulders, body_type) ? attachments.low_left_shoulder
                                                                                 : attachments.left_shoulder;
@@ -932,8 +932,8 @@ AttachmentTable attachments_as_imported(const TestAttachments& attachments, std:
     }
     table.other_body_types = rules_of(body_type_count);
     for (const auto& replacement : attachments.replacements) {
-        if (table.shown_as(replacement.body_type, replacement.model) == replacement.model) {
-            table.replacements.push_back({replacement.body_type, replacement.model, replacement.shown_as});
+        if (table.shown_model(replacement.body_type, replacement.model) == replacement.model) {
+            table.replacements.push_back({replacement.body_type, replacement.model, replacement.shown_model});
         }
     }
     for (const auto& pair : attachments.pairs) {
@@ -949,7 +949,7 @@ AttachmentTable attachments_as_imported(const TestAttachments& attachments, std:
             imported.push_back({model.model, {}});
             for (std::size_t people = 0; people < AttachmentTable::peoples; ++people) {
                 for (std::size_t sex = 0; sex < 2; ++sex) {
-                    imported.back().shown_as[people][sex] = static_cast<std::int32_t>(shown(model.row, people, sex));
+                    imported.back().shown_model[people][sex] = static_cast<std::int32_t>(shown(model.row, people, sex));
                 }
             }
         }
@@ -965,15 +965,15 @@ AttachmentTable attachments_as_imported(const TestAttachments& attachments, std:
             return test_player_shoulder(true, row, people, sex);
         });
     for (const auto& hair : attachments.hair) {
-        if (hair.body_type != attachments.hair_by_the_looks || hair.body_type >= body_type_count) {
+        if (hair.body_type != attachments.hair_by_looks || hair.body_type >= body_type_count) {
             continue;
         }
         AttachmentTable::PickedHair picked{static_cast<std::int32_t>(hair.body_type), {}};
-        for (std::size_t number = 0; number < picked.of_a_look.size(); ++number) {
+        for (std::size_t number = 0; number < picked.hair_by_look.size(); ++number) {
             const auto look = Look::numbered(number);
             for (std::size_t helm = 0; helm < hair.items.size(); ++helm) {
                 if (hair.items[helm] != 0) {
-                    picked.of_a_look[number][helm] = static_cast<std::uint16_t>(
+                    picked.hair_by_look[number][helm] = static_cast<std::uint16_t>(
                         hair.items[helm] + look.skin + 2U * look.hair_style + 3U * look.hair_colour);
                 }
             }
@@ -1042,13 +1042,13 @@ BodyTextureTable body_textures_as_imported(const TestAttachments& attachments, s
         const auto own_set = own != attachments.armour_body_types.end()
                                  ? static_cast<std::size_t>(own - attachments.armour_body_types.begin()) + 1
                                  : 0;
-        const std::array<std::size_t, Look::skins> set_of_a_skin = {own_set, sets, sets - 1};
+        const std::array<std::size_t, Look::skins> skin_set = {own_set, sets, sets - 1};
         BodyTextureTable::PlayerBody player_body;
         player_body.body_type = static_cast<std::int32_t>(body_type);
         for (std::size_t skin = 0; skin < Look::skins; ++skin) {
             for (std::size_t kind = 0; kind <= BodyTextureTable::armour_kinds; ++kind) {
                 for (std::size_t part = 0; part < BodyTextureTable::armour_parts; ++part) {
-                    player_body.armour[skin][kind][part] = swap_named(set_of_a_skin[skin], kind, part);
+                    player_body.armour[skin][kind][part] = swap_named(skin_set[skin], kind, part);
                 }
             }
             for (std::size_t colour = 0; colour < Look::hair_colours; ++colour) {
@@ -1203,9 +1203,9 @@ TEST_CASE("extract_actions") {
         same_number.first_state = 0;
         CHECK_THROWS_WITH_AS(extract_actions(image_with_actions(same_number), 6),
                              "actions: two routines in the executable have a creature do the same action", FormatError);
-        TestActionCode past_the_last;
-        past_the_last.resting = 256;
-        CHECK_THROWS_WITH_AS(extract_actions(image_with_actions(past_the_last), 6),
+        TestActionCode past_last;
+        past_last.resting = 256;
+        CHECK_THROWS_WITH_AS(extract_actions(image_with_actions(past_last), 6),
                              "actions: an action with an animation that no body type can have", FormatError);
     }
 }
@@ -1375,7 +1375,7 @@ TEST_CASE("extract_icons") {
     }
     SUBCASE("reports a loop that names no table of files") {
         TestIconCode no_table;
-        no_table.names_the_table = false;
+        no_table.names_table = false;
         CHECK_THROWS_WITH_AS(extract_icons(image_with_icons(test_icons(), no_table)), unknown_way, FormatError);
         CHECK_THROWS_WITH_AS(extract_icons(image_with_icons({})), unknown_way, FormatError);
     }
@@ -1394,7 +1394,7 @@ TEST_CASE("extract_icons") {
     }
     SUBCASE("reports a second table, and more names than a table of icons takes") {
         TestIconCode two_tables;
-        two_tables.loads_a_second_table = true;
+        two_tables.loads_second_table = true;
         CHECK_THROWS_WITH_AS(extract_icons(image_with_icons(test_icons(), two_tables)),
                              "icons: the game loads the icons of its items from more than one table", FormatError);
         TestIconCode endless;
@@ -1416,9 +1416,9 @@ TEST_CASE("extract_sky_models") {
         CHECK(table.source == odl::data::SourceId{});
     }
     SUBCASE("ends the table at the first entry that names no file") {
-        TestSkyCode ended_by_nothing;
-        ended_by_nothing.after_table = 0;
-        CHECK(extract_sky_models(image_with_sky(test_sky_models(), ended_by_nothing)).skies() == 2);
+        TestSkyCode without_end_marker;
+        without_end_marker.after_table = 0;
+        CHECK(extract_sky_models(image_with_sky(test_sky_models(), without_end_marker)).skies() == 2);
         auto files = test_sky_models();
         files.insert(files.end(), {"DOME_PITCH.GR2", "DOME_PITCH.GR2", "..\\DOME.GR2", "DOME_GREY.GR2"});
         CHECK_THROWS_WITH_AS(extract_sky_models(image_with_sky(files)),
@@ -1483,9 +1483,9 @@ TEST_CASE("extract_encounters") {
         CHECK_THROWS_WITH_AS(extract_encounters(image_with_encounters(test_encounters(), boxed_level)), no_maker,
                              FormatError);
 
-        auto twice_a_cell = test_encounters();
-        twice_a_cell.cell_order[4] = twice_a_cell.cell_order[5];
-        CHECK_THROWS_WITH_AS(extract_encounters(image_with_encounters(twice_a_cell)), no_maker, FormatError);
+        auto two_cells = test_encounters();
+        two_cells.cell_order[4] = two_cells.cell_order[5];
+        CHECK_THROWS_WITH_AS(extract_encounters(image_with_encounters(two_cells)), no_maker, FormatError);
         auto flat_box = test_encounters();
         flat_box.empty_boxes[0].max.y = flat_box.empty_boxes[0].min.y;
         CHECK_THROWS_WITH_AS(extract_encounters(image_with_encounters(flat_box)), no_maker, FormatError);
@@ -1578,13 +1578,13 @@ TEST_CASE("extract_character_rules") {
         without.kit.clear();
         CHECK_THROWS_WITH_AS(extract_character_rules(image_with_tables(build_character_rules(0x402000, without))),
                              no_kit, FormatError);
-        auto for_everyone_alone = rules;
-        for (auto& each : for_everyone_alone.classes) {
+        auto common_kit_only = rules;
+        for (auto& each : common_kit_only.classes) {
             each.kit.clear();
-            each.takes_off.clear();
+            each.removed_items.clear();
         }
         CHECK_THROWS_WITH_AS(
-            extract_character_rules(image_with_tables(build_character_rules(0x402000, for_everyone_alone))), no_kit,
+            extract_character_rules(image_with_tables(build_character_rules(0x402000, common_kit_only))), no_kit,
             FormatError);
 
         auto other = rules;
@@ -1681,18 +1681,18 @@ TEST_CASE("extract_scene_rules") {
         auto leaning = rules;
         leaning.ladders[1].top.x += 1.0F;
         refused(leaning, "the ladders");
-        auto of_two_levels = rules;
-        of_two_levels.ladders[0].props[1].value = 200008;
-        refused(of_two_levels, "the ladders");
+        auto two_levels = rules;
+        two_levels.ladders[0].props[1].value = 200008;
+        refused(two_levels, "the ladders");
         auto no_prop = rules;
         no_prop.passages[1].prop.value = 100000;
         refused(no_prop, "the passages");
-        auto outside_the_levels = rules;
-        outside_the_levels.passages[2].prop.value = 1600002;
-        refused(outside_the_levels, "the passages");
-        auto on_the_overworld = rules;
-        on_the_overworld.passages[0].prop.value = 200061;
-        refused(on_the_overworld, "the passages");
+        auto outside_levels = rules;
+        outside_levels.passages[2].prop.value = 1600002;
+        refused(outside_levels, "the passages");
+        auto on_overworld = rules;
+        on_overworld.passages[0].prop.value = 200061;
+        refused(on_overworld, "the passages");
         auto unknown_segment = rules;
         unknown_segment.passages[1].segment = 64;
         refused(unknown_segment, "the passages");
@@ -1715,7 +1715,7 @@ PeImage image_with_effects(const std::vector<std::string_view>& textures,
 TEST_CASE("extract_effects") {
     using odl::data::EffectTable;
     using odl::importer::extract_effects;
-    const auto check_the_table = [](const EffectTable& table) {
+    const auto check_table = [](const EffectTable& table) {
         REQUIRE(table.textures.size() == 12);
         CHECK(table.textures[0].empty());
         CHECK(table.textures[1] == "sparks/ember.al8");
@@ -1726,12 +1726,12 @@ TEST_CASE("extract_effects") {
         CHECK(table.source == odl::data::SourceId{});
     };
     SUBCASE("names the textures through the routine that reports one it cannot load, and runs the set-up") {
-        check_the_table(extract_effects(image_with_effects(test_effect_textures(), test_emitter_kinds())));
+        check_table(extract_effects(image_with_effects(test_effect_textures(), test_emitter_kinds())));
     }
     SUBCASE("finds which registers the routine takes the number and the buffer in") {
         TestEffectCode steam;
         steam.steam_registers = true;
-        check_the_table(extract_effects(image_with_effects(test_effect_textures(), test_emitter_kinds(), steam)));
+        check_table(extract_effects(image_with_effects(test_effect_textures(), test_emitter_kinds(), steam)));
     }
     SUBCASE("needs the routine that reports a texture, and one that names enough of them") {
         TestEffectCode silent;
@@ -1785,7 +1785,7 @@ TEST_CASE("extract_effects") {
 }
 
 TEST_CASE("extract_prop_lights") {
-    const auto check_the_lights = [](const PropLightTable& table) {
+    const auto check_lights = [](const PropLightTable& table) {
         REQUIRE(table.lights.size() == 5);
         CHECK(table.lights[0] == PropLight{{3, "", 0, 1, {0, 96, 0}, 2, 40, 0}, false, {0x30, 0x60, 0x90}, 1024});
         CHECK(table.lights[1] == PropLight{{3, "", 0, 1, {}, 0, 0, 12}, true, {0x10, 0x20, 0x30}, 320});
@@ -1795,16 +1795,16 @@ TEST_CASE("extract_prop_lights") {
         CHECK(table.lights[4] ==
               PropLight{{6, "Wick02", 0.5F, 0.5F, {10, 0, 0}, 0, 0, 0}, false, {0x00, 0x80, 0xFF}, 2048});
         CHECK(table.usual == LightFactors{1.25F, 0.5F, 0.75F});
-        CHECK(table.lit_by_their_models == std::vector<std::uint16_t>{4, 6});
+        CHECK(table.model_lit_kinds == std::vector<std::uint16_t>{4, 6});
         CHECK(table.without_specular == std::vector<std::uint16_t>{2});
-        CHECK(table.outdoors_lit_by_their_models == std::vector<std::uint16_t>{5, 6});
+        CHECK(table.outdoor_model_lit_kinds == std::vector<std::uint16_t>{5, 6});
         CHECK(table.outdoors_without_highlight == std::vector<std::uint16_t>{3});
         CHECK(table.source == odl::data::SourceId{});
     };
     using Textures = std::array<std::optional<std::uint16_t>, 3>;
 
     SUBCASE("runs the routine for every kind and notes how the position of each light is made, and what it falls on") {
-        check_the_lights(extract_prop_lights(image_with_props()));
+        check_lights(extract_prop_lights(image_with_props()));
     }
     SUBCASE("notes where a kind's emitter is made, unless at the prop, and the emitters that the records name") {
         const auto table = extract_prop_lights(image_with_props());
@@ -1833,9 +1833,9 @@ TEST_CASE("extract_prop_lights") {
     }
     SUBCASE("fails when nothing leads to a routine that lights props of some kind by numbers of their own") {
         const char* none = "prop lights: no routine in the executable lights a prop of some kind by its model";
-        TestPropCode without_the_routine;
-        without_the_routine.sets_factors = false;
-        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(without_the_routine)), none, FormatError);
+        TestPropCode without_routine;
+        without_routine.sets_factors = false;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(without_routine)), none, FormatError);
         TestPropCode without_notes;
         without_notes.notes_kinds = false;
         CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(without_notes)), none, FormatError);
@@ -1859,14 +1859,14 @@ TEST_CASE("extract_prop_lights") {
                              FormatError);
     }
     SUBCASE("stands in for a C library's sine, cosine and square root") {
-        TestPropCode with_a_library;
-        with_a_library.library_functions = true;
-        check_the_lights(extract_prop_lights(image_with_props(with_a_library)));
+        TestPropCode with_library;
+        with_library.library_functions = true;
+        check_lights(extract_prop_lights(image_with_props(with_library)));
     }
     SUBCASE("finds the branch the routine takes where there is terrain by whichever global it tests") {
         TestPropCode compared;
         compared.compares_for_terrain = true;
-        check_the_lights(extract_prop_lights(image_with_props(compared)));
+        check_lights(extract_prop_lights(image_with_props(compared)));
     }
     SUBCASE("fails when the routine takes no other branch, or more than one") {
         TestPropCode indoors_alone;
@@ -1875,42 +1875,42 @@ TEST_CASE("extract_prop_lights") {
                              "prop lights: no way found by which the game lights a prop where there is terrain",
                              FormatError);
         TestPropCode three_ways;
-        three_ways.lights_a_third_way = true;
+        three_ways.lights_third_way = true;
         CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(three_ways)),
                              "prop lights: the game lights a prop in more ways than the importer knows", FormatError);
     }
     SUBCASE("fails when no routine makes a prop and passes a light to a routine that stores it") {
         const char* none = "prop lights: no routine in the executable makes a prop and gives it a light";
         CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_code(from_hex("C3"))), none, FormatError);
-        TestPropCode keeps_nothing;
-        keeps_nothing.keeps_lights = false;
-        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(keeps_nothing)), none, FormatError);
+        TestPropCode without_storing;
+        without_storing.keeps_lights = false;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(without_storing)), none, FormatError);
     }
     SUBCASE("fails when the routine calls none that passes five arguments on to paint a light on walls") {
-        TestPropCode paints_nothing;
-        paints_nothing.paints_walls = false;
-        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(paints_nothing)),
+        TestPropCode without_paint;
+        without_paint.paints_walls = false;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(without_paint)),
                              "prop lights: the routine that makes a prop calls none that paints a light on walls",
                              FormatError);
     }
     SUBCASE("fails when the routine passes on a light in a case that no run reaches") {
         const char* unreached = "prop lights: the game makes a light in a case the importer does not reach";
-        TestPropCode behind_a_setting;
-        behind_a_setting.light_behind_a_setting = true;
-        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(behind_a_setting)), unreached, FormatError);
-        TestPropCode painted_behind_a_setting;
-        painted_behind_a_setting.paint_behind_a_setting = true;
-        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(painted_behind_a_setting)), unreached, FormatError);
+        TestPropCode behind_setting;
+        behind_setting.light_behind_setting = true;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(behind_setting)), unreached, FormatError);
+        TestPropCode painted_behind_setting;
+        painted_behind_setting.paint_behind_setting = true;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(painted_behind_setting)), unreached, FormatError);
     }
     SUBCASE("fails on a painted light with the argument the game leaves at 0, or with a colour that is no integer") {
         const char* unknown =
             "prop lights: the game gives a prop of kind 5 a light in a way the importer does not know";
-        TestPropCode with_the_number;
-        with_the_number.painted_extra = 8.0F;
-        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(with_the_number)), unknown, FormatError);
-        TestPropCode between_two_greens;
-        between_two_greens.painted_green = 180.5F;
-        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(between_two_greens)), unknown, FormatError);
+        TestPropCode with_number;
+        with_number.painted_extra = 8.0F;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(with_number)), unknown, FormatError);
+        TestPropCode divided_prop;
+        divided_prop.painted_green = 180.5F;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(divided_prop)), unknown, FormatError);
         TestPropCode too_green;
         too_green.painted_green = 256.0F;
         CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(too_green)), unknown, FormatError);
@@ -2015,9 +2015,9 @@ TEST_CASE("extract_item_models") {
         CHECK_THROWS_WITH_AS(extract_item_models(image_with_code(from_hex("C3"))), none, FormatError);
         CHECK_THROWS_WITH_AS(extract_item_models(image_with_item_models({{"", 0.0F}})), none, FormatError);
         CHECK_THROWS_WITH_AS(extract_item_models(image_with_models(test_models())), none, FormatError);
-        TestItemModelCode of_props;
-        of_props.message = "DAKGRANNY_MAX_PROPMODELS EXCEEDED";
-        CHECK_THROWS_WITH_AS(extract_item_models(image_with_item_models(test_item_models(), of_props)), none,
+        TestItemModelCode item_prop_code;
+        item_prop_code.message = "DAKGRANNY_MAX_PROPMODELS EXCEEDED";
+        CHECK_THROWS_WITH_AS(extract_item_models(image_with_item_models(test_item_models(), item_prop_code)), none,
                              FormatError);
     }
     SUBCASE("fails when the game takes numbers up to somewhere else than the table's end") {
@@ -2139,9 +2139,9 @@ TEST_CASE("extract_bodies") {
         other_message.message = "DAKGRANNY_MAX_MODELS EXCEEDED";
         CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(test_body_types(), test_styles(), other_message)), none,
                              FormatError);
-        auto without_a_first = test_body_types();
-        without_a_first[0] = {};
-        CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(without_a_first)), none, FormatError);
+        auto without_first = test_body_types();
+        without_first[0] = {};
+        CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(without_first)), none, FormatError);
     }
     SUBCASE("fails when no routine gives and takes the animations of a style") {
         const char* none = "bodies: no routine in the executable gives a body type the animations of a style";
@@ -2190,7 +2190,7 @@ TEST_CASE("extract_attachments") {
         CHECK(table.other_body_types == AttachmentTable::BodyTypeRules{true, std::uint8_t{2}, 6, 5, {}});
         // The record that follows another of the same body type and model is never reached.
         CHECK(table.replacements.size() == 3);
-        CHECK(table.shown_as(1, 40) == 41);
+        CHECK(table.shown_model(1, 40) == 41);
         CHECK(table.shoulder_pairs[1] == AttachmentTable::ShoulderPair{3, 20, 23, 24});
     }
     SUBCASE("reads the models that a player character shows of a helm and of shoulder pieces") {
@@ -2201,21 +2201,21 @@ TEST_CASE("extract_attachments") {
         CHECK(table.player_left_shoulders == expected.player_left_shoulders);
         // The second record of a model is never reached.
         REQUIRE(table.player_helms.size() == 2);
-        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 50, 3, true) == test_player_helm(0, 3, 1));
-        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 52, 0, false) == test_player_helm(1, 0, 0));
-        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 51, 0, false) == 51);
-        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 50, AttachmentTable::peoples, false) == 50);
-        CHECK(AttachmentTable::shown_on_a_player(table.player_right_shoulders, 20, 2, false) ==
+        CHECK(AttachmentTable::player_item_model(table.player_helms, 50, 3, true) == test_player_helm(0, 3, 1));
+        CHECK(AttachmentTable::player_item_model(table.player_helms, 52, 0, false) == test_player_helm(1, 0, 0));
+        CHECK(AttachmentTable::player_item_model(table.player_helms, 51, 0, false) == 51);
+        CHECK(AttachmentTable::player_item_model(table.player_helms, 50, AttachmentTable::peoples, false) == 50);
+        CHECK(AttachmentTable::player_item_model(table.player_right_shoulders, 20, 2, false) ==
               test_player_shoulder(false, 1, 2, 0));
-        CHECK(AttachmentTable::shown_on_a_player(table.player_left_shoulders, 60, 15, true) ==
+        CHECK(AttachmentTable::player_item_model(table.player_left_shoulders, 60, 15, true) ==
               test_player_shoulder(true, 0, 15, 1));
 
         TestAttachmentCode shape;
-        shape.players_have_models_of_their_own = false;
+        shape.have_players_own_models = false;
         CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_type_count),
                              "attachments: no routines in the executable give the models that a player character shows",
                              FormatError);
-        shape.players_have_models_of_their_own = true;
+        shape.have_players_own_models = true;
         shape.looks_up_player_left_shoulders = false;
         CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_type_count),
                              "attachments: more tables of a player's models than the importer knows what to do with",
@@ -2233,9 +2233,9 @@ TEST_CASE("extract_attachments") {
         CHECK(table.hair(5, {2, 6, 3}) == AttachmentTable::Hair{27, 0, 32, 0, 0, 0});
         CHECK(table.hair(1, {2, 6, 3}) == table.rules(1).hair);
 
-        auto by_no_looks = attachments;
-        by_no_looks.hair_by_the_looks = 2;
-        CHECK(extract_attachments(image_with_attachments(by_no_looks), body_type_count).picked_hair.empty());
+        auto without_looks = attachments;
+        without_looks.hair_by_looks = 2;
+        CHECK(extract_attachments(image_with_attachments(without_looks), body_type_count).picked_hair.empty());
         CHECK(extract_attachments(image_with_attachments(attachments), 5).picked_hair.empty());
 
         auto no_item = attachments;
@@ -2279,20 +2279,20 @@ TEST_CASE("extract_attachments") {
                              no_dresser.c_str(), FormatError);
     }
     SUBCASE("fails where a socket that a body type is given is not of the table") {
-        auto past_the_table = attachments;
-        past_the_table.low_left_shoulder = 9;
-        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(past_the_table), body_type_count),
+        auto past_table = attachments;
+        past_table.low_left_shoulder = 9;
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(past_table), body_type_count),
                              "attachments: no routine in the executable picks the sockets of a body type's shoulders",
                              FormatError);
-        past_the_table = attachments;
-        past_the_table.other_shield = 9;
-        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(past_the_table), body_type_count),
+        past_table = attachments;
+        past_table.other_shield = 9;
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(past_table), body_type_count),
                              "attachments: no routine in the executable picks the socket of a body type's shield",
                              FormatError);
     }
     SUBCASE("fails where every body type has the same socket for its shield") {
         auto alike = attachments;
-        alike.with_the_other_shield.clear();
+        alike.with_other_shield.clear();
         alike.without_shield.clear();
         CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(alike), body_type_count),
                              "attachments: no routine in the executable picks the socket of a body type's shield",
@@ -2300,7 +2300,7 @@ TEST_CASE("extract_attachments") {
     }
     SUBCASE("fails where the maker of a creature's object marks none as mirrored") {
         TestAttachmentCode shape;
-        shape.maker_marks_the_mirrored = false;
+        shape.maker_marks_mirrored = false;
         CHECK_THROWS_WITH_AS(
             extract_attachments(image_with_attachments(attachments, shape), body_type_count),
             "attachments: no routine in the executable makes a creature's object as the importer knows it",
@@ -2317,9 +2317,9 @@ TEST_CASE("extract_attachments") {
         auto bald = attachments;
         bald.hair.clear();
         CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(bald), body_type_count), none, FormatError);
-        auto past_the_body_types = attachments;
-        past_the_body_types.hair.push_back({0x7FF0, {30, 0, 0, 0, 0, 0}});
-        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(past_the_body_types), body_type_count), none,
+        auto past_body_types = attachments;
+        past_body_types.hair.push_back({0x7FF0, {30, 0, 0, 0, 0, 0}});
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(past_body_types), body_type_count), none,
                              FormatError);
         auto no_item = attachments;
         no_item.hair.front().items[1] = 0x10000;
@@ -2409,7 +2409,7 @@ TEST_CASE("extract_body_textures") {
     SUBCASE("fails where no routine, or more than one, names the textures of a player's head") {
         const char* none = "body textures: no routine in the executable names the textures of a player's head";
         TestAttachmentCode shape;
-        shape.names_player_heads = false;
+        shape.has_player_heads = false;
         CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(attachments, shape), body_type_count), none,
                              FormatError);
         auto no_players = attachments;
@@ -2617,7 +2617,7 @@ TEST_CASE("import") {
         CHECK(attachments.sockets.size() == 9);
         // One rule for each entry of the body table.
         REQUIRE(attachments.body_types.size() == 7);
-        CHECK(!attachments.rules(5).mirrored_when_odd);
+        CHECK(!attachments.rules(5).is_odd_mirrored);
         CHECK(attachments.shoulder_pairs.size() == 2);
         CHECK(attachments.rules(4).hair[3] == 33);
 
@@ -2710,14 +2710,14 @@ TEST_CASE("import") {
         TestAttachments attachments;
         attachments.hair.back().items[0] = item_count + 1;
         odl::formats::write_file(game.path / "DLords.EXE",
-                                 game_executable(test_models(), test_body_types(), model_of_the_third_item,
+                                 game_executable(test_models(), test_body_types(), third_item_model,
                                                  attachments));
         CHECK_THROWS_WITH_AS(import_game(game.path, imported.path),
                              "import: a body type has hair that the game does not have", FormatError);
         // The same for the hair that a player character's looks pick.
         attachments.hair.back().items[0] = item_count;
         odl::formats::write_file(game.path / "DLords.EXE",
-                                 game_executable(test_models(), test_body_types(), model_of_the_third_item,
+                                 game_executable(test_models(), test_body_types(), third_item_model,
                                                  attachments));
         CHECK_THROWS_WITH_AS(import_game(game.path, imported.path),
                              "import: a body type has hair that the game does not have", FormatError);

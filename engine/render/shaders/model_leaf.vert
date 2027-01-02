@@ -57,13 +57,13 @@ void main() {
     out_coordinates = vec2(corner.x + 0.5, 0.5 - corner.y);
     Lit by;
     if (sunlit) {
-        by = lit_by_the_sun(sun_of(sphere, shade), batch.lighting, position, -view_direction);
+        by = sun_lighting(sun_of(sphere, shade), batch.lighting, position, -view_direction);
     } else {
         by = lit_by(batch.lighting, position, -view_direction);
     }
     out_diffuse = by.diffuse;
     out_specular = by.specular;
-    bool in_a_fog = frame.fog_colour.a != 0.0;
-    out_fog_factor = in_a_fog ? fog_factor(frame.fog.x, frame.fog.y, distance(frame.camera_position.xyz, position))
-                              : 1.0;
+    bool has_fog = frame.fog_colour.a != 0.0;
+    out_fog_factor = has_fog ? fog_factor(frame.fog.x, frame.fog.y, distance(frame.camera_position.xyz, position))
+                             : 1.0;
 }

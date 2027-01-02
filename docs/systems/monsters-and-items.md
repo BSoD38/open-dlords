@@ -408,7 +408,7 @@ emitters](effects/carried-emitters.md#an-item-that-lies-in-the-world).
   the first melee weapon that it wears is in the hand of socket 0, or the ranged weapon while the player [holds
   that](inventory.md#what-this-engine-does), and the second weapon is in the other hand. Everything that the player
   wears counts, while a monster shows only its first ten items.
-- `texture_swaps_of_player` gives the texture swaps of a player character by its body type, its looks
+- `player_texture_swaps` gives the texture swaps of a player character by its body type, its looks
   (`odl::data::Look`) and the kind of armour on each part. `hair_of` gives the hair of a look. The swaps come in the
   order that `Drawable::swap_textures` takes, where the first swap for a texture counts, and the eyes of the two body
   types are under the names of their textures.
@@ -416,7 +416,7 @@ emitters](effects/carried-emitters.md#an-item-that-lies-in-the-world).
   `transform_of` negates the first axis.
 - `resting_position` is where an object comes to rest in a level, by the three steps above. The props of a level are set
   down by it as well.
-- `ground_item` makes an item from its number, with the emitter that the game gives it. `set_down_in_a_level` is the
+- `ground_item` makes an item from its number, with the emitter that the game gives it. `level_item_position` is the
   rule of its flags. `placed_items` makes the items of a level, each where it is stored.
 
 `odl::terrain::placed_monsters_of` and `placed_items_of` do the same for the part of the overworld's list that lies on a

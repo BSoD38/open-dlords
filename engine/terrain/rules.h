@@ -28,16 +28,16 @@ struct Rules {
     bool light_sources_tint;
     // Special cases of the scenery routine (Steam `00563820`). A tree's collision radius is its
     // kind's radius times its scale times `tree_widening`, when that is larger than the kind's
-    // radius. 0 means trees are never widened. `halves_a_place` creates the props of one area at
+    // radius. 0 means trees are never widened. `has_halved_area` creates the props of one area at
     // half scale.
     float tree_widening;
-    bool halves_a_place;
-    // While the camera is under water: `fog_end_under_water` is where the ground fog ends, and
-    // `device_fog_under_water` how far Direct3D's fog reaches on either side of the camera. At 0,
+    bool has_halved_area;
+    // While the camera is under water: `underwater_fog_end` is where the ground fog ends, and
+    // `underwater_device_fog` how far Direct3D's fog reaches on either side of the camera. At 0,
     // Direct3D's fog runs from the camera to half the segment's own end distance (1.5C `00442b90`,
     // Steam `00451a40`).
-    float fog_end_under_water;
-    float device_fog_under_water;
+    float underwater_fog_end;
+    float underwater_device_fog;
 };
 
 inline constexpr Rules collectors_rules{1.0F / 512.0F, 96.0F, 160.0F, 96.0F, false, 256.0F,

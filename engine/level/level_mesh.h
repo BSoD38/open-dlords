@@ -99,7 +99,7 @@ struct LevelMesh {
     // Faces with a liquid flag, including those drawn as water.
     std::size_t liquid_faces = 0;
     std::size_t faces_without_texture = 0;
-    std::size_t faces_with_too_large_a_lightmap = 0;
+    std::size_t oversized_lightmap_faces = 0;
 
     // `texture_sizes[i]` is the width and height of texture i of the level's .twd. Without
     // `lightmaps` no face has samples. Throws a FormatError when a face references something the

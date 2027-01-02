@@ -140,8 +140,8 @@ float value_of(const Gr2Scene::Curve& curve, float seconds, model::Wrap wrap) {
     return value[0];
 }
 
-float value_of(const Gr2Scene::Curve& curve, float seconds, bool goes_round) {
-    return value_of(curve, seconds, model::Wrap{goes_round, goes_round});
+float value_of(const Gr2Scene::Curve& curve, float seconds, bool is_looping) {
+    return value_of(curve, seconds, model::Wrap{is_looping, is_looping});
 }
 
 void check_near(const Vec3& value, const Vec3& expected) {
@@ -647,9 +647,9 @@ TEST_CASE("sample evaluates a curve the way Granny does") {
     }
     SUBCASE("two equal knots have nothing of the curve between them, and the time at them gives a value") {
         const Gr2Scene::Curve still{2, {0.0F, 0.0F, 4.0F}, {5, 5, 5}};
-        for (const bool goes_round : {false, true}) {
-            CHECK(value_of(still, 0.0F, goes_round) == doctest::Approx(5.0F));
-            CHECK(value_of(still, 2.0F, goes_round) == doctest::Approx(5.0F));
+        for (const bool is_looping : {false, true}) {
+            CHECK(value_of(still, 0.0F, is_looping) == doctest::Approx(5.0F));
+            CHECK(value_of(still, 2.0F, is_looping) == doctest::Approx(5.0F));
         }
         const Gr2Scene::Curve step{1, {0.0F, 0.0F, 2.0F}, {3, 7, 11}};
         CHECK(value_of(step, 0.0F, false) == doctest::Approx(3.0F));
@@ -1091,10 +1091,10 @@ TEST_CASE("Drawable::add_leaves puts a leaf at each bone that is named for one")
     SUBCASE("a leaf of a bone that the drawable does not have is at the origin and follows no bone") {
         auto drawable = bare;
         const model::Leaf astray{0, 9, 0, 1.0F, 0.0F};
-        const model::Leaf of_no_model{5, 0, 0, 1.0F, 0.0F};
+        const model::Leaf unknown_model{5, 0, 0, 1.0F, 0.0F};
         check_near(drawable.bind_position(astray), {0, 0, 0});
         CHECK(drawable.skin_matrix_of(astray) == 0);
-        CHECK(drawable.skin_matrix_of(of_no_model) == 0);
+        CHECK(drawable.skin_matrix_of(unknown_model) == 0);
         drawable.leaves = {astray};
         check_near(drawable.leaf_positions(model::Pose{}).at(0), {0, 0, 0});
     }
@@ -1185,9 +1185,9 @@ TEST_CASE("wind_at gives the gust and the phase of the sway, which advances fast
         CHECK(wind_at(pace, 8.0).gust == doctest::Approx(0.0).scale(1.0));
         CHECK(wind_at(pace, 12.0).gust == doctest::Approx(-1.0));
         // 256 a second over 2 - sin, integrated over 16 seconds: 256 x 16 / sqrt(2 x 2 - 1 x 1).
-        const double a_gust = 256.0 * 16.0 / std::sqrt(3.0);
-        CHECK(wind_at(pace, 16.0).phase == doctest::Approx(std::fmod(a_gust, turn)).epsilon(1e-4));
-        CHECK(wind_at(pace, 160.0).phase == doctest::Approx(std::fmod(10.0 * a_gust, turn)).epsilon(1e-4));
+        const double gust_length = 256.0 * 16.0 / std::sqrt(3.0);
+        CHECK(wind_at(pace, 16.0).phase == doctest::Approx(std::fmod(gust_length, turn)).epsilon(1e-4));
+        CHECK(wind_at(pace, 160.0).phase == doctest::Approx(std::fmod(10.0 * gust_length, turn)).epsilon(1e-4));
     }
     SUBCASE("the sway is its pace integrated step by step") {
         for (const auto& pace : {model::leaf_wind, model::WindPace{95.75, 1.25, 0.35}}) {
@@ -1279,12 +1279,12 @@ TEST_CASE("Drawable blends each vertex of a skinned mesh by its bone weights") {
         CHECK(alone[i] == skinned_vertices[i].position);
     }
     const std::array<std::uint32_t, 2> two{4, 1};
-    const auto of_two = drawable.skinned_positions(pose, 0, two);
-    REQUIRE(of_two.size() == 2);
-    CHECK(of_two[0] == skinned_vertices[4].position);
-    CHECK(of_two[1] == skinned_vertices[1].position);
-    const std::array<std::uint32_t, 1> not_there{99};
-    CHECK_THROWS_AS(drawable.skinned_positions(pose, 0, not_there), std::out_of_range);
+    const auto two_positions = drawable.skinned_positions(pose, 0, two);
+    REQUIRE(two_positions.size() == 2);
+    CHECK(two_positions[0] == skinned_vertices[4].position);
+    CHECK(two_positions[1] == skinned_vertices[1].position);
+    const std::array<std::uint32_t, 1> missing_nodes{99};
+    CHECK_THROWS_AS(drawable.skinned_positions(pose, 0, missing_nodes), std::out_of_range);
     CHECK_THROWS_AS(drawable.skinned_positions(pose, 7, two), std::out_of_range);
     CHECK(drawable.meshes[0].vertices[1].position == Vec3{1, 0, 0});
 

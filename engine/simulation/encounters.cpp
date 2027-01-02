@@ -16,8 +16,8 @@ namespace {
 using formats::MonsterRecord;
 using formats::Vec3;
 
-constexpr float half_a_turn = heading_units_per_turn / 2.0F;
-constexpr float side_of_the_overworld = data::EncounterTable::blocks_per_side * data::EncounterTable::block_size;
+constexpr float half_turn = heading_units_per_turn / 2.0F;
+constexpr float overworld_side = data::EncounterTable::blocks_per_side * data::EncounterTable::block_size;
 
 float seconds_of(std::int32_t milliseconds) { return static_cast<float>(milliseconds) / 1000.0F; }
 
@@ -30,21 +30,21 @@ rules::Players Simulation::players() const {
                                 : rules::Players{};
 }
 
-std::optional<std::uint8_t> Simulation::level_of_the_place() const {
+std::optional<std::uint8_t> Simulation::current_level() const {
     return level_ == overworld_level ? std::nullopt : std::optional(static_cast<std::uint8_t>(level_));
 }
 
-bool Simulation::in_a_talk() const {
+bool Simulation::is_in_conversation() const {
     return std::ranges::any_of(actors_, [](const Actor& actor) {
         const auto* script = actor.life.script();
-        return script != nullptr && script->in_a_talk();
+        return script != nullptr && script->is_in_conversation();
     });
 }
 
 bool Simulation::is_held(const Actor& actor) const {
     const auto* script = actor.life.script();
-    return creatures_held_ && !(in_a_conversation_ && script != nullptr &&
-                                (script->talks() || script->goes_about_during_a_talk()));
+    return creatures_held_ && !(is_in_conversation_ && script != nullptr &&
+                                (script->talks() || script->can_wander_in_conversation()));
 }
 
 Simulation::SpawnCounts Simulation::count_spawned() const {
@@ -59,11 +59,11 @@ Simulation::SpawnCounts Simulation::count_spawned() const {
     return counts;
 }
 
-std::optional<Vec3> Simulation::on_the_ground(const Vec3& place) const {
-    constexpr float under_everything = -1.0e6F;
+std::optional<Vec3> Simulation::place_on_ground(const Vec3& place) const {
+    constexpr float lowest_height = -1.0e6F;
     constexpr float max_ground_distance = 4096.0F;
     if (paths_.level() == nullptr) {
-        return Vec3{place.x, paths_.ground({place.x, under_everything, place.z}), place.z};
+        return Vec3{place.x, paths_.ground({place.x, lowest_height, place.z}), place.z};
     }
     const auto floor = floor_near(paths_, place, 0.0F, max_ground_distance);
     return floor ? std::optional(Vec3{place.x, floor->height, place.z}) : std::nullopt;
@@ -71,8 +71,8 @@ std::optional<Vec3> Simulation::on_the_ground(const Vec3& place) const {
 
 bool Simulation::is_free(const Vec3& feet, float radius) const {
     if (paths_.level() == nullptr) {
-        const auto on_the_map = [](float at) { return at >= 0.0F && at < side_of_the_overworld; };
-        if (!on_the_map(feet.x) || !on_the_map(feet.z)) {
+        const auto is_on_map = [](float at) { return at >= 0.0F && at < overworld_side; };
+        if (!is_on_map(feet.x) || !is_on_map(feet.z)) {
             return false;
         }
     } else if (!paths_.is_open_space(feet, body_of(MonsterRecord{}).height, Medium::Both, obstacles_)) {
@@ -82,18 +82,18 @@ bool Simulation::is_free(const Vec3& feet, float radius) const {
 }
 
 // shortcut: only one player can be near the spot; keep it 28,672 units from each once there are more.
-std::optional<std::pair<Vec3, float>> Simulation::spot_on_the_overworld(float away) const {
+std::optional<std::pair<Vec3, float>> Simulation::overworld_spot(float away) const {
     constexpr std::array<float, 8> turns{0.0F, 128.0F, -128.0F, -256.0F, 256.0F, 384.0F, -384.0F, 512.0F};
-    constexpr float from_the_edge = 4096.0F;
+    constexpr float edge_margin = 4096.0F;
     constexpr float room = 1024.0F;
-    const auto inside = [](float at) { return at >= from_the_edge && at < side_of_the_overworld - from_the_edge; };
+    const auto inside = [](float at) { return at >= edge_margin && at < overworld_side - edge_margin; };
     for (const float turn : turns) {
         const float heading = player_->movement.heading() + turn;
         const auto ahead = player_->movement.feet() + direction_of(heading) * away;
         if (!inside(ahead.x) || !inside(ahead.z)) {
             continue;
         }
-        if (const auto spot = on_the_ground(ahead); spot && is_free(*spot, room)) {
+        if (const auto spot = place_on_ground(ahead); spot && is_free(*spot, room)) {
             return std::pair(*spot, heading);
         }
     }
@@ -101,7 +101,7 @@ std::optional<std::pair<Vec3, float>> Simulation::spot_on_the_overworld(float aw
 }
 
 // shortcut: only one player may see the spot; ask each once there are more.
-std::optional<std::pair<Vec3, float>> Simulation::spot_by_the_waypoints() {
+std::optional<std::pair<Vec3, float>> Simulation::waypoint_spot() {
     constexpr float in_sight = 28672.0F;
     const auto& movement = player_->movement;
     const auto feet = movement.feet();
@@ -112,10 +112,10 @@ std::optional<std::pair<Vec3, float>> Simulation::spot_by_the_waypoints() {
     const float height = body_of(MonsterRecord{}).height;
     const auto is_good = [&](const Vec3& waypoint) {
         const Vec3 stands{waypoint.x, paths_.standing_height(waypoint), waypoint.z};
-        return is_free(stands, room_of_a_creature) &&
+        return is_free(stands, creature_room) &&
                (length(stands - feet) >= in_sight || !paths_.sees(feet, movement.body().height, stands, height));
     };
-    const auto found = paths_.place_for_an_encounter(*from, is_good, random_);
+    const auto found = paths_.find_encounter_waypoint(*from, is_good, random_);
     if (!found) {
         return std::nullopt;
     }
@@ -126,7 +126,7 @@ std::optional<std::pair<Vec3, float>> Simulation::spot_by_the_waypoints() {
 
 bool Simulation::is_left_behind(const Actor& actor) const {
     constexpr float near = 49152.0F;
-    constexpr float far_on_the_overworld = 98304.0F;
+    constexpr float overworld_far_distance = 98304.0F;
     const auto spawned = spawned_.find(actor.creature.number);
     if (!player_ || spawned == spawned_.end() || spawned->second.stays || spawned->second.summoned ||
         actor.life.dead() || actor.life.gone()) {
@@ -137,7 +137,7 @@ bool Simulation::is_left_behind(const Actor& actor) const {
     if (away <= near) {
         return false;
     }
-    return paths_.level() == nullptr ? away > far_on_the_overworld
+    return paths_.level() == nullptr ? away > overworld_far_distance
                                      : !paths_.sees(actor.creature.position, actor.life.body_height(), movement.feet(),
                                                     movement.body().height);
 }
@@ -157,7 +157,7 @@ void Simulation::update_encounter_clock(float seconds, float walked) {
         return;
     }
     // A talk holds the wait (1.5C `00778b94`), and the distance, which the player of the game cannot go then.
-    const bool talk = in_a_talk();
+    const bool talk = is_in_conversation();
     clock.walked += talk ? 0.0F : walked;
     const bool by_distance = clock.walked > static_cast<float>(timing.distance);
     if (by_distance) {
@@ -179,7 +179,7 @@ void Simulation::update_encounter_clock(float seconds, float walked) {
     }
     clock.wait = seconds_of(timing.wait);
     const auto counts = count_spawned();
-    if (data::any_box_holds(by.places->quiet_boxes, by.segment, level_of_the_place(), player_->movement.feet()) ||
+    if (data::any_box_holds(by.places->quiet_boxes, by.segment, current_level(), player_->movement.feet()) ||
         !by.rules.starts(by.segment, by.with_terrain, players(), counts.all, counts.fighting, clock.since_rest,
                          random_)) {
         return;
@@ -202,20 +202,20 @@ std::optional<std::uint32_t> Simulation::spawn_one(const SceneEvents::NewCreatur
     if (!spawning_ || wanted.monster < 1 || static_cast<std::size_t>(wanted.monster) > spawning_->monsters->count()) {
         return std::nullopt;
     }
-    const auto spot = wanted.onto_the_ground ? on_the_ground(wanted.position).value_or(wanted.position)
+    const auto spot = wanted.snaps_to_ground ? place_on_ground(wanted.position).value_or(wanted.position)
                                              : wanted.position;
-    const bool exactly_there = (wanted.spawn_flags & SceneEvents::NewCreature::exactly_there) != 0;
-    if (!exactly_there &&
-        (data::any_box_holds(spawning_->places->empty_boxes, spawning_->segment, level_of_the_place(), spot) ||
+    const bool forced_position = (wanted.spawn_flags & SceneEvents::NewCreature::forced_position) != 0;
+    if (!forced_position &&
+        (data::any_box_holds(spawning_->places->empty_boxes, spawning_->segment, current_level(), spot) ||
          !is_free(spot, wanted.radius))) {
         return std::nullopt;
     }
-    const std::uint32_t flags = exactly_there ? level::Hides | level::KeepsPosition
-                                              : (wanted.spawn_flags & ~level::HidesUntilWoken) | level::Hides;
+    const std::uint32_t flags = forced_position ? level::Hides | level::KeepsPosition
+                                                : (wanted.spawn_flags & ~level::HidesUntilWoken) | level::Hides;
     const bool stays = (flags & level::KeepsPosition) != 0;
-    spawn_at(static_cast<std::uint16_t>(wanted.monster), stays ? spot : on_the_ground(spot).value_or(spot),
+    spawn_at(static_cast<std::uint16_t>(wanted.monster), stays ? spot : place_on_ground(spot).value_or(spot),
              wanted.heading, flags, 0);
-    if (!exactly_there) {
+    if (!forced_position) {
         start_sound(wanted.sound, spot);
     }
     return spawns_.back().number;
@@ -227,35 +227,35 @@ void Simulation::ambush(const SceneEvents::Ambush& ambush) {
         spawn_one({.monster = ambush.monster,
                   .position = prop->position + Vec3{0.0F, ambush.raised ? raise : 0.0F, 0.0F},
                   .heading = prop->heading,
-                  .spawn_flags = SceneEvents::NewCreature::exactly_there});
+                  .spawn_flags = SceneEvents::NewCreature::forced_position});
     }
 }
 
-std::optional<Vec3> Simulation::place_in_a_cell(const Vec3& spot, int tried, float width,
-                                                bool onto_the_ground) const {
+std::optional<Vec3> Simulation::cell_position(const Vec3& spot, int tried, float width,
+                                              bool snaps_to_ground) const {
     constexpr float lift = 512.0F;
     constexpr int cells_per_side = static_cast<int>(data::EncounterTable::cells_per_side);
     const int cell = spawning_->places->cell_order[static_cast<std::size_t>(tried)];
     std::optional place = Vec3{spot.x + static_cast<float>(cell % cells_per_side) * width - 2.0F * width, spot.y,
                                spot.z + static_cast<float>(cell / cells_per_side) * width - 2.0F * width};
-    if (onto_the_ground) {
-        place = on_the_ground({place->x, place->y + lift, place->z});
+    if (snaps_to_ground) {
+        place = place_on_ground({place->x, place->y + lift, place->z});
     }
-    return place && is_free(*place, room_of_a_creature) ? place : std::nullopt;
+    return place && is_free(*place, creature_room) ? place : std::nullopt;
 }
 
 void Simulation::spawn(const EncounterRequest& request) {
     constexpr float away = 36864.0F;
-    constexpr float away_for_one_that_hides = 10240.0F;
-    constexpr float beside_a_wide_monster = 256.0F;
+    constexpr float hidden_spawn_distance = 10240.0F;
+    constexpr float wide_monster_gap = 256.0F;
     constexpr int cell_count = static_cast<int>(data::EncounterTable::cell_count);
     if (!spawning_ || !player_) {
         return;
     }
     const auto& by = *spawning_;
     const bool at_random = !request.at;
-    const bool on_the_overworld = paths_.level() == nullptr;
-    const auto level = level_of_the_place();
+    const bool is_on_overworld = paths_.level() == nullptr;
+    const auto level = current_level();
     const auto kept_out = [&](const Vec3& place) {
         return data::any_box_holds(by.places->empty_boxes, by.segment, level, place);
     };
@@ -264,7 +264,7 @@ void Simulation::spawn(const EncounterRequest& request) {
     float towards = player_->movement.heading();
     if (request.at) {
         spot = *request.at;
-    } else if (const auto found = on_the_overworld ? spot_on_the_overworld(away) : spot_by_the_waypoints()) {
+    } else if (const auto found = is_on_overworld ? overworld_spot(away) : waypoint_spot()) {
         std::tie(spot, towards) = *found;
     } else {
         return;
@@ -272,8 +272,8 @@ void Simulation::spawn(const EncounterRequest& request) {
     if (kept_out(spot)) {
         return;
     }
-    if (request.onto_the_ground) {
-        spot = on_the_ground(spot).value_or(spot);
+    if (request.snaps_to_ground) {
+        spot = place_on_ground(spot).value_or(spot);
     }
     const auto in_water = [&](const Vec3& place) { return paths_.liquid_at(place) == Liquid::Water; };
     const bool wet = by.rules.distinguishes_water(by.segment) && in_water(spot);
@@ -287,8 +287,8 @@ void Simulation::spawn(const EncounterRequest& request) {
         return;
     }
     auto kind = MonsterRecord::parse(by.monsters->record(monster));
-    if (on_the_overworld && by.rules.brings_nearer(by.segment, kind)) {
-        if (const auto nearer = spot_on_the_overworld(away_for_one_that_hides); nearer && !kept_out(nearer->first)) {
+    if (is_on_overworld && by.rules.is_spawned_nearer(by.segment, kind)) {
+        if (const auto nearer = overworld_spot(hidden_spawn_distance); nearer && !kept_out(nearer->first)) {
             spot = nearer->first;
         }
     }
@@ -297,18 +297,18 @@ void Simulation::spawn(const EncounterRequest& request) {
         return;
     }
     const float width = static_cast<float>(kind.radius) > min_cell_width
-                            ? static_cast<float>(kind.radius) + beside_a_wide_monster
+                            ? static_cast<float>(kind.radius) + wide_monster_gap
                             : min_cell_width;
     const auto group = players();
     auto plan = by.rules.plan(by.segment, group, kind, !at_random, std::clamp(request.count, 0, cell_count), random_);
     const int cells = request.cells < 1 || request.cells > cell_count ? cell_count : request.cells;
-    const float back = towards - half_a_turn;
+    const float back = towards - half_turn;
     const float heading = back - heading_units_per_turn * std::floor(back / heading_units_per_turn);
     const std::uint32_t kept_flags =
         request.flags & ~(at_random ? level::HidesUntilWoken | level::HidesIndoors : level::HidesUntilWoken);
     const std::uint32_t flags = kept_flags | level::Hides;
     const auto place_of = [&](int tried) {
-        const auto place = place_in_a_cell(spot, tried, width, request.onto_the_ground);
+        const auto place = cell_position(spot, tried, width, request.snaps_to_ground);
         return place && in_water(*place) == wet ? place : std::nullopt;
     };
     const float height = body_of(MonsterRecord{}).height;
@@ -325,12 +325,12 @@ void Simulation::spawn(const EncounterRequest& request) {
         ++spawned;
         ++tried;
         const int size = by.rules.group(kind, plan.strength, group.count, random_);
-        for (int in_the_group = 1; in_the_group < size; ++tried) {
+        for (int group_count = 1; group_count < size; ++tried) {
             if (tried >= cells || spawned >= plan.limit) {
                 return;
             }
             place = place_of(tried);
-            if (!place || (!on_the_overworld && !paths_.sees(*place, height, spot, height))) {
+            if (!place || (!is_on_overworld && !paths_.sees(*place, height, spot, height))) {
                 continue;
             }
             if (counts.all + spawned >= rules::Encounters::max_active) {
@@ -338,7 +338,7 @@ void Simulation::spawn(const EncounterRequest& request) {
             }
             spawn_at(monster, *place, heading, flags, rules::below(random_, plan.strength + 1));
             ++spawned;
-            ++in_the_group;
+            ++group_count;
         }
         if (tried >= cells) {
             return;

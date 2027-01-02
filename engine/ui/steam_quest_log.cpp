@@ -38,7 +38,7 @@ constexpr float first_task_line = 282.0F;
 constexpr float task_step = 20.0F;
 
 // What is behind a lit name, and the one part of the name that a press counts on. `line` is that of the text.
-Rect place_of_a_name(const Font& font, std::string_view name, float line) {
+Rect name_rect(const Font& font, std::string_view name, float line) {
     return {list_middle - SteamCanvas::half_of(font, name), line - 14.0F, width_of(font, name), 20.0F};
 }
 
@@ -73,7 +73,7 @@ void SteamQuestLog::add(std::vector<Sprite>& sprites, const State& state, const 
         }
         sprites.push_back({white.number,
                            {0.0F, 0.0F, 1.0F, 1.0F},
-                           layout.on_screen(place_of_a_name(lit_name_font, name, line)),
+                           layout.on_screen(name_rect(lit_name_font, name, line)),
                            Filter::Nearest,
                            {0.0F, 0.0F, 0.0F, 165.0F / 255.0F}});
         canvas.write_centred(lit_name_font, name, list_middle, line);
@@ -111,7 +111,7 @@ std::optional<SteamQuestLog::Spot> SteamQuestLog::pressed(const State& state, fl
     const float down = y / layout.down;
     std::optional<Spot> found;
     for_each_name(state, [&](std::size_t i, const std::string& name, float line) {
-        if (contains(place_of_a_name(name_font, name, line), across, down)) {
+        if (contains(name_rect(name_font, name, line), across, down)) {
             found = Spot{Kind::Quest, i};
         }
     });

@@ -17,11 +17,11 @@ constexpr Rect bar_end{4.0F, 63.0F, 15.0F, 32.0F};
 constexpr float left = 524.0F;
 constexpr float top = 869.0F;
 // The bar goes this much on under its end.
-constexpr float under_the_end = 6.0F;
+constexpr float end_margin = 6.0F;
 constexpr float max_filled = 214.0F;
 
 // Steam `004a2140`. The letters are those of the character codes of the game.
-std::string with_small_letters(std::string_view text) {
+std::string to_lower(std::string_view text) {
     std::string small;
     while (!text.empty()) {
         const char32_t code = formats::take_code_point(text);
@@ -39,9 +39,9 @@ void SteamCastBar::add(std::vector<Sprite>& sprites, std::string_view spell, flo
     const float filled = std::trunc(max_filled * done);
     canvas.put(texture.number, frame, left, top);
     if (filled > 0.0F) {
-        canvas.put(texture.number, {bar.x, bar.y, filled + under_the_end, bar.height}, left + 3.0F, top + 3.0F);
+        canvas.put(texture.number, {bar.x, bar.y, filled + end_margin, bar.height}, left + 3.0F, top + 3.0F);
     }
-    const auto name = with_small_letters(spell);
+    const auto name = to_lower(spell);
     canvas.write(name_font, name, left + std::trunc((bar.width - width_of(name_font, name)) / 2.0F), top + 15.0F);
     if (filled > 0.0F) {
         canvas.put(texture.number, bar_end, left + filled + 2.0F, top - 3.0F);

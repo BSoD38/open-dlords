@@ -34,7 +34,7 @@ std::vector<Sprite> sprites_of(const BreathMeter& shown, float width = 800.0F, f
     return sprites;
 }
 
-std::vector<Sprite> of_texture(const std::vector<Sprite>& sprites, std::uint32_t texture) {
+std::vector<Sprite> with_texture(const std::vector<Sprite>& sprites, std::uint32_t texture) {
     std::vector<Sprite> found;
     std::ranges::copy_if(sprites, std::back_inserter(found), [&](const Sprite& s) { return s.texture == texture; });
     return found;
@@ -44,7 +44,7 @@ float middle_x(const Sprite& sprite) { return sprite.target.x + sprite.target.wi
 float middle_y(const Sprite& sprite) { return sprite.target.y + sprite.target.height / 2.0F; }
 
 // Whether the ring of a bubble is inside the hollow of a plate of 40 bubbles, on a screen of 800 by 600.
-bool in_the_hollow(const Sprite& sprite) {
+bool in_hollow(const Sprite& sprite) {
     const float radius = sprite.target.width * 0.32F;
     return middle_x(sprite) - radius >= 370.0F && middle_x(sprite) + radius <= 430.0F &&
            middle_y(sprite) - radius >= 19.0F && middle_y(sprite) + radius <= 30.0F;
@@ -91,31 +91,31 @@ TEST_CASE("the breath meter is away until the player goes under water, and comes
 TEST_CASE("the breath meter is a plate as long as its bubbles ask for, in the middle of the top of the screen") {
     const auto sprites = sprites_of(under_water());
     // 40 bubbles of 1.5 pixels need 60, and the plate has 9 more at each end: 78, from 361 to 439.
-    CHECK(of_texture(sprites, plate) ==
+    CHECK(with_texture(sprites, plate) ==
           std::vector<Sprite>{{plate, {0, 0, 16, 21}, {361, 14, 16, 21}, Filter::Nearest},
                               {plate, {16, 0, 46, 21}, {377, 14, 46, 21}, Filter::Nearest},
                               {plate, {204, 0, 16, 21}, {423, 14, 16, 21}, Filter::Nearest}});
     // The bubbles are drawn over the plate, and nothing else is.
     CHECK(sprites.front().texture == plate);
     CHECK(sprites.size() == 43);
-    CHECK(of_texture(sprites, bubble).size() == 40);
+    CHECK(with_texture(sprites, bubble).size() == 40);
 
     SUBCASE("a player with more breath has a longer one, up to that of 100 seconds") {
-        const auto long_one = of_texture(sprites_of(under_water(60.0F)), plate);
+        const auto long_one = with_texture(sprites_of(under_water(60.0F)), plate);
         CHECK(long_one.front().target.x == 301.0F);
         CHECK(long_one.back().target.x + long_one.back().target.width == 499.0F);
-        CHECK(of_texture(sprites_of(under_water(60.0F)), bubble).size() == 120);
+        CHECK(with_texture(sprites_of(under_water(60.0F)), bubble).size() == 120);
         // 200 bubbles need 300 pixels. The middle of the bitmap is 188 long, so it is drawn once and then in part.
-        const auto longest = of_texture(sprites_of(under_water(100.0F)), plate);
+        const auto longest = with_texture(sprites_of(under_water(100.0F)), plate);
         CHECK(longest == std::vector<Sprite>{{plate, {0, 0, 16, 21}, {241, 14, 16, 21}, Filter::Nearest},
                                              {plate, {16, 0, 188, 21}, {257, 14, 188, 21}, Filter::Nearest},
                                              {plate, {16, 0, 98, 21}, {445, 14, 98, 21}, Filter::Nearest},
                                              {plate, {204, 0, 16, 21}, {543, 14, 16, 21}, Filter::Nearest}});
-        CHECK(of_texture(sprites_of(under_water(100.0F)), bubble).size() == 200);
-        CHECK(of_texture(sprites_of(under_water(250.0F)), plate) == longest);
+        CHECK(with_texture(sprites_of(under_water(100.0F)), bubble).size() == 200);
+        CHECK(with_texture(sprites_of(under_water(250.0F)), plate) == longest);
     }
     SUBCASE("every bubble is in the hollow of the plate, whole, pale blue, of a size and in a place of its own") {
-        const auto bubbles = of_texture(sprites, bubble);
+        const auto bubbles = with_texture(sprites, bubble);
         for (const auto& each : bubbles) {
             CHECK(each.source == Rect{0, 0, 64, 64});
             CHECK(each.filter == Filter::Trilinear);
@@ -123,30 +123,30 @@ TEST_CASE("the breath meter is a plate as long as its bubbles ask for, in the mi
             CHECK(each.target.width >= 6.0F);
             CHECK(each.target.width <= 8.6F);
             CHECK(each.target.height == each.target.width);
-            CHECK(in_the_hollow(each));
+            CHECK(in_hollow(each));
         }
         CHECK(middle_x(bubbles.front()) < middle_x(bubbles.back()));
         CHECK(middle_y(bubbles[0]) != middle_y(bubbles[1]));
         CHECK(bubbles[0].target.width != bubbles[1].target.width);
     }
     SUBCASE("it is scaled by the height of the screen over 600, and filtered when that is not a whole number") {
-        const auto doubled = of_texture(sprites_of(under_water(), 1600.0F, 1200.0F), plate);
+        const auto doubled = with_texture(sprites_of(under_water(), 1600.0F, 1200.0F), plate);
         CHECK(doubled.front() == Sprite{plate, {0, 0, 16, 21}, {722, 28, 32, 42}, Filter::Nearest});
-        const auto half_more = of_texture(sprites_of(under_water(), 1200.0F, 900.0F), plate);
+        const auto half_more = with_texture(sprites_of(under_water(), 1200.0F, 900.0F), plate);
         CHECK(half_more.front() == Sprite{plate, {0, 0, 16, 21}, {541.5F, 21, 24, 31.5F}, Filter::Linear});
     }
 }
 
 TEST_CASE("the bubbles of the breath meter float about in the hollow of the plate, each in a way of its own") {
     auto shown = under_water();
-    const auto at_first = of_texture(sprites_of(shown), bubble);
+    const auto at_first = with_texture(sprites_of(shown), bubble);
     std::vector<float> farthest(at_first.size(), 0.0F);
     for (int frame = 0; frame < 300; ++frame) {
         shown.advance(0.1F, 20.0F, 20.0F, true);
-        const auto bubbles = of_texture(sprites_of(shown), bubble);
+        const auto bubbles = with_texture(sprites_of(shown), bubble);
         REQUIRE(bubbles.size() == at_first.size());
         for (std::size_t i = 0; i < bubbles.size(); ++i) {
-            CHECK(in_the_hollow(bubbles[i]));
+            CHECK(in_hollow(bubbles[i]));
             farthest[i] = std::max(farthest[i], std::hypot(middle_x(bubbles[i]) - middle_x(at_first[i]),
                                                            middle_y(bubbles[i]) - middle_y(at_first[i])));
         }
@@ -160,16 +160,16 @@ TEST_CASE("a bubble of the breath meter bursts for each bubble's share of the br
     for (const std::size_t count : {10U, 40U, 200U}) {
         CAPTURE(count);
         const auto shares = static_cast<float>(count);
-        CHECK(BreathMeter::bubbles_left(1.0F, count) == count);
-        CHECK(BreathMeter::bubbles_left(0.0F, count) == 0);
+        CHECK(BreathMeter::intact_bubbles(1.0F, count) == count);
+        CHECK(BreathMeter::intact_bubbles(0.0F, count) == 0);
         // The last one is whole for as long as some breath is left.
-        CHECK(BreathMeter::bubbles_left(0.001F / shares, count) == 1);
+        CHECK(BreathMeter::intact_bubbles(0.001F / shares, count) == 1);
         // How far into its share of the breath each bubble bursts, from 0 to 1.
         std::vector<float> moments;
         std::size_t before = count;
         for (int step = static_cast<int>(count) * 100; step >= 0; --step) {
             const float level = static_cast<float>(step) / 100.0F;
-            const auto left = BreathMeter::bubbles_left(level / shares, count);
+            const auto left = BreathMeter::intact_bubbles(level / shares, count);
             CAPTURE(level);
             CHECK(left <= before);
             CHECK(static_cast<float>(left) >= std::floor(level));
@@ -188,13 +188,13 @@ TEST_CASE("the bubble of the breath meter that bursts is the one farthest to the
     auto shown = under_water();
     // Whole bubbles by their size, which each has for itself: a ring that has begun to widen has another.
     std::vector<float> sizes;
-    for (const auto& each : of_texture(sprites_of(shown), bubble)) {
+    for (const auto& each : with_texture(sprites_of(shown), bubble)) {
         sizes.push_back(each.target.width);
     }
     std::ranges::sort(sizes);
     REQUIRE(std::ranges::adjacent_find(sizes) == sizes.end());
     const auto intact_of = [&](const BreathMeter& meter) {
-        auto found = of_texture(sprites_of(meter), bubble);
+        auto found = with_texture(sprites_of(meter), bubble);
         std::erase_if(found, [&](const Sprite& s) { return !std::ranges::binary_search(sizes, s.target.width); });
         return found;
     };
@@ -229,11 +229,11 @@ TEST_CASE("a bubble of the breath meter bursts for each half second of breath th
     auto shown = under_water();
     shown.advance(0.5F, 19.5F, 20.0F, true);
     // 39 bubbles are whole, and one has just burst.
-    REQUIRE(of_texture(sprites_of(shown), bubble).size() == 40);
+    REQUIRE(with_texture(sprites_of(shown), bubble).size() == 40);
 
     SUBCASE("what bursts is a ring that widens and fades in a third of a second, where the bubble floats") {
         shown.advance(0.175F, 19.5F, 20.0F, true);
-        const auto bubbles = of_texture(sprites_of(shown), bubble);
+        const auto bubbles = with_texture(sprites_of(shown), bubble);
         REQUIRE(bubbles.size() == 40);
         const auto ring = std::ranges::find_if(bubbles, [](const Sprite& s) { return s.target.width > 8.6F; });
         REQUIRE(ring != bubbles.end());
@@ -243,12 +243,12 @@ TEST_CASE("a bubble of the breath meter bursts for each half second of breath th
         CHECK(middle_x(*ring) > 415.0F);
         CHECK(std::ranges::count_if(bubbles, [](const Sprite& s) { return s.target.width > 8.6F; }) == 1);
         shown.advance(0.2F, 19.5F, 20.0F, true);
-        CHECK(of_texture(sprites_of(shown), bubble).size() == 39);
+        CHECK(with_texture(sprites_of(shown), bubble).size() == 39);
     }
     SUBCASE("with half of the breath, half of the bubbles are left, at the left") {
         shown.advance(9.0F, 10.0F, 20.0F, true);
         shown.advance(1.0F, 10.0F, 20.0F, true);
-        const auto bubbles = of_texture(sprites_of(shown), bubble);
+        const auto bubbles = with_texture(sprites_of(shown), bubble);
         REQUIRE(bubbles.size() == 20);
         float sum = 0.0F;
         for (const auto& each : bubbles) {
@@ -262,12 +262,12 @@ TEST_CASE("a bubble of the breath meter bursts for each half second of breath th
         CHECK(sprites_of(shown).size() == 3);
     }
     SUBCASE("a bubble of a player with more than 100 seconds of breath lasts longer") {
-        auto of_much = under_water(400.0F);
-        of_much.advance(2.0F, 398.0F, 400.0F, true);
+        auto deep_breath = under_water(400.0F);
+        deep_breath.advance(2.0F, 398.0F, 400.0F, true);
         // 199 whole and the one that has just burst.
-        CHECK(of_texture(sprites_of(of_much), bubble).size() == 200);
-        of_much.advance(0.4F, 398.0F, 400.0F, true);
-        CHECK(of_texture(sprites_of(of_much), bubble).size() == 199);
+        CHECK(with_texture(sprites_of(deep_breath), bubble).size() == 200);
+        deep_breath.advance(0.4F, 398.0F, 400.0F, true);
+        CHECK(with_texture(sprites_of(deep_breath), bubble).size() == 199);
     }
 }
 
@@ -281,7 +281,7 @@ TEST_CASE("the breath meter pulses in red when the breath runs low") {
         auto shown = meter();
         shown.advance(seconds, left, max_seconds, true);
         const auto sprites = sprites_of(shown);
-        return Colours{of_texture(sprites, plate).front().colour, of_texture(sprites, bubble).front().colour};
+        return Colours{with_texture(sprites, plate).front().colour, with_texture(sprites, bubble).front().colour};
     };
     SUBCASE("not with more than 10 seconds left, nor with more than half of a breath that is shorter than 20") {
         CHECK(colours_after(1.0F / 3.0F, 10.5F, 60.0F).plate == white);
@@ -315,24 +315,24 @@ TEST_CASE("the breath meter fills again and leaves when the player has its head 
     auto shown = under_water();
     shown.advance(10.0F, 10.0F, 20.0F, true);
     shown.advance(0.5F, 10.0F, 20.0F, true);
-    REQUIRE(of_texture(sprites_of(shown), bubble).size() == 20);
+    REQUIRE(with_texture(sprites_of(shown), bubble).size() == 20);
 
     shown.advance(0.0875F, 20.0F, 20.0F, false);
     auto sprites = sprites_of(shown);
     // All the bubbles would be back in 0.35 seconds. After a quarter of that, 10 of the 20 that were missing are,
     // and grow.
-    CHECK(of_texture(sprites, bubble).size() == 30);
-    CHECK(std::ranges::count_if(of_texture(sprites, bubble), [](const Sprite& s) { return s.target.width < 5.0F; }) ==
+    CHECK(with_texture(sprites, bubble).size() == 30);
+    CHECK(std::ranges::count_if(with_texture(sprites, bubble), [](const Sprite& s) { return s.target.width < 5.0F; }) ==
           10);
     CHECK(sprites.front().colour[3] < 1.0F);
-    CHECK(of_texture(sprites, plate).front().colour[1] == 1.0F);
+    CHECK(with_texture(sprites, plate).front().colour[1] == 1.0F);
 
     shown.advance(0.6F, 20.0F, 20.0F, false);
     CHECK(sprites_of(shown).empty());
 
     SUBCASE("and comes again whole") {
         shown.advance(0.2F, 20.0F, 20.0F, true);
-        CHECK(of_texture(sprites_of(shown), bubble).size() == 40);
+        CHECK(with_texture(sprites_of(shown), bubble).size() == 40);
     }
 }
 

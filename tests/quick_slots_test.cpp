@@ -48,7 +48,7 @@ struct Player {
         return character.carried.size() - 1;
     }
 
-    bool fits(const Carried& carried) const { return odl::rules::fits_a_quick_slot(carried, items, steam); }
+    bool fits(const Carried& carried) const { return odl::rules::fits_quick_slot(carried, items, steam); }
     bool put(std::size_t slot, std::size_t place) {
         return odl::rules::put_on_quick_slot(character, slot, place, items, steam);
     }
@@ -56,12 +56,12 @@ struct Player {
         return odl::rules::item_on_quick_slot(character, slot, items, steam);
     }
     Place place_of(std::size_t slot) const {
-        return odl::rules::place_of_quick_slot(character, slot, items, steam);
+        return odl::rules::quick_slot_index(character, slot, items, steam);
     }
     Count count_on(std::size_t slot) const {
-        return odl::rules::count_on_quick_slot(character, slot, items, spells, steam);
+        return odl::rules::quick_slot_amount(character, slot, items, spells, steam);
     }
-    void empty_gone() { odl::rules::empty_gone_quick_slots(character, items, steam); }
+    void empty_gone() { odl::rules::clear_gone_quick_slots(character, items, steam); }
 };
 
 } // namespace
@@ -75,9 +75,9 @@ TEST_CASE("a quick slot takes what can be used of the pack, and in the Steam ver
             const auto item = player.make(category);
             const bool in_both = category == ItemRecord::Potion || category == ItemRecord::Scroll ||
                                  category == ItemRecord::Food || category == ItemRecord::Light;
-            const bool is_a_spell = category == ItemRecord::ArcaneSpell || category == ItemRecord::Crystal ||
-                                    category == ItemRecord::NetherSpell || category == ItemRecord::RuneSpell;
-            CHECK(player.fits({.item = item}) == (in_both || (!steam && is_a_spell)));
+            const bool is_spell = category == ItemRecord::ArcaneSpell || category == ItemRecord::Crystal ||
+                                  category == ItemRecord::NetherSpell || category == ItemRecord::RuneSpell;
+            CHECK(player.fits({.item = item}) == (in_both || (!steam && is_spell)));
             CHECK(player.fits({.item = item, .learned = true}));
             CHECK(!player.fits({.item = item, .duplicate = true}));
             player.record(item).invoke = 1;
@@ -264,10 +264,10 @@ TEST_CASE("a quick slot of Steam is shaded without what its item needs, and whil
                             SpellBook::Entry{.place = 3, .spell = &sneak, .casts = {}}};
     using State = odl::rules::QuickSlotState;
     const auto state = [&](std::size_t slot, const CasterState& now = {}) {
-        return odl::rules::state_of_quick_slot(player.character, slot, player.items, spells, now);
+        return odl::rules::quick_slot_state(player.character, slot, player.items, spells, now);
     };
     const State usable{.is_usable = true};
-    const State out_of_place{.is_out_of_place = true};
+    const State out_of_place{.is_blocked_now = true};
     CHECK(state(4) == State{});
     CHECK(state(0) == State{.is_usable = true, .wait = 0.25F});
     CHECK(state(1) == State{});
@@ -278,7 +278,7 @@ TEST_CASE("a quick slot of Steam is shaded without what its item needs, and whil
     player.character.mana = 30;
     CHECK(state(2) == usable);
     CHECK(state(2, {.target_in_reach = false}) == out_of_place);
-    CHECK(state(2, {.has_a_target = false, .target_in_reach = false}) == usable);
+    CHECK(state(2, {.has_any_target = false, .target_in_reach = false}) == usable);
     CHECK(state(3) == usable);
     CHECK(state(3, {.in_combat = true}) == out_of_place);
 }
@@ -296,19 +296,19 @@ RELEASE_TEST_CASE("game data: the kit of each class fills quick slots of Steam w
         for (std::uint8_t first_class = 1; first_class <= 4; ++first_class) {
             CAPTURE(first_class);
             auto character = odl::rules::new_character(rules, items, steam, {"", 0, false, first_class}, random);
-            odl::rules::SpellBook(steam, items, spells).learn_the_kit(character);
+            odl::rules::SpellBook(steam, items, spells).learn_kit_spells(character);
             std::size_t filled = 0;
             for (std::size_t slot = 0; slot < character.quick_slots.size(); ++slot) {
                 CAPTURE(slot);
-                const bool has_an_item = character.quick_slots[slot] != 0;
-                CHECK(odl::rules::place_of_quick_slot(character, slot, items, steam).has_value() == has_an_item);
-                filled += has_an_item ? 1 : 0;
+                const bool has_item = character.quick_slots[slot] != 0;
+                CHECK(odl::rules::quick_slot_index(character, slot, items, steam).has_value() == has_item);
+                filled += has_item ? 1 : 0;
             }
             CHECK((filled >= 4) == steam);
             CHECK((filled == 0) == !steam);
             // The potions of everyone's kit are on the keys − and =.
-            CHECK((odl::rules::count_on_quick_slot(character, 10, items, spells, steam) == 3) == steam);
-            CHECK((odl::rules::count_on_quick_slot(character, 11, items, spells, steam) == 1) == steam);
+            CHECK((odl::rules::quick_slot_amount(character, 10, items, spells, steam) == 3) == steam);
+            CHECK((odl::rules::quick_slot_amount(character, 11, items, spells, steam) == 1) == steam);
         }
     }
 }

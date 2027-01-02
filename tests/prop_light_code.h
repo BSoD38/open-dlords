@@ -22,9 +22,9 @@ struct TestPropCode {
     // The code path to kind 5's light holds an instruction that the importer does not support.
     bool unknown_instruction = false;
     // Kind 6 gets one more light when a global is set that is 0 as the importer runs the code.
-    bool light_behind_a_setting = false;
+    bool light_behind_setting = false;
     // Likewise one more light painted on walls.
-    bool paint_behind_a_setting = false;
+    bool paint_behind_setting = false;
     // Kind 5's light is painted on walls too. Without it the code has no routine that paints.
     bool paints_walls = true;
     // The second argument that the routine that paints is passed, and the green of the light.
@@ -45,7 +45,7 @@ struct TestPropCode {
     bool lights_outdoors = true;
     bool compares_for_terrain = false;
     // A third branch, on one more global, in which every prop has factors of its own.
-    bool lights_a_third_way = false;
+    bool lights_third_way = false;
     // The third of the factors the code starts with.
     float usual_ambient = 0.75F;
     // The second texture of the second of the emitters that the records name.
@@ -79,7 +79,7 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
     const std::uint32_t kinds_by_slot = data + 0x400;
     const std::uint32_t outside = data + 0x7F0;
     const std::uint32_t has_terrain = data + 0x7E0;
-    const std::uint32_t lights_nothing = data + 0x7E4;
+    const std::uint32_t no_light_routine = data + 0x7E4;
     const std::uint32_t third_way = data + 0x7E8;
     const std::uint32_t unrelated = data + 0x7EC;
     const std::uint32_t note = data + 0x7D0;
@@ -195,14 +195,14 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
     code.hex("6A").u8(shape.special_light ? 1 : 0).hex("6A 00  68");
     number(2048.0F);
     keep_light(0x0080FF);
-    if (shape.light_behind_a_setting) {
+    if (shape.light_behind_setting) {
         // cmp dword [outside+8],0; je emitter
         code.hex("83 3D").u32(outside + 8).hex("00  0F 84").relative("emitter");
         code.hex("6A 00  6A 00  68");
         number(512.0F);
         keep_light(0x404040);
     }
-    if (shape.paint_behind_a_setting) {
+    if (shape.paint_behind_setting) {
         code.hex("83 3D").u32(outside + 8).hex("00  0F 84").relative("emitter");
         paint_light(128.0F, 0.0F, 64.0F, 64.0F, 64.0F);
     }
@@ -268,8 +268,8 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
         };
         // push esi; mov esi,ecx; call choose; mov dword [outside+0xC],0
         code.label("set_factors").hex("56  8B F1").call("choose").hex("C7 05").u32(outside + 0xC).u32(0);
-        // cmp dword [lights_nothing],0; jne factors_set
-        code.hex("83 3D").u32(lights_nothing).hex("00  0F 85").relative("factors_set");
+        // cmp dword [no_light_routine],0; jne factors_set
+        code.hex("83 3D").u32(no_light_routine).hex("00  0F 85").relative("factors_set");
         // cmp dword [unrelated],0; jne to the next instruction
         code.hex("83 3D").u32(unrelated).hex("00  75 00");
         // cmp dword [setting],1; je own_for_all
@@ -281,7 +281,7 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
             // mov eax,[has_terrain]; test eax,eax; jnz outdoors
             code.hex("A1").u32(has_terrain).hex("85 C0  0F 85").relative("outdoors");
         }
-        if (shape.lights_a_third_way) {
+        if (shape.lights_third_way) {
             // cmp dword [third_way],0; jne own
             code.hex("83 3D").u32(third_way).hex("00  0F 85").relative("own");
         }

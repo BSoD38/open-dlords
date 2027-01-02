@@ -30,7 +30,7 @@ void Ui::load_mouse_page(const Game& game) {
                                        keyed(AmountSlider::skull_file)},
                             .text_font = bitmap_font(game, MousePage::text_font_slot),
                             .lit_font = bitmap_font(game, MousePage::lit_font_slot),
-                            .title = ui::with_ascii_capitals(text(MousePage::title_string)),
+                            .title = ui::to_ascii_upper(text(MousePage::title_string)),
                             .sensitivity_texts = {text(MousePage::sensitivity_strings[0]),
                                                   text(MousePage::sensitivity_strings[1])},
                             .lock_text = text(MousePage::lock_string),
@@ -75,7 +75,7 @@ void Ui::open_help() {
     help_page_ = 0;
 }
 
-void Ui::turn_the_help(bool forward) {
+void Ui::turn_help_page(bool forward) {
     help_page_ = forward ? std::min(help_page_ + 1, ui::HelpPage::pages.size() - 1)
                          : std::max<std::size_t>(help_page_, 1) - 1;
 }
@@ -84,19 +84,19 @@ void Ui::turn_the_help(bool forward) {
 bool Ui::press_page_key(Controls::Action action) {
     using Action = Controls::Action;
     using Page = OpenWindows::CollectorsPage;
-    if (steam_version_ || windows_.box() != nullptr || in_the_menu() || types_a_name() ||
+    if (steam_version_ || windows_.box() != nullptr || is_in_menu() || is_typing_name() ||
         ImGui::GetIO().WantTextInput) {
         return false;
     }
     const auto page = windows_.collectors_page();
-    const bool goes_on = action == Action::Back || action == Action::TurnRight;
-    const bool goes_back = action == Action::Forward || action == Action::TurnLeft;
+    const bool is_forward = action == Action::Back || action == Action::TurnRight;
+    const bool is_backward = action == Action::Forward || action == Action::TurnLeft;
     if (action == Action::MouseYLock) {
         toggle_mouse_y_lock();
     } else if (page && (action == Action::Jump || action == (page == Page::Mouse ? Action::MousePage : Action::Help))) {
         windows_.close();
-    } else if (page == Page::Help && (goes_on || goes_back)) {
-        turn_the_help(goes_on);
+    } else if (page == Page::Help && (is_forward || is_backward)) {
+        turn_help_page(is_forward);
     } else if (action == Action::MousePage && !is_open()) {
         open_mouse_page();
     } else if (action == Action::Help && !is_open()) {
@@ -107,16 +107,16 @@ bool Ui::press_page_key(Controls::Action action) {
     return true;
 }
 
-void Ui::use_the_collectors_page(const Pointer& pointer) {
+void Ui::use_collectors_page(const Pointer& pointer) {
     if (windows_.collectors_page() == OpenWindows::CollectorsPage::Help) {
         if (pointer.pressed) {
-            turn_the_help(pointer.pressed == Pointer::Button::Right);
+            turn_help_page(pointer.pressed == Pointer::Button::Right);
         }
         return;
     }
     using Spot = ui::MousePage::Spot;
-    const auto width = static_cast<float>(drawn_on_.width);
-    const auto height = static_cast<float>(drawn_on_.height);
+    const auto width = static_cast<float>(drawn_extent_.width);
+    const auto height = static_cast<float>(drawn_extent_.height);
     auto& state = *mouse_settings_;
     if (pointer.pressed == Pointer::Button::Left) {
         const auto spot = mouse_page_->under(state, pointer.x, pointer.y, width, height);

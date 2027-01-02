@@ -172,8 +172,8 @@ TEST_CASE("the steps of the player and of a creature sound at their feet and rai
     field.simulation->set_steering(steering);
 
     struct Steps {
-        int of_the_player = 0;
-        int of_the_creature = 0;
+        int player_case = 0;
+        int creature_case = 0;
         int puffs = 0;
     };
     const auto steps_in = [&](float seconds) {
@@ -183,7 +183,7 @@ TEST_CASE("the steps of the player and of a creature sound at their feet and rai
             for (const auto& sound : field.simulation->take_sounds()) {
                 REQUIRE(sound.creature);
                 const bool is_player = *sound.creature == me;
-                ++(is_player ? steps.of_the_player : steps.of_the_creature);
+                ++(is_player ? steps.player_case : steps.creature_case);
                 CHECK(sound.number == (is_player ? 130 : 101));
                 CHECK(sound.from == (is_player ? field.simulation->player()->movement.feet()
                                                : field.actor(first).creature.position));
@@ -193,16 +193,16 @@ TEST_CASE("the steps of the player and of a creature sound at their feet and rai
         return steps;
     };
     const auto silent = steps_in(2.0F);
-    CHECK(silent.of_the_player + silent.of_the_creature + silent.puffs == 0);
+    CHECK(silent.player_case + silent.creature_case + silent.puffs == 0);
 
     field.simulation->set_animation_sounds(table, true);
     const auto steps = steps_in(1.0F);
-    CHECK(steps.of_the_player >= 1);
-    CHECK(steps.of_the_creature >= 1);
-    CHECK(steps.puffs == steps.of_the_player + steps.of_the_creature);
+    CHECK(steps.player_case >= 1);
+    CHECK(steps.creature_case >= 1);
+    CHECK(steps.puffs == steps.player_case + steps.creature_case);
 
     field.character.status_effects.conditions[static_cast<std::size_t>(data::Condition::Frozen)] = 100.0F;
-    CHECK(steps_in(1.0F).of_the_player == 0);
+    CHECK(steps_in(1.0F).player_case == 0);
 }
 
 TEST_CASE("the goblin mage walks in silence, and with the steps of a goblin once the fix is on") {

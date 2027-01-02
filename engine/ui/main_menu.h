@@ -39,17 +39,17 @@ struct MainMenu {
                                                              {MainMenuEntry::GameSpy, 2009},
                                                              {MainMenuEntry::DirectIp, 2011}}};
     // The numbers of the sounds in MONSOUND.DAT.
-    static constexpr std::int32_t portcullis_moves = 400;
-    static constexpr std::int32_t portcullis_stops = 401;
-    static constexpr std::int32_t bars_go_in = 413;
-    static constexpr std::int32_t bars_come_out = 414;
+    static constexpr std::int32_t portcullis_move_sound = 400;
+    static constexpr std::int32_t portcullis_stop_sound = 401;
+    static constexpr std::int32_t bars_in_sound = 413;
+    static constexpr std::int32_t bars_out_sound = 414;
 
     struct State {
         enum class Stage : std::uint8_t {
             PortcullisFalls,
-            BarsComeOut,
-            WaitsForAClick,
-            BarsGoIn,
+            BarsOut,
+            NeedsClick,
+            BarsIn,
             PortcullisRises,
             Exits,
             Closed
@@ -67,7 +67,7 @@ struct MainMenu {
         // What the menu has closed for.
         std::optional<MainMenuEntry> chosen{};
         // The numbers of the sounds to start now. The caller empties it.
-        std::vector<std::int32_t> sounds{portcullis_moves};
+        std::vector<std::int32_t> sounds{portcullis_move_sound};
 
         // Does what a click on `entry` asks for, while the menu waits for one.
         void choose(MainMenuEntry entry);

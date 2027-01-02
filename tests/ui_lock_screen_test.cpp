@@ -116,10 +116,10 @@ TEST_CASE("the screen of a lock stands in the middle of the screen across and 32
 
 TEST_CASE("the screen names the lock or the trap, its level and the odds of the player") {
     const auto made = screen();
-    const std::array<LockScreen::ToFind, 5> symbols{};
+    const std::array<LockScreen::WantedSymbol, 5> symbols{};
 
     SUBCASE("a lock is locked or jammed, and a trap has the name of its effect, in capitals as the title is") {
-        const auto lock = sprites_of({.level = 4, .chance = 55, .to_find = std::span(symbols).first(3)});
+        const auto lock = sprites_of({.level = 4, .chance = 55, .wanted_symbols = std::span(symbols).first(3)});
         CHECK(shows(lock, made.label_font, "KIND", 37, 75));
         CHECK(shows(lock, made.label_font, "RANK", 37, 100));
         CHECK(shows(lock, made.label_font, "LUCK", 143, 100));
@@ -136,9 +136,11 @@ TEST_CASE("the screen names the lock or the trap, its level and the odds of the 
         CHECK(shows(trap, made.value_font, "12", 95, 100));
     }
     SUBCASE("the odds are the chance and 10 for each symbol to find less than three, between 1 and 99") {
-        const auto odds_of = [&](int chance, std::size_t to_find, bool automatic = false) {
+        const auto odds_of = [&](int chance, std::size_t wanted_symbols, bool automatic = false) {
             const auto sprites =
-                sprites_of({.chance = chance, .to_find = std::span(symbols).first(to_find), .automatic = automatic});
+                sprites_of({.chance = chance,
+                            .wanted_symbols = std::span(symbols).first(wanted_symbols),
+                            .automatic = automatic});
             for (int odds = 1; odds < 100; ++odds) {
                 const auto text = std::to_string(odds) + '%';
                 if (shows(sprites, made.value_font, text, 209.0F - static_cast<float>(text.size()) * 4.0F, 100)) {
@@ -194,15 +196,15 @@ TEST_CASE("the four buttons of the screen of a lock are there until the player s
 
 TEST_CASE("the item that the player chose has its icon on the screen of a lock, drawn before the buttons") {
     const ui::Region icon{40, {132, 66, 66, 33}};
-    const auto with_the_icon = [&](const Attempt& attempt) { return with_texture(sprites_of(attempt), 40); };
+    const auto with_icon = [&](const Attempt& attempt) { return with_texture(sprites_of(attempt), 40); };
     const auto sprites = sprites_of({.chosen_item = icon});
     const Sprite drawn{40, {132, 66, 66, 33}, {left + 254, top + 69, 66, 33}, Filter::Nearest};
-    CHECK(with_the_icon({.chosen_item = icon}) == std::vector<Sprite>{drawn});
-    CHECK(with_the_icon({}).empty());
+    CHECK(with_icon({.chosen_item = icon}) == std::vector<Sprite>{drawn});
+    CHECK(with_icon({}).empty());
     // An icon that is higher than the 37 pixels above the first button is covered from there on.
     const auto first_button = std::ranges::find(sprites, std::uint32_t{2}, &Sprite::texture);
     CHECK(std::ranges::find(sprites, drawn) < first_button);
-    CHECK(with_the_icon({.running = true, .chosen_item = icon}) == std::vector<Sprite>{drawn});
+    CHECK(with_icon({.running = true, .chosen_item = icon}) == std::vector<Sprite>{drawn});
 
     SUBCASE("it is scaled as the screen is") {
         const auto wide = with_texture(sprites_of({.chosen_item = icon}, 1920.0F, 1080.0F), 40);
@@ -274,38 +276,38 @@ TEST_CASE("a place of the ring has the blue-grey symbol until the pointer reache
 TEST_CASE("a black rectangle covers the ring by how badly the player sees it, and fades in the three seconds before "
           "the pointer runs") {
     // The sprites of one colour after the rectangle behind the screen.
-    const auto over_the_ring = [](const Attempt& attempt) {
+    const auto over_ring = [](const Attempt& attempt) {
         auto sprites = with_texture(sprites_of(attempt), white);
         sprites.erase(sprites.begin());
         return sprites;
     };
     const auto cover = [](int alpha) { return std::vector{rectangle(37, 127, 195, 27, black(alpha))}; };
     // 40 in a hundred of 255 is 102.
-    CHECK(over_the_ring({.inspect_chance = 40}) == cover(153));
-    CHECK(over_the_ring({}) == cover(255));
-    CHECK(over_the_ring({.inspect_chance = 100}).empty());
-    CHECK(over_the_ring({.inspect_chance = 40, .countdown = 3.0F}) == cover(153));
+    CHECK(over_ring({.inspect_chance = 40}) == cover(153));
+    CHECK(over_ring({}) == cover(255));
+    CHECK(over_ring({.inspect_chance = 100}).empty());
+    CHECK(over_ring({.inspect_chance = 40, .countdown = 3.0F}) == cover(153));
     // 1.5 seconds of 3 are 127 of 255.
-    CHECK(over_the_ring({.inspect_chance = 40, .countdown = 1.5F}) == cover(25));
-    CHECK(over_the_ring({.inspect_chance = 40, .countdown = 1.0F}).empty());
+    CHECK(over_ring({.inspect_chance = 40, .countdown = 1.5F}) == cover(25));
+    CHECK(over_ring({.inspect_chance = 40, .countdown = 1.0F}).empty());
 
     SUBCASE("while the pointer runs it is gone, but for a player that tries by itself") {
         const Colour red{224.0F / 255.0F, 0.0F, 0.0F, 128.0F / 255.0F};
         // The pointer is the right edge of a red rectangle, 28 pixels a place.
-        CHECK(over_the_ring({.inspect_chance = 40, .running = true, .position = 2.5F}) ==
+        CHECK(over_ring({.inspect_chance = 40, .running = true, .position = 2.5F}) ==
               std::vector{rectangle(37, 127, 70, 27, red)});
-        CHECK(over_the_ring({.inspect_chance = 40, .running = true, .automatic = true, .position = 2.5F}) ==
+        CHECK(over_ring({.inspect_chance = 40, .running = true, .automatic = true, .position = 2.5F}) ==
               std::vector{rectangle(37, 127, 195, 27, black(153)), rectangle(37, 127, 70, 27, red)});
         // 1 pixel at the least, and no wider than the ring.
-        CHECK(over_the_ring({.running = true})[0].target.width == 1.0F);
-        CHECK(over_the_ring({.running = true, .position = 7.5F})[0].target.width == 195.0F);
+        CHECK(over_ring({.running = true})[0].target.width == 1.0F);
+        CHECK(over_ring({.running = true, .position = 7.5F})[0].target.width == 195.0F);
     }
 }
 
 TEST_CASE("a symbol to find is blue-grey in a grey frame, and coloured in a gold frame once it is found") {
     const auto made = screen();
-    const std::array<LockScreen::ToFind, 3> symbols{{{4, false}, {6, true}, {2, false}}};
-    const auto below_the_ring = [](const Attempt& attempt) {
+    const std::array<LockScreen::WantedSymbol, 3> symbols{{{4, false}, {6, true}, {2, false}}};
+    const auto below_ring = [](const Attempt& attempt) {
         const auto sprites = sprites_of(attempt);
         std::vector<Sprite> found;
         std::ranges::copy_if(sprites, std::back_inserter(found), [](const Sprite& sprite) {
@@ -313,21 +315,21 @@ TEST_CASE("a symbol to find is blue-grey in a grey frame, and coloured in a gold
         });
         return found;
     };
-    CHECK(below_the_ring({.to_find = symbols, .running = true}) ==
+    CHECK(below_ring({.wanted_symbols = symbols, .running = true}) ==
           std::vector<Sprite>{whole(3, 32, 164, 37, 37), whole(first_plain_symbol + 4, 37, 169, 27, 27),
                               whole(4, 74, 164, 37, 37), whole(first_coloured_symbol + 6, 79, 169, 27, 27),
                               whole(3, 116, 164, 37, 37), whole(first_plain_symbol + 2, 121, 169, 27, 27)});
     // Before the pointer runs none is shown as found.
-    CHECK(below_the_ring({.to_find = symbols})[2] == whole(3, 74, 164, 37, 37));
-    CHECK(below_the_ring({.to_find = symbols})[3] == whole(first_plain_symbol + 6, 79, 169, 27, 27));
+    CHECK(below_ring({.wanted_symbols = symbols})[2] == whole(3, 74, 164, 37, 37));
+    CHECK(below_ring({.wanted_symbols = symbols})[3] == whole(first_plain_symbol + 6, 79, 169, 27, 27));
 
     SUBCASE("with one symbol to find, two lines of a hint are beside it, unless the player tries by itself") {
         const auto one = std::span(symbols).first(1);
-        const auto hinted = sprites_of({.to_find = one});
+        const auto hinted = sprites_of({.wanted_symbols = one});
         CHECK(shows(hinted, made.hint_font, "^ ABOVE", 72, 163));
         CHECK(shows(hinted, made.hint_font, "< HERE", 74, 182));
-        CHECK(with_texture(sprites_of({.to_find = one, .running = true, .automatic = true}), 32).empty());
-        CHECK(with_texture(sprites_of({.to_find = std::span(symbols).first(2)}), 32).empty());
+        CHECK(with_texture(sprites_of({.wanted_symbols = one, .running = true, .automatic = true}), 32).empty());
+        CHECK(with_texture(sprites_of({.wanted_symbols = std::span(symbols).first(2)}), 32).empty());
     }
 }
 
@@ -335,7 +337,7 @@ TEST_CASE("a press of the mouse is on a button of the screen of a lock that is d
           "still to find while the pointer runs") {
     using Action = LockScreen::Action;
     const auto made = screen();
-    const std::array<LockScreen::ToFind, 3> symbols{{{4, false}, {6, true}, {2, false}}};
+    const std::array<LockScreen::WantedSymbol, 3> symbols{{{4, false}, {6, true}, {2, false}}};
     // `x` and `y` are from the top left corner of the frame, on a screen of 800 by 600 pixels.
     const auto pressed = [&](const Attempt& attempt, float x, float y) {
         return made.pressed(attempt, left + x, top + y, 800.0F, 600.0F);
@@ -347,7 +349,7 @@ TEST_CASE("a press of the mouse is on a button of the screen of a lock that is d
     };
 
     // The buttons are 81 by 23, at 247 across and every 24 down from 106.
-    const Attempt waiting{.to_find = symbols};
+    const Attempt waiting{.wanted_symbols = symbols};
     CHECK(action_at(waiting, 247, 106) == Action::Start);
     CHECK(action_at(waiting, 327, 128) == Action::Start);
     CHECK(action_at(waiting, 280, 130) == Action::Bash);
@@ -362,9 +364,9 @@ TEST_CASE("a press of the mouse is on a button of the screen of a lock that is d
     CHECK(!pressed(waiting, 40, 170));
 
     // Once the player has started, and at a lock that is jammed, LEAVE is the one button.
-    const std::array<Attempt, 3> started{{{.to_find = symbols, .countdown = 2.0F},
-                                          {.to_find = symbols, .running = true},
-                                          {.jammed = true, .to_find = symbols}}};
+    const std::array<Attempt, 3> started{{{.wanted_symbols = symbols, .countdown = 2.0F},
+                                          {.wanted_symbols = symbols, .running = true},
+                                          {.jammed = true, .wanted_symbols = symbols}}};
     for (const auto& attempt : started) {
         CHECK(!pressed(attempt, 280, 110));
         CHECK(!pressed(attempt, 280, 134));
@@ -372,10 +374,10 @@ TEST_CASE("a press of the mouse is on a button of the screen of a lock that is d
         CHECK(action_at(attempt, 280, 182) == Action::Leave);
     }
     // A trap is never jammed.
-    CHECK(action_at({.effect = 3, .jammed = true, .to_find = symbols}, 280, 110) == Action::Start);
+    CHECK(action_at({.effect = 3, .jammed = true, .wanted_symbols = symbols}, 280, 110) == Action::Start);
 
     // The frames are 37 by 37, at 164 down and every 42 across from 32.
-    const Attempt running{.to_find = symbols, .running = true};
+    const Attempt running{.wanted_symbols = symbols, .running = true};
     const auto first = pressed(running, 32, 164);
     REQUIRE(first.has_value());
     CHECK(first->action == Action::Pick);
@@ -388,7 +390,7 @@ TEST_CASE("a press of the mouse is on a button of the screen of a lock that is d
     CHECK(!pressed(running, 40, 201));
     // Not the symbol that is found, and none while the player tries by itself.
     CHECK(!pressed(running, 80, 170));
-    CHECK(!pressed({.to_find = symbols, .running = true, .automatic = true}, 40, 170));
+    CHECK(!pressed({.wanted_symbols = symbols, .running = true, .automatic = true}, 40, 170));
 
     SUBCASE("on a larger screen the places to press are scaled as the screen of the lock is") {
         // The frame has its top left corner at 450, 694 there.

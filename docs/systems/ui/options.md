@@ -400,8 +400,8 @@ On the page of the keys:
   key. Once the menu has a second key, it can lose the first.
 
 `game/ui_options.cpp` opens both pages, keeps their values the same as `Ui::options_` and `Ui::keys_`, and takes their
-changes. They go the same way as those of the page of the mouse, below. `Ui::holds_a_slider` holds the file back, and
-`Ui::take_volume_sound` is what the game program plays on the bus of that volume. `Ui::take_the_key_to_bind` gets each
+changes. They go the same way as those of the page of the mouse, below. `Ui::is_dragging_slider` holds the file back, and
+`Ui::take_volume_sound` is what the game program plays on the bus of that volume. `Ui::bind_pressed_key` gets each
 event before the rest of the program does.
 
 **The page of the mouse** is `ui::MousePage` (`engine/ui/mouse_page.h`): what it looks like, what the pointer is on, and
@@ -416,7 +416,7 @@ Collector's Edition, so they look the same with every skin.
   (`Ui::set_options`). Once the page has closed, `Ui::show_settings` returns the settings with its values, and the game
   program applies and writes them.
 - **Z writes the lock to the file**, unlike the game, so the lock stays as the player left it.
-- **The help of a new game** opens as the game begins (`Ui::begin_the_game`), whatever screen the character was made on.
+- **The help of a new game** opens as the game begins (`Ui::begin_new_game`), whatever screen the character was made on.
 
 **The screen of the options of the Collector's Edition** is three parts. `ui::OptionsPage` (`engine/ui/options_page.h`)
 is the settings, `ui::KeysPage` (`engine/ui/keys_page.h`) the keys, and `ui::OptionsScreen`

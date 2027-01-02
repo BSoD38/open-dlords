@@ -112,7 +112,7 @@ void Simulation::resume(data::LevelState state) {
 void Simulation::settle(double now) {
     for (const auto object : std::exchange(remembered_broken_, {})) {
         if (can_break(object)) {
-            prop_that_turns(id_of(object))->turn(true, now - long_ago);
+            find_turning_prop(id_of(object))->turn(true, now - long_ago);
         }
     }
     if (events_ != nullptr) {
@@ -161,7 +161,7 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
         actor.arm(*combat_rules_, kind, weapon, *items_, spawned != spawned_.end() ? spawned->second.stronger : 0,
                   spells_);
     }
-    actor.leave_loot_as_in(rulesets_.steam_loot);
+    actor.set_steam_loot(rulesets_.steam_loot);
     const auto was = std::ranges::find(remembered_, creature.object, &data::CreatureState::object);
     if (was != remembered_.end() && creature.object != 0) {
         actor.resume(*was);
@@ -184,7 +184,7 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
     }
     std::erase_if(actor.holds, [&](std::uint16_t item) { return items_ == nullptr || item > items_->count(); });
     clear_once_empty(actor.holds);
-    actor.stand_in_the_way(obstacles_);
+    actor.add_to_obstacles(obstacles_);
     return actors_.size() - 1;
 }
 
@@ -199,7 +199,7 @@ Simulation::StandingProp Simulation::standing(const ModelledProp& made) {
                       .middle = made.kind.middle(),
                       .seen_middle = made.kind.middle(),
                       .usable = !made.prop.unusable,
-                      .used_from_the_front = made.prop.used_from_the_front || is_container,
+                      .is_front_only = made.prop.is_front_only || is_container,
                       .used_unseen = made.prop.used_unseen,
                       .drawable = made.model.drawable,
                       .transform = made.prop.transform};
@@ -221,15 +221,15 @@ Simulation::StandingProp Simulation::standing(const ModelledProp& made) {
 std::vector<std::size_t> Simulation::add_props(std::span<const ModelledProp> props) {
     std::vector<std::size_t> indices;
     std::vector<SolidProp> still;
-    const auto movable = events_ != nullptr ? events_->objects_that_move() : std::set<std::uint32_t>();
+    const auto movable = events_ != nullptr ? events_->moving_objects() : std::set<std::uint32_t>();
     for (std::size_t i = 0; i < props.size(); ++i) {
         const auto& [placed, kind, model, second_model] = props[i];
         standing_props_[placed.object] = standing(props[i]);
         place_prop(placed.object, placed.position);
         ActiveProp prop(props[i]);
         auto solid = prop.solid(0.0);
-        const bool moves_in_the_way = solid && !solid->body && props[i].model.loops();
-        if (!prop.can_turn() && !moves_in_the_way && !movable.contains(id_of(placed.object).value)) {
+        const bool is_moving_obstacle = solid && !solid->body && props[i].model.loops();
+        if (!prop.can_turn() && !is_moving_obstacle && !movable.contains(id_of(placed.object).value)) {
             if (solid) {
                 still.push_back(std::move(*solid));
             }
@@ -297,7 +297,7 @@ bool Simulation::circles(std::uint32_t object) const {
 
 void Simulation::set_player(PlayerCharacter player) {
     player_ = std::move(player);
-    player_->movement.move_as_in(rulesets_.steam_movement);
+    player_->movement.set_steam_movement(rulesets_.steam_movement);
     obstacles_.set_creature(level::player_number, player_->movement.body(), player_->movement.feet());
 }
 
@@ -306,42 +306,42 @@ void Simulation::set_rulesets(const Rulesets& rulesets) {
         player_->healing_clock = 0.0F;
     }
     rulesets_ = rulesets;
-    // `move_as_in` sets the pitch anew.
+    // `set_steam_movement` sets the pitch anew.
     if (player_ && player_->movement.is_steam_version() != rulesets_.steam_movement) {
-        player_->movement.move_as_in(rulesets_.steam_movement);
+        player_->movement.set_steam_movement(rulesets_.steam_movement);
     }
     if (combat_rules_) {
-        combat_rules_->survive_as_in(rulesets_.steam_survival);
-        combat_rules_->heal_as_in(rulesets_.steam_healing);
+        combat_rules_->set_survival_rules(rulesets_.steam_survival);
+        combat_rules_->set_healing_rules(rulesets_.steam_healing);
     }
     for (auto& actor : actors_) {
-        actor.leave_loot_as_in(rulesets_.steam_loot);
+        actor.set_steam_loot(rulesets_.steam_loot);
     }
 }
 
 void Simulation::update(float seconds, double now, const std::optional<Target>& player) {
     now_ = now;
-    doors_moved_ = false;
+    has_moved_doors_ = false;
     walked_props_.clear();
-    effect_launches_ = std::exchange(effects_to_come_, {});
+    effect_launches_ = std::exchange(pending_effects_, {});
     dust_.clear();
     fighting_ = {};
-    spell_flights_.drop_what_is_over();
+    spell_flights_.remove_finished();
     for (float left = seconds; left > 0.0F;) {
         const float taken = std::min(left, max_time_step);
         left -= taken;
         // Creatures ignore a dead player.
-        auto alive = player_ && !player_->dead() ? std::optional(player_->as_a_target()) : std::nullopt;
+        auto alive = player_ && !player_->dead() ? std::optional(player_->to_target()) : std::nullopt;
         if (alive) {
-            alive->talks = in_a_talk();
+            alive->talks = is_in_conversation();
         }
-        in_a_conversation_ = std::ranges::any_of(actors_, [](const Actor& actor) {
+        is_in_conversation_ = std::ranges::any_of(actors_, [](const Actor& actor) {
             const auto* script = actor.life.script();
             return script != nullptr && script->talks();
         });
         step(taken, now - left, player_ ? alive : player);
     }
-    start_sounds_of_hand_emitters();
+    start_hand_emitter_sounds();
     for (const auto& [number, launch] : spell_flights_.take_launched()) {
         effect_launches_.push_back(
             {launch.kind, launch.from, launch.to, launch.target, {}, launch.caster, launch.socket, number});
@@ -362,8 +362,8 @@ void Simulation::update(float seconds, double now, const std::optional<Target>& 
             for (const auto item : script->take_given()) {
                 notices_.push_back({.kind = Notice::Kind::Item, .item = {.item = item}});
             }
-            if (const auto worth = script->take_experience(); worth > 0 && growth_ && character_of_the_player()) {
-                give_experience(*character_of_the_player(), worth);
+            if (const auto worth = script->take_experience(); worth > 0 && growth_ && player_character()) {
+                give_experience(*player_character(), worth);
             }
         }
     }
@@ -379,7 +379,7 @@ void Simulation::update(float seconds, double now, const std::optional<Target>& 
 
 // What a door does to those in its way: it carries those standing on it, and pushes those that it meets. One that it
 // cannot push blocks it and is crushed. A rotating door waits instead.
-level::Clearance Simulation::clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,
+level::Clearance Simulation::clear_doorway(const level::Door& door, const std::vector<level::ModelPlacement>& next,
                                            const Vec3& by) {
     constexpr float units = 1.0F / level::world_units_per_level_unit;
     // How far under the feet a door is checked for, to tell whether someone stands on it, in level units (1.5C
@@ -450,18 +450,18 @@ level::Clearance Simulation::clear_the_way(const level::Door& door, const std::v
 void Simulation::move_doors(float seconds) {
     const bool moved = doors_.update(
         seconds, [&](const level::Door& door, const std::vector<level::ModelPlacement>& next, const Vec3& by) {
-            return clear_the_way(door, next, by);
+            return clear_doorway(door, next, by);
         });
     if (moved) {
         obstacles_.set_doors(doors_.placements());
-        doors_moved_ = true;
+        has_moved_doors_ = true;
     }
     for (const auto& leg : doors_.take_legs()) {
         start_door_sound(leg);
     }
     for (const auto& arrival : doors_.take_arrivals()) {
         if (events_ != nullptr) {
-            events_->door_arrived(id_of(arrival.door), arrival.open, arrival.at_the_end, character_of_the_player());
+            events_->door_arrived(id_of(arrival.door), arrival.open, arrival.is_at_end, player_character());
         }
     }
 }
@@ -489,21 +489,21 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
             player_->hold_guard(steering_.blocks, combat_rules_->guard());
             const auto held_combo_state = player_->take_held_combo_state();
             if (steering_.strikes && shoots_magic(character)) {
-                shoot_magic_with_the_player();
+                shoot_player_magic();
             } else if ((steering_.strikes || held_combo_state) && attacks_in_melee(character)) {
-                strike_with_the_player(held_combo_state.value_or(0));
-                if (player_->as_a_target().strikes) {
+                strike_as_player(held_combo_state.value_or(0));
+                if (player_->to_target().strikes) {
                     stop_hiding({});
                 }
             } else if (steering_.strikes && rules::missile_in_hand(character, *items_) != 0) {
                 const bool throws = weapon->kind == thrown_weapon;
                 const bool shoots = player_->shoot(
-                    rules::shot_of_a_player(throws),
+                    rules::player_shot(throws),
                     player_attack_delay(combat_rules_->shot_delay(character, *items_, throws), false));
                 // `00437f40`, `004383c0`: with nobody in range the missile still goes at the target.
                 if (shoots && combat_rules_->is_steam_version()) {
-                    if (const auto in_range = foe_ahead(static_cast<float>(weapon->range))) {
-                        player_->target = in_range;
+                    if (const auto reachable_foe = foe_ahead(static_cast<float>(weapon->range))) {
+                        player_->target = reachable_foe;
                     }
                 }
             }
@@ -521,7 +521,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
         if (combat_rules_ && player_->character != nullptr) {
             const auto& character = *player_->character;
             steered.agility = {rules::skill_of(character, combat_rules_->skills().athletics),
-                               rules::has_heraldry(character, rules::the_acrobat)};
+                               rules::has_heraldry(character, rules::acrobat_heraldry)};
             // The haste of a status takes the place of what the gear does.
             if (!character.status_effects.has(data::Status::Quickened)) {
                 steered.pace *= combat_rules_->pace_in_gear(character, *items_);
@@ -532,7 +532,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
             charge(steered);
         }
         player_->update(seconds, now, steered, paths_);
-        sound_the_animations(*player_, seconds, now);
+        play_animation_sounds(*player_, seconds, now);
         steering_.turn = 0.0F;
         steering_.pitch = 0.0F;
         steering_.jumps = false;
@@ -552,21 +552,21 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
             fire_player_missile();
         }
         launch_spells(Combatant{});
-        hurt_by_a_fall();
+        apply_fall_damage();
         update_breath(seconds);
     }
     if (events_ != nullptr) {
         run_events(seconds, player);
         apply_event_outcome(now);
-        apply_events_to_the_player(seconds);
+        apply_events_to_player(seconds);
     }
     update_summoned(seconds);
     update_all_statuses(seconds);
     fellows_.clear();
     for (const auto& actor : actors_) {
-        fellows_.push_back(actor.as_others_see_it());
+        fellows_.push_back(actor.to_fellow());
     }
-    sides_matter_ = sides_matter();
+    can_creatures_fight_ = can_creatures_fight();
     for (std::size_t i = 0; i < actors_.size(); ++i) {
         auto& actor = actors_[i];
         const bool had_moved = std::exchange(actor.moved, false);
@@ -576,15 +576,15 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
             actor.moved = true;
         }
         const auto target = target_or_candidate(actor, seconds, player);
-        const bool minds_the_player = target && target->number == level::player_number;
+        const bool targets_player = target && target->number == level::player_number;
         const bool held = is_held(actor);
-        if (!held && !actor.life.stands_for_a_talk(player)) {
-            fighting_.at_the_player |= minds_the_player && actor.life.is_ready_for(*target);
-            choose_a_spell(actor, target);
+        if (!held && !actor.life.is_waiting_for_conversation(player)) {
+            fighting_.is_player_targeted |= targets_player && actor.life.is_ready_for(*target);
+            choose_spell(actor, target);
         }
-        actor.update(seconds, now, paths_, level_, *flags_, target, fellows_, minds_the_player ? std::nullopt : player,
+        actor.update(seconds, now, paths_, level_, *flags_, target, fellows_, targets_player ? std::nullopt : player,
                      held);
-        sound_the_animations(actor, seconds, now);
+        play_animation_sounds(actor, seconds, now);
         play_attack_sounds({&actor});
         while (const auto landing = actor.life.take_hit()) {
             strike(actor, *landing);
@@ -601,7 +601,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
             }
             if (const auto dropped = script->take_dropped(); treasures_ && !dropped.empty()) {
                 drop_beside(actor, dropped);
-                start_sound_of_a_find(actor.creature.position);
+                start_find_sound(actor.creature.position);
             }
             run_script_commands(actor, script->take_commands());
         }
@@ -620,7 +620,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
             drop_corpse_items(actor);
         }
         if (actor.moved || had_moved) {
-            actor.stand_in_the_way(obstacles_);
+            actor.add_to_obstacles(obstacles_);
         }
         actor.moved = actor.moved || had_moved;
     }
@@ -633,22 +633,22 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
     }
     update_spell_streams(seconds);
     if (player_) {
-        update_voice_of_the_player(seconds);
+        update_player_voice(seconds);
         update_encounter_clock(seconds, length(player_->movement.feet() - started_at));
     }
 }
 
 void Simulation::run_script_commands(Actor& actor, const std::vector<NpcScript::Command>& commands) {
-    constexpr float up_to = 0.75F;
+    constexpr float aim_share = 0.75F;
     for (const auto& command : commands) {
         if (const auto* place = std::get_if<NpcScript::Place>(&command)) {
             const auto& at = place->at.position;
-            const bool on_the_overworld = place->at.level == formats::SceneBounds::terrain;
-            teleport_creature(actor, place->at.level, on_the_overworld ? on_the_ground(at).value_or(at) : at,
-                              place->onto_the_ground);
+            const bool is_on_overworld = place->at.level == formats::SceneBounds::terrain;
+            teleport_creature(actor, place->at.level, is_on_overworld ? place_on_ground(at).value_or(at) : at,
+                              place->snaps_to_ground);
         } else if (const auto* effect = std::get_if<NpcScript::ShownEffect>(&command)) {
             const auto feet = actor.life.position();
-            const auto to = feet + Vec3{0.0F, up_to * actor.life.body_height(), 0.0F};
+            const auto to = feet + Vec3{0.0F, aim_share * actor.life.body_height(), 0.0F};
             effect_launches_.push_back({effect->kind, feet, to});
             start_sound(effect->sound, to);
         } else {
@@ -660,7 +660,7 @@ void Simulation::run_script_commands(Actor& actor, const std::vector<NpcScript::
 // 1.5C `00494910`, Steam `004a9e60`.
 std::optional<std::uint32_t> Simulation::foe_ahead(float reach) const {
     const bool steam = combat_rules_->is_steam_version();
-    if (steam && !player_->can_have_a_target()) {
+    if (steam && !player_->can_have_target()) {
         return std::nullopt;
     }
     std::optional<std::uint32_t> foe;
@@ -668,8 +668,8 @@ std::optional<std::uint32_t> Simulation::foe_ahead(float reach) const {
     for (const auto& actor : actors_) {
         const bool is_target = steam && actor.creature.number == player_->target;
         const auto away =
-            actor.life.away_as_a_foe(player_->as_a_target(), player_->movement.heading(), reach,
-                                     is_target ? std::nullopt : std::optional(combat_rules_->combat_arc()), paths_);
+            actor.life.foe_distance(player_->to_target(), player_->movement.heading(), reach,
+                                    is_target ? std::nullopt : std::optional(combat_rules_->combat_arc()), paths_);
         if (away && is_target) {
             return actor.creature.number;
         }
@@ -682,7 +682,7 @@ std::optional<std::uint32_t> Simulation::foe_ahead(float reach) const {
 }
 
 // 1.5C `00417e90`, Steam `0041dc40`.
-std::optional<std::size_t> Simulation::met_within(float reach) const {
+std::optional<std::size_t> Simulation::nearest_creature_within(float reach) const {
     if (!combat_rules_ || !player_) {
         return std::nullopt;
     }
@@ -691,7 +691,7 @@ std::optional<std::size_t> Simulation::met_within(float reach) const {
     for (std::size_t i = 0; i < actors_.size(); ++i) {
         const auto& actor = actors_[i];
         const auto away =
-            actor.life.hit_score_from(player_->as_a_target(), player_->movement.heading(), reach, paths_);
+            actor.life.hit_score_from(player_->to_target(), player_->movement.heading(), reach, paths_);
         if (away && combat_rules_->is_steam_version() && actor.creature.number == player_->target) {
             return i;
         }
@@ -720,14 +720,14 @@ bool Simulation::clear_target() {
 // Steam `0044b340`, `004aa280`.
 void Simulation::cycle_target(float heading) {
     constexpr std::size_t max_foes = 12;
-    if (!combat_rules_ || !combat_rules_->is_steam_version() || !player_ || !player_->can_have_a_target()) {
+    if (!combat_rules_ || !combat_rules_->is_steam_version() || !player_ || !player_->can_have_target()) {
         return;
     }
-    const auto player = player_->as_a_target();
+    const auto player = player_->to_target();
     std::vector<std::pair<float, std::uint32_t>> foes;
     for (const auto& actor : actors_) {
-        if (actor.life.away_as_a_foe(player, heading, combat_rules_->combat_range(), combat_rules_->combat_arc(),
-                                     paths_)) {
+        if (actor.life.foe_distance(player, heading, combat_rules_->combat_range(), combat_rules_->combat_arc(),
+                                    paths_)) {
             foes.emplace_back(actor.life.away_from(player), actor.creature.number);
         }
     }
@@ -742,7 +742,7 @@ void Simulation::cycle_target(float heading) {
 }
 
 // Steam `00427eb0`: also when it was another creature that the player has killed.
-void Simulation::clear_target_after_a_kill(Combatant by, const Actor& struck) {
+void Simulation::clear_target_after_kill(Combatant by, const Actor& struck) {
     if (by.actor == nullptr && struck.life.dead()) {
         clear_target();
     }
@@ -751,8 +751,8 @@ void Simulation::clear_target_after_a_kill(Combatant by, const Actor& struck) {
 void Simulation::fire_missile(std::size_t shooter, const std::optional<Target>& target) {
     auto& actor = actors_[shooter];
     if (const auto cast =
-            rules::cast_of_a_weapon(actor.magic_weapon(), {.steam_version = combat_rules_->is_steam_version(),
-                                                           .body_type = actor.creature.body_type})) {
+            rules::weapon_cast(actor.magic_weapon(), {.steam_version = combat_rules_->is_steam_version(),
+                                                      .body_type = actor.creature.body_type})) {
         actor.casts_on.reset();
         actor.life.casting().begin(*cast);
         return;
@@ -783,23 +783,23 @@ bool Simulation::attacks_in_melee(const data::Character& character) const {
 }
 
 // 1.5C `0042bd10`, Steam `00437a40`.
-void Simulation::shoot_magic_with_the_player() {
-    constexpr int without_ammunition_ms = 200;
+void Simulation::shoot_player_magic() {
+    constexpr int default_use_ms = 200;
     auto& character = *player_->character;
     const auto* held = rules::carried_in_hand(character, *items_);
     const auto& weapon = items_->item(static_cast<std::size_t>(held->item));
     if (!player_->can_use_items() || player_->casting().is_steady()) {
         return;
     }
-    const bool takes_a_charge = weapon.ammunition_kind != 0;
+    const bool uses_charge = weapon.ammunition_kind != 0;
     const int delay_ms = static_cast<int>(1000.0F * combat_rules_->attack_delay(character, *items_));
-    const auto cast = rules::cast_of_a_weapon(
+    const auto cast = rules::weapon_cast(
         weapon.charge_type,
         {.steam_version = combat_rules_->is_steam_version(),
          .is_player = true,
          .body_type = player_->body_type(),
-         .time_ms = (takes_a_charge ? static_cast<int>(weapon.use_time_ms) : without_ammunition_ms) + delay_ms});
-    if (cast && (!takes_a_charge || spell_book_->take_a_charge(
+         .time_ms = (uses_charge ? static_cast<int>(weapon.use_time_ms) : default_use_ms) + delay_ms});
+    if (cast && (!uses_charge || spell_book_->use_charge(
                                         character, static_cast<std::size_t>(held - character.carried.data())))) {
         stop_hiding({});
         player_->cast(*cast);
@@ -807,13 +807,13 @@ void Simulation::shoot_magic_with_the_player() {
 }
 
 float Simulation::player_attack_delay(float seconds, bool melee) const {
-    return status_rules_ ? status_rules_->wait_after_an_attack(player_->character->status_effects, seconds, melee)
+    return status_rules_ ? status_rules_->wait_after_attack(player_->character->status_effects, seconds, melee)
                          : seconds;
 }
 
-Vec3 Simulation::look_direction(float above_it) const {
+Vec3 Simulation::look_direction(float pitch_offset) const {
     const float turn = 2.0F * std::numbers::pi_v<float> / heading_units_per_turn;
-    const float rise = (above_it - player_->movement.pitch()) * turn;
+    const float rise = (pitch_offset - player_->movement.pitch()) * turn;
     return direction_of(player_->movement.heading()) * std::cos(rise) + Vec3{0.0F, std::sin(rise), 0.0F};
 }
 
@@ -821,7 +821,7 @@ Vec3 Simulation::look_direction(float above_it) const {
 // shoots nothing.
 void Simulation::fire_player_missile() {
     // Without a foe the missile flies this much above where the player looks, in units of angle.
-    constexpr float above_its_pitch = 32.0F;
+    constexpr float aim_pitch_offset = 32.0F;
     const auto& character = *player_->character;
     const auto item = rules::missile_in_hand(character, *items_);
     if (item == 0) {
@@ -838,7 +838,7 @@ void Simulation::fire_player_missile() {
     const auto target = std::ranges::find(actors_, foe, [](const Actor& actor) {
         return std::optional(actor.creature.number);
     });
-    const auto to = target != actors_.end() ? side_of(*target).chest() : from + look_direction(above_its_pitch);
+    const auto to = target != actors_.end() ? side_of(*target).chest() : from + look_direction(aim_pitch_offset);
     Missile missile;
     missile.ground_item.item = item;
     missile.weapon =
@@ -847,8 +847,8 @@ void Simulation::fire_player_missile() {
 }
 
 void Simulation::launch(Missile missile, bool thrown, const Vec3& from, Vec3 to, int steadiness) {
-    constexpr float sure_within = 2048.0F;
-    constexpr float sure_for_a_level = 512.0F;
+    constexpr float sure_hit_distance = 2048.0F;
+    constexpr float certain_hit_per_level = 512.0F;
     constexpr float max_flight_seconds = 10.0F;
     constexpr float quarter_turn = heading_units_per_turn / 4.0F;
     // The world models of the thrown weapons that fly upright, and of the one that flies sideways (1.5C `0048c550`).
@@ -857,7 +857,8 @@ void Simulation::launch(Missile missile, bool thrown, const Vec3& from, Vec3 to,
     if (items_ == nullptr || item_models_ == nullptr) {
         return;
     }
-    const float wide = (length(to - from) - sure_within - sure_for_a_level * static_cast<float>(steadiness)) / 8.0F;
+    const float wide =
+        (length(to - from) - sure_hit_distance - certain_hit_per_level * static_cast<float>(steadiness)) / 8.0F;
     if (wide > 0.0F) {
         const auto astray = [&] {
             return static_cast<float>(random_below(random_, static_cast<std::size_t>(wide))) - wide / 2.0F;
@@ -888,8 +889,8 @@ void Simulation::update_missiles(float seconds) {
     constexpr float sinking_speed = 1024.0F;
     constexpr float width = 128.0F;
     // 1.5C `0053cc90`, Steam `00570060`: an arrow that meets the world is gone at once.
-    constexpr float time_a_thrown_weapon_lies = 5.0F;
-    constexpr float back_from_a_wall = 64.0F;
+    constexpr float thrown_weapon_seconds = 5.0F;
+    constexpr float wall_clearance = 64.0F;
     std::erase_if(missiles_, [&](Missile& missile) {
         auto& shot = missile.ground_item;
         auto by = missile.direction * (speed * seconds);
@@ -899,7 +900,7 @@ void Simulation::update_missiles(float seconds) {
         const auto to = shot.position + by;
         if (const auto met = paths_.meets(shot.position, to)) {
             if (items_->item(shot.item).category != data::ItemRecord::Ammunition) {
-                drop(shot.item, *met - missile.direction * back_from_a_wall, 0.0F, {}, time_a_thrown_weapon_lies, false,
+                drop(shot.item, *met - missile.direction * wall_clearance, 0.0F, {}, thrown_weapon_seconds, false,
                      std::nullopt, true);
             }
             return true;
@@ -932,7 +933,7 @@ effects::Surroundings Simulation::surroundings() const {
         return effects::Body{movement.drawn_feet(), movement.heading(), movement.body().height, radius_of({}),
                              !player_->dead()};
     };
-    const auto body_of_an_actor = [](const Actor& actor) {
+    const auto actor_body = [](const Actor& actor) {
         return effects::Body{actor.creature.position, actor.creature.heading, actor.life.body_height(),
                              actor.life.record_radius(), !actor.life.dead()};
     };
@@ -941,7 +942,7 @@ effects::Surroundings Simulation::surroundings() const {
             return player_ ? std::optional(player_body()) : std::nullopt;
         }
         const auto* actor = actor_of(creature);
-        return actor != nullptr ? std::optional(body_of_an_actor(*actor)) : std::nullopt;
+        return actor != nullptr ? std::optional(actor_body(*actor)) : std::nullopt;
     };
     around.creatures = [=, this] {
         std::vector<std::pair<std::uint32_t, effects::Body>> creatures;
@@ -950,14 +951,14 @@ effects::Surroundings Simulation::surroundings() const {
         }
         for (const auto& actor : actors_) {
             if (actor.is_seen() && !actor.life.dead()) {
-                creatures.emplace_back(actor.creature.number, body_of_an_actor(actor));
+                creatures.emplace_back(actor.creature.number, actor_body(actor));
             }
         }
         return creatures;
     };
     around.creature_on = [=, this](const Vec3& from, const Vec3& to, float radius,
                                    std::optional<std::uint32_t> but) -> std::optional<effects::Met> {
-        const auto met = obstacles_.meets_a_creature(from, to, radius, [&](std::uint32_t number) {
+        const auto met = obstacles_.find_creature_hit(from, to, radius, [&](std::uint32_t number) {
             const auto* actor = actor_of(number);
             return number == but || (actor != nullptr && actor->life.bystander());
         });
@@ -968,7 +969,7 @@ effects::Surroundings Simulation::surroundings() const {
     };
     around.foe_of = [=, this](std::uint32_t creature) -> std::optional<std::uint32_t> {
         if (creature < level::first_placed_creature) {
-            return player_ ? player_->as_a_target().foe : std::nullopt;
+            return player_ ? player_->to_target().foe : std::nullopt;
         }
         const auto* actor = actor_of(creature);
         return actor != nullptr ? actor->life.target() : std::nullopt;
@@ -979,7 +980,7 @@ effects::Surroundings Simulation::surroundings() const {
 
 effects::Guard Simulation::guard_of(std::uint32_t creature, const Vec3& from, float arc) const {
     using effects::Guard;
-    const auto of_magic = [](const data::StatusEffects& on) -> std::optional<Guard> {
+    const auto magic_guard = [](const data::StatusEffects& on) -> std::optional<Guard> {
         if (!rules::has_magic_shield(on)) {
             return std::nullopt;
         }
@@ -993,10 +994,10 @@ effects::Guard Simulation::guard_of(std::uint32_t creature, const Vec3& from, fl
     }
     if (creature < level::first_placed_creature) {
         if (!player_ || player_->character == nullptr || !player_->guards() ||
-            !is_at_the_guard_of(side_of(*player_), from, arc)) {
+            !is_within_guard(side_of(*player_), from, arc)) {
             return Guard::None;
         }
-        if (const auto guard = of_magic(player_->character->status_effects)) {
+        if (const auto guard = magic_guard(player_->character->status_effects)) {
             return *guard;
         }
         for (const auto& carried : player_->character->carried) {
@@ -1012,21 +1013,21 @@ effects::Guard Simulation::guard_of(std::uint32_t creature, const Vec3& from, fl
     }
     const auto actor =
         std::ranges::find(actors_, creature, [](const Actor& each) { return each.creature.number; });
-    if (actor == actors_.end() || !actor->life.guards() || !is_at_the_guard_of(side_of(*actor), from, arc)) {
+    if (actor == actors_.end() || !actor->life.guards() || !is_within_guard(side_of(*actor), from, arc)) {
         return Guard::None;
     }
-    if (const auto guard = of_magic(actor->life.status_effects)) {
+    if (const auto guard = magic_guard(actor->life.status_effects)) {
         return *guard;
     }
     const auto body_type = actor->creature.body_type;
     const auto sparks = rules::sparks_of(body_type);
-    if (sparks.kind_at_its_guard != sparks.kind) {
+    if (sparks.guard_kind != sparks.kind) {
         return Guard::SendsBack;
     }
     if (const auto shield = level::shield_of(actor->creature.worn, *items_); shield != 0) {
         return behind(items_->item(shield));
     }
-    return rules::wears_out_its_shield(body_type) ? Guard::None : Guard::Stops;
+    return rules::has_shield_wear(body_type) ? Guard::None : Guard::Stops;
 }
 
 bool Simulation::land(const Missile& missile, std::uint32_t on) {
@@ -1034,7 +1035,7 @@ bool Simulation::land(const Missile& missile, std::uint32_t on) {
         return false;
     }
     if (on == level::player_number) {
-        return land_on_the_player(missile);
+        return land_on_player(missile);
     }
     auto* target = actor_with(on);
     return target != nullptr && land_on(*target, missile);
@@ -1042,7 +1043,7 @@ bool Simulation::land(const Missile& missile, std::uint32_t on) {
 
 bool Simulation::land_on(Actor& target, const Missile& missile) {
     // The game takes this much off the distance for each level of a player's skill with the missile.
-    constexpr float nearer_for_a_level = 1024.0F;
+    constexpr float range_loss_per_level = 1024.0F;
     using Outcome = rules::AttackResult::Outcome;
     const auto& flying = items_->item(missile.ground_item.item);
     auto* creature = missile.shooter ? &actors_[*missile.shooter] : nullptr;
@@ -1053,7 +1054,7 @@ bool Simulation::land_on(Actor& target, const Missile& missile) {
     const auto shooter = side(by);
     const int skill = creature != nullptr ? 0 : rules::skill_of(*player_->character, flying.skill);
     const float beyond = length(target.creature.position - shooter.feet) - static_cast<float>(flying.range) -
-                         nearer_for_a_level * static_cast<float>(skill);
+                         range_loss_per_level * static_cast<float>(skill);
     const auto attack =
         adjusted_by_statuses({.by = by,
                               .on = {&target},
@@ -1076,10 +1077,10 @@ bool Simulation::land_on(Actor& target, const Missile& missile) {
     return result->outcome == Outcome::Hit || result->outcome == Outcome::Blocked;
 }
 
-bool Simulation::land_on_the_player(const Missile& missile) {
+bool Simulation::land_on_player(const Missile& missile) {
     // The missiles that push whoever they meet, and stagger them even when they do no damage.
     constexpr std::array<std::uint16_t, 2> pushing{324, 356};
-    if (!missile.shooter || !can_hurt_the_player(actors_[*missile.shooter])) {
+    if (!missile.shooter || !can_hurt_player(actors_[*missile.shooter])) {
         return false;
     }
     using Outcome = rules::AttackResult::Outcome;
@@ -1104,7 +1105,7 @@ bool Simulation::land_on_the_player(const Missile& missile) {
     result.lost = hurt({}, result.damage, std::nullopt);
     apply_side_effects(attack, result);
     if (std::ranges::find(pushing, missile.ground_item.item) != pushing.end()) {
-        if (result.throws_sparks()) {
+        if (result.has_sparks()) {
             player_->feel(*combat_rules_);
         }
         const rules::AttackResult felt{Outcome::Hit, 0,
@@ -1117,7 +1118,7 @@ bool Simulation::land_on_the_player(const Missile& missile) {
 
 void Simulation::rob(Actor& actor) {
     if (!player_ || player_->character == nullptr || player_->dead() ||
-        !actor.life.reaches_to_rob(player_->as_a_target())) {
+        !actor.life.is_in_theft_reach(player_->to_target())) {
         return;
     }
     auto& victim = *player_->character;
@@ -1135,11 +1136,11 @@ void Simulation::rob(Actor& actor) {
     const auto pile = rules::theft::pile(gold);
     // shortcut: what the thief wears takes none of its ten slots; count it too once a thief that wears much is seen
     // to keep gold that the game has it lose.
-    const bool holds_it = actor.holds.size() < level::max_worn;
-    if (holds_it && items_ != nullptr && pile <= items_->count()) {
+    const bool has_hold_room = actor.holds.size() < level::max_worn;
+    if (has_hold_room && items_ != nullptr && pile <= items_->count()) {
         actor.holds.push_back(pile);
     }
-    if (!holds_it || static_cast<int>(roll(100)) < rules::theft::chance_to_run_off(thief_level)) {
+    if (!has_hold_room || static_cast<int>(roll(100)) < rules::theft::flee_chance(thief_level)) {
         actor.life.run_off(paths_);
     }
 }
@@ -1149,13 +1150,13 @@ void Simulation::strike(Actor& actor, const Landing& landing) {
         return;
     }
     const auto on = landing.sweeps ? std::optional(landing.on)
-                                   : target_hit_by(actor, landing.bonus.more_reach, landing.second_weapon);
+                                   : find_hit_target(actor, landing.bonus.more_reach, landing.second_weapon);
     if (!on) {
         return;
     }
     if (*on == level::player_number) {
-        if (can_hurt_the_player(actor)) {
-            strike_the_player(actor, landing);
+        if (can_hurt_player(actor)) {
+            strike_player(actor, landing);
         }
     } else if (auto* struck = actor_with(*on); struck != nullptr && lands_on(actor, *struck, landing.sweeps)) {
         strike_another(actor, *struck, landing);
@@ -1178,11 +1179,11 @@ void Simulation::strike_another(Actor& actor, Actor& struck, const Landing& land
     }
     actor.wear_weapon(*result, attack.target, attack.target.armour / 2, landing.second_weapon);
     apply_side_effects(attack, *result);
-    struck.life.push(direction * rules::push_of(*result, actor.fighter(), struck.fighter(), landing.pushes_less));
+    struck.life.push(direction * rules::push_of(*result, actor.fighter(), struck.fighter(), landing.has_reduced_push));
     retaliate(struck, actor);
 }
 
-void Simulation::strike_the_player(Actor& actor, const Landing& landing) {
+void Simulation::strike_player(Actor& actor, const Landing& landing) {
     const auto& from = actor.creature.position;
     const auto attack = adjusted_by_statuses({.by = {&actor},
                                               .on = {},
@@ -1193,15 +1194,15 @@ void Simulation::strike_the_player(Actor& actor, const Landing& landing) {
                                               .style = landing.style});
     auto result = combat_rules_->resolve_attack(attack.attacker, attack.weapon, attack.target, actor.random());
     player_->enter_combat();
-    const bool is_felt = rules::is_felt_though_stopped(actor.creature.body_type);
+    const bool is_felt = rules::is_felt_when_stopped(actor.creature.body_type);
     actor.wear_weapon(result, attack.target, wear_player_equipment(result), landing.second_weapon);
     result.lost = hurt({}, result.damage, std::nullopt, is_felt);
     apply_side_effects(attack, result);
-    if (result.throws_sparks() && is_felt) {
+    if (result.has_sparks() && is_felt) {
         player_->feel(*combat_rules_);
     }
     player_->movement.push(direction_towards(from, player_->movement.feet()) *
-                           rules::push_of(result, actor.fighter(), attack.target, landing.pushes_less));
+                           rules::push_of(result, actor.fighter(), attack.target, landing.has_reduced_push));
 }
 
 // A shield of magic does not wear.
@@ -1215,20 +1216,20 @@ int Simulation::wear_player_equipment(const rules::AttackResult& result) {
 
 // The player starts the next move of its combo (1.5C `0042cbb0`, Steam `004389d0`). A sweep of the move reaches the
 // creatures that are inside its arc now, within the reach of the weapon in the main hand (1.5C `004181f0`).
-void Simulation::strike_with_the_player(std::uint8_t held_combo_state) {
-    constexpr int skilled_from = 5;
+void Simulation::strike_as_player(std::uint8_t held_combo_state) {
+    constexpr int min_skilled_level = 5;
     const auto& character = *player_->character;
     if (items_->count() < rules::empty_hand) {
         return;
     }
     const auto* in_hand = rules::carried_in_hand(character, *items_);
     const auto& held = items_->item(in_hand != nullptr ? static_cast<std::size_t>(in_hand->item) : rules::empty_hand);
-    const auto player = player_->as_a_target();
+    const auto player = player_->to_target();
     const auto in_arc = [&](const rules::Hit::Sweep& sweep) {
         std::vector<Swept> reached;
         for (std::size_t i = 0; i < actors_.size(); ++i) {
             const float towards = heading_towards(player.feet, actors_[i].creature.position);
-            const auto along = rules::met_along(sweep, towards - player_->movement.heading());
+            const auto along = rules::arc_position(sweep, towards - player_->movement.heading());
             // Tested as an attack of a player that faces the creature, since the arc is that of the sweep.
             if (along && actors_[i].life.hit_score_from(player, towards, static_cast<float>(held.reach), paths_)) {
                 reached.push_back({i, *along});
@@ -1240,7 +1241,7 @@ void Simulation::strike_with_the_player(std::uint8_t held_combo_state) {
                     combat_rules_->attack_speed(character, player_->style()),
                     {.steam_version = combat_rules_->is_steam_version(),
                      .combo_state = held_combo_state,
-                     .skilled = rules::skill_of(character, held.skill) >= skilled_from},
+                     .skilled = rules::skill_of(character, held.skill) >= min_skilled_level},
                     in_arc);
 }
 
@@ -1255,14 +1256,14 @@ void Simulation::land(const PlayerLanding& landing, double now) {
     }
     const auto& character = *player_->character;
     const bool pair = player_->style() == light_pair || player_->style() == medium_pair;
-    const auto* second = landing.second && pair ? rules::carried_in_second_hand(character, *items_) : nullptr;
+    const auto* second = landing.second && pair ? rules::second_hand_item(character, *items_) : nullptr;
     const auto* in_hand = second != nullptr ? second : rules::carried_in_hand(character, *items_);
     const auto& held = items_->item(in_hand != nullptr ? static_cast<std::size_t>(in_hand->item) : rules::empty_hand);
     const auto weapon = in_hand != nullptr ? combat_rules_->weapon(held, in_hand->make, in_hand->condition)
                                            : combat_rules_->weapon(held);
     const bool steam = combat_rules_->is_steam_version();
     const float reach = static_cast<float>(held.reach) + landing.bonus.more_reach;
-    const auto index = landing.swept ? landing.swept : met_within(reach);
+    const auto index = landing.swept ? landing.swept : nearest_creature_within(reach);
     Actor* met = index && *index < actors_.size() && !actors_[*index].life.dead() ? &actors_[*index] : nullptr;
     if (met == nullptr) {
         const auto prop = attacks_break_props_ && !landing.swept ? breakable_within(reach) : std::nullopt;
@@ -1289,10 +1290,10 @@ void Simulation::land(const PlayerLanding& landing, double now) {
         player_->enter_combat();
         combat_rules_->wear_weapon(*player_->character, *items_, *result, target, random_, second != nullptr);
         met->life.push(direction_towards(player_->movement.feet(), met->creature.position) *
-                       rules::push_of(*result, attacker, met->fighter(), landing.pushes_less));
-        const bool of_kung_fu = rules::counts_kung_fu(landing.style);
+                       rules::push_of(*result, attacker, met->fighter(), landing.has_reduced_push));
+        const bool is_kung_fu = rules::counts_kung_fu(landing.style);
         reward_attack(result->outcome,
-                      of_kung_fu ? static_cast<std::size_t>(combat_rules_->skills().kung_fu) : held.skill, *met);
+                      is_kung_fu ? static_cast<std::size_t>(combat_rules_->skills().kung_fu) : held.skill, *met);
     }
 }
 
@@ -1347,7 +1348,7 @@ void Simulation::update_kill_quests(const Actor& dead) {
         return;
     }
     const auto settled = rules::kill_quests_of(dead.creature.kind, combat_rules_ && combat_rules_->is_steam_version());
-    if (auto* character = character_of_the_player()) {
+    if (auto* character = player_character()) {
         for (const auto quest : settled.quests) {
             if (auto& value = character->quests[quest]; value == under_way) {
                 value = done;
@@ -1380,9 +1381,9 @@ bool Simulation::use_item(std::size_t place) {
     return true;
 }
 
-void Simulation::hurt_by_a_fall() {
+void Simulation::apply_fall_damage() {
     const auto& movement = player_->movement;
-    const auto height = movement.landed_after();
+    const auto height = movement.landed_fall();
     if (!height || !combat_rules_ || player_->character == nullptr ||
         player_->character->status_effects.has(data::Status::Levitates) ||
         depth_in(Liquid::Water, paths_, movement.body(), movement.feet()) > 0.0F) {
@@ -1396,13 +1397,13 @@ void Simulation::hurt_by_a_fall() {
 // 1.5C `00496ac0`, Steam `004ac530`.
 void Simulation::update_breath(float seconds) {
     constexpr std::uint8_t bubbles = 43;
-    constexpr float under_its_top = 192.0F;
+    constexpr float top_margin = 192.0F;
     if (!combat_rules_ || player_->character == nullptr || player_->dead()) {
         return;
     }
     const auto& movement = player_->movement;
     const float height = movement.body().height;
-    const auto head = raised(movement.feet(), height - under_its_top);
+    const auto head = raised(movement.feet(), height - top_margin);
     const float max_tilt = movement.is_steam_version() ? 248.0F : 256.0F;
     const float bent = height / 2.0F * std::max(movement.tilt(), 0.0F) / max_tilt;
     const auto mouth = raised(head, -bent);
@@ -1424,33 +1425,33 @@ void Simulation::update_breath(float seconds) {
 
 // 1.5C `0053b420`, Steam `0056e610`.
 void Simulation::break_prop(std::uint32_t object, double now) {
-    constexpr std::int16_t with_an_effect = 1;
+    constexpr std::int16_t effect_kind = 1;
     constexpr std::uint8_t dust = 113;
     constexpr std::int32_t breaks = 585;
     constexpr Vec3 up{0.0F, 512.0F, 0.0F};
     if (!can_break(object)) {
         return;
     }
-    auto& prop = *prop_that_turns(id_of(object));
+    auto& prop = *find_turning_prop(id_of(object));
     prop.turn(true, now);
     const auto& at = prop.prop().position;
-    if (prop.kind().breaking == with_an_effect) {
+    if (prop.kind().breaking == effect_kind) {
         effect_launches_.push_back({dust, at, at + up});
     }
     if (prop.kind().breaking > 0) {
         start_sound(breaks, at + up);
     }
     // Update collision first, so that the broken prop does not block the items that fall out of it.
-    until_props_move_ = 0.0F;
+    prop_move_timer_ = 0.0F;
     move_solids(0.0F, now);
-    drop_from_a_broken_prop(prop);
+    drop_broken_prop_treasure(prop);
 }
 
 // shortcut: an item appears where it lands at once; make it fly there once something else falls through the air.
 void Simulation::drop(std::uint16_t item, const Vec3& place, float raised_by, const Vec3& by,
                       std::optional<float> seconds_left, bool with_stars, std::optional<data::ItemMake> make,
                       bool flew, std::optional<data::Character::Carried> carried) {
-    constexpr float over_a_floor = 1.0F;
+    constexpr float floor_clearance = 1.0F;
     const auto from = raised(place, headroom(paths_, {}, place, raised_by));
     auto at = slide(paths_, {}, from, by, 0.0F);
     auto floor = floor_near(paths_, at, 0.0F, max_ground_distance);
@@ -1459,7 +1460,7 @@ void Simulation::drop(std::uint16_t item, const Vec3& place, float raised_by, co
         floor = floor_near(paths_, from, 0.0F, max_ground_distance);
     }
     if (floor) {
-        at.y = floor->height + (level_ == overworld_level ? level::item_over_the_ground : over_a_floor);
+        at.y = floor->height + (level_ == overworld_level ? level::item_ground_clearance : floor_clearance);
     }
     const auto heading = static_cast<float>(random_below(random_, static_cast<std::size_t>(heading_units_per_turn)));
     if (auto made = level::ground_item(item, at, {0.0F, heading, 0.0F}, *items_, *item_models_).item) {
@@ -1492,7 +1493,7 @@ void Simulation::attach(const SceneEvents::AttachedItem& wanted) {
     }
 }
 
-std::optional<data::ItemMake> Simulation::make_of_a_find(std::uint16_t item, int level) {
+std::optional<data::ItemMake> Simulation::found_item_make(std::uint16_t item, int level) {
     return combat_rules_ && combat_rules_->is_steam_version()
                ? rules::rolled_make(items_->item(item), level, combat_rules_->difficulty(), random_)
                : std::nullopt;
@@ -1505,20 +1506,20 @@ Vec3 Simulation::random_offset(float min, float max) {
     return direction_of(random(heading_units_per_turn)) * (min + random(max - min + 1.0F));
 }
 
-void Simulation::drop_from_a_broken_prop(const ActiveProp& prop) {
-    constexpr float towards_the_attacker = 256.0F;
+void Simulation::drop_broken_prop_treasure(const ActiveProp& prop) {
+    constexpr float attacker_offset = 256.0F;
     if (!treasures_) {
         return;
     }
     const auto kind = prop.prop().kind;
     const auto& position = prop.prop().position;
-    const auto record = rules::treasure_of_a_broken_prop(
+    const auto record = rules::broken_prop_treasure(
         kind, events_ != nullptr ? static_cast<std::size_t>(events_->segment()) : 0, random_);
-    const bool lucky = player_->character != nullptr && rules::finds_better_treasure(*player_->character);
-    const auto to_the_attacker = direction_towards(position, player_->movement.feet()) * towards_the_attacker;
+    const bool lucky = player_->character != nullptr && rules::has_treasure_luck(*player_->character);
+    const auto to_attacker = direction_towards(position, player_->movement.feet()) * attacker_offset;
     const auto found = rules::rolled_treasure(record, *treasures_, lucky, random_).items;
     for (const auto item : found) {
-        drop(item, position, 2.0F * prop.kind().height + 16.0F, to_the_attacker + random_offset(128.0F, 256.0F),
+        drop(item, position, 2.0F * prop.kind().height + 16.0F, to_attacker + random_offset(128.0F, 256.0F),
              std::nullopt, true);
     }
     if (!found.empty()) {
@@ -1527,7 +1528,7 @@ void Simulation::drop_from_a_broken_prop(const ActiveProp& prop) {
 }
 
 // 1.5C `0053b860`, Steam `0056eaa0`.
-void Simulation::drop_from_a_container(const SceneEvents::Treasure& treasure) {
+void Simulation::drop_container_treasure(const SceneEvents::Treasure& treasure) {
     constexpr std::array<std::size_t, 5> slots{2, 0, 3, 1, 4};
     // How far the push carries an item before it lands.
     constexpr float thrown = 800.0F;
@@ -1543,13 +1544,13 @@ void Simulation::drop_from_a_container(const SceneEvents::Treasure& treasure) {
     const float raised_by = kind == 454 ? 160.0F : kind == 145 ? 1024.0F : 512.0F;
     auto* character = player_ ? player_->character : nullptr;
     const auto found = rules::rolled_treasure(
-        treasure.record, *treasures_, character != nullptr && rules::finds_better_treasure(*character), random_);
+        treasure.record, *treasures_, character != nullptr && rules::has_treasure_luck(*character), random_);
     auto next = random_below(random_, slots.size());
     for (const auto item : found.items) {
         const float aside = 64.0F * static_cast<float>(slots[next++ % slots.size()]) - 128.0F;
         drop(item, container->position, raised_by,
              direction_of(container->heading + aside) * thrown + random_offset(0.0F, 96.0F), std::nullopt, true,
-             make_of_a_find(item, treasure.level));
+             found_item_make(item, treasure.level));
     }
     if (growth_ && character != nullptr && found.experience > 0) {
         give_experience(*character, found.experience);
@@ -1578,7 +1579,7 @@ void Simulation::drop_carried_items(Actor& actor) {
     drop_beside(actor, loot.dropped);
     drop_beside(actor, loot.unidentified, false);
     if (!loot.dropped.empty() || !loot.unidentified.empty()) {
-        start_sound_of_a_find(actor.creature.position);
+        start_find_sound(actor.creature.position);
     }
     actor.holds = std::move(loot.on_corpse);
 }
@@ -1592,13 +1593,13 @@ void Simulation::drop_corpse_items(const Actor& actor) {
         {actor.treasure(), actor.creature.body_type, actor.creature.worn, attached}, *items_, rulesets_.steam_loot);
     drop_beside(actor, left);
     if (!left.empty()) {
-        start_sound_of_a_find(actor.creature.position);
+        start_find_sound(actor.creature.position);
     }
 }
 
 void Simulation::drop_beside(const Actor& actor, std::span<const std::uint16_t> items, bool identified) {
     for (const auto item : items) {
-        auto make = make_of_a_find(item, rules::loot_level(actor.level(), random_));
+        auto make = found_item_make(item, rules::loot_level(actor.level(), random_));
         std::optional<data::Character::Carried> carried;
         if (!identified && items_->item(item).needs_identifying()) {
             carried = {.item = item, .make = make, .identified = false};
@@ -1611,7 +1612,7 @@ void Simulation::drop_beside(const Actor& actor, std::span<const std::uint16_t> 
 void Simulation::drop_beside(const Vec3& feet, std::uint16_t item, std::optional<data::ItemMake> make,
                              std::optional<data::Character::Carried> carried) {
     constexpr float raised_by = 256.0F;
-    drop(item, feet, raised_by, random_offset(256.0F, 512.0F), rules::seconds_to_lie(items_->item(item)), false,
+    drop(item, feet, raised_by, random_offset(256.0F, 512.0F), rules::ground_lifetime(items_->item(item)), false,
          std::move(make), false, std::move(carried));
 }
 
@@ -1637,7 +1638,7 @@ bool Simulation::drop_carried(std::size_t place, std::int32_t amount) {
 bool Simulation::can_be_picked_up(const GroundItems::Item& item) const {
     return items_ != nullptr && !item.flew && item.held_by == 0 && (!item.slot || is_usable_in_slot(*item.slot)) &&
            (item.ground_item.object == 0 || is_usable(item.ground_item.object)) &&
-           !items_->item(item.ground_item.item).has(data::ItemRecord::CannotBePickedUp);
+           !items_->item(item.ground_item.item).has(data::ItemRecord::NotPickable);
 }
 
 // 1.5C `0042a810`, Steam `004365b0`.
@@ -1663,15 +1664,15 @@ bool Simulation::pick_up(std::uint32_t id) {
                 conclude(*attempt, rules::LockAttempt::Outcome::Solved);
             }
         }
-        if (const auto set = rules::flag_of_a_pickup(items_->item(taken.item), events_->segment(), object.value)) {
+        if (const auto set = rules::pickup_flag(items_->item(taken.item), events_->segment(), object.value)) {
             flags_->set(set->segment, set->flag, 1);
         }
-        if (rules::turns_encounters_on(items_->item(taken.item))) {
-            events_->turn_encounters_on();
+        if (rules::enables_encounters(items_->item(taken.item))) {
+            events_->enable_encounters();
         }
     }
     if (items_->item(taken.item).has(data::ItemRecord::ConsumedWhenPickedUp)) {
-        effects_to_come_.push_back({bursts, taken.position, taken.position});
+        pending_effects_.push_back({bursts, taken.position, taken.position});
         start_sound(explodes, taken.position);
         if (spell_rules_) {
             const rules::SpellEffect fire{.work = rules::SpellEffect::Work::Damage,
@@ -1687,13 +1688,13 @@ bool Simulation::pick_up(std::uint32_t id) {
         return false;
     }
     if (!picked.carried) {
-        give_to_the_player(find(taken.item, std::move(picked.make)));
+        give_player(find(taken.item, std::move(picked.make)));
         return true;
     }
     picked.carried->item = taken.item;
     picked.carried->amount += rules::added_by_alchemy(items_->item(taken.item), *player_->character,
                                                       combat_rules_ && combat_rules_->is_steam_version(), random_);
-    give_to_the_player(std::move(*picked.carried));
+    give_player(std::move(*picked.carried));
     return true;
 }
 
@@ -1704,7 +1705,7 @@ bool Simulation::take_from(Actor& body, std::size_t which) {
     }
     const auto item = std::exchange(body.holds[which], std::uint16_t{0});
     clear_once_empty(body.holds);
-    give_to_the_player(find(item, make_of_a_find(item, rules::loot_level(body.level(), random_))));
+    give_player(find(item, found_item_make(item, rules::loot_level(body.level(), random_))));
     return true;
 }
 
@@ -1716,7 +1717,7 @@ data::Character::Carried Simulation::find(std::uint16_t item, std::optional<data
             .identified = steam_version};
 }
 
-void Simulation::give_to_the_player(data::Character::Carried given) {
+void Simulation::give_player(data::Character::Carried given) {
     auto& character = *player_->character;
     if (items_->item(static_cast<std::size_t>(given.item)).category == data::ItemRecord::Gold) {
         character.gold += given.amount;
@@ -1728,10 +1729,10 @@ void Simulation::give_to_the_player(data::Character::Carried given) {
     character.give(given);
     const bool steam_version = !combat_rules_ || combat_rules_->is_steam_version();
     if (const rules::Inventory inventory(steam_version, *items_); inventory.set_duplicates_aside(character)) {
-        const auto is_one_like_it = [&](const auto& each) { return each.duplicate && each.item == given.item; };
-        const auto discarded = inventory.discard_a_duplicate(character);
+        const auto is_same_duplicate = [&](const auto& each) { return each.duplicate && each.item == given.item; };
+        const auto discarded = inventory.discard_duplicate(character);
         // One that takes the place of another has come to stay (`0044c3c0`).
-        if (discarded && is_one_like_it(*discarded) && std::ranges::none_of(character.carried, is_one_like_it)) {
+        if (discarded && is_same_duplicate(*discarded) && std::ranges::none_of(character.carried, is_same_duplicate)) {
             notices_.back().kind = Notice::Kind::Discarded;
         }
     }
@@ -1752,8 +1753,8 @@ void Simulation::store_new_items() {
     }
     for (std::size_t place = 0; spell_book_ && place < character.carried.size();) {
         const auto& carried = character.carried[place];
-        const bool goes_to_the_book = !carried.slot && !carried.learned && spell_book_->learn_from(character, place);
-        place += goes_to_the_book ? 0 : 1;
+        const bool is_learned = !carried.slot && !carried.learned && spell_book_->learn_from(character, place);
+        place += is_learned ? 0 : 1;
     }
     const auto left_over = rules::Inventory(true, *items_).put_in_slots(character);
     for (const auto& carried : left_over) {
@@ -1793,7 +1794,7 @@ void Simulation::run_events(float seconds, const std::optional<Target>& player) 
                         return (actor.life.gone() || actor.life.dead()) && actor.creature.object == id.record();
                     }));
         },
-        character_of_the_player());
+        player_character());
     update_spawners(seconds, occupants);
 }
 
@@ -1805,11 +1806,11 @@ Actor* Simulation::creature_with(formats::SceneObjectId id) {
 
 // shortcut: a creature stays where it is when an event or its script sends it to another level of the segment; move it
 // there once several levels run at a time.
-void Simulation::teleport_creature(Actor& actor, std::int32_t level, const Vec3& place, bool onto_the_ground) {
+void Simulation::teleport_creature(Actor& actor, std::int32_t level, const Vec3& place, bool snaps_to_ground) {
     if (level != level_) {
         return;
     }
-    const auto ground = onto_the_ground ? floor_near(paths_, place, 0.0F, max_ground_distance) : std::nullopt;
+    const auto ground = snaps_to_ground ? floor_near(paths_, place, 0.0F, max_ground_distance) : std::nullopt;
     actor.life.set_position({place.x, ground ? ground->height : place.y, place.z});
     actor.moved = true;
 }
@@ -1829,18 +1830,18 @@ void Simulation::apply_event_outcome(double now) {
         }
     }
     for (const auto& [id, on, at_rest] : outcome.switched) {
-        if (auto* prop = prop_that_turns(id); prop != nullptr && prop->on() != on) {
+        if (auto* prop = find_turning_prop(id); prop != nullptr && prop->on() != on) {
             prop->turn(on, at_rest ? now - long_ago : now);
         }
     }
     for (const auto id : outcome.opened) {
-        if (auto* prop = prop_that_turns(id); prop != nullptr && !prop->on() &&
-                                              (prop->kind().flags & formats::PropRecord::Container) != 0) {
+        if (auto* prop = find_turning_prop(id); prop != nullptr && !prop->on() &&
+                                                (prop->kind().flags & formats::PropRecord::Container) != 0) {
             prop->turn(true, now);
         }
     }
     for (const auto& treasure : outcome.treasures) {
-        drop_from_a_container(treasure);
+        drop_container_treasure(treasure);
     }
     for (const auto& sprung : outcome.sprung) {
         spring(sprung);
@@ -1871,7 +1872,7 @@ void Simulation::apply_event_outcome(double now) {
     }
     for (const auto& teleport : outcome.teleports) {
         if (auto* found = creature_with(*teleport.creature)) {
-            teleport_creature(*found, teleport.level, teleport.position, teleport.onto_the_ground);
+            teleport_creature(*found, teleport.level, teleport.position, teleport.snaps_to_ground);
         }
     }
     for (const auto& wanted : outcome.new_creatures) {
@@ -1896,12 +1897,12 @@ void Simulation::apply_event_outcome(double now) {
     for (const auto& blast : outcome.blasts) {
         push_away(blast);
     }
-    asked_for_.insert(asked_for_.end(), outcome.spawn_requests.begin(), outcome.spawn_requests.end());
+    pending_spawns_.insert(pending_spawns_.end(), outcome.spawn_requests.begin(), outcome.spawn_requests.end());
     if (player_) {
-        for (const auto& request : std::exchange(asked_for_, {})) {
+        for (const auto& request : std::exchange(pending_spawns_, {})) {
             if (request.monster > 0 || request.monster == -1) {
                 spawn({request.monster > 0 ? std::optional(static_cast<std::uint16_t>(request.monster)) : std::nullopt,
-                      request.position, request.onto_the_ground, request.spawn_flags, request.cells, request.count});
+                      request.position, request.snaps_to_ground, request.spawn_flags, request.cells, request.count});
             }
         }
     }
@@ -1911,11 +1912,11 @@ void Simulation::launch_event_effect(const SceneEvents::Launched& launched) {
     auto from = launched.from;
     if (launched.prop) {
         const auto* prop = standing_prop(*launched.prop);
-        if (prop == nullptr || (launched.from_its_bone && !prop->emit_base)) {
+        if (prop == nullptr || (launched.is_from_bone && !prop->emit_base)) {
             return;
         }
-        from = launched.from_its_bone ? *prop->emit_base : prop->position;
-    } else if (launched.onto_the_ground) {
+        from = launched.is_from_bone ? *prop->emit_base : prop->position;
+    } else if (launched.snaps_to_ground) {
         const auto ground = floor_near(paths_, from, 0.0F, max_ground_distance);
         from.y = ground ? ground->height : from.y;
     }
@@ -1925,7 +1926,7 @@ void Simulation::launch_event_effect(const SceneEvents::Launched& launched) {
         return;
     }
     if (launched.spell == 0) {
-        effects_to_come_.push_back({launched.kind, from, to});
+        pending_effects_.push_back({launched.kind, from, to});
     } else if (spell_rules_ && !spell_flights_.launch({.kind = launched.kind, .spell = launched.spell, .from = from,
                                                        .to = to})) {
         apply_spell(launched.spell, std::nullopt, to, std::nullopt);
@@ -1950,8 +1951,8 @@ void Simulation::start_event_sound(const SceneEvents::Sound& sound) {
     if (const auto number = sound.number != 0 ? sound.number : prop->sound; number > 0) {
         sounds_.push_back({.number = number,
                            .from = prop->position + Vec3{0.0F, prop->middle, 0.0F},
-                           .full_within = SoundStart::full_near_a_prop,
-                           .silent_beyond = SoundStart::silent_far_from_a_prop});
+                           .full_within = SoundStart::prop_full_distance,
+                           .silent_beyond = SoundStart::prop_silent_distance});
     }
 }
 
@@ -1973,9 +1974,9 @@ void Simulation::start_door_sound(const level::MovingDoors::Leg& leg) {
     }
     sounds_.push_back({.number = number,
                        .from = middle,
-                       .full_within = SoundStart::full_near_a_door,
+                       .full_within = SoundStart::door_full_distance,
                        .door = leg.door,
-                       .ends_the_movement = leg.is_over});
+                       .ends_movement = leg.is_over});
 }
 
 std::vector<Simulation::Beam> Simulation::beams() const {
@@ -2012,7 +2013,7 @@ void Simulation::send(const SceneEvents::SentDoor& sent) {
                     sent.with ? doors_.with_id(sent.with->record()) : std::nullopt);
     } else if (!sent.loops) {
         // The game treats a door that the level does not have as already arrived.
-        events_->door_arrived(sent.door, sent.open, true, character_of_the_player());
+        events_->door_arrived(sent.door, sent.open, true, player_character());
     }
 }
 
@@ -2045,7 +2046,7 @@ void Simulation::sync_with_events(formats::SceneObjectId id, double now) {
     }
     const auto block = block_of(static_cast<std::size_t>(found - props_.begin()));
     const auto was = prop.kind == shadow_isle ? found->solid(now) : std::nullopt;
-    if (was && player_stands_on(*was)) {
+    if (was && is_player_standing_on(*was)) {
         player_->movement.set_position(player_->movement.feet() + by);
     }
     const auto& angles = found->prop().angles;
@@ -2057,31 +2058,31 @@ void Simulation::sync_with_events(formats::SceneObjectId id, double now) {
     }
 }
 
-bool Simulation::player_stands_on(const SolidProp& prop) const {
+bool Simulation::is_player_standing_on(const SolidProp& prop) const {
     // 1.5C `004a78a0`.
-    constexpr float at_most_over_it = 128.0F;
+    constexpr float max_height_above_prop = 128.0F;
     if (!player_ || player_->dead()) {
         return false;
     }
     const auto& feet = player_->movement.feet();
-    const auto top = level::surface_at(prop.triangles, feet.x, feet.z, feet.y + at_most_over_it);
-    return top && feet.y - *top <= at_most_over_it;
+    const auto top = level::surface_at(prop.triangles, feet.x, feet.z, feet.y + max_height_above_prop);
+    return top && feet.y - *top <= max_height_above_prop;
 }
 
 void Simulation::push(const SceneEvents::Push& push) {
-    const auto goes_to = [&](const Body& body, const Vec3& feet) {
+    const auto pushed_position = [&](const Body& body, const Vec3& feet) {
         return slide(paths_, body, feet, push.by, Walk::max_step_height);
     };
     if (!push.creature) {
         if (player_) {
-            player_->movement.set_position(goes_to(player_->movement.body(), player_->movement.feet()));
+            player_->movement.set_position(pushed_position(player_->movement.body(), player_->movement.feet()));
         }
         return;
     }
     const auto found = std::ranges::find_if(
         actors_, [&](const Actor& actor) { return id_of(actor.creature.object) == *push.creature; });
     if (found != actors_.end()) {
-        found->life.set_position(goes_to(found->life.body(), found->life.position()));
+        found->life.set_position(pushed_position(found->life.body(), found->life.position()));
         found->moved = true;
     }
 }
@@ -2091,7 +2092,7 @@ const Simulation::StandingProp* Simulation::standing_prop(formats::SceneObjectId
     return found != standing_props_.end() ? &found->second : nullptr;
 }
 
-ActiveProp* Simulation::prop_that_turns(formats::SceneObjectId id) {
+ActiveProp* Simulation::find_turning_prop(formats::SceneObjectId id) {
     const auto found = std::ranges::find_if(
         props_, [&](const ActiveProp& prop) { return prop.can_turn() && id_of(prop.prop().object) == id; });
     return found != props_.end() ? &*found : nullptr;
@@ -2105,7 +2106,7 @@ bool Simulation::use(std::uint32_t object, double now) {
         player_->movement.climb(*ladder);
         return true;
     }
-    if (events_ != nullptr && events_->operate(id_of(object), character_of_the_player())) {
+    if (events_ != nullptr && events_->operate(id_of(object), player_character())) {
         apply_event_outcome(now);
         return true;
     }
@@ -2135,7 +2136,7 @@ std::optional<Ladder> Simulation::ladder_in_reach(std::uint32_t object) const {
         return std::nullopt;
     }
     const float base = level_ == overworld_level ? prop->position.y : 0.0F;
-    const Ladder ladder{raised(found->bottom, base), raised(found->top, base), raised(found->beside_the_top, base),
+    const Ladder ladder{raised(found->bottom, base), raised(found->top, base), raised(found->top_exit, base),
                         prop->heading + heading_units_per_turn / 2.0F};
     const float reach = player_->movement.body().radius + prop->radius + further;
     return player_->can_climb(ladder, reach) ? std::optional(ladder) : std::nullopt;
@@ -2148,7 +2149,7 @@ std::optional<SceneEvents::Attempt> Simulation::take_attempt() {
 void Simulation::conclude(const SceneEvents::Attempt& attempt, rules::LockAttempt::Outcome outcome,
                           std::int32_t helper) {
     using Result = rules::LockAttempt::Outcome;
-    auto* character = character_of_the_player();
+    auto* character = player_character();
     // 1.5C `004ac7d0`, Steam `004c6910`: a lockpick that helped loses one of its stack.
     const bool known = items_ != nullptr && helper > 0 && static_cast<std::size_t>(helper) <= items_->count();
     if (character != nullptr && known && (outcome == Result::Solved || outcome == Result::Failed) &&
@@ -2195,11 +2196,11 @@ bool Simulation::is_usable(std::uint32_t object) const {
 
 // Updates the collision shapes of the props that move.
 void Simulation::move_solids(float seconds, double now) {
-    until_props_move_ -= seconds;
-    if (until_props_move_ > 0.0F) {
+    prop_move_timer_ -= seconds;
+    if (prop_move_timer_ > 0.0F) {
         return;
     }
-    until_props_move_ = time_between_moves_of_props;
+    prop_move_timer_ = time_between_moves_of_props;
     for (std::size_t i = 0; i < props_.size(); ++i) {
         if (!props_[i].take_changed()) {
             continue;

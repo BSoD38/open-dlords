@@ -17,7 +17,7 @@ using namespace odl;
 namespace {
 
 constexpr std::size_t good = 3;
-constexpr std::size_t without_a_file = 4;
+constexpr std::size_t without_file = 4;
 constexpr std::size_t broken = 5;
 constexpr std::size_t refused = 6;
 
@@ -35,8 +35,8 @@ struct Fixture {
                                  if (number == broken) {
                                      throw std::runtime_error("no Granny file");
                                  }
-                                 return number == without_a_file ? std::nullopt
-                                                                 : std::optional<model::Drawable>(std::in_place);
+                                 return number == without_file ? std::nullopt
+                                                               : std::optional<model::Drawable>(std::in_place);
                              },
                              [this](std::size_t number, const model::Drawable&) {
                                  if (number == refused) {
@@ -75,7 +75,7 @@ TEST_CASE("an item model that play asks for is read on another thread and added 
 TEST_CASE("an item model that cannot be shown is reported once and not read again") {
     Fixture game;
     game.files_open.set_value();
-    for (const auto number : {without_a_file, broken, refused}) {
+    for (const auto number : {without_file, broken, refused}) {
         CAPTURE(number);
         CHECK(!game.models.find_or_request(number));
         game.add_one();

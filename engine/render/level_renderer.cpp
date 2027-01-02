@@ -64,27 +64,27 @@ struct WaterData {
     glm::vec2 turn;
 };
 
-bool in_the_mesh(const level::LevelMesh& mesh, std::uint32_t first_index, std::uint32_t index_count) {
+bool is_in_mesh(const level::LevelMesh& mesh, std::uint32_t first_index, std::uint32_t index_count) {
     return index_count % 3 == 0 && first_index <= mesh.indices.size() &&
            index_count <= mesh.indices.size() - first_index;
 }
 
-bool nothing_to_draw(const level::LevelMesh& mesh, const level::WaterTextures* water) {
+bool has_no_geometry(const level::LevelMesh& mesh, const level::WaterTextures* water) {
     const bool no_water = water == nullptr || mesh.water_index_count == 0;
     return mesh.indices.empty() || (mesh.batches.empty() && no_water);
 }
 
-bool fits_together(const level::LevelMesh& mesh, std::span<const std::vector<formats::Image>> textures,
+bool is_consistent(const level::LevelMesh& mesh, std::span<const std::vector<formats::Image>> textures,
                    const level::WaterTextures* water) {
     const auto vertex_count = mesh.vertices.size();
     if (std::any_of(mesh.indices.begin(), mesh.indices.end(),
                     [vertex_count](std::uint32_t index) { return index >= vertex_count; })) {
         return false;
     }
-    if (!nothing_to_draw(mesh, water) && !can_upload(std::span(&mesh.lightmap, 1))) {
+    if (!has_no_geometry(mesh, water) && !can_upload(std::span(&mesh.lightmap, 1))) {
         return false;
     }
-    if (!in_the_mesh(mesh, mesh.first_water_index, mesh.water_index_count)) {
+    if (!is_in_mesh(mesh, mesh.first_water_index, mesh.water_index_count)) {
         return false;
     }
     if (water != nullptr && mesh.water_index_count != 0) {
@@ -98,7 +98,7 @@ bool fits_together(const level::LevelMesh& mesh, std::span<const std::vector<for
         }
     }
     return std::all_of(mesh.batches.begin(), mesh.batches.end(), [&](const level::Batch& batch) {
-        return in_the_mesh(mesh, batch.first_index, batch.index_count) && batch.texture < textures.size() &&
+        return is_in_mesh(mesh, batch.first_index, batch.index_count) && batch.texture < textures.size() &&
                can_upload(textures[batch.texture]);
     });
 }
@@ -258,12 +258,12 @@ void LevelRenderer::unload() {
 
 void LevelRenderer::load(const level::LevelMesh& mesh, std::span<const std::vector<formats::Image>> textures,
                          const level::WaterTextures* water) {
-    if (!fits_together(mesh, textures, water)) {
+    if (!is_consistent(mesh, textures, water)) {
         throw RenderError("a level whose parts do not fit together");
     }
     device_.wait_idle();
     unload();
-    if (nothing_to_draw(mesh, water)) {
+    if (has_no_geometry(mesh, water)) {
         return;
     }
     const bool with_water = water != nullptr && mesh.water_index_count != 0;
@@ -322,11 +322,11 @@ void LevelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const glm:
     const VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(commands, 0, 1, &vertex_buffer, &offset);
     vkCmdBindIndexBuffer(commands, indices_.handle(), 0, VK_INDEX_TYPE_UINT32);
-    const glm::mat4 as_in_the_file(1.0F);
+    const glm::mat4 file_transform(1.0F);
     const glm::mat4* placed = nullptr;
     for (const auto& batch : batches_) {
         const glm::mat4* place = batch.model < model_transforms.size() ? &model_transforms[batch.model]
-                                                                       : &as_in_the_file;
+                                                                       : &file_transform;
         if (place != placed) {
             const ModelData model{to_clip, *place};
             vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,

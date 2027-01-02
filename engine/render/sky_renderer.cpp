@@ -34,8 +34,8 @@ constexpr std::uint32_t dome_fragment_code[] = {
 #include "sky_dome.frag.inc"
 };
 
-constexpr std::uint32_t lines_to_a_star_pixel = 720;
-constexpr double clock_parts_a_twinkle = 256.0;
+constexpr std::uint32_t lines_per_star_pixel = 720;
+constexpr double clock_parts_per_twinkle = 256.0;
 constexpr float max_channel = 255.0F;
 constexpr std::size_t vertices_per_quad = 6;
 constexpr std::uint32_t quad_textures = 3;
@@ -95,7 +95,7 @@ void add_quad(std::vector<Corner>& corners, const std::array<formats::Vec3, 4>& 
 } // namespace
 
 std::uint32_t SkyRenderer::star_size(std::uint32_t height) {
-    return std::max(1U, height / lines_to_a_star_pixel);
+    return std::max(1U, height / lines_per_star_pixel);
 }
 
 SkyRenderer::SkyRenderer(const Device& device, VkRenderPass render_pass) : device_(device) {
@@ -312,8 +312,8 @@ void SkyRenderer::draw_domes(VkCommandBuffer commands, const View& view) {
         vkCmdPushConstants(commands, dome_layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof(frame), &frame);
         const VkBuffer vertices = dome.vertices.handle();
-        const VkDeviceSize from_the_start = 0;
-        vkCmdBindVertexBuffers(commands, 0, 1, &vertices, &from_the_start);
+        const VkDeviceSize zero_offset = 0;
+        vkCmdBindVertexBuffers(commands, 0, 1, &vertices, &zero_offset);
         vkCmdBindIndexBuffer(commands, dome.indices.handle(), 0, VK_INDEX_TYPE_UINT32);
         for (const auto& part : dome.parts) {
             vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, dome_layout_, 0, 1, &part.set, 0,
@@ -349,7 +349,7 @@ void SkyRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& 
     }
 
     set_viewport(commands, extent);
-    const VkDeviceSize from_the_start = 0;
+    const VkDeviceSize zero_offset = 0;
 
     if (domes_show) {
         draw_domes(commands, view);
@@ -363,12 +363,13 @@ void SkyRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& 
                      static_cast<float>(stars.fog[2]), stars.intensity};
         frame.extent = {static_cast<float>(extent.width), static_cast<float>(extent.height)};
         frame.size = static_cast<float>(star_size(extent.height));
-        const double parts = std::max(stars.seconds, 0.0) * double{sky::star_twinkles_a_second} * clock_parts_a_twinkle;
+        const double parts =
+            std::max(stars.seconds, 0.0) * double{sky::star_twinkles_per_second} * clock_parts_per_twinkle;
         frame.clock = static_cast<std::uint32_t>(std::fmod(parts, 4294967296.0));
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, star_pipeline_);
         vkCmdPushConstants(commands, star_layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(frame), &frame);
         const VkBuffer buffer = stars_.handle();
-        vkCmdBindVertexBuffers(commands, 0, 1, &buffer, &from_the_start);
+        vkCmdBindVertexBuffers(commands, 0, 1, &buffer, &zero_offset);
         vkCmdDraw(commands, 4, star_count_, 0, 0);
     }
     if (!corners.empty()) {
@@ -381,7 +382,7 @@ void SkyRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& 
         const VkDescriptorSet set = view.red_sky_clouds ? red_sky_set_ : usual_set_;
         vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, quad_layout_, 0, 1, &set, 0, nullptr);
         const VkBuffer buffer = corners_.handle();
-        vkCmdBindVertexBuffers(commands, 0, 1, &buffer, &from_the_start);
+        vkCmdBindVertexBuffers(commands, 0, 1, &buffer, &zero_offset);
         vkCmdDraw(commands, static_cast<std::uint32_t>(corners.size()), 1, 0, 0);
     }
 }

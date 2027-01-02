@@ -389,9 +389,9 @@ TEST_CASE("the description of a bow shows what its missile does, and how far the
     ItemRecord arrow{.category = ItemRecord::Ammunition, .effective_against = 2};
     arrow.damage = {1, 8, 1};
     arrow.hit_effects[0] = {3, 40, 0};
-    const Texts of_the_arrow{"HIT3 40%", "HURTS: 2 to 9", "GOOD AT BEAST1", "FAR: 100' 0\""};
-    CHECK(Scene{false, bow, arrow}.texts() == of_the_arrow);
-    CHECK(Scene{true, bow, arrow}.texts() == of_the_arrow);
+    const Texts arrow_texts{"HIT3 40%", "HURTS: 2 to 9", "GOOD AT BEAST1", "FAR: 100' 0\""};
+    CHECK(Scene{false, bow, arrow}.texts() == arrow_texts);
+    CHECK(Scene{true, bow, arrow}.texts() == arrow_texts);
     bow.projectile_item = 0;
     CHECK(Scene{false, bow, arrow}.texts() == Texts{"HIT1 10%", "HURTS: 1 to 2", "GOOD AT BEAST0", "FAR: 100' 0\""});
     // A weapon to throw is its own missile.
@@ -528,7 +528,7 @@ TEST_CASE("the Collector's Edition counts the charges of spells, and what they a
                           {.category = ItemRecord::RuneSpell, .use_parameter = rune},
                           {.category = ItemRecord::Rune, .kind = 2, .quantity = 50}};
         CHECK(scene.texts() == Texts{"RANK 4 SIGN", "USES: 0", "PEBBLE2 : 20", "PEBBLE4 : 50"});
-        const auto of_two_kinds = [&](std::int32_t amount) {
+        const auto describe_two_kinds = [&](std::int32_t amount) {
             const odl::data::ItemTable items{
                 {},
                 {scene.item, scene.second, {.category = ItemRecord::Rune, .kind = 4, .quantity = 100}}};
@@ -542,8 +542,8 @@ TEST_CASE("the Collector's Edition counts the charges of spells, and what they a
                 .at(2)
                 .text;
         };
-        CHECK(of_two_kinds(1) == "USES: 2");
-        CHECK(of_two_kinds(0) == "USES: 0");
+        CHECK(describe_two_kinds(1) == "USES: 2");
+        CHECK(describe_two_kinds(0) == "USES: 0");
     }
 }
 

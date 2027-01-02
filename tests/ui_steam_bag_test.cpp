@@ -206,6 +206,6 @@ TEST_CASE("a press on Steam's bags is on a slot, on the cross or on the bag, whe
 TEST_CASE("what the pointer holds has its top left corner at the pointer, as large as in its slot") {
     const ui::Region icon{icons, {2, 56, 52, 52}};
     std::vector<Sprite> sprites;
-    ui::add_on_the_pointer(sprites, icon, 333.0F, 444.0F, 1920.0F, 1080.0F);
+    ui::add_held_icon(sprites, icon, 333.0F, 444.0F, 1920.0F, 1080.0F);
     CHECK(sprites == std::vector{Sprite{icons, icon.source, {333, 444, 59, 55}, Filter::Linear}});
 }

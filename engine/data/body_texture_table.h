@@ -37,7 +37,7 @@ struct BodyTextureTable {
     // The parts that the variants of a body type change.
     enum VariantSlot : std::uint8_t { Head, Chest, Trousers, Boots, Gloves, Belt, Face, Eyes };
     static constexpr std::size_t variant_slots = 8;
-    static constexpr std::size_t variants_of_a_slot = 8;
+    static constexpr std::size_t variants_per_slot = 8;
     static constexpr std::size_t max_body_types = 1024;
     static constexpr std::size_t max_armour_sets = 256;
     static constexpr std::size_t max_name = 62;
@@ -49,7 +49,7 @@ struct BodyTextureTable {
         struct Slot {
             std::string original;
             // From variant 1. Empty for a variant without a substitute.
-            std::array<std::string, variants_of_a_slot> substitutes;
+            std::array<std::string, variants_per_slot> substitutes;
 
             bool operator==(const Slot&) const = default;
         };

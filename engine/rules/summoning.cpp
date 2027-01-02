@@ -21,7 +21,7 @@ struct Kind {
     int seconds;
     int steam_seconds;
     // 0 for those that never break free. In the Steam version none does.
-    int loyal_for;
+    int loyal_seconds;
 };
 
 constexpr std::array<Kind, 19> kinds{{
@@ -45,12 +45,12 @@ constexpr std::array<Kind, 19> kinds{{
     {139, 461, 2, 2, 2, 180, 180, 0},
     {141, 802, 1, 1, 1, 360, 180, 300},
 }};
-constexpr std::size_t spell_that_minds_the_body = 132;
-constexpr std::size_t body_type_that_summons_one = 116;
+constexpr std::size_t body_checked_spell = 132;
+constexpr std::size_t single_summon_body_type = 116;
 
 // 1.5C `0041c680`.
-double scaled(double value, double for_a_level, const Summoner& by) {
-    const double more = by.above < 0 ? value / 10.0 : for_a_level;
+double scaled(double value, double share_per_level, const Summoner& by) {
+    const double more = by.above < 0 ? value / 10.0 : share_per_level;
     return by.factor * std::max(value + by.above * more, value / 10.0);
 }
 
@@ -59,13 +59,13 @@ const Kind* kind_of(std::size_t spell) {
     return kind != kinds.end() ? &*kind : nullptr;
 }
 
-int more_of(const Kind& kind, const Summoner& by) {
-    return kind.spell == spell_that_minds_the_body && by.body_type == body_type_that_summons_one ? 1 : kind.more;
+int count_range(const Kind& kind, const Summoner& by) {
+    return kind.spell == body_checked_spell && by.body_type == single_summon_body_type ? 1 : kind.more;
 }
 
-double steam_seconds_for_a_player(const Kind& kind, const Summoner& by) {
-    constexpr double stay_for_a_level = 6.0;
-    return scaled(kind.steam_seconds, stay_for_a_level, by);
+double steam_player_seconds(const Kind& kind, const Summoner& by) {
+    constexpr double stay_per_level = 6.0;
+    return scaled(kind.steam_seconds, stay_per_level, by);
 }
 
 } // namespace
@@ -77,18 +77,18 @@ std::optional<SummoningRange> steam_summoning_range(std::size_t spell, const Sum
     }
     auto who = by;
     who.above = std::max(by.above, 0);
-    return SummoningRange{kind->count, kind->count + more_of(*kind, by) - 1,
-                          static_cast<float>(steam_seconds_for_a_player(*kind, who))};
+    return SummoningRange{kind->count, kind->count + count_range(*kind, by) - 1,
+                          static_cast<float>(steam_player_seconds(*kind, who))};
 }
 
 std::optional<Summoning> summoning(bool steam_version, std::size_t spell, const Summoner& by,
                                    std::minstd_rand& random) {
-    constexpr int own_before_one_comes = 8;
-    constexpr int all_before_one_comes = 14;
-    constexpr int own_before_none_comes = 11;
-    constexpr int all_before_none_comes = 17;
-    constexpr double stay_for_a_level = 60.0;
-    constexpr double loyalty_for_a_level = 75.0;
+    constexpr int max_own_for_several = 8;
+    constexpr int max_side_for_several = 14;
+    constexpr int max_own = 11;
+    constexpr int max_side = 17;
+    constexpr double stay_per_level = 60.0;
+    constexpr double loyalty_per_level = 75.0;
     const auto* kind = kind_of(spell);
     if (kind == nullptr || (!steam_version && kind->seconds == 0)) {
         return std::nullopt;
@@ -98,22 +98,22 @@ std::optional<Summoning> summoning(bool steam_version, std::size_t spell, const 
     who.factor = by.is_player ? by.factor : 1.0F;
 
     Summoning made{.monster = kind->monster};
-    const int drawn = kind->count + below(random, more_of(*kind, by));
+    const int drawn = kind->count + below(random, count_range(*kind, by));
     made.count = steam_version ? drawn : static_cast<int>(scaled(drawn, kind->step / 10.0, who));
-    if (by.own > own_before_one_comes || by.of_players > all_before_one_comes) {
+    if (by.own > max_own_for_several || by.has_player_side > max_side_for_several) {
         made.count = 1;
     }
-    if (made.count < 1 || by.own > own_before_none_comes || by.of_players > all_before_none_comes) {
+    if (made.count < 1 || by.own > max_own || by.has_player_side > max_side) {
         return std::nullopt;
     }
     if (!by.is_player) {
         made.seconds = static_cast<float>(steam_version ? kind->steam_seconds : kind->seconds);
     } else {
-        made.seconds = static_cast<float>(steam_version ? steam_seconds_for_a_player(*kind, who)
-                                                        : scaled(kind->seconds, stay_for_a_level, who));
+        made.seconds = static_cast<float>(steam_version ? steam_player_seconds(*kind, who)
+                                                        : scaled(kind->seconds, stay_per_level, who));
     }
-    if (!steam_version && by.is_player && kind->loyal_for > 0) {
-        made.loyal_for = static_cast<float>(scaled(kind->loyal_for, loyalty_for_a_level, who));
+    if (!steam_version && by.is_player && kind->loyal_seconds > 0) {
+        made.loyal_seconds = static_cast<float>(scaled(kind->loyal_seconds, loyalty_per_level, who));
     }
     if (steam_version) {
         // shortcut: rounded to a whole tenth, which is how the strength of a creature is saved; save the exact value
@@ -124,6 +124,6 @@ std::optional<Summoning> summoning(bool steam_version, std::size_t spell, const 
     return made;
 }
 
-bool breaks_free(std::minstd_rand& random) { return below(random, 10) == 0; }
+bool roll_escape(std::minstd_rand& random) { return below(random, 10) == 0; }
 
 } // namespace odl::rules

@@ -188,7 +188,7 @@ data::Save saved_in(const std::filesystem::path& file, const Game& game) {
 
 // A failure is reported, given to `tell`, and the game continues.
 template <typename Work>
-void or_say_why_not(const Work& work, const std::function<void(const std::exception&)>& tell = {}) {
+void run_or_report(const Work& work, const std::function<void(const std::exception&)>& tell = {}) {
     try {
         work();
     } catch (const std::exception& error) {
@@ -207,7 +207,7 @@ struct Pointers {
 // Nothing without the art of the game: then the pointer of the system stays.
 std::optional<Pointers> read_pointers(const assets::Install& install) {
     std::optional<Pointers> pointers;
-    or_say_why_not([&] {
+    run_or_report([&] {
         const auto read = [&](const char* name) {
             return platform::Cursor(
                 ui::PointerFile::read(name, [&](std::string_view path) { return install.read(path); }));
@@ -272,7 +272,7 @@ std::unique_ptr<LoadedGame> choose_games(const data::Games& games, const Options
     std::unique_ptr<LoadedGame> loaded;
     show_start_screen(options.device, games, [&](const data::Games& chosen) {
         loaded = load_games(chosen, options);
-        or_say_why_not([&] {
+        run_or_report([&] {
             auto settings = loaded->read_settings();
             settings.games = chosen;
             write_settings(settings);
@@ -299,7 +299,7 @@ std::optional<int> play(const Options& options, LoadedGame& loaded) {
     const auto size_of = [](const data::Display& display) { return VkExtent2D{display.width, display.height}; };
     const platform::Window window("open-dlords", options.size.value_or(size_of(settings.display)));
     if (settings.display.fullscreen && !options.size) {
-        or_say_why_not([&] { window.resize(size_of(settings.display), true); });
+        run_or_report([&] { window.resize(size_of(settings.display), true); });
     }
     auto pointers = read_pointers(game.install);
     // Whether a window has the mouse cursor. Otherwise the mouse turns the player. Empty until the next frame sets it.
@@ -327,17 +327,17 @@ std::optional<int> play(const Options& options, LoadedGame& loaded) {
     Play play(device, target.render_pass(), game, start);
     const auto saves = platform::save_dir(game.install.is_steam_version());
     Controls controls(settings, game.install.is_steam_version());
-    controls.turn_as_in(play.goes_by_steam(data::RuleGroup::Movement));
+    controls.set_steam_key_turning(play.is_steam_ruled(data::RuleGroup::Movement));
     platform::Overlay overlay(window.handle, device, target.render_pass());
     if (pointers) {
-        overlay.leave_the_cursor();
+        overlay.release_cursor();
     }
     Ui ui(game, device, target.render_pass(), settings.ui, target.colour_format());
     ui.set_options(settings.options);
     ui.set_keys(settings.keys);
     play.show_target_cone(settings.options.target_cone);
     ui.keep_saves_in(saves, report);
-    const auto before_a_game = [&] {
+    const auto prepare_game = [&] {
         show_hourglass();
         play.set_encounters(static_cast<int>(settings.options.random_encounters),
                             static_cast<int>(settings.options.monster_difficulty));
@@ -351,17 +351,17 @@ std::optional<int> play(const Options& options, LoadedGame& loaded) {
         const float volume = static_cast<float>(settings.options.master_volume) / 100.0F;
         for (const auto& file : files) {
             bool is_escaped = false;
-            or_say_why_not([&] { is_escaped = !platform::play_film(file, {window, device, target, overlay}, volume); });
+            run_or_report([&] { is_escaped = !platform::play_film(file, {window, device, target, overlay}, volume); });
             if (is_escaped && films.escape_ends_all) {
                 break;
             }
         }
     };
-    ui.set_before_a_new_game([&] {
+    ui.set_on_new_game([&] {
         play_films({.films = {Film::Story}});
-        before_a_game();
+        prepare_game();
     });
-    play.set_on_leaving_a_segment([&] { ui.autosave(play); });
+    play.set_on_segment_exit([&] { ui.autosave(play); });
     if (!start.save && !start.level) {
         ui.open_main_menu();
         if (!options.frames) {
@@ -369,8 +369,8 @@ std::optional<int> play(const Options& options, LoadedGame& loaded) {
         }
     }
     const auto load = [&](const std::filesystem::path& file) {
-        before_a_game();
-        or_say_why_not(
+        prepare_game();
+        run_or_report(
             [&] {
                 play.load(saved_in(file, game));
                 ui.close_window();
@@ -393,7 +393,7 @@ std::optional<int> play(const Options& options, LoadedGame& loaded) {
             if (pointers && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT) {
                 pointers->arrow.press();
             }
-            if (ui.take_the_key_to_bind(event)) {
+            if (ui.bind_pressed_key(event)) {
                 continue;
             }
             overlay.handle(event);
@@ -436,7 +436,7 @@ std::optional<int> play(const Options& options, LoadedGame& loaded) {
                 if (const data::SaveSlot quick_save{play.character().id}; data::has_save(saves, quick_save)) {
                     load(data::save_file(saves, quick_save));
                 } else {
-                    ui.choose_a_save();
+                    ui.choose_save();
                 }
                 break;
             case Controls::Command::Menu:
@@ -458,20 +458,20 @@ std::optional<int> play(const Options& options, LoadedGame& loaded) {
         if (pointers) {
             pointers->arrow.advance(passed, window.handle);
         }
-        if (ui.stops_play()) {
+        if (ui.is_play_stopped()) {
             controls.let_go();
         } else {
-            play.set_behind_a_page(ui.shows_a_page());
+            play.set_behind_page(ui.is_page_open());
             play.advance(passed, controls.take(passed));
         }
-        game_audio.advance(passed, play, ui.in_the_menu());
+        game_audio.advance(passed, play, ui.is_in_menu());
         ui.advance(passed, play);
         overlay.begin_frame();
         ui.show(play);
         const auto changed = ui.show_settings(settings, window.handle);
-        running = running && !ui.quits() && !ui.changes_the_main_game();
+        running = running && !ui.quits() && !ui.wants_other_main_game();
         if (changed) {
-            or_say_why_not([&] {
+            run_or_report([&] {
                 if (changed->display != settings.display) {
                     window.resize(size_of(changed->display), changed->display.fullscreen);
                 }
@@ -490,15 +490,15 @@ std::optional<int> play(const Options& options, LoadedGame& loaded) {
                 game_audio.set_volumes(changed->options);
                 if (changed->rules != settings.rules) {
                     play.set_rules(changed->rules);
-                    controls.turn_as_in(play.goes_by_steam(data::RuleGroup::Movement));
+                    controls.set_steam_key_turning(play.is_steam_ruled(data::RuleGroup::Movement));
                 }
                 settings = *changed;
                 is_unwritten = true;
             });
         }
-        if (is_unwritten && (!ui.holds_a_slider() || !running)) {
+        if (is_unwritten && (!ui.is_dragging_slider() || !running)) {
             is_unwritten = false;
-            or_say_why_not([&] {
+            run_or_report([&] {
                 // The player may have edited the rest of the file since the start.
                 auto kept = loaded.read_settings();
                 kept.options = settings.options;
@@ -531,13 +531,13 @@ std::optional<int> play(const Options& options, LoadedGame& loaded) {
             }
         }
         if (pointers) {
-            ui.hides_the_cursor(play) ? SDL_HideCursor() : SDL_ShowCursor();
+            ui.hides_cursor(play) ? SDL_HideCursor() : SDL_ShowCursor();
         }
-        if (std::exchange(types, ui.types_a_name()) != ui.types_a_name()) {
+        if (std::exchange(types, ui.is_typing_name()) != ui.is_typing_name()) {
             types ? SDL_StartTextInput(window.handle) : SDL_StopTextInput(window.handle);
         }
         ui.prepare(play, target.extent());
-        const bool in_play = !ui.in_the_menu();
+        const bool in_play = !ui.is_in_menu();
         const bool drawn = target.render(
             [&](VkCommandBuffer commands, VkExtent2D extent) {
                 if (in_play) {
@@ -560,7 +560,7 @@ std::optional<int> play(const Options& options, LoadedGame& loaded) {
                   << " times\n";
         return 3;
     }
-    return ui.changes_the_main_game() ? std::nullopt : std::optional(0);
+    return ui.wants_other_main_game() ? std::nullopt : std::optional(0);
 }
 
 } // namespace

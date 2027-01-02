@@ -28,7 +28,7 @@ namespace odl::simulation {
 // The level number that scripts use for the overworld.
 inline constexpr std::int32_t overworld_level = -1;
 // An attack hits only within this angle to either side of where the attacker faces (1.5C `00417e90`).
-inline constexpr float half_the_arc_of_an_attack = 144.0F;
+inline constexpr float attack_half_arc = 144.0F;
 
 // A player character as the creatures see it, or a creature that another one has as its target. In world units.
 struct Target {
@@ -122,8 +122,8 @@ struct Landing {
     // meets somebody in reach.
     bool sweeps = false;
     std::uint32_t on = level::player_number;
-    // `rules::Move::pushes_less`.
-    bool pushes_less = false;
+    // `rules::Move::has_reduced_push`.
+    bool has_reduced_push = false;
     // The hit is one of the weapon of its second hand.
     bool second_weapon = false;
 };
@@ -151,7 +151,7 @@ public:
     // the player again once its flight is over, as in the Steam version.
     void set_steal_chance(int chance, bool turns_back) {
         steal_chance_ = chance;
-        turns_back_ = turns_back;
+        is_turning_back_ = turns_back;
     }
     // The chance that it leaps at its target, from its record, in percent.
     void set_leap(int chance, const rules::Leap& leap) {
@@ -196,15 +196,15 @@ public:
     void leave() { left_ = true; }
     // Kills it. The corpse stays for a while, then disappears.
     void die();
-    void set_corpse_time(float seconds) { until_gone_ = seconds; }
+    void set_corpse_time(float seconds) { corpse_timer_ = seconds; }
     // Staggers it from damage: it does nothing else for `seconds`, and an attack in progress never lands.
     void stagger(float seconds, rules::Stagger::Severity severity = rules::Stagger::Severity::Medium);
     // Damage that does not stagger it makes it step back from its target, if it has room behind it.
-    void step_back() { steps_back_ = true; }
+    void step_back() { is_stepping_back_ = true; }
     // It has avoided an attack and counters: it lowers its guard and need not wait to attack.
     void counter();
     // Whether it does nothing now because an NPC talks with the player.
-    bool stands_for_a_talk(const std::optional<Target>& player) const;
+    bool is_waiting_for_conversation(const std::optional<Target>& player) const;
     // Whether it chooses in this update what to do to its target.
     bool is_ready_for(const Target& target) const;
     // Whether nothing keeps it from an attack or a cast. In a leap it can only strike.
@@ -214,7 +214,7 @@ public:
     Casting& casting() { return casting_; }
     const Casting& casting() const { return casting_; }
     // The kind of emitter on its right hand and on its left while the claw there is lit (`rules::ClawLight`).
-    const std::array<std::optional<std::uint8_t>, 2>& claws_lit() const { return claws_lit_; }
+    const std::array<std::optional<std::uint8_t>, 2>& lit_claws() const { return lit_claws_; }
     // Knocks it back, dead or alive. `velocity` is the initial velocity.
     void push(const formats::Vec3& velocity) { push_.add(velocity); }
     // Sets its position, when a door pushes or carries it.
@@ -231,11 +231,11 @@ public:
     // Below the ground while it hides there.
     formats::Vec3 position() const { return {walk_.position.x, height_ - depth_, walk_.position.z}; }
     bool leaps() const { return walk_.leaps; }
-    bool falls() const { return in_the_air_for_ && !leaps(); }
+    bool falls() const { return airborne_seconds_ && !leaps(); }
     // Whether its wings, or what else it is held up by, keep it in the air. One that is held or dead falls.
     bool flies() const { return flies_ && !dead() && rules::can_walk(status_effects); }
     // Whether it flies and is of a kind that also walks, which has animations of its own for the air.
-    bool hovers() const { return lands_and_flies_ && flies(); }
+    bool hovers() const { return walks_and_flies_ && flies(); }
     float heading() const { return walk_.heading; }
     const Body& body() const { return walk_.body; }
     // The height of its body and the radius in its record, even if it does not collide.
@@ -247,27 +247,27 @@ public:
     // Null for a creature without a script.
     NpcScript* script() { return script_ ? &*script_ : nullptr; }
     const NpcScript* script() const { return script_ ? &*script_ : nullptr; }
-    bool dead() const { return until_gone_.has_value(); }
+    bool dead() const { return corpse_timer_.has_value(); }
     bool bystander() const { return bystander_; }
     // Whether it has left, its script has removed it, or its corpse has disappeared.
     bool gone() const {
-        return left_ || (script_ && script_->orders().gone) || (until_gone_ && *until_gone_ <= 0.0F);
+        return left_ || (script_ && script_->orders().gone) || (corpse_timer_ && *corpse_timer_ <= 0.0F);
     }
     bool can_be_hurt() const {
         return !dead() && !gone() && !(script_ ? script_->orders().cannot_be_hurt : cannot_be_hurt_);
     }
-    bool guards() const { return until_guard_falls_ > 0.0F; }
+    bool guards() const { return guard_timer_ > 0.0F; }
     // The number of the creature or player that it has as its target.
     std::optional<std::uint32_t> target() const {
         return behaviour_.has_target ? std::optional(level::player_number) : behaviour_.target;
     }
     // Whether it takes a target by itself now.
-    bool looks_for_a_target() const {
-        return behaviour_.mode == Behaviour::goes_about && behaviour_.provoked && !behaviour_.ignores && !dead() &&
-               !gone() && !runs_off_for_;
+    bool is_seeking_target() const {
+        return behaviour_.mode == Behaviour::roaming && behaviour_.provoked && !behaviour_.ignores && !dead() &&
+               !gone() && !flee_timer_;
     }
     // Whether its next look round comes within `seconds`.
-    bool looks_within(float seconds) const { return until_look_ <= seconds; }
+    bool is_look_due(float seconds) const { return look_timer_ <= seconds; }
     // The distance between the middles of the two bodies.
     float away_from(const Target& somebody) const;
     // How far away somebody is whom it would notice now. Empty when it would not, or when they are no nearer than
@@ -281,7 +281,7 @@ public:
     // `00442380`).
     bool in_combat() const {
         return !dead() && !gone() &&
-               (guards() || until_recovered_ > 0.0F || until_ready_ > 0.0F || until_free_ > 0.0F);
+               (guards() || recovery_timer_ > 0.0F || ready_timer_ > 0.0F || busy_timer_ > 0.0F);
     }
     // The action that it starts in this update. Returned once. Its animation plays at `action_rate`.
     std::optional<std::size_t> take_action() { return std::exchange(action_, std::nullopt); }
@@ -295,7 +295,7 @@ public:
     // Whether its hand gets to the gold of its target in this update. Returned once.
     bool take_theft() { return std::exchange(robs_, false); }
     // Whether it is near enough to the player to rob it (1.5C `00417e90`).
-    bool reaches_to_rob(const Target& player) const;
+    bool is_in_theft_reach(const Target& player) const;
     // Runs off with what it stole, for a minute: it has no target, wanders at a run, and one without a script is gone
     // once the player is far away (1.5C `0042ad90`).
     // shortcut: it is gone at once, where the game fades it; fade it with the dead that fade.
@@ -317,8 +317,8 @@ public:
     // Empty when the creature is farther than `reach`, is more than `arc` units of angle to either side, sides with
     // the player, or has a script and has not been provoked. Without an `arc` it is the player's target already, which
     // can be at any angle and can be an ally (Steam `0044b450`).
-    std::optional<float> away_as_a_foe(const Target& player, float heading, float reach, std::optional<float> arc,
-                                       const Paths& paths) const;
+    std::optional<float> foe_distance(const Target& player, float heading, float reach, std::optional<float> arc,
+                                      const Paths& paths) const;
     // An attack of the creature or player with this number hits it. A hit by a player is reported to its script and
     // turns it hostile to the player, unless it cannot be hit (1.5C `0041cdc0`). False when the hit does no damage.
     bool be_struck(std::uint32_t by = level::player_number);
@@ -329,7 +329,7 @@ public:
 
 private:
     void stand_held();
-    void hold_its_guard(float seconds);
+    void update_guard(float seconds);
     void act(float seconds, const Surroundings& around);
     void be_thrown_back(float seconds, const Paths& paths);
     // What it knows about somebody: how far away they are, whether it had a clear line to them at its last look, and
@@ -348,19 +348,19 @@ private:
     // May raise its shield instead of doing what it would do next (1.5C `00429dc0`, Steam `00435ac0`).
     bool raises_shield(const Surroundings& around);
     // May reach for the gold of its target, before anything else that it would do (1.5C `00429dc0`, `0042ac30`).
-    bool tries_to_steal(const Surroundings& around);
-    void go_on_running_off(float seconds, const Surroundings& around);
+    bool try_theft(const Surroundings& around);
+    void update_flight_from_foe(float seconds, const Surroundings& around);
     // May leave the ground on its way to its target (1.5C `00497f80`).
-    void think_of_a_leap(float seconds, const Surroundings& around, bool pursues);
+    void consider_leap(float seconds, const Surroundings& around, bool pursues);
     // Has it fly, swim or go on foot, by where it is and what it is able to do.
-    void take_to_its_medium(const Paths& paths);
+    void update_medium(const Paths& paths);
     // One of a kind that both walks and flies may take off or land (1.5C `00497f80`).
     void think_of_flying(float seconds, std::minstd_rand& random);
     void fall();
     // Goes on with its leap or its fall, and lands.
-    void go_on_in_the_air(float seconds, const Paths& paths);
+    void update_airborne(float seconds, const Paths& paths);
     // Rises or sinks to the height that it flies or swims at.
-    void keep_its_height(float seconds, const Surroundings& around);
+    void update_height(float seconds, const Surroundings& around);
     void move(float seconds, const Surroundings& around, const std::optional<formats::Vec3>& sent_to);
     // The destination that its script sends it to, if that is in this level.
     std::optional<formats::Vec3> destination(const Surroundings& around) const;
@@ -368,18 +368,18 @@ private:
     // The point of its target that it goes for.
     formats::Vec3 point_of(const Target& target) const;
     // Whether a weapon of this reach gets to the target. `through`: how far into the two bodies it has to get.
-    bool gets_to(const Target& target, float reach, float through) const;
+    bool can_reach(const Target& target, float reach, float through) const;
     bool is_within(const Target& target, float reach) const;
     // The reach of the weapon that it strikes with. `second`: of its second hand.
     float reach_with(bool second) const;
     void attack(const Target& target, const Surroundings& around);
     void choose_weapon(const Target& target);
     // Whether nothing is between it and its target (1.5C `004299b0`, Steam `004263b0`).
-    bool has_a_clear_shot(const Target& target, const Paths& paths) const;
+    bool has_clear_shot(const Target& target, const Paths& paths) const;
     void shoot_at(const Target& target, const Paths& paths);
-    void handle_the_missile(float seconds);
+    void update_missile(float seconds);
     // While it cannot attack, it may stop closing in on its target and step aside or back (1.5C `00429b80`).
-    void think_of_a_step(const Surroundings& around);
+    void consider_step(const Surroundings& around);
     enum class Side : std::uint8_t { Back, Left, Right };
     void start_step(Side side, const Surroundings& around);
     void take_step(float seconds, const Surroundings& around);
@@ -390,7 +390,7 @@ private:
     // The place where it stays with the one of `Behaviour::follows` (1.5C `00495e70`): on its own side of that one,
     // or where that one stands when it cannot walk straight there. Nothing while it has a target, is sent somewhere
     // or follows nobody. It turns on the player when the creature that it follows is gone.
-    std::optional<formats::Vec3> stay_with_the_followed(const Surroundings& around);
+    std::optional<formats::Vec3> find_follow_position(const Surroundings& around);
     std::size_t gait() const;
     void start(std::size_t action, float rate = 1.0F);
 
@@ -418,66 +418,66 @@ private:
     // For a creature with a script, the orders of the script have it.
     bool cannot_be_hurt_ = false;
     bool left_ = false;
-    bool comes_out_by_itself_ = false;
+    bool wakes_on_approach_ = false;
     // How far below the ground it is.
     float depth_ = 0;
     // While it wakes, the seconds until it is awake.
-    float until_awake_ = 0;
+    float wake_timer_ = 0;
     // The seconds until a corpse disappears, and until it recovers from a stagger.
-    std::optional<float> until_gone_;
-    float until_recovered_ = 0;
+    std::optional<float> corpse_timer_;
+    float recovery_timer_ = 0;
     std::optional<MeleeAttack> melee_attack_;
     std::optional<RangedAttack> ranged_attack_;
     bool ranged_in_hand_ = false;
     bool loaded_ = false;
     bool fired_ = false;
     // The seconds until the missile appears in its hand, and until the missile leaves.
-    std::optional<float> until_loaded_;
-    std::optional<float> until_fired_;
+    std::optional<float> reload_timer_;
+    std::optional<float> fire_timer_;
     // The seconds until its shield is lowered, and until it considers raising it again.
     int shield_chance_ = 0;
-    float until_guard_falls_ = 0;
-    float until_shield_ = 0;
+    float guard_timer_ = 0;
+    float shield_timer_ = 0;
     // The seconds until it may attack again, and those for which its attack keeps it where it stands.
-    float until_ready_ = 0;
-    float until_free_ = 0;
+    float ready_timer_ = 0;
+    float busy_timer_ = 0;
     // `rules::Move::combo_state` of its last move, or 0 when no move can follow it, and the seconds until the next move
     // of the combo can start. That move starts only in the update in which the time runs out.
     std::uint8_t combo_state_ = 0;
-    float until_next_ = 0;
+    float combo_step_timer_ = 0;
     int steal_chance_ = 0;
-    bool turns_back_ = false;
+    bool is_turning_back_ = false;
     // The seconds until its hand gets to the gold, and whether it did in this update.
-    std::optional<float> until_theft_;
+    std::optional<float> theft_timer_;
     bool robs_ = false;
     // The seconds for which it still runs off, and whether it runs wherever it goes.
-    std::optional<float> runs_off_for_;
-    bool keeps_running_ = false;
+    std::optional<float> flee_timer_;
+    bool is_running_off_ = false;
     int leap_chance_ = 0;
     rules::Leap leap_;
-    float until_leap_roll_ = 0;
+    float leap_roll_timer_ = 0;
     // The seconds since its leap or its fall began, and where that was.
-    std::optional<float> in_the_air_for_;
-    formats::Vec3 left_the_ground_at_;
+    std::optional<float> airborne_seconds_;
+    formats::Vec3 takeoff_position_;
     // Whether it was made or put where it is, so that it may have no floor under it.
     bool unsettled_ = true;
     Medium medium_ = Medium::Land;
     // Whether it is of a kind that both walks and flies, whether it is flying unless something holds it, its chance to
     // take off, in percent, and how high over the ground it flies.
-    bool lands_and_flies_ = false;
+    bool walks_and_flies_ = false;
     bool flies_ = false;
     int fly_chance_ = 0;
     float flying_height_ = 0;
-    float until_flight_roll_ = 0;
+    float flight_roll_timer_ = 0;
     // For a body type that stays at the surface of the water: how deep its feet are there.
-    std::optional<float> rides_at_;
+    std::optional<float> riding_depth_;
     // The height of its feet that it keeps while it flies, or at the surface of the water, and whether it is wholly
     // under water.
-    float keeps_at_ = 0;
+    float cruise_height_ = 0;
     bool submerged_ = false;
-    // `claws_lit`, and the seconds until both go out.
-    std::array<std::optional<std::uint8_t>, 2> claws_lit_{};
-    std::optional<float> until_claws_out_;
+    // `lit_claws`, and the seconds until both go out.
+    std::array<std::optional<std::uint8_t>, 2> lit_claws_{};
+    std::optional<float> claws_timer_;
     // The hits of its attacks that have not landed, with the seconds until each lands, and those that landed in this
     // update.
     struct Coming {
@@ -498,20 +498,20 @@ private:
     int step_aside_chance_ = 0;
     int step_back_chance_ = 0;
     // The seconds until it considers a step again, and those for which it stands still after a step back.
-    float until_step_ = 0;
-    float stands_for_ = 0;
+    float step_timer_ = 0;
+    float stand_timer_ = 0;
     // Whether the one that it follows is far enough away for it to run.
-    bool follows_from_afar_ = false;
+    bool is_distant_follower_ = false;
     // Whether it has stopped closing in on its target until it can attack again.
-    bool holds_back_ = false;
-    bool steps_back_ = false;
+    bool is_holding_back_ = false;
+    bool is_stepping_back_ = false;
     // See `Seen`: of its target, or of whom it may take for it, and of the player character.
     float distance_ = std::numeric_limits<float>::infinity();
     bool in_sight_ = false;
     bool in_front_ = false;
-    std::optional<std::uint32_t> looks_at_;
+    std::optional<std::uint32_t> watched_creature_;
     Seen player_seen_;
-    float until_look_ = 0;
+    float look_timer_ = 0;
     Disposition disposition_;
     rules::StatusRules status_rules_{false};
     Casting casting_;
@@ -525,9 +525,9 @@ private:
     bool pursues_ = false;
     // The seconds until it chooses a destination again, until it stands still after a walk, and until it may run
     // again.
-    float until_choice_ = 0;
-    float until_standing_ = 0;
-    float until_running_ = 0;
+    float choice_timer_ = 0;
+    float get_up_timer_ = 0;
+    float run_timer_ = 0;
     // The current movement action, if it is moving, and the action that it started last.
     std::optional<std::size_t> gait_;
     std::size_t doing_ = 0;

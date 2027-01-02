@@ -26,7 +26,7 @@ struct SteamTargetFrame {
         // In UTF-8.
         std::string_view name{};
         int level = 0;
-        int level_of_the_player = 0;
+        int player_level = 0;
         bool is_npc = false;
         // Of an NPC. Any other creature is.
         bool is_hostile = false;
@@ -54,7 +54,7 @@ struct SteamTargetFrame {
 struct SteamTargetName {
     static constexpr std::size_t font_number = 41;
     // How far over the top of the head it is, in world units.
-    static constexpr float above_the_head = 384.0F;
+    static constexpr float height_above_head = 384.0F;
 
     struct Place {
         // On the screen, in pixels.

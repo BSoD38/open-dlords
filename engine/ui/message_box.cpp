@@ -29,16 +29,16 @@ float middle_of(const CollectorsLayout& layout) { return std::trunc(layout.width
 
 // Gives words a capital. As in the game (1.5C `0048a690`), a word after two characters that are no letters keeps its
 // small one. Characters past ASCII are inside a word here: the game starts a new word after each.
-std::string with_word_capitals(std::string text) {
-    bool starts_a_word = true;
+std::string capitalise_words(std::string text) {
+    bool is_word_start = true;
     for (char& letter : text) {
         const bool is_small = letter >= 'a' && letter <= 'z';
         const bool is_inside = is_small || (letter >= 'A' && letter <= 'Z') || letter == '\'' ||
                                static_cast<unsigned char>(letter) >= 0x80;
-        if (starts_a_word && is_small) {
+        if (is_word_start && is_small) {
             letter = static_cast<char>(letter - 'a' + 'A');
         }
-        starts_a_word = !starts_a_word && !is_inside;
+        is_word_start = !is_word_start && !is_inside;
     }
     return text;
 }
@@ -83,7 +83,7 @@ void MessageBox::add(std::vector<Sprite>& sprites, const Message& message, float
     canvas.put(message.asks ? yes : ok, box_x + left_button_x, button_y);
     canvas.put(message.asks ? no : ok, box_x + right_button_x, button_y);
 
-    const auto text = with_word_capitals(message.text);
+    const auto text = capitalise_words(message.text);
     const auto lines = lines_of(text, message.asks ? 2 : max_lines);
     const auto& tops = message.asks ? question_tops : lines[2].empty() ? message_tops : long_message_tops;
     for (std::size_t i = 0; i < lines.size(); ++i) {

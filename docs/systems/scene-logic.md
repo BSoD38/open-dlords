@@ -453,7 +453,7 @@ the player chooses (`Play::choose_for_lock`) and gives each outcome to `conclude
 - when the player is turned to stone under Steam's rules,
 - when the player is put elsewhere.
 
-For as long as the attempt lasts, the player bends over the prop (`PlayerCharacter::work_at_a_prop`): the player plays
+For as long as the attempt lasts, the player bends over the prop (`PlayerCharacter::set_working_at_prop`): the player plays
 action 57 and neither walks, turns nor acts. A medium or heavy stagger and a hold end that, and the attempt goes on.
 
 [The lock screen](ui/lock-screen.md#the-lock-screen) of the Collector's Edition plays the attempt, as does

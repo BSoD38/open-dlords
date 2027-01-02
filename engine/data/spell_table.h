@@ -24,7 +24,7 @@ struct Spell {
     // Position among the spells of its school and level.
     std::uint8_t place = 0;
     Purpose purpose = Attacks;
-    bool aims_at_an_enemy = false;
+    bool targets_enemy = false;
     // A creature casts it only with a clear line to the target.
     bool needs_clear_line = false;
     // Cast time when a creature casts it. For a player, the item gives the cast time.

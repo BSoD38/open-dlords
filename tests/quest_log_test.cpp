@@ -48,7 +48,7 @@ TEST_CASE("the quest log lists the quests under way below 120 but for ten, and a
 TEST_CASE("opening the quest log ends quests 4, 71 and 73 when they are under way and their goal is reached") {
     struct Case {
         std::size_t quest;
-        void (*reach_the_goal)(Character&);
+        void (*reach_goal)(Character&);
         void (*fall_short)(Character&);
     };
     const std::array cases{
@@ -61,13 +61,13 @@ TEST_CASE("opening the quest log ends quests 4, 71 and 73 when they are under wa
              }},
     };
     const auto settled = [](Character character) {
-        odl::rules::settle_quests_of_the_log(character);
+        odl::rules::settle_log_quests(character);
         return character.quests;
     };
-    for (const auto& [quest, reach_the_goal, fall_short] : cases) {
+    for (const auto& [quest, reach_goal, fall_short] : cases) {
         CAPTURE(quest);
         Character character;
-        reach_the_goal(character);
+        reach_goal(character);
         // Not begun, done, and lost.
         for (const std::int8_t value : std::array<std::int8_t, 3>{0, 2, 3}) {
             character.quests[quest] = value;

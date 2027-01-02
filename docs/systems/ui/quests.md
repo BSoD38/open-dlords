@@ -363,7 +363,7 @@ The panel, its place and its cross are the same as [those of the popup](#the-pop
 ## What this engine does
 
 - `rules::listed_quests` (`engine/rules/quest_log.h`) has [the quests of the
-  list](#which-quests-are-listed) for each version, and `rules::settle_quests_of_the_log` ends [the
+  list](#which-quests-are-listed) for each version, and `rules::settle_log_quests` ends [the
   three quests](#opening-the-log-changes-three-quests).
 - `Play::open_quest_log` does both as the log opens, in the order of the version in play. `Ui` keeps
   the list until the log closes, whatever skin shows it. A quest whose goal is reached while the
@@ -379,7 +379,7 @@ The panel, its place and its cross are the same as [those of the popup](#the-pop
 - `Play::take_shown_text` gives the text of an item that was picked up, and `Play::take_shown_quest`
   the quest that an NPC shows. `game/ui_quests.cpp` opens them, and a press on the item in the pack
   does it too.
-- `Ui::close_a_past_text` closes a text as a conversation ends and as the player comes to another
+- `Ui::close_outdated_text` closes a text as a conversation ends and as the player comes to another
   segment, in both versions.
 
 `ui::TextPage` (`engine/ui/text_page.h`) is the page of the Collector's Edition for [the

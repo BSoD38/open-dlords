@@ -21,9 +21,9 @@ struct TestIcons {
 struct TestIconCode {
     // What the loop over the items compares its offset into the table with, if not four times the number of names.
     std::optional<std::uint32_t> compared_with;
-    bool names_the_table = true;
+    bool names_table = true;
     // A second loop, over a second table of the same names.
-    bool loads_a_second_table = false;
+    bool loads_second_table = false;
     // How far the names of the grey small icons are from those in colour, in bytes of the table.
     std::uint32_t grey_after = 4;
 };
@@ -65,8 +65,8 @@ inline TestTables build_icon_code(std::uint32_t code_address, std::uint32_t data
 
     Assembler code(code_address);
     const auto jump_back_to = [&](std::uint32_t next) {
-        const auto after_the_jump = code.here() + 2;
-        code.hex("7C").u8(static_cast<std::uint8_t>(next - after_the_jump)); // JL next
+        const auto after_jump = code.here() + 2;
+        code.hex("7C").u8(static_cast<std::uint8_t>(next - after_jump)); // JL next
     };
     const auto load = [&](std::uint32_t pattern) {
         code.hex("8D 44 24 18 52 68").u32(pattern); // LEA EAX, [ESP + 0x18]; PUSH EDX; PUSH pattern
@@ -128,9 +128,9 @@ inline TestTables build_icon_code(std::uint32_t code_address, std::uint32_t data
         loop_over_pairs(text("interface/spellicons/%s.bmp"), table_of(icons.small_icons), end_of(0, icons.small_icons));
     }
     const auto pattern = text("interface/icons/%s");
-    for (int loop = 0; loop < (shape.loads_a_second_table ? 2 : 1); ++loop) {
+    for (int loop = 0; loop < (shape.loads_second_table ? 2 : 1); ++loop) {
         const auto table = table_of(icons.items);
-        loop_by_offset(pattern, shape.names_the_table ? table : no_file,
+        loop_by_offset(pattern, shape.names_table ? table : no_file,
                        shape.compared_with.value_or(end_of(0, icons.items)));
     }
     code.hex("C3").label("stub").hex("C3");

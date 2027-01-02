@@ -31,7 +31,7 @@ constexpr Rect arrow_up{318.0F, 224.0F, 27.0F, 17.0F};
 constexpr float first_line = 237.0F;
 
 constexpr float slot_side = 52.0F;
-constexpr std::size_t slots_in_a_column = 7;
+constexpr std::size_t slots_per_column = 7;
 
 // Where a description ends, to the right and below.
 constexpr float description_right = 1260.0F;
@@ -44,7 +44,7 @@ Rect in_row(const Rect& first, std::size_t row) {
 } // namespace
 
 Rect SteamEquipment::slot_place(std::size_t slot) {
-    return {slot < slots_in_a_column ? 45.0F : 434.0F, 349.0F + 55.0F * static_cast<float>(slot % slots_in_a_column),
+    return {slot < slots_per_column ? 45.0F : 434.0F, 349.0F + 55.0F * static_cast<float>(slot % slots_per_column),
             slot_side, slot_side};
 }
 
@@ -84,9 +84,9 @@ void SteamEquipment::add(std::vector<Sprite>& sprites, const State& state, const
         canvas.write(label_font, worded(words[word]), x, line);
         canvas.write_ending(value_font, value, right, line);
     };
-    const auto of_most = [](int now, int most) { return std::to_string(now) + '/' + std::to_string(most); };
-    write_pair(Health, 114.0F, of_most(state.hit_points, state.max_hit_points), 243.0F, 699.0F);
-    write_pair(Mana, 114.0F, of_most(state.mana, state.max_mana), 243.0F, 717.0F);
+    const auto fraction_text = [](int now, int most) { return std::to_string(now) + '/' + std::to_string(most); };
+    write_pair(Health, 114.0F, fraction_text(state.hit_points, state.max_hit_points), 243.0F, 699.0F);
+    write_pair(Mana, 114.0F, fraction_text(state.mana, state.max_mana), 243.0F, 717.0F);
     write_pair(Armour, 286.0F, std::to_string(state.armour), 415.0F, 699.0F);
     write_pair(Experience, 286.0F, std::to_string(state.experience), 415.0F, 717.0F);
 

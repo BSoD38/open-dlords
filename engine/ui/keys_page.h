@@ -17,8 +17,8 @@ namespace odl::ui {
 // The page of the keys of the Collector's Edition, with the box that asks for a key (1.5C `00435e10`):
 // docs/systems/ui/options.md#the-page-of-the-keys.
 struct KeysPage {
-    static constexpr std::size_t rows_in_a_column = 16;
-    static constexpr std::size_t row_count = 2 * rows_in_a_column;
+    static constexpr std::size_t rows_per_column = 16;
+    static constexpr std::size_t row_count = 2 * rows_per_column;
     // From the folder of the game. The pixels of pure green show nothing.
     static constexpr const char* fields_file = "savegfx/conf_keybox.bmp";
     static constexpr const char* box_file = "savegfx/keydlg.bmp";

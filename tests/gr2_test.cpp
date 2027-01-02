@@ -94,13 +94,13 @@ void check_round_trip(const std::vector<std::byte>& data, std::uint32_t first_16
 
 struct SceneFlaws {
     bool index_beyond_vertices = false;
-    bool half_a_triangle = false;
+    bool has_half_triangle = false;
     bool group_beyond_triangles = false;
     bool bone_before_parent = false;
     bool weight_on_unnamed_bone = false;
     bool short_positions = false;
-    bool curves_of_a_later_kind = false;
-    bool curve_of_an_unknown_form = false;
+    bool later_kind_curves = false;
+    bool unknown_form_curve = false;
     bool curve_without_data = false;
 };
 
@@ -163,7 +163,7 @@ std::vector<std::byte> scene_file(const SceneFlaws& flaws = {}) {
                                    {Kind::Reference, "Skeleton", skeleton},
                                    {Kind::Transform, "InitialPlacement"},
                                    {Kind::ReferenceToArray, "MeshBindings", mesh_binding}});
-    const bool later_curves = flaws.curves_of_a_later_kind || flaws.curve_of_an_unknown_form || flaws.curve_without_data;
+    const bool later_curves = flaws.later_kind_curves || flaws.unknown_form_curve || flaws.curve_without_data;
     const Location curve = later_curves ? b.type({{Kind::VariantReference, "CurveData"}})
                                         : b.type({{Kind::Int32, "Degree"},
                                                   {Kind::ReferenceToArray, "Knots", reals},
@@ -215,7 +215,7 @@ std::vector<std::byte> scene_file(const SceneFlaws& flaws = {}) {
         return list;
     };
 
-    const Location the_art_tool = objects().here();
+    const Location art_tool_info = objects().here();
     objects().text("Sculptor").f32(39.5F).floats({0, 0, 0}).floats({1, 0, 0}).floats({0, 0, 1}).floats({0, -1, 0});
 
     const Location pixels = objects().here();
@@ -237,14 +237,14 @@ std::vector<std::byte> scene_file(const SceneFlaws& flaws = {}) {
     const Location bark = objects().here();
     objects().text("bark").array(1, maps).pointer({}).variant({}, {});
 
-    Gr2Transform up_the_trunk;
-    up_the_trunk.flags = 1;
-    up_the_trunk.position = {0, 0, 40};
+    Gr2Transform up_trunk;
+    up_trunk.flags = 1;
+    up_trunk.position = {0, 0, 40};
     const Location bones = objects().here();
     objects().text("root").i32(-1).transform({}).floats({1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1});
-    objects().text("trunk").i32(flaws.bone_before_parent ? 2 : 0).transform(up_the_trunk);
+    objects().text("trunk").i32(flaws.bone_before_parent ? 2 : 0).transform(up_trunk);
     objects().floats({1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -40, 1});
-    objects().text("LeafBase01").i32(1).transform(up_the_trunk);
+    objects().text("LeafBase01").i32(1).transform(up_trunk);
     objects().floats({1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -80, 1});
     const Location tree_skeleton = objects().here();
     objects().text("tree").array(3, bones);
@@ -266,7 +266,7 @@ std::vector<std::byte> scene_file(const SceneFlaws& flaws = {}) {
     const Location trunk_groups = objects().here();
     objects().i32(0).i32(flaws.group_beyond_triangles ? 1 : 0).i32(2);
     const Location trunk_topology = objects().here();
-    objects().array(1, trunk_groups).array(flaws.half_a_triangle ? 5 : 6, trunk_corners).array(0, {});
+    objects().array(1, trunk_groups).array(flaws.has_half_triangle ? 5 : 6, trunk_corners).array(0, {});
     const Location bark_binding = objects().here();
     objects().pointer(bark);
     const Location trunk_bones = objects().here();
@@ -298,13 +298,13 @@ std::vector<std::byte> scene_file(const SceneFlaws& flaws = {}) {
     const Location vine = objects().here();
     objects().text("vine").pointer(vine_data).pointer(vine_topology).array(1, bark_binding).array(2, vine_bones);
 
-    Gr2Transform beside_the_path;
-    beside_the_path.flags = 3;
-    beside_the_path.position = {1, 2, 3};
-    beside_the_path.orientation = {0, 0, 0.6F, 0.8F};
+    Gr2Transform beside_path;
+    beside_path.flags = 3;
+    beside_path.position = {1, 2, 3};
+    beside_path.orientation = {0, 0, 0.6F, 0.8F};
     const Location bindings = list_of({trunk, vine});
     const Location tree = objects().here();
-    objects().text("tree").pointer(tree_skeleton).transform(beside_the_path).array(2, bindings);
+    objects().text("tree").pointer(tree_skeleton).transform(beside_path).array(2, bindings);
 
     const Location knots = objects().here();
     objects().floats({0, 1});
@@ -329,7 +329,7 @@ std::vector<std::byte> scene_file(const SceneFlaws& flaws = {}) {
     const Location tracks = objects().here();
     if (later_curves) {
         objects().text("trunk");
-        if (flaws.curve_of_an_unknown_form) {
+        if (flaws.unknown_form_curve) {
             objects().variant(unknown_curve, unknown);
         } else {
             objects().variant(identity_curve, no_translation);
@@ -358,7 +358,7 @@ std::vector<std::byte> scene_file(const SceneFlaws& flaws = {}) {
     const Location track_groups = list_of({sway_tracks});
     const Location animations = list_of({sway});
     b.root = objects().here();
-    objects().pointer(the_art_tool).array(1, textures).array(2, materials).array(1, skeletons).array(2, meshes);
+    objects().pointer(art_tool_info).array(1, textures).array(2, materials).array(1, skeletons).array(2, meshes);
     objects().array(1, models).array(1, track_groups).array(1, animations);
     return b.build();
 }
@@ -1017,7 +1017,7 @@ TEST_CASE("Gr2Scene") {
     }
 
     SUBCASE("reads the curves that later revisions keep as structures of a form") {
-        const auto scene = Gr2Scene::parse(scene_file({.curves_of_a_later_kind = true}));
+        const auto scene = Gr2Scene::parse(scene_file({.later_kind_curves = true}));
         REQUIRE(scene.track_groups.size() == 1);
         REQUIRE(scene.track_groups[0].transform_tracks.size() == 1);
         const auto& track = scene.track_groups[0].transform_tracks[0];
@@ -1043,7 +1043,7 @@ TEST_CASE("Gr2Scene") {
     }
 
     SUBCASE("refuses a curve it cannot decode") {
-        CHECK_THROWS_WITH_AS(Gr2Scene::parse(scene_file({.curve_of_an_unknown_form = true})),
+        CHECK_THROWS_WITH_AS(Gr2Scene::parse(scene_file({.unknown_form_curve = true})),
                              "gr2: a curve of a form the reader does not decode: CurveDataHeader_Unknown", FormatError);
         CHECK_THROWS_WITH_AS(Gr2Scene::parse(scene_file({.curve_without_data = true})),
                              "gr2: CurveData in a layout the reader does not know", FormatError);
@@ -1052,7 +1052,7 @@ TEST_CASE("Gr2Scene") {
     SUBCASE("refuses meshes and skeletons that make no sense") {
         CHECK_THROWS_WITH_AS(Gr2Scene::parse(scene_file({.index_beyond_vertices = true})),
                              "gr2: a triangle with an index that is no vertex of its mesh", FormatError);
-        CHECK_THROWS_WITH_AS(Gr2Scene::parse(scene_file({.half_a_triangle = true})),
+        CHECK_THROWS_WITH_AS(Gr2Scene::parse(scene_file({.has_half_triangle = true})),
                              "gr2: a mesh whose indices do not make whole triangles", FormatError);
         CHECK_THROWS_WITH_AS(Gr2Scene::parse(scene_file({.group_beyond_triangles = true})),
                              "gr2: a group of triangles that its mesh does not have", FormatError);

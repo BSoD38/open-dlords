@@ -20,7 +20,7 @@ using data::SkillGroup;
 enum Race : std::uint8_t { Human, Elf, Dwarf };
 
 constexpr std::array<std::int16_t, data::attribute_count> female_adjustments{-2, 2, 0, 1, -1, 0};
-constexpr std::int32_t points_of_the_collectors_edition = 10000;
+constexpr std::int32_t collectors_points = 10000;
 constexpr std::uint8_t rogue = 4;
 // The messenger quest of the Steam release, which is open from the start.
 constexpr std::size_t messenger_quest = 82;
@@ -28,14 +28,14 @@ constexpr std::size_t messenger_quest = 82;
 // Steam `004fe0b0`.
 bool starts_with(const data::CharacterRules& rules, std::uint8_t first_class, std::size_t skill) {
     const auto group = rules.skills[skill].group;
-    const bool of_its_class = first_class < rules.classes.size() &&
-                              std::ranges::count(rules.classes[first_class].skills, skill) != 0;
+    const bool is_class_skill = first_class < rules.classes.size() &&
+                                std::ranges::count(rules.classes[first_class].skills, skill) != 0;
     return group != SkillGroup::Hidden && group != SkillGroup::General &&
            (group != SkillGroup::Thief || first_class == rogue) &&
-           (!rules.skills[skill].of_classes || of_its_class);
+           (!rules.skills[skill].is_class_only || is_class_skill);
 }
 
-bool goes_on_a_quick_slot(const data::ItemRecord& item) {
+bool is_quick_slot_item(const data::ItemRecord& item) {
     using data::ItemRecord;
     constexpr std::array categories{ItemRecord::ArcaneSpell, ItemRecord::Potion,      ItemRecord::Scroll,
                                     ItemRecord::Crystal,     ItemRecord::NetherSpell, ItemRecord::RuneSpell,
@@ -67,10 +67,10 @@ void give(data::Character& character, const std::vector<data::KitItem>& kit, con
             amount /= std::max(static_cast<int>(items.item(given.item).quantity), 1);
         }
         character.carried.push_back({given.item, std::max(amount, 1), worn, std::nullopt,
-                                     known ? make_in_a_kit(items.item(given.item)) : std::nullopt});
+                                     known ? kit_item_make(items.item(given.item)) : std::nullopt});
         if (steam_version && known && given.placement >= 0 &&
             std::cmp_less(given.placement, character.quick_slots.size()) &&
-            goes_on_a_quick_slot(items.item(given.item))) {
+            is_quick_slot_item(items.item(given.item))) {
             character.quick_slots[static_cast<std::size_t>(given.placement)] = given.item;
         }
     }
@@ -142,11 +142,11 @@ data::Character new_character(const data::CharacterRules& rules, const data::Ite
                               const Choice& choice, std::minstd_rand& random) {
     auto character = unfinished_character(rules, items, steam_version, choice, random);
     if (choice.first_class < rules.classes.size()) {
-        const auto& of_its_class = rules.classes[choice.first_class];
+        const auto& chosen_class = rules.classes[choice.first_class];
         for (auto& carried : character.carried) {
-            carried.worn = carried.worn && std::ranges::count(of_its_class.takes_off, carried.item) == 0;
+            carried.worn = carried.worn && std::ranges::count(chosen_class.removed_items, carried.item) == 0;
         }
-        give(character, of_its_class.kit, items, steam_version);
+        give(character, chosen_class.kit, items, steam_version);
     }
     return character;
 }
@@ -169,7 +169,7 @@ data::Character unfinished_character(const data::CharacterRules& rules, const da
     give(character, rules.kit, items, steam_version);
     const int vitality = character.attributes[data::Vitality];
     if (!steam_version) {
-        character.points = choice.points.value_or(points_of_the_collectors_edition);
+        character.points = choice.points.value_or(collectors_points);
         character.skills = choice.skills;
         // 1.5C `004eb090`: what the player buys raises the maximum alone.
         character.hit_points = collectors::max_hit_points(vitality - choice.put_in[data::Vitality]);

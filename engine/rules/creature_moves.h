@@ -55,10 +55,10 @@ struct Move {
     std::vector<Hit> hits{};
     // Seconds from the start for which the attacker cannot walk.
     float busy = 0;
-    // A combo: the next move can start `takes` seconds after this one starts, plus a random 0 to `takes_more`, and
+    // A combo: the next move can start `takes` seconds after this one starts, plus a random 0 to `extra_time`, and
     // for `window` seconds after that. All are 0 for a move that ends a combo or is not part of one.
     float takes = 0;
-    float takes_more = 0;
+    float extra_time = 0;
     float window = 0;
     // The attacker's `Attacker::combo_state` for its next move. 0 after a move that nothing follows.
     std::uint8_t combo_state = 0;
@@ -75,7 +75,7 @@ struct Move {
     std::vector<float> swings{};
 
     // Whether `hit` is the first of the two hits of this move, sweeps aside. See `push_of`.
-    bool pushes_less(const Hit& hit) const;
+    bool has_reduced_push(const Hit& hit) const;
 
     bool operator==(const Move&) const = default;
 };
@@ -106,7 +106,7 @@ struct Attacker {
 // How a player character moves when it starts an attack.
 enum class Footing : std::uint8_t { Ahead, Left, Right, Back, Jump };
 // What the damage of a hit that lands during a jump gains, in percent (1.5C `00426d60`, Steam `0042b0d0`).
-inline constexpr int damage_bonus_of_a_jump = 25;
+inline constexpr int jump_damage_bonus = 25;
 
 // What decides the next move of a player character.
 struct PlayerAttacker {
@@ -127,14 +127,14 @@ constexpr bool counts_kung_fu(std::uint8_t style) {
 }
 
 // The style of a kick in a jump.
-inline constexpr std::uint8_t kick_of_a_jump = 0x3B;
-constexpr bool is_a_kick(std::uint8_t style) {
-    return style == kick_of_a_jump || (style >= 0x30 && style <= 0x3A && style % 2 == 0);
+inline constexpr std::uint8_t jump_kick_style = 0x3B;
+constexpr bool is_kick(std::uint8_t style) {
+    return style == jump_kick_style || (style >= 0x30 && style <= 0x3A && style % 2 == 0);
 }
 
 // How far along a sweep its hit meets a target that is `aside` units of angle from the attacker's heading: from 0 at
 // the start of the arc to 1 at its end. Nothing when the target is outside the arc (1.5C `004181f0`).
-std::optional<float> met_along(const Hit::Sweep& sweep, float aside);
+std::optional<float> arc_position(const Hit::Sweep& sweep, float aside);
 
 // Returns a random number from 0 to `below` - 1.
 using Roll = std::function<std::size_t(std::size_t below)>;
@@ -144,7 +144,7 @@ Move next_move(const Attacker& who, const Roll& roll);
 
 // Whether a creature of this body type shouts with every attack of this style. Any other shouts every second time at
 // random (1.5C `0042cbb0`, Steam `004389d0`: the same in both).
-bool always_shouts(std::size_t body_type, std::uint8_t style);
+bool is_shout_certain(std::size_t body_type, std::uint8_t style);
 
 // The light of a weapon with claws: a creature of thirteen body types lights each of its two claws up before it
 // strikes with it, and both go out a while after an attack (1.5C `0042cbb0`, Steam `004389d0`: the same in both).
@@ -153,13 +153,13 @@ struct ClawLight {
     std::uint8_t emitter = 0;
     // Which of the two claws the move lights, if that one is out.
     std::array<bool, 2> lights{};
-    // Whether lighting one takes the try: no attack starts, and the creature waits `wait` seconds and `of_its_wait` of
+    // Whether lighting one takes the try: no attack starts, and the creature waits `wait` seconds and `wait_share` of
     // its attack interval.
-    bool takes_the_try = false;
+    bool uses_attempt = false;
     float wait = 0;
-    float of_its_wait = 0;
+    float wait_share = 0;
     // Both claws go out this many seconds after the start of a move.
-    float out_after = 0;
+    float claws_delay = 0;
 };
 // Nothing for a weapon without claws, and for a body type whose claws take no light.
 std::optional<ClawLight> claw_light_of(const Attacker& who, const Move& move);
@@ -187,16 +187,16 @@ int gold(int victim_level, const Roll& roll);
 // scroll, where the pile 730 belongs.
 std::uint16_t pile(int gold);
 // In percent: how likely a thief that holds its pile is to run off with it.
-int chance_to_run_off(int thief_level);
+int flee_chance(int thief_level);
 } // namespace theft
 
 // A creature's leap at its target (1.5C `00497f80` and `005419f0`, Steam `004b1470` and `00575b10`).
 struct Leap {
-    // It rolls for a leap every `between_rolls` seconds while its target is farther than `min_distance` and nearer than
-    // `max_distance`, in world units.
+    // It rolls for a leap every `leap_roll_interval` seconds while its target is farther than `min_distance` and nearer
+    // than `max_distance`, in world units.
     static constexpr float min_distance = 2048.0F;
     static constexpr float max_distance = 6000.0F;
-    static constexpr float between_rolls = 0.25F;
+    static constexpr float leap_roll_interval = 0.25F;
     // Its speed in the air, as a multiple of its walking speed.
     float pace = 4.0F;
     // Its upward speed in world units a second, and what the cube of its seconds in the air is multiplied by to pull
@@ -223,12 +223,12 @@ struct Shot {
     float leaves = 0;
     // When the next weapon to throw appears. Nothing for an arrow, and for a body type that takes it out only for
     // the next throw.
-    std::optional<float> appears_again{};
+    std::optional<float> reappear_delay{};
     // The creature cannot walk for this long, and never before the missile has left.
     float busy = 0;
     // A throw is heard this long before the weapon leaves, for one body type as the swing of a large weapon.
-    float heard_before = 0;
-    bool heard_as_a_swing = false;
+    float is_drawn_silently = 0;
+    bool sounds_like_swing = false;
 
     bool operator==(const Shot&) const = default;
 };
@@ -237,6 +237,6 @@ struct Shot {
 // its own and throw only one time in ten, add that with the first creature of that body type that the player meets.
 Shot shot_of(std::size_t body_type, bool thrown);
 // How a player character shoots or throws, whatever its body type.
-Shot shot_of_a_player(bool thrown);
+Shot player_shot(bool thrown);
 
 } // namespace odl::rules

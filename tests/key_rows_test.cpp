@@ -14,7 +14,7 @@ using odl::data::Settings;
 
 namespace {
 
-std::set<std::string> actions_without_a_row(bool steam_version) {
+std::set<std::string> actions_without_row(bool steam_version) {
     std::set<std::string> left(Settings::actions().begin(), Settings::actions().end());
     for (const auto& command : key_commands(steam_version)) {
         CAPTURE(command.label);
@@ -40,10 +40,10 @@ TEST_CASE("the keys pages list the 30 commands of the game, and then actions of 
     CHECK(*labels.begin() == 4200);
     CHECK(*labels.rbegin() == 4232);
 
-    auto left = actions_without_a_row(false);
+    auto left = actions_without_row(false);
     std::erase_if(left, [](const std::string& action) { return action.starts_with("quick_slot_"); });
     CHECK(left == std::set<std::string>{"classes_and_skills", "cycle_target", "quick_load", "spellbook"});
-    CHECK(actions_without_a_row(true) == std::set<std::string>{"help", "mouse_page", "mouse_y_lock", "ready_spell"});
+    CHECK(actions_without_row(true) == std::set<std::string>{"help", "mouse_page", "mouse_y_lock", "ready_spell"});
 }
 
 TEST_CASE("the keys pages have a short name for a key, and take those of their version") {

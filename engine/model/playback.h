@@ -119,7 +119,7 @@ struct Playback {
 
     const Layer* find(Role role) const;
     // Whether the pose stays what it was at the last update until something else is played.
-    bool holds_still(const AnimationSet& set) const;
+    bool is_pose_constant(const AnimationSet& set) const;
 
     bool operator==(const Playback&) const = default;
 

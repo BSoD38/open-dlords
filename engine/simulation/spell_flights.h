@@ -67,7 +67,7 @@ public:
     void advance(float seconds, const effects::Obstacle& obstacle, const effects::Surroundings& around);
     // Forgets the flights that are over. Until then the drawn effects see where they ended, so this is to be called
     // once for each frame, before the first `advance`.
-    void drop_what_is_over();
+    void remove_finished();
     void clear();
 
     // The flights launched since the last call, and what happened since the last call.
@@ -90,8 +90,8 @@ private:
 
     void touch(const Flying& flying, std::optional<std::uint32_t> caster, std::uint32_t creature, float share,
                float distance, const formats::Vec3& at);
-    void touch_all_within(const Flying& flying, float reach, float seconds, const formats::Vec3& place,
-                          const effects::Surroundings& around);
+    void touch_all_in_range(const Flying& flying, float reach, float seconds, const formats::Vec3& place,
+                            const effects::Surroundings& around);
     void stream(Flying& flying, float seconds, const effects::Obstacle& obstacle, const effects::Surroundings& around);
 
     effects::ActiveEffects effects_;

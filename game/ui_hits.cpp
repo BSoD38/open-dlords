@@ -79,7 +79,7 @@ void Ui::tell_hits(Play& play) {
     const auto reports = play.take_hit_reports();
     const auto* level = play.level();
     const std::pair scene(play.loads(), level != nullptr ? level->place : assets::LevelPlace{});
-    if (std::exchange(scene_of_the_hits_, scene) != scene) {
+    if (std::exchange(hit_scene_, scene) != scene) {
         if (steam_combat_text_) {
             steam_combat_text_->clear();
         }
@@ -89,8 +89,8 @@ void Ui::tell_hits(Play& play) {
         if (steam_combat_text_) {
             steam_combat_text_->push(text_kind_of(report), report.on, report.on == level::player_number, report.amount);
         }
-        const bool is_of_the_player = report.by == level::player_number && report.on != level::player_number;
-        if (message_bar_ && is_of_the_player && report.kind == simulation::HitReport::Kind::Damage) {
+        const bool is_by_player = report.by == level::player_number && report.on != level::player_number;
+        if (message_bar_ && is_by_player && report.kind == simulation::HitReport::Kind::Damage) {
             const auto* target = actor_of(play, report.on);
             const std::uint16_t kind = target != nullptr ? target->creature.kind : 0;
             message_bar_->push(ui::MessageBar::Damage{.name = name_of_creature(kind),
@@ -114,7 +114,7 @@ void Ui::tell_why_not(rules::Refusal refusal) {
 void Ui::add_hits(const Play& play, float width, float height) {
     if (message_bar_) {
         // The use key does nothing while a window has the keys.
-        const auto [name, is_passage] = takes_keys() ? InteractableName() : name_of_interaction_target(play);
+        const auto [name, is_passage] = has_keyboard_focus() ? InteractableName() : name_of_interaction_target(play);
         message_bar_->add(sprites_, {.name = name, .is_passage = is_passage}, width, height);
     }
     if (steam_combat_text_) {
@@ -137,12 +137,12 @@ void Ui::add_hits(const Play& play, float width, float height) {
 
 // 1.5C `0041cd20`.
 std::string Ui::name_of_creature(std::uint16_t kind) const {
-    constexpr std::uint32_t without_a_name = 3000;
+    constexpr std::uint32_t nameless_string = 3000;
     const auto found = monsters_.find(kind);
-    return found != monsters_.end() ? found->second : name_of(strings_, without_a_name);
+    return found != monsters_.end() ? found->second : name_of(strings_, nameless_string);
 }
 
-bool Ui::is_a_chest(const simulation::Actor& actor) {
+bool Ui::is_chest(const simulation::Actor& actor) {
     constexpr std::int32_t script_of_one = 139;
     const auto* script = actor.life.script();
     return script != nullptr && script->number() == script_of_one;
@@ -150,7 +150,7 @@ bool Ui::is_a_chest(const simulation::Actor& actor) {
 
 std::string Ui::name_of_actor(const simulation::Actor& actor) const {
     constexpr std::size_t chest = 32;
-    return is_a_chest(actor) ? name_of_prop_kind(chest) : name_of_creature(actor.creature.kind);
+    return is_chest(actor) ? name_of_prop_kind(chest) : name_of_creature(actor.creature.kind);
 }
 
 data::Character::Carried Ui::as_carried(const simulation::GroundItems::Item& lying) const {
@@ -175,9 +175,9 @@ Ui::InteractableName Ui::name_of_interaction_target(const Play& play) const {
     if (creature) {
         const auto& actor = play.simulation().actors()[*creature];
         const auto* script = actor.life.script();
-        const bool has_a_creature_for_its_target =
+        const bool targets_creature =
             actor.life.target().value_or(level::player_number) != level::player_number;
-        if (script == nullptr || actor.life.dead() || has_a_creature_for_its_target || play.is_kept_secret(*script)) {
+        if (script == nullptr || actor.life.dead() || targets_creature || play.is_kept_secret(*script)) {
             return {};
         }
         return {.name = name_of_actor(actor)};
@@ -185,7 +185,7 @@ Ui::InteractableName Ui::name_of_interaction_target(const Play& play) const {
     return {};
 }
 
-Ui::InteractableName Ui::name_of_prop(const Play& play, std::uint32_t object, bool in_the_tooltip) const {
+Ui::InteractableName Ui::name_of_prop(const Play& play, std::uint32_t object, bool is_for_tooltip) const {
     const auto prop = play.simulation().prop_in_scene(object);
     if (!prop) {
         return {};
@@ -197,11 +197,11 @@ Ui::InteractableName Ui::name_of_prop(const Play& play, std::uint32_t object, bo
     const auto& character = play.character();
     const auto offset = prop->position - play.player().movement.feet();
     const float away = std::hypot(offset.x, offset.z);
-    if (in_the_tooltip ? !rules::makes_out_a_prop_in_the_tooltip(character, prop->kind, away)
-                       : !rules::makes_out_a_prop(character, steam_version_, prop->kind, away, segment)) {
+    if (is_for_tooltip ? !rules::can_identify_prop_in_tooltip(character, prop->kind, away)
+                       : !rules::can_identify_prop(character, steam_version_, prop->kind, away, segment)) {
         return {};
     }
-    const auto string = rules::string_of_a_prop(
+    const auto string = rules::prop_string(
         tables_->scene_rules, segment, prop->id,
         [&](std::int32_t flag) { return play.flags().get(static_cast<std::int32_t>(segment), flag); });
     if (!string) {

@@ -68,7 +68,7 @@ Lists lists_of_overworld(bool red_sky, float hour, std::minstd_rand& random) {
 }
 
 // It is always on the same side of the view, towards the high end of each axis (1.5C `00441470`).
-formats::Vec3 place_of_a_sound(std::minstd_rand& random) {
+formats::Vec3 random_sound_position(std::minstd_rand& random) {
     constexpr float step = 768;
     const int steps = 6 + below(random, 3);
     const auto along = [&] { return step * static_cast<float>(steps + below(random, steps)); };
@@ -96,7 +96,7 @@ std::vector<Ambience::Sound> Ambience::advance(float seconds, const Surroundings
                                         : lists_of_overworld(here.red_sky, here.hour, random)).at(slot);
         if (!cues.empty()) {
             const auto number = cues[static_cast<std::size_t>(below(random, static_cast<int>(cues.size())))];
-            started.push_back({slot, number, place_of_a_sound(random)});
+            started.push_back({slot, number, random_sound_position(random)});
         }
     }
     return started;

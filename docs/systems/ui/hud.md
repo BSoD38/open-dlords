@@ -445,7 +445,7 @@ Not as in the game:
 Both marks follow [the rules above](#the-marks-over-the-target). The option `target_cone` turns them on and off, in the
 file or in the window that Pause opens (`Play::show_target_cone`).
 
-- **The cone** is part of the scene. `Play::under_the_cone` finds the creature for it, and `scene::Effects::point_at`
+- **The cone** is part of the scene. `Play::target_cone_actor` finds the creature for it, and `scene::Effects::point_at`
   puts the sprite or the model over its head, in a level and in the overworld alike. The texture or the model is loaded
   with the scene and stays.
 - **The name** is a text of the interface. `Ui::add_target_frame` gives its place on the screen, and

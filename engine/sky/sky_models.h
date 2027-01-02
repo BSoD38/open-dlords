@@ -30,7 +30,7 @@ inline constexpr std::size_t weather_count = 4;
 std::size_t sky_at(float hour, bool under_red_sky);
 
 // The weather after the hour changes: now and then the game picks a new one.
-std::size_t weather_after_an_hour(Random& random, std::size_t weather);
+std::size_t next_weather(Random& random, std::size_t weather);
 
 // The fog colour from rule `number` of a segment table. Under an overcast sky the first two rules give a grey derived
 // from their blue component (Steam `004455c0`). A number without a rule gives black.
@@ -96,7 +96,7 @@ Dome dome_of(const model::Drawable& drawable);
 terrain::Sunlight dome_light(const Dome& dome, const std::array<float, 3>& day, std::size_t weather,
                              const data::LightFactors& factors);
 // The same for a camera under water, whatever the hour and the weather. `fog` is the fog colour there.
-terrain::Sunlight dome_light_under_water(const Dome& dome, const data::FogColour::Rgb& fog,
-                                         const data::LightFactors& factors);
+terrain::Sunlight underwater_dome_light(const Dome& dome, const data::FogColour::Rgb& fog,
+                                        const data::LightFactors& factors);
 
 } // namespace odl::sky

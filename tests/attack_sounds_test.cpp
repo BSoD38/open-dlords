@@ -34,13 +34,13 @@ Numbers heard_of(const rules::AttackResult& result, const rules::Impact& impact,
 }
 
 struct Heard {
-    Numbers on_the_creature;
-    Numbers on_the_player;
+    Numbers on_creature;
+    Numbers on_player;
 };
 Heard heard_in(Field& field) {
     Heard heard;
     for (const auto& sound : field.simulation->take_sounds()) {
-        (sound.creature == me ? heard.on_the_player : heard.on_the_creature).insert(sound.number);
+        (sound.creature == me ? heard.on_player : heard.on_creature).insert(sound.number);
     }
     return heard;
 }
@@ -76,9 +76,9 @@ TEST_CASE("a swing is heard a tenth of a second before its hit, by the class of 
 
     constexpr std::size_t ogre = 25;
     move.style = 0xF;
-    const auto on_the_ground = [](const AttackSound& sound) { return sound.of == AttackSound::Of::Ground; };
-    CHECK(std::ranges::count_if(rules::sounds_of(move, ogre, false), on_the_ground) == 2);
-    CHECK(std::ranges::count_if(rules::sounds_of(move, 0, false), on_the_ground) == 0);
+    const auto place_on_ground = [](const AttackSound& sound) { return sound.of == AttackSound::Of::Ground; };
+    CHECK(std::ranges::count_if(rules::sounds_of(move, ogre, false), place_on_ground) == 2);
+    CHECK(std::ranges::count_if(rules::sounds_of(move, 0, false), place_on_ground) == 0);
 }
 
 TEST_CASE("a bow is heard as the arrow shows and as it leaves, and a throw shortly before it leaves") {
@@ -101,19 +101,19 @@ TEST_CASE("a hit sounds by its damage, its weapon, what it meets and what it is 
     CHECK(heard_of(hit(20), {.sound_class = 2}) == Numbers{415, 416});
     CHECK(heard_of(hit(0), {}) == Numbers{0});
     CHECK(heard_of(hit(1), {.by_magic = true}) == Numbers{478, 479});
-    CHECK(heard_of(hit(1), {.type_of_the_target = 9}) == Numbers{423, 424});
+    CHECK(heard_of(hit(1), {.target_type = 9}) == Numbers{423, 424});
     CHECK(heard_of(hit(20), {.sound_class = 5, .missile = true}) == Numbers{434, 445});
 
     CHECK(heard_of({.outcome = Outcome::Absorbed}, {.sound_class = 1}) == Numbers{427, 428, 429, 430, 431, 432});
     CHECK(heard_of(blocked, {.sound_class = 1, .shield = 0}) == Numbers{487, 488});
-    CHECK(heard_of(blocked, {.sound_class = 1, .shield = 0, .behind_magic = true}) == Numbers{478, 479});
+    CHECK(heard_of(blocked, {.sound_class = 1, .shield = 0, .has_magic_shield_up = true}) == Numbers{478, 479});
     CHECK(heard_of({.damage = 1, .on_shield = 9}, {.sound_class = 1, .shield = 1}) == Numbers{431, 432, 435, 436});
 
-    CHECK(heard_of({.outcome = Outcome::Missed}, {.by_a_player = true}) == Numbers{460, 461});
+    CHECK(heard_of({.outcome = Outcome::Missed}, {.is_by_player = true}) == Numbers{460, 461});
     CHECK(heard_of({.outcome = Outcome::Missed}, {}) == Numbers{0, 460, 461});
     CHECK(heard_of({.outcome = Outcome::Missed}, {.missile = true}) == Numbers{0});
-    CHECK(heard_of(parried, {.by_a_player = true}) == Numbers{460, 461});
-    CHECK(heard_of(parried, {.by_a_player = true}, true) == Numbers{417, 418, 419, 420, 421, 422});
+    CHECK(heard_of(parried, {.is_by_player = true}) == Numbers{460, 461});
+    CHECK(heard_of(parried, {.is_by_player = true}, true) == Numbers{417, 418, 419, 420, 421, 422});
 }
 
 TEST_CASE("the swings of a fight are heard from who strikes, and the hits from who is struck") {
@@ -128,17 +128,17 @@ TEST_CASE("the swings of a fight are heard from who strikes, and the hits from w
         field.actor(first).life.notice();
         field.live(10.0F);
         auto heard = heard_in(field);
-        CHECK(has_any(heard.on_the_creature, 474, 477) == with_sounds);
-        CHECK(has_any(heard.on_the_player, 415, 465) == with_sounds);
-        CHECK_FALSE(has_any(heard.on_the_player, 474, 477));
+        CHECK(has_any(heard.on_creature, 474, 477) == with_sounds);
+        CHECK(has_any(heard.on_player, 415, 465) == with_sounds);
+        CHECK_FALSE(has_any(heard.on_player, 474, 477));
 
         heard = {};
         for (int i = 0; i < 10; ++i) {
             field.simulation->set_steering({.strikes = true});
             field.live(1.0F);
-            heard.on_the_player.merge(heard_in(field).on_the_player);
+            heard.on_player.merge(heard_in(field).on_player);
         }
-        CHECK(has_any(heard.on_the_player, 474, 477) == with_sounds);
+        CHECK(has_any(heard.on_player, 474, 477) == with_sounds);
     }
 }
 
@@ -150,20 +150,20 @@ TEST_CASE("an arrow is heard from the bow and from whom it meets") {
     field.actor(first).life.notice();
     field.live(20.0F);
     const auto heard = heard_in(field);
-    CHECK(heard.on_the_creature.contains(480));
-    CHECK(has_any(heard.on_the_creature, 481, 482));
-    CHECK((heard.on_the_player.contains(434) || heard.on_the_player.contains(445)));
+    CHECK(heard.on_creature.contains(480));
+    CHECK(has_any(heard.on_creature, 481, 482));
+    CHECK((heard.on_player.contains(434) || heard.on_player.contains(445)));
 }
 
 TEST_CASE("a giant that dies shakes the ground once it lies there") {
     constexpr std::size_t giant = 8;
     Field field;
     field.simulation->set_voices(rules::CreatureVoices({}));
-    field.send_the_player_away();
+    field.send_player_away();
     field.add(start, first, monster, {.body_type = giant});
     field.actor(first).be_hurt(100000, false);
     field.live(0.6F);
-    CHECK_FALSE(heard_in(field).on_the_creature.contains(rules::giant_on_the_ground));
+    CHECK_FALSE(heard_in(field).on_creature.contains(rules::giant_ground_hit));
     bool shows_dust = false;
     for (int i = 0; i < 10; ++i) {
         field.live(frame);
@@ -171,5 +171,5 @@ TEST_CASE("a giant that dies shakes the ground once it lies there") {
                                                        [](const auto& launch) { return launch.kind == 113; });
     }
     CHECK(shows_dust);
-    CHECK(heard_in(field).on_the_creature.contains(rules::giant_on_the_ground));
+    CHECK(heard_in(field).on_creature.contains(rules::giant_ground_hit));
 }

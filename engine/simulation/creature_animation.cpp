@@ -23,11 +23,11 @@ bool is_fighting_stance(std::uint8_t stance) {
 }
 
 // Idle animations: looking around and turning on the spot.
-bool passes_the_time(std::uint8_t number) {
+bool is_idle_animation(std::uint8_t number) {
     return among(number, {70, 71, 73, 74, 75, 85, 86});
 }
 
-bool steps_in_a_fight(std::uint8_t number) {
+bool is_combat_step(std::uint8_t number) {
     return among(number, {45, 46});
 }
 
@@ -39,14 +39,14 @@ void leave_fighting_stance(Playback& playback, const model::AnimationSet& set, c
         return;
     }
     const auto* next = playback.find(Role::Next);
-    if (is_fighting_stance(base->number) || passes_the_time(base->number) ||
+    if (is_fighting_stance(base->number) || is_idle_animation(base->number) ||
         (next != nullptr && is_fighting_stance(next->number))) {
         auto at_ease = creature;
         if (is_fighting_stance(creature.stance)) {
             at_ease.stance = creature_stance::at_ease;
         }
         act(playback, set, table, level::creature_action::stand, at_ease, now);
-    } else if (steps_in_a_fight(base->number)) {
+    } else if (is_combat_step(base->number)) {
         act(playback, set, table, level::creature_action::walk, creature, now);
     }
 }
@@ -71,7 +71,7 @@ std::optional<std::uint8_t> sound_track_of(std::size_t action, const Performer& 
     namespace does = level::creature_action;
     constexpr std::array<std::size_t, 2> ogres{25, 152};
     constexpr std::size_t cacodemon = 72;
-    constexpr std::size_t stand_in_a_fight = 9;
+    constexpr std::size_t combat_stand = 9;
     constexpr std::size_t crushing_attack = 41;
     constexpr std::size_t stand_in_chains = 77;
     constexpr std::size_t agile_landing = 154;
@@ -87,11 +87,11 @@ std::optional<std::uint8_t> sound_track_of(std::size_t action, const Performer& 
     case does::land_hard:
     case agile_landing: return 5;
     case does::stand:
-    case stand_in_a_fight: return only_if(is_ogre, 6);
+    case combat_stand: return only_if(is_ogre, 6);
     case does::guard_forward:
     case does::combat_walk: return 7;
-    case does::guard_to_the_left: return only_if(creature.is_player, 8);
-    case does::guard_to_the_right: return only_if(creature.is_player, 9);
+    case does::guard_left: return only_if(creature.is_player, 8);
+    case does::guard_right: return only_if(creature.is_player, 9);
     case does::guard_back: return only_if(creature.is_player, 10);
     case crushing_attack: return only_if(is_ogre, 8);
     case stand_in_chains: return only_if(is_ogre, 9);
@@ -137,8 +137,9 @@ void update(Playback& playback, const model::AnimationSet& set, const data::Acti
             const Performer& creature, double now) {
     playback.update(now);
     const auto* base = playback.find(Role::Base);
-    const bool acts_over_it = playback.find(Role::Overlay) != nullptr || playback.find(Role::OverlayLoop) != nullptr;
-    if (!acts_over_it && base != nullptr && base->number != creature.stance &&
+    const bool has_overlay_action =
+        playback.find(Role::Overlay) != nullptr || playback.find(Role::OverlayLoop) != nullptr;
+    if (!has_overlay_action && base != nullptr && base->number != creature.stance &&
         among(base->number, {creature_stance::at_ease, creature_stance::fighting, creature_stance::fighting_with_bow,
                              creature_stance::hovering, creature_stance::swimming})) {
         act(playback, set, table, level::creature_action::stand, creature, now);

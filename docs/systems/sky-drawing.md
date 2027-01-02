@@ -343,12 +343,12 @@ have the shaders it otherwise uses. It was not followed.
   corners of its quad for a camera.
 - `Clouds` holds the 24 clouds, advances them and respawns them; `quads` gives those that
   show, with their corners and their opacity, in the order they are drawn.
-- `under_red_sky`, `clouds_of_the_red_sky` and `over_level` are the rules of
+- `under_red_sky`, `has_red_sky_clouds` and `over_level` are the rules of
   [where there is a sky](#where-there-is-a-sky), by `Rules` for the two versions.
 - For [Steam's sky of models](#steams-sky-models): `sky_at` gives the sky of an hour and
-  `weather_after_an_hour` the weather as the game draws it; `SkyModels` holds the model in place and the one coming in,
+  `next_weather` the weather as the game draws it; `SkyModels` holds the model in place and the one coming in,
   and fades as the game does; `dome_of` places a model's vertices around the viewer, `dome_light` gives its light,
-  `dome_light_under_water` that of a camera under water, and `fog_colour` the colour of the fog in a weather.
+  `underwater_dome_light` that of a camera under water, and `fog_colour` the colour of the fog in a weather.
 
 `odl::render::SkyRenderer` draws a frame's sky in a few draw calls that neither test depth
 nor write it, so it has to be drawn first:

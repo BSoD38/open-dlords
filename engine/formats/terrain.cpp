@@ -142,7 +142,7 @@ TerrainQuadtree TerrainQuadtree::parse(std::span<const std::byte> block) {
                     throw FormatError("terrain quadtree: a node with flags that are not known");
                 }
                 if (level == 1) {
-                    tree.always_tiles.push_back((flags & AlwaysTiles) != 0);
+                    tree.forced_tile_nodes.push_back((flags & AlwaysTiles) != 0);
                 }
             }
         }
@@ -151,12 +151,12 @@ TerrainQuadtree TerrainQuadtree::parse(std::span<const std::byte> block) {
 }
 
 std::array<std::uint8_t, 4> TerrainQuadtree::Tile::ground_of_texture() const {
-    std::array<std::uint8_t, 4> of_texture{};
-    for (std::size_t corner = 0; corner < of_texture.size(); ++corner) {
+    std::array<std::uint8_t, 4> corner_grounds{};
+    for (std::size_t corner = 0; corner < corner_grounds.size(); ++corner) {
         const std::size_t from = flipped ? corner + quarter_turns + 2 : 3 + quarter_turns - corner;
-        of_texture[corner] = ground[from & 3];
+        corner_grounds[corner] = ground[from & 3];
     }
-    return of_texture;
+    return corner_grounds;
 }
 
 TerrainTextureIndex TerrainTextureIndex::parse(std::span<const std::byte> start_of_file) {

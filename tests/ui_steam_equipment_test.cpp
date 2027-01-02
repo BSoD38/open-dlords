@@ -269,11 +269,11 @@ TEST_CASE("Steam's equipment window says what an attribute and a number of the f
         return sprites;
     };
     using Line = ui::FrameLine;
-    const auto of_a_trait =
+    const auto trait_item =
         expected({{"TRAIT C", Line::Title}, {"one line", Line::Gold}, {"and a second", Line::Gold}});
-    CHECK(described({Kind::Attribute, 2}) == of_a_trait);
-    CHECK(described({Kind::ArrowUp, 2}) == of_a_trait);
-    CHECK(described({Kind::ArrowDown, 2}) == of_a_trait);
+    CHECK(described({Kind::Attribute, 2}) == trait_item);
+    CHECK(described({Kind::ArrowUp, 2}) == trait_item);
+    CHECK(described({Kind::ArrowDown, 2}) == trait_item);
     CHECK(described({Kind::Number, 5}) == expected({{"FIGURE F", Line::Title}, {"one line", Line::Gold}}));
     CHECK(described({}).empty());
     CHECK(described({Kind::Cross}).empty());

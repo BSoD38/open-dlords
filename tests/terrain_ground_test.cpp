@@ -112,7 +112,7 @@ TEST_CASE("a texture is mapped onto a tile so that its corners show the ground t
             tile.ground = {10, 11, 12, 13};
             tile.quarter_turns = turns;
             tile.flipped = flipped;
-            const auto of_texture = tile.ground_of_texture();
+            const auto corner_grounds = tile.ground_of_texture();
             for (std::size_t corner = 0; corner < tile_corners.size(); ++corner) {
                 const auto laid =
                     terrain::tile_texture_coordinates(tile_corners[corner][0], tile_corners[corner][1], turns, flipped,
@@ -121,7 +121,7 @@ TEST_CASE("a texture is mapped onto a tile so that its corners show the ground t
                 while (quad_texture_coordinates[shown] != laid) {
                     REQUIRE(++shown < quad_texture_coordinates.size());
                 }
-                CHECK(of_texture[shown] == tile.ground[corner]);
+                CHECK(corner_grounds[shown] == tile.ground[corner]);
             }
             CHECK(terrain::tile_texture_coordinates(0.5F, 0.5F, turns, flipped, 0.0F) ==
                   std::array<float, 2>{0.5F, 0.5F});
@@ -171,7 +171,7 @@ TEST_CASE("every block of terrain has the same indices: each tile a fan of eight
             const std::size_t first = (tile_z * tiles + tile_x) * GroundMesh::indices_per_tile;
             // Twice the signed area of each triangle on the ground, negative for one wound
             // clockwise with x to the right and z upwards.
-            float twice_the_area = 0.0F;
+            float double_area = 0.0F;
             bool all_clockwise = true;
             bool all_within = true;
             for (std::size_t corner = first; corner < first + GroundMesh::indices_per_tile; corner += 3) {
@@ -189,12 +189,12 @@ TEST_CASE("every block of terrain has the same indices: each tile a fan of eight
                 const auto c = at(2);
                 const float turning = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
                 all_clockwise = all_clockwise && turning < 0.0F;
-                twice_the_area -= turning;
+                double_area -= turning;
                 all_within = all_within && indices[corner] == GroundMesh::centre_of(tile_x, tile_z);
             }
             CHECK(all_clockwise);
             CHECK(all_within);
-            CHECK(twice_the_area == 8.0F);
+            CHECK(double_area == 8.0F);
         }
     }
     CHECK(std::all_of(named.begin(), named.end(), [](bool point) { return point; }));
@@ -214,7 +214,7 @@ TEST_CASE("the height of the ground at a position is that of the triangle of its
         }
     }
     const auto indices = GroundMesh::indices();
-    const auto on_the_mesh = [&](float x, float z) -> std::optional<float> {
+    const auto mesh_height = [&](float x, float z) -> std::optional<float> {
         const auto tile = static_cast<std::size_t>(z / 2048.0F) * tiles + static_cast<std::size_t>(x / 2048.0F);
         const std::size_t first = tile * GroundMesh::indices_per_tile;
         for (std::size_t corner = first; corner < first + GroundMesh::indices_per_tile; corner += 3) {
@@ -227,10 +227,10 @@ TEST_CASE("the height of the ground at a position is that of the triangle of its
             const auto b = at(1);
             const auto c = at(2);
             const float area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-            const float of_b = ((x - a[0]) * (c[1] - a[1]) - (z - a[1]) * (c[0] - a[0])) / area;
-            const float of_c = ((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])) / area;
-            if (of_b >= 0.0F && of_c >= 0.0F && of_b + of_c <= 1.0F) {
-                return a[2] + (b[2] - a[2]) * of_b + (c[2] - a[2]) * of_c;
+            const float weight_b = ((x - a[0]) * (c[1] - a[1]) - (z - a[1]) * (c[0] - a[0])) / area;
+            const float weight_c = ((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])) / area;
+            if (weight_b >= 0.0F && weight_c >= 0.0F && weight_b + weight_c <= 1.0F) {
+                return a[2] + (b[2] - a[2]) * weight_b + (c[2] - a[2]) * weight_c;
             }
         }
         return std::nullopt;
@@ -246,7 +246,7 @@ TEST_CASE("the height of the ground at a position is that of the triangle of its
                 const float z = (static_cast<float>(tile[1] * 2 + cell / 2) + place[1]) * 1024.0F;
                 CAPTURE(x);
                 CAPTURE(z);
-                const auto expected = on_the_mesh(x, z);
+                const auto expected = mesh_height(x, z);
                 REQUIRE(expected.has_value());
                 CHECK(terrain::height_at(grid, x, z) == doctest::Approx(*expected).epsilon(0.0001));
             }
@@ -305,24 +305,24 @@ TEST_CASE("a block's ground is the points of its grid, and the centre point of a
     CHECK(mesh.road_tiles == 1);
     CHECK(mesh.water.empty());
 
-    std::size_t of_no_tile = 0;
+    std::size_t tileless = 0;
     for (std::size_t z = 0; z < points; ++z) {
         for (std::size_t x = 0; x < points; ++x) {
             const auto& point = mesh.points[z * points + x];
-            const bool as_the_grid = point.height == height_at(x, z) && point.noise == terrain::noise_at(noise, x, z) &&
-                                     point.shade == shade_at(x, z);
-            if (!as_the_grid) {
+            const bool matches_grid = point.height == height_at(x, z) &&
+                                      point.noise == terrain::noise_at(noise, x, z) && point.shade == shade_at(x, z);
+            if (!matches_grid) {
                 CAPTURE(x);
                 CAPTURE(z);
                 FAIL_CHECK("a point that is not the grid's");
             }
             if (x % 2 == 0 || z % 2 == 0) {
                 const bool bare = point.texture == 0 && point.road == GroundPoint::no_road && point.orientation == 0;
-                of_no_tile += bare ? 1 : 0;
+                tileless += bare ? 1 : 0;
             }
         }
     }
-    CHECK(of_no_tile == points * points - tiles * tiles);
+    CHECK(tileless == points * points - tiles * tiles);
 
     const auto& with_road = mesh.tile(3, 5);
     CHECK(&with_road == &mesh.points[11 * points + 7]);
@@ -619,7 +619,7 @@ TEST_CASE("the fog of a longer view distance starts and ends as many times as fa
 
 TEST_CASE("the land has each block's ground where the block is, read once") {
     constexpr float side = formats::Terrain::block_size;
-    constexpr std::size_t second_of_the_third_row = 2 * formats::Terrain::blocks_per_side + 1;
+    constexpr std::size_t third_row_second_block = 2 * formats::Terrain::blocks_per_side + 1;
     std::vector<std::size_t> read;
     const terrain::Land land([&](std::size_t block) {
         read.push_back(block);
@@ -630,7 +630,7 @@ TEST_CASE("the land has each block's ground where the block is, read once") {
         tree.tiles[0].water = true;
         return terrain::Land::Block{sloping_grid(), tree};
     });
-    CHECK(terrain::Land::block_at(side * 1.5, side * 2.1) == second_of_the_third_row);
+    CHECK(terrain::Land::block_at(side * 1.5, side * 2.1) == third_row_second_block);
     CHECK(terrain::Land::block_at(-5.0, 1e9) == 15 * formats::Terrain::blocks_per_side);
 
     CHECK(land.height_at(side + 7 * 1024.0, 2 * side + 12 * 1024.0) == double{height_at(7, 12)});
@@ -641,11 +641,11 @@ TEST_CASE("the land has each block's ground where the block is, read once") {
     CHECK(land.under_water({side + 1024.0F, 400.0F, 2 * side + 1024.0F}));
     CHECK(!land.under_water({side + 1024.0F, 600.0F, 2 * side + 1024.0F}));
     CHECK(!land.under_water({side + 9 * 1024.0F, -400.0F, 2 * side + 1024.0F}));
-    CHECK(read == std::vector{second_of_the_third_row});
+    CHECK(read == std::vector{third_row_second_block});
 
     CHECK(land.height_at(1000.0, 1000.0) == 0.0);
     CHECK(!land.under_water({1000.0F, -10.0F, 1000.0F}));
-    CHECK(read == std::vector<std::size_t>{second_of_the_third_row, 0});
+    CHECK(read == std::vector<std::size_t>{third_row_second_block, 0});
 
     SUBCASE("a creature high over the ground is on a prop as long as the props are not there") {
         constexpr float max_step_height = 512.0F;

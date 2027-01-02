@@ -24,7 +24,7 @@ struct LevelOptions {
     std::optional<float> field_of_view;
     bool textured = true;
     bool lit = true;
-    bool lightmaps_where_taken = false;
+    bool uses_taken_lightmaps = false;
     // Placed objects. When off, nothing is imported from the game's executable and `import_dir` is not used.
     bool props = true;
     bool monsters = true;

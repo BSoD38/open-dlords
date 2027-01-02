@@ -36,9 +36,9 @@ public:
     // Whether something of a cast is still to come.
     bool under_way() const { return !coming_.empty(); }
     // Whether the caster cannot begin another cast, however ready it is to attack.
-    bool is_steady() const { return steady_for_ > 0.0F; }
+    bool is_steady() const { return steady_seconds_ > 0.0F; }
     // For how many more seconds the caster `is_steady`. Below 0 when it is not.
-    float steady_for() const { return steady_for_; }
+    float steady_seconds() const { return steady_seconds_; }
     // Steam: whether damage can still delay the cast. Until then its caster uses nothing else.
     bool is_held() const { return held_for_ > 0.0F; }
     // How far a cast that `is_held` is. Damage sets it back.
@@ -48,12 +48,12 @@ private:
     std::vector<rules::Launch> coming_;
     std::vector<rules::Launch> left_;
     std::vector<rules::HandEmitter> emitters_;
-    float steady_for_ = 0;
+    float steady_seconds_ = 0;
     // How long damage can still delay the last cast, and how long it could at first.
     float held_for_ = 0;
     float duration_ = 0;
     std::uint16_t held_spell_ = 0;
-    int times_put_off_ = 0;
+    int delay_count_ = 0;
 };
 
 } // namespace odl::simulation

@@ -108,8 +108,8 @@ LightmapTally tally_lightmaps(const LevelBsp& bsp, const LevelLightmaps& lightma
 
 struct LightTally {
     std::size_t lit = 0;
-    std::size_t found_in_the_lightmap = 0;
-    std::size_t with_a_sample_to_spare = 0;
+    std::size_t found_in_lightmap = 0;
+    std::size_t with_sample_to_spare = 0;
 };
 
 // Looks for the samples of every wall in the mesh's lightmap, at the lightmap coordinates of its
@@ -138,14 +138,14 @@ LightTally tally_light(const LevelBsp& bsp, const LevelLightmaps& lightmaps, con
                 ++tally.lit;
                 const auto axes = lightmap_axes(bsp.planes[face.plane]);
                 const std::array<float, 2> size{static_cast<float>(stored.width), static_cast<float>(stored.height)};
-                const auto among_its_samples = [&](const Vec3& corner) {
+                const auto among_samples = [&](const Vec3& corner) {
                     const auto along = [&](int axis) {
                         return axis == 0 ? corner.x : axis == 1 ? corner.y : corner.z;
                     };
                     return std::array{(along(axes.s) - static_cast<float>(stored.s_min)) / 64,
                                       (along(axes.t) - static_cast<float>(stored.t_min)) / 64};
                 };
-                const auto start = among_its_samples(mesh.vertices[first].position);
+                const auto start = among_samples(mesh.vertices[first].position);
                 const auto& first_laid = mesh.vertices[first].lightmap_coordinates;
                 const std::array<float, 2> patch{std::round(first_laid[0] - start[0]),
                                                  std::round(first_laid[1] - start[1])};
@@ -154,7 +154,7 @@ LightTally tally_light(const LevelBsp& bsp, const LevelLightmaps& lightmaps, con
                              patch[1] + size[1] <= static_cast<float>(mesh.lightmap.height);
                 bool spare = true;
                 for (std::size_t corner = first; corner < vertex; ++corner) {
-                    const auto at = among_its_samples(mesh.vertices[corner].position);
+                    const auto at = among_samples(mesh.vertices[corner].position);
                     const auto& laid = mesh.vertices[corner].lightmap_coordinates;
                     for (std::size_t axis = 0; axis < 2; ++axis) {
                         found &= std::abs(laid[axis] - patch[axis] - at[axis]) < close;
@@ -172,15 +172,15 @@ LightTally tally_light(const LevelBsp& bsp, const LevelLightmaps& lightmaps, con
                             std::to_integer<std::uint8_t>(texel[1]) == colour[1] &&
                             std::to_integer<std::uint8_t>(texel[2]) == colour[2];
                 }
-                tally.found_in_the_lightmap += found;
-                tally.with_a_sample_to_spare += spare;
+                tally.found_in_lightmap += found;
+                tally.with_sample_to_spare += spare;
             }
         }
     }
     return tally;
 }
 
-bool doors_own_the_models_after_the_first(const LevelBsp& bsp) {
+bool do_doors_own_later_models(const LevelBsp& bsp) {
     std::size_t doors = 0;
     bool valid = !bsp.models.empty() && bsp.models.front().kind == LevelBsp::Model::World && !bsp.entities.empty() &&
                  bsp.entities.front().find("classname") == "worldspawn";
@@ -207,7 +207,7 @@ bool inside_world_model(const LevelBsp& bsp, const Vec3& point) {
            point.z >= world.mins.z && point.z <= world.maxs.z;
 }
 
-bool leaves_see_themselves(const LevelBsp& bsp) {
+bool do_leaves_see_themselves(const LevelBsp& bsp) {
     bool valid = true;
     // Leaf 0 is the solid leaf and has no bit of its own.
     for (std::size_t leaf = 1; leaf < bsp.leaves.size(); ++leaf) {
@@ -230,8 +230,8 @@ RELEASE_TEST_CASE("game data: the files of every level parse and agree with each
         CHECK(levels.size() >= 40);
         std::size_t objects_placed = 0;
         std::map<std::int32_t, std::size_t> leaves_by_contents;
-        std::size_t marked_as_kept_to = 0;
-        std::size_t kept_to = 0;
+        std::size_t route_stop_count = 0;
+        std::size_t is_route_stop = 0;
         for (const auto& path : levels) {
             CAPTURE(path.string());
             const auto bsp = LevelBsp::parse(read_file(path));
@@ -242,8 +242,8 @@ RELEASE_TEST_CASE("game data: the files of every level parse and agree with each
             const auto objects = LevelObjects::parse(read_companion(path, "bol"));
 
             CHECK(faces_use_existing_textures(bsp, textures));
-            CHECK(doors_own_the_models_after_the_first(bsp));
-            CHECK(leaves_see_themselves(bsp));
+            CHECK(do_doors_own_later_models(bsp));
+            CHECK(do_leaves_see_themselves(bsp));
             CHECK(static_cast<std::size_t>(bsp.models.front().visible_leaf_count) < bsp.leaves.size());
             CHECK(bsp.surface_edge_tags.size() == bsp.surface_edges.size());
             CHECK(std::all_of(bsp.faces.begin(), bsp.faces.end(), [](const auto& face) {
@@ -271,8 +271,8 @@ RELEASE_TEST_CASE("game data: the files of every level parse and agree with each
             const odl::simulation::Paths paths(bsp, navigation);
             for (std::size_t i = 0; i < navigation.nodes.size(); ++i) {
                 if ((navigation.nodes[i].flags & 0x08) != 0) {
-                    ++marked_as_kept_to;
-                    kept_to += paths.kept_to(i);
+                    ++route_stop_count;
+                    is_route_stop += paths.is_route_stop(i);
                 }
             }
 
@@ -304,8 +304,8 @@ RELEASE_TEST_CASE("game data: the files of every level parse and agree with each
         CHECK(leaves_by_contents[-4] == 11);
         CHECK(leaves_by_contents[-5] == 0);
         // All but one of these waypoints are in the water of one level, where the flag does not apply.
-        CHECK(marked_as_kept_to == 50);
-        CHECK(kept_to == 1);
+        CHECK(route_stop_count == 50);
+        CHECK(is_route_stop == 1);
     }
 }
 
@@ -313,7 +313,7 @@ RELEASE_TEST_CASE("game data: lines around every door stop where a trace through
     for (const auto& root : install_dirs<Release>()) {
         std::size_t lines = 0;
         std::size_t stopped = 0;
-        std::size_t stopped_by_a_door = 0;
+        std::size_t stopped_by_door = 0;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
             CAPTURE(path.string());
             const auto bsp = LevelBsp::parse(read_file(path));
@@ -340,13 +340,13 @@ RELEASE_TEST_CASE("game data: lines around every door stop where a trace through
                     REQUIRE(end == odl::level::trace(bsp, from, to, placements));
                     ++lines;
                     stopped += end == to ? 0 : 1;
-                    stopped_by_a_door += end == odl::level::trace(walls, from, to) ? 0 : 1;
+                    stopped_by_door += end == odl::level::trace(walls, from, to) ? 0 : 1;
                 }
             }
         }
         CHECK(lines > 90'000);
         CHECK(stopped > lines / 10);
-        CHECK(stopped_by_a_door > lines / 100);
+        CHECK(stopped_by_door > lines / 100);
     }
 }
 
@@ -357,7 +357,7 @@ RELEASE_TEST_CASE("game data: the doors of every level are those of its models, 
         std::size_t turning = 0;
         std::size_t without_end = 0;
         std::size_t into_rock = 0;
-        std::size_t into_rock_the_other_way = 0;
+        std::size_t into_rock_other_way = 0;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
             CAPTURE(path.string());
             const auto bsp = LevelBsp::parse(read_file(path));
@@ -396,7 +396,7 @@ RELEASE_TEST_CASE("game data: the doors of every level are those of its models, 
                     return false;
                 };
                 into_rock += in_rock(door.open_at);
-                into_rock_the_other_way += in_rock(-door.open_at);
+                into_rock_other_way += in_rock(-door.open_at);
             }
         }
         CHECK(sliding == 322);
@@ -405,7 +405,7 @@ RELEASE_TEST_CASE("game data: the doors of every level are those of its models, 
         // A door rotated the other way about its hinge would open into the rock beside it far
         // more often.
         CHECK(into_rock < 10);
-        CHECK(into_rock_the_other_way > 90);
+        CHECK(into_rock_other_way > 90);
     }
 }
 
@@ -437,15 +437,15 @@ RELEASE_TEST_CASE("game data: the walls of every level make a mesh, textured and
 
             const auto mesh = odl::level::LevelMesh::build(bsp, sizes, &lightmaps);
             REQUIRE(mesh.drawn_faces + mesh.liquid_faces + mesh.faces_without_texture == bsp.faces.size());
-            CHECK(mesh.faces_with_too_large_a_lightmap == 0);
+            CHECK(mesh.oversized_lightmap_faces == 0);
             drawn += mesh.drawn_faces;
 
             // Every wall has samples and lies at least one sample inside its lightmap rectangle on every side, so
             // that bilinear filtering reads nothing of the neighbouring lightmaps.
             const auto light = tally_light(bsp, lightmaps, mesh);
             CHECK(light.lit == mesh.drawn_faces);
-            CHECK(light.found_in_the_lightmap == light.lit);
-            CHECK(light.with_a_sample_to_spare == light.lit);
+            CHECK(light.found_in_lightmap == light.lit);
+            CHECK(light.with_sample_to_spare == light.lit);
             lit += light.lit;
             // The largest texture dimension every Vulkan device supports.
             CHECK(mesh.lightmap.width <= 4096);
@@ -531,7 +531,7 @@ RELEASE_TEST_CASE("game data: every level lies in a fog that its segments set, a
         std::size_t levels_in_fog = 0;
         using Ranges = std::array<long, 4>;
         std::set<Ranges> fogs_of_closed_levels;
-        std::set<Ranges> fogs_under_the_sky;
+        std::set<Ranges> fogs_under_sky;
         std::size_t lights = 0;
         std::size_t stopped_short = 0;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
@@ -555,7 +555,7 @@ RELEASE_TEST_CASE("game data: every level lies in a fog that its segments set, a
                     const auto& colour = table.fog_colours[settings.fog_colour];
                     const bool closed = settings.fog_colour == 2;
                     CHECK((colour.at(1.0F) == odl::data::FogColour::Rgb{0, 0, 0}) == closed);
-                    (closed ? fogs_of_closed_levels : fogs_under_the_sky)
+                    (closed ? fogs_of_closed_levels : fogs_under_sky)
                         .insert({std::lround(fog.wall_start), std::lround(fog.wall_end), std::lround(fog.start),
                                  std::lround(fog.end)});
                 }
@@ -576,23 +576,23 @@ RELEASE_TEST_CASE("game data: every level lies in a fog that its segments set, a
                     ++lights;
                     stopped_short += gone < 79.999F ? 1 : 0;
                 }
-                const auto over_the_head = players.on_objects(bsp, feet, node.position);
-                CHECK(over_the_head.special);
-                CHECK(over_the_head.position.y <= feet.y + 1766.0F / 16.0F + 0.001F);
-                CHECK(over_the_head.position.y >= feet.y + 32.0F);
+                const auto over_head = players.on_objects(bsp, feet, node.position);
+                CHECK(over_head.special);
+                CHECK(over_head.position.y <= feet.y + 1766.0F / 16.0F + 0.001F);
+                CHECK(over_head.position.y >= feet.y + 32.0F);
             }
         }
         // Start and end in level units, of the walls and then of everything else. The Collector's
         // Edition ends the walls' fog by the view distance, which is short in some segments.
         if (steam) {
             CHECK(fogs_of_closed_levels == std::set<Ranges>{{640, 2000, 640, 2048}, {2560, 4095, 2560, 5136}});
-            CHECK(fogs_under_the_sky == std::set<Ranges>{{960, 4000, 896, 4096}, {1920, 8000, 1920, 8192}});
+            CHECK(fogs_under_sky == std::set<Ranges>{{960, 4000, 896, 4096}, {1920, 8000, 1920, 8192}});
         } else {
             CHECK(fogs_of_closed_levels == std::set<Ranges>{{640, 2106, 774, 2074},
                                                             {2560, 2808, 2560, 5136},
                                                             {2560, 3042, 2560, 5136},
                                                             {2560, 3744, 2560, 5136}});
-            CHECK(fogs_under_the_sky ==
+            CHECK(fogs_under_sky ==
                   std::set<Ranges>{{960, 3082, 896, 3142}, {960, 4110, 896, 3142}, {2560, 7488, 2560, 8298}});
         }
         CHECK(levels_in_fog == (steam ? 40 : 39));
@@ -682,9 +682,9 @@ RELEASE_TEST_CASE("game data: every level's water is half its liquid faces, lit,
             levels_with_water.insert(name);
             std::set<std::string> mirrored;
             for (const auto& segment : table.segments) {
-                const bool holds_it = std::ranges::any_of(
+                const bool is_contained = std::ranges::any_of(
                     segment.levels, [&](const odl::data::SegmentLevel& level) { return lower(level.name) == name; });
-                if (holds_it) {
+                if (is_contained) {
                     REQUIRE(segment.settings.has_value());
                     mirrored.insert(segment.settings->water_texture);
                 }
@@ -727,7 +727,7 @@ RELEASE_TEST_CASE("game data: the props of every level are made of models the ga
         std::size_t switched_off = 0;
         std::size_t tilted = 0;
         std::set<std::size_t> models;
-        std::set<std::size_t> models_of_the_blank_level;
+        std::set<std::size_t> blank_level_models;
         for (const auto& path : files_matching(root, R"(.*\.bol)")) {
             CAPTURE(path.string());
             const auto objects = LevelObjects::parse(read_file(path));
@@ -735,9 +735,9 @@ RELEASE_TEST_CASE("game data: the props of every level are made of models the ga
             CHECK(placed.refused == 0);
             CHECK(placed.without_model == 0);
             // A level of the Steam release alone, most of whose props are of models it has no files for.
-            auto& its_models = path.stem() == "BSP_BLANK" ? models_of_the_blank_level : models;
+            auto& level_models = path.stem() == "BSP_BLANK" ? blank_level_models : models;
             for (const auto& prop : placed.props) {
-                its_models.insert(prop.model);
+                level_models.insert(prop.model);
                 hidden += prop.hidden;
                 switched_off += (PropRecord::parse(kinds.record(prop.kind)).flags & PropRecord::StartsOff) != 0;
             }
@@ -754,9 +754,9 @@ RELEASE_TEST_CASE("game data: the props of every level are made of models the ga
             return find_file_ignoring_case(*folder, ModelTable::opened_file(table.models[number].file)).has_value();
         };
         CHECK(std::all_of(models.begin(), models.end(), has_file));
-        CHECK(std::count_if(models_of_the_blank_level.begin(), models_of_the_blank_level.end(), has_file) ==
+        CHECK(std::count_if(blank_level_models.begin(), blank_level_models.end(), has_file) ==
               (steam ? 1 : 0));
-        CHECK(models_of_the_blank_level.size() == (steam ? 12 : 0));
+        CHECK(blank_level_models.size() == (steam ? 12 : 0));
         CHECK(props == (steam ? 3740 : 3650));
         // 79 are hidden by their records, and the others because their kinds start switched off.
         CHECK(hidden == 362);
@@ -772,14 +772,14 @@ RELEASE_TEST_CASE("game data: the props of a level that the game sets down come 
         const bool steam = is_steam_edition(root);
         const auto table = ModelTable::parse(read_file(imported_from(root) / ModelTable::file_name));
         const auto kinds = RecordTable::parse(read_file(root / "D6PROP.DAT"), PropRecord::size);
-        constexpr std::uint32_t raised_once_it_is_set_down = 0x2000000;
-        std::size_t raised_once_set_down = 0;
-        std::size_t of_such_a_kind = 0;
+        constexpr std::uint32_t raised_when_set_down = 0x2000000;
+        std::size_t raised_when_dropped = 0;
+        std::size_t hiding_kind_count = 0;
         std::size_t kept_in_place = 0;
-        std::size_t in_the_solid = 0;
+        std::size_t solid_count = 0;
         std::size_t set_down = 0;
         std::size_t at_rest_as_stored = 0;
-        std::size_t lowered_by_a_unit = 0;
+        std::size_t lowered_by_unit = 0;
         std::size_t raised = 0;
         std::size_t moved_aside = 0;
         float farthest_fall = 0.0F;
@@ -805,26 +805,26 @@ RELEASE_TEST_CASE("game data: the props of a level that the game sets down come 
                 REQUIRE(prop != placed.props.end());
                 const auto& at = prop++->position;
                 const auto kind = PropRecord::parse(kinds.record(object.number));
-                raised_once_set_down += (kind.flags & raised_once_it_is_set_down) != 0;
+                raised_when_dropped += (kind.flags & raised_when_set_down) != 0;
                 if ((kind.flags & PropRecord::Grounded) == 0) {
                     CHECK(at == object.position);
                     continue;
                 }
-                ++of_such_a_kind;
+                ++hiding_kind_count;
                 constexpr float units = odl::level::world_units_per_level_unit;
                 const bool open = odl::level::in_open_space(
                     bsp, {object.position.x / units, object.position.y / units, object.position.z / units});
-                if ((object.options[3] & odl::level::prop_keeps_its_place) != 0) {
+                if ((object.options[3] & odl::level::prop_keeps_place) != 0) {
                     ++kept_in_place;
                     CHECK(at == object.position);
                 } else if (!open) {
-                    ++in_the_solid;
+                    ++solid_count;
                     CHECK(at == object.position);
                 } else if (at == object.position) {
                     ++at_rest_as_stored;
                 } else {
                     moved_aside += at.x != object.position.x || at.z != object.position.z;
-                    lowered_by_a_unit += object.position.y - at.y > units;
+                    lowered_by_unit += object.position.y - at.y > units;
                     raised += at.y > object.position.y;
                     farthest_fall = std::max(farthest_fall, object.position.y - at.y);
                     farthest_rise = std::max(farthest_rise, at.y - object.position.y);
@@ -832,19 +832,19 @@ RELEASE_TEST_CASE("game data: the props of a level that the game sets down come 
             }
         }
         // No level has a prop with the flag that makes the game raise it after setting it down.
-        CHECK(raised_once_set_down == 0);
-        CHECK(of_such_a_kind == (steam ? 1948 : 1875));
+        CHECK(raised_when_dropped == 0);
+        CHECK(hiding_kind_count == (steam ? 1948 : 1875));
         CHECK(kept_in_place == 15);
-        CHECK(in_the_solid == (steam ? 530 : 502));
+        CHECK(solid_count == (steam ? 530 : 502));
         // Every other one has a floor under it.
-        CHECK(set_down == of_such_a_kind - kept_in_place - in_the_solid);
+        CHECK(set_down == hiding_kind_count - kept_in_place - solid_count);
         // Most are stored exactly where the game leaves them.
         CHECK(at_rest_as_stored == (steam ? 1100 : 1082));
         CHECK(raised == 76);
         CHECK(farthest_rise < 0.001F);
         CHECK(moved_aside == 0);
         // More than a level unit over the floor: crates, chests and furniture for the most part.
-        CHECK(lowered_by_a_unit == (steam ? 151 : 130));
+        CHECK(lowered_by_unit == (steam ? 151 : 130));
         CHECK(farthest_fall == doctest::Approx(steam ? 1927.0F : 512.0F).epsilon(0.001));
     }
 }
@@ -869,7 +869,7 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
         std::size_t made = 0;
         std::size_t unseen = 0;
         std::size_t hiding = 0;
-        std::size_t keep_their_place = 0;
+        std::size_t keep_place = 0;
         std::size_t moved_aside = 0;
         std::size_t raised = 0;
         std::size_t lowered = 0;
@@ -879,9 +879,9 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
         float farthest_fall = 0.0F;
         std::set<std::size_t> body_types_made;
         std::size_t ground_count = 0;
-        std::set<std::size_t> models_lain_as;
+        std::set<std::size_t> dropped_models;
         std::map<std::uint16_t, std::size_t> emitters_of_items;
-        std::size_t smoking_by_their_records = 0;
+        std::size_t smoking_by_records = 0;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
             CAPTURE(path.string());
             const auto objects_path = find_file_ignoring_case(path.parent_path(), path.stem().string() + ".bol");
@@ -906,7 +906,7 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
                 body_types_made.insert(creature->body_type);
                 turned += creature->heading != 0.0F;
                 if ((object.options[0] & odl::level::KeepsPosition) != 0) {
-                    ++keep_their_place;
+                    ++keep_place;
                     CHECK(creature->position == object.position);
                 } else {
                     // Every other one has a resting position, and once there it stays there.
@@ -931,21 +931,21 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
             }
             CHECK(creature == placed.creatures.end());
 
-            const auto its_items = odl::level::placed_items(objects, items, item_models);
-            CHECK(its_items.refused == 0);
-            CHECK(its_items.without_model == 0);
-            auto item = its_items.items.begin();
+            const auto prop_items = odl::level::placed_items(objects, items, item_models);
+            CHECK(prop_items.refused == 0);
+            CHECK(prop_items.without_model == 0);
+            auto item = prop_items.items.begin();
             for (const auto& object : objects.objects) {
                 if (object.kind != LevelObjects::Kind::Item) {
                     continue;
                 }
-                REQUIRE(item != its_items.items.end());
+                REQUIRE(item != prop_items.items.end());
                 ++ground_count;
-                models_lain_as.insert(item->model);
+                dropped_models.insert(item->model);
                 if (item->emitter) {
                     ++emitters_of_items[item->emitter->textures[0].value_or(0)];
                 }
-                smoking_by_their_records += (object.options[0] & odl::level::item_smokes) != 0;
+                smoking_by_records += (object.options[0] & odl::level::item_smokes) != 0;
                 CHECK(item->position == object.position);
                 CHECK(item->angles == object.angles);
                 ++item;
@@ -954,7 +954,7 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
         CHECK(made == (steam ? 256 : 254));
         CHECK(unseen == 0);
         CHECK(hiding == 8);
-        CHECK(keep_their_place == 14);
+        CHECK(keep_place == 14);
         // Most are stored slightly above the floor. Those stored in solid geometry are moved out: a few sideways out
         // of a wall, the others upwards, six of them from deep under a church's floor.
         CHECK(moved_aside == 3);
@@ -969,17 +969,17 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
         // By their texture: blue stars over keys, gems and the like, and the smoke of the one
         // crystal whose record asks for it.
         CHECK(emitters_of_items == std::map<std::uint16_t, std::size_t>{{107, 14}, {128, 1}});
-        CHECK(smoking_by_their_records == 1);
-        CHECK(models_lain_as.size() == (steam ? 30 : 23));
-        const auto body_type_has_a_file = [&](std::size_t body_type) {
+        CHECK(smoking_by_records == 1);
+        CHECK(dropped_models.size() == (steam ? 30 : 23));
+        const auto body_type_has_file = [&](std::size_t body_type) {
             const auto& file = bodies.body_type(body_type).model.file;
             return !file.empty() && find_file_ignoring_case(*folder, ModelTable::opened_file(file)).has_value();
         };
-        CHECK(std::all_of(body_types_made.begin(), body_types_made.end(), body_type_has_a_file));
-        const auto item_model_has_a_file = [&](std::size_t model) {
+        CHECK(std::all_of(body_types_made.begin(), body_types_made.end(), body_type_has_file));
+        const auto item_model_has_file = [&](std::size_t model) {
             return find_file_ignoring_case(*folder, ModelTable::opened_file(item_models.find(model)->file))
                 .has_value();
         };
-        CHECK(std::all_of(models_lain_as.begin(), models_lain_as.end(), item_model_has_a_file));
+        CHECK(std::all_of(dropped_models.begin(), dropped_models.end(), item_model_has_file));
     }
 }

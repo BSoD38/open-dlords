@@ -245,7 +245,7 @@ private:
     }
     // What the effects query about the overworld, in world units: see `LevelScene::surroundings`.
     effects::Surroundings surroundings() const;
-    std::optional<Effects::ModelLighting> lighting_of_an_effect(const formats::Vec3& centre, float radius) const;
+    std::optional<Effects::ModelLighting> effect_lighting(const formats::Vec3& centre, float radius) const;
 
     data::SegmentSettings settings_at(const glm::dvec3& camera) const;
     data::FogColour::Rgb fog_colour(const glm::dvec3& camera) const;

@@ -150,12 +150,12 @@ struct Scene {
         return static_cast<std::int16_t>(tables.triggers.triggers.size());
     }
     // The area spans 0 to 100 on every axis.
-    std::int16_t area(std::int16_t state, std::int16_t of_trigger, Watch watch = Watch::Player,
+    std::int16_t area(std::int16_t state, std::int16_t trigger_number, Watch watch = Watch::Player,
                       SceneRepeat repeat = SceneRepeat::Always) {
         SceneBounds::Area made;
         made.state = state;
         made.level = this_level;
-        made.trigger = of_trigger;
+        made.trigger = trigger_number;
         made.active = true;
         made.repeat = repeat;
         made.watch = watch;
@@ -381,8 +381,8 @@ TEST_CASE("each prop of a ring is heard as it turns, with the sound of its switc
     scene.tables.switches.switches[2].level_part = true;
     scene.start();
     CHECK(scene.running->operate(prop));
-    const Sounds of_the_ring{{0, prop}, {44, SceneObjectId{200021}}};
-    CHECK(scene.running->take_outcome(this_level).sounds == of_the_ring);
+    const Sounds ring_sounds{{0, prop}, {44, SceneObjectId{200021}}};
+    CHECK(scene.running->take_outcome(this_level).sounds == ring_sounds);
     scene.running->turn_switch(1, true);
     CHECK(scene.running->take_outcome(this_level).sounds.empty());
     scene.running->turn_switch(1, false);
@@ -436,7 +436,7 @@ struct SceneWithALock : Scene {
         tables.traps.traps.push_back(trap);
     }
     // Returns whether a lock was there to open.
-    bool open_the_lock() {
+    bool open_lock() {
         return running->take_attempt() &&
                running->conclude(prop, rules::LockAttempt::Outcome::Solved, false, &character);
     }
@@ -528,7 +528,7 @@ TEST_CASE("a lock that is dealt with stands in for the key of its switch") {
     SceneWithALock forced(stands_in, false);
     forced.add_trap();
     CHECK(!forced.use());
-    CHECK(forced.open_the_lock());
+    CHECK(forced.open_lock());
     CHECK(forced.flag(7) == 1);
     CHECK(!forced.use());
     CHECK(forced.use());
@@ -537,7 +537,7 @@ TEST_CASE("a lock that is dealt with stands in for the key of its switch") {
     SceneWithALock passed(stands_in, true);
     passed.add_trap();
     CHECK(passed.use());
-    CHECK_FALSE(passed.open_the_lock());
+    CHECK_FALSE(passed.open_lock());
     passed.character.take(key);
     CHECK(!passed.use());
     CHECK(!passed.use());
@@ -549,7 +549,7 @@ TEST_CASE("a lock that is dealt with stands in for the key of its switch") {
     SceneWithALock apart(0, false);
     apart.add_trap();
     CHECK(!apart.use());
-    CHECK(apart.open_the_lock());
+    CHECK(apart.open_lock());
     CHECK(apart.running->take_outcome(this_level).opened == std::vector{prop});
     CHECK(apart.flag(7) == 0);
 }
@@ -761,7 +761,7 @@ TEST_CASE("a trap that wears out is dealt with once it has gone off more than tw
         CAPTURE(steam);
         Scene scene;
         auto trap = trap_with(1U << 2, 1);
-        trap.wears_out = true;
+        trap.has_wear = true;
         scene.tables.traps.traps.push_back(trap);
         scene.tables.traps.traps.push_back(trap_with(1U << 2, 1, {200021}));
         scene.start();
@@ -789,11 +789,11 @@ TEST_CASE("a trap that wears out is dealt with once it has gone off more than tw
 TEST_CASE("a lock or a trap that waits is as it was rolled when the player comes back to the segment") {
     using Attempt = SceneEvents::Attempt;
     using Rolled = data::SegmentState::RolledTrap;
-    constexpr std::uint32_t of_several = 1U << 2 | 1U << 5 | 1U << 9 | 1U << 13;
+    constexpr std::uint32_t several_flags = 1U << 2 | 1U << 5 | 1U << 9 | 1U << 13;
     Scene scene;
-    scene.tables.traps.traps.push_back(trap_with(of_several, 2));
+    scene.tables.traps.traps.push_back(trap_with(several_flags, 2));
     auto wearing = trap_with(1U << 2, 1, {200021});
-    wearing.wears_out = true;
+    wearing.has_wear = true;
     scene.tables.traps.traps.push_back(wearing);
     scene.tables.traps.traps.push_back(trap_with(1U, 3, {200022}));
     scene.tables.traps.traps.push_back(trap_with(1U << 4, 3, {200023}));
@@ -1112,8 +1112,8 @@ TEST_CASE("a door is moved a limited way, and the other way once it is at an end
 
 TEST_CASE("an event puts whoever set it off elsewhere in the segment, or every player") {
     Scene scene;
-    const auto to_another_level = scene.trigger("go", {100, 200, 300, 3, 1}, 9);
-    scene.area(0, to_another_level, Watch::Creature);
+    const auto level_trigger = scene.trigger("go", {100, 200, 300, 3, 1}, 9);
+    scene.area(0, level_trigger, Watch::Creature);
     scene.trigger("all go", {1, 2, 3, -1, 0}, 10);
     const SceneEvents::Teleport there{std::nullopt, 3, {100, 200, 300}, true};
 
@@ -1130,9 +1130,9 @@ TEST_CASE("an event puts whoever set it off elsewhere in the segment, or every p
     scene.occupants = {{{50, 50, 50}, sleeper}};
     scene.update();
     CHECK(!scene.running->take_player_teleport());
-    auto of_the_creature = there;
-    of_the_creature.creature = sleeper;
-    CHECK(scene.running->take_outcome(this_level).teleports == std::vector{of_the_creature});
+    auto creature_case = there;
+    creature_case.creature = sleeper;
+    CHECK(scene.running->take_outcome(this_level).teleports == std::vector{creature_case});
 
     scene.occupants.clear();
     scene.change(10);
@@ -1249,7 +1249,7 @@ TEST_CASE("two props that an event swaps have each other's place, also where nob
     scene.trigger("swap props", {200021, 200022}, 9);
     scene.trigger("walk", {200020, 0, 30, 0, -2, 1000}, 10);
     const formats::Vec3 first_place{100, 0, 0}, second_place{0, 50, 7}, third_place{1, 2, 3};
-    const auto place_them = [&] {
+    const auto place_men = [&] {
         scene.running->place_prop(prop, first_place);
         scene.running->place_prop(other, second_place);
         scene.running->place_prop(third, third_place);
@@ -1260,12 +1260,12 @@ TEST_CASE("two props that an event swaps have each other's place, also where nob
         CHECK(scene.running->prop_position(third) == three);
     };
     scene.start();
-    CHECK(scene.running->objects_that_move() == std::set<std::uint32_t>{200020, 200021, 200022});
+    CHECK(scene.running->moving_objects() == std::set<std::uint32_t>{200020, 200021, 200022});
     scene.change(8);
     CHECK(!scene.running->prop_position(prop));
     CHECK(scene.running->prop_offset(prop) == formats::Vec3{});
     CHECK(scene.running->take_outcome(this_level).walked == std::vector{prop, other});
-    place_them();
+    place_men();
     are_at(second_place, first_place, third_place);
     CHECK(scene.running->prop_offset(prop) == second_place - first_place);
 
@@ -1273,7 +1273,7 @@ TEST_CASE("two props that an event swaps have each other's place, also where nob
     are_at(second_place, third_place, first_place);
     scene.start_again();
     CHECK(scene.running->take_outcome(this_level).walked == std::vector{prop, other, third});
-    place_them();
+    place_men();
     are_at(second_place, third_place, first_place);
     scene.change(10);
     scene.update(this_level, 1.0F);
@@ -1338,13 +1338,17 @@ TEST_CASE("an event launches an effect at a prop, from its bone along an angle, 
     REQUIRE(fire.size() == 1);
     CHECK(fire[0].spell == 18);
     CHECK(fire[0].sound == 19);
-    CHECK(fire[0].from_its_bone);
+    CHECK(fire[0].is_from_bone);
     CHECK(length(fire[0].direction - formats::Vec3{2048, 0, 0}) < 0.01F);
     CHECK(launched_by(9, this_level) ==
           std::vector{Launched{.kind = 123, .sound = 54, .level = 2, .from = {10, 20, 30}, .direction = {1, 20, 0}}});
     CHECK(launched_by(10, 0) ==
-          std::vector{Launched{
-              .kind = 33, .sound = 36, .spell = 38, .from = {10, 0, 30}, .onto_the_ground = true, .direction = {0, 128, 0}}});
+          std::vector{Launched{.kind = 33,
+                               .sound = 36,
+                               .spell = 38,
+                               .from = {10, 0, 30},
+                               .snaps_to_ground = true,
+                               .direction = {0, 128, 0}}});
     CHECK(launched_by(11, this_level).empty());
     // Nobody sees what is launched on another level, and it does not wait for the player.
     CHECK(launched_by(7, 3).empty());
@@ -1680,7 +1684,7 @@ TEST_CASE("an event turns the random encounters of its segment on or off and giv
     scene.start_again();
     CHECK(scene.running->encounters_on() == true);
     CHECK(given(scene) == Given{{std::nullopt, 13}, {2, 7}});
-    scene.running->turn_encounters_on();
+    scene.running->enable_encounters();
     CHECK(scene.running->encounters_on() == true);
 }
 
@@ -1691,34 +1695,34 @@ TEST_CASE("an event asks for an item of the player who set it off, takes it or s
     data::Character character;
     character.give(gem);
     scene.character = &character;
-    const auto runs_for_the_player = [&](std::string event, std::initializer_list<std::int32_t> arguments) {
+    const auto runs_for_player = [&](std::string event, std::initializer_list<std::int32_t> arguments) {
         scene.tables = {};
         scene.area(0, scene.trigger(std::move(event), arguments));
         scene.player_at(50);
         scene.start();
         scene.update();
     };
-    runs_for_the_player("jump if item", {gem, 20, 21});
+    runs_for_player("jump if item", {gem, 20, 21});
     CHECK(scene.flag(20) == 0);
     CHECK(scene.flag(21) == 1);
-    runs_for_the_player("jump if item", {ring, 22, 23});
+    runs_for_player("jump if item", {ring, 22, 23});
     CHECK(scene.flag(22) == 1);
     CHECK(scene.flag(23) == 0);
 
-    runs_for_the_player("take", {ring});
-    runs_for_the_player("swap", {ring, 5});
+    runs_for_player("take", {ring});
+    runs_for_player("swap", {ring, 5});
     CHECK(character.carries(gem));
     CHECK(character.carried.size() == 1);
     CHECK(scene.running->take_notices().empty());
-    runs_for_the_player("swap", {gem, ring});
+    runs_for_player("swap", {gem, ring});
     CHECK(scene.running->take_notices() ==
           std::vector<Notice>{{.kind = Notice::Kind::Item, .item = {.item = ring}}});
     CHECK(!character.carries(gem));
     CHECK(character.carries(ring));
-    runs_for_the_player("take", {ring});
+    runs_for_player("take", {ring});
     CHECK(character.carried.empty());
     character.give(gem);
-    runs_for_the_player("take too", {gem});
+    runs_for_player("take too", {gem});
     CHECK(character.carried.empty());
 
     // A creature that sets it off carries nothing.
@@ -1973,7 +1977,7 @@ TEST_CASE("an event stops healing until another allows it, and the end of the ga
     CHECK(!scene.running->game_is_over());
     scene.change(3);
     CHECK(scene.running->game_is_over());
-    CHECK(scene.running->ends_with_films());
+    CHECK(scene.running->has_ending_films());
     scene.start_again();
     CHECK(!scene.running->game_is_over());
     for (const std::int32_t type : {2, 3}) {
@@ -1982,6 +1986,6 @@ TEST_CASE("an event stops healing until another allows it, and the end of the ga
         other.start();
         other.change(1);
         CHECK(other.running->game_is_over());
-        CHECK(other.running->ends_with_films() == (type == 2));
+        CHECK(other.running->has_ending_films() == (type == 2));
     }
 }

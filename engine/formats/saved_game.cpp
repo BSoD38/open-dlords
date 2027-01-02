@@ -110,7 +110,7 @@ T read_at(ByteReader& reader, std::size_t offset) {
     return reader.read<T>();
 }
 
-void require_here(const ByteReader& reader, std::int32_t offset) {
+void require_position(const ByteReader& reader, std::int32_t offset) {
     if (!std::in_range<std::size_t>(offset) || static_cast<std::size_t>(offset) != reader.position()) {
         throw FormatError("part of a saved game is not where its header says");
     }
@@ -125,7 +125,7 @@ void require_all_read(const ByteReader& reader) {
 // Reads a record count, then that many records of `record` bytes, each preceded by its number. The count must equal
 // the one in the header.
 std::size_t read_table(ByteReader& reader, std::int32_t offset, std::int32_t count, std::size_t record) {
-    require_here(reader, offset);
+    require_position(reader, offset);
     const auto records = read_size(reader);
     if (std::cmp_not_equal(records, count)) {
         throw FormatError("saved segment counts a table in two ways");
@@ -137,7 +137,7 @@ std::size_t read_table(ByteReader& reader, std::int32_t offset, std::int32_t cou
 }
 
 std::size_t read_records(ByteReader& reader, std::int32_t offset, std::int32_t count, std::size_t record) {
-    require_here(reader, offset);
+    require_position(reader, offset);
     for (std::int32_t i = 0; i < count; ++i) {
         reader.read_bytes(record);
     }
@@ -224,15 +224,15 @@ SavedGame::Segment read_segment(std::span<const std::byte> file, std::int32_t nu
     const bool level = number >= layout.first_level;
     SavedGame::Segment segment{.number = number};
 
-    require_here(reader, header[6]);
+    require_position(reader, header[6]);
     if (level) {
         segment.objects = static_cast<std::size_t>(std::max(header[7], 0));
         skip_objects(reader, segment.objects);
-        require_here(reader, header[8]);
+        require_position(reader, header[8]);
         reader.read_bytes(4);
     }
 
-    require_here(reader, header[12]);
+    require_position(reader, header[12]);
     reader.read_bytes(4 + 0x80 + 0x80);
     if (level) {
         reader.read_bytes(4);
@@ -242,7 +242,7 @@ SavedGame::Segment read_segment(std::span<const std::byte> file, std::int32_t nu
         }
     }
 
-    require_here(reader, header[10]);
+    require_position(reader, header[10]);
     if (level) {
         segment.scripts = read_size(reader);
         reader.read_bytes(0x200);
@@ -254,7 +254,7 @@ SavedGame::Segment read_segment(std::span<const std::byte> file, std::int32_t nu
         }
     }
 
-    require_here(reader, header[26]);
+    require_position(reader, header[26]);
     if (level) {
         skip_conversation(reader);
     }
@@ -268,7 +268,7 @@ SavedGame::Segment read_segment(std::span<const std::byte> file, std::int32_t nu
     segment.switches = read_table(reader, header[22], header[23], 2 + 3 + 2);
     segment.traps = read_table(reader, header[24], header[25], 4 + 4 + 2 + 2 + 2 + 6);
 
-    require_here(reader, header[14]);
+    require_position(reader, header[14]);
     if (reader.read<std::int32_t>() != number) {
         throw FormatError("saved segment has the number of another");
     }
@@ -298,7 +298,7 @@ void read_archive(std::span<const std::byte> file, const Layout& layout, SavedGa
     const auto segment_sizes = read_array<std::int32_t, SavedGame::segments>(header);
 
     const auto part = [&](std::int32_t offset, std::int32_t size) {
-        require_here(reader, offset);
+        require_position(reader, offset);
         if (size < 0) {
             throw FormatError("saved game with a negative size");
         }
@@ -319,7 +319,7 @@ void read_archive(std::span<const std::byte> file, const Layout& layout, SavedGa
         }
     }
 
-    require_here(reader, maps_offset);
+    require_position(reader, maps_offset);
     const auto maps = read_size(reader);
     for (std::size_t i = 0; i < maps; ++i) {
         game.fog_maps.push_back({.name = {}, .size = read_size(reader)});
@@ -463,7 +463,7 @@ SavedGame SavedGame::parse(std::span<const std::byte> file) {
     const auto member_kept = read_array<std::int32_t, party_size>(reader);
     const auto member_offsets = read_array<std::int32_t, party_size>(reader);
 
-    require_here(reader, listing_offset);
+    require_position(reader, listing_offset);
     game.title = c_string(reader.read_bytes(0x50));
     game.date = c_string(reader.read_bytes(0x40));
     game.network_game = reader.read<std::int32_t>() != 0;
@@ -479,10 +479,10 @@ SavedGame SavedGame::parse(std::span<const std::byte> file) {
     }
     game.screenshot = read_screenshot(reader, layout.bytes_per_pixel);
 
-    require_here(reader, archive_offset);
+    require_position(reader, archive_offset);
     read_archive(reader.read_bytes(archive_size), layout, game);
 
-    require_here(reader, state_offset);
+    require_position(reader, state_offset);
     game.segment = reader.read<std::int32_t>();
     game.position = read_vec3(reader);
     reader.read_bytes(4 + 8 * per_member);
@@ -511,7 +511,7 @@ SavedGame SavedGame::parse(std::span<const std::byte> file) {
 
     for (std::size_t slot = 0; slot < party_size; ++slot) {
         if (member_kept[slot] != 0) {
-            require_here(reader, member_offsets[slot]);
+            require_position(reader, member_offsets[slot]);
             auto& member = game.members.emplace_back(read_member(reader, layout, game.release));
             member.slot = static_cast<std::int32_t>(slot);
             if (game.version == version_without_quick_slots) {

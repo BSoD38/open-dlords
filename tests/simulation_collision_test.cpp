@@ -15,7 +15,7 @@ using simulation::Body;
 namespace {
 
 constexpr float units = formats::world_units_per_level_unit;
-constexpr float rest = level::rest_before_a_plane * units;
+constexpr float rest = level::plane_rest_distance * units;
 constexpr float step = simulation::Walk::max_step_height;
 constexpr Body body{358.0F, 1600.0F};
 
@@ -40,11 +40,11 @@ void check_near(const Vec3& found, const Vec3& expected) {
 TEST_CASE("a sweep gives the plane that stops it, turned to where it comes from") {
     const auto bsp = solid_level({{box({10, 0, -50}, {20, 50, 50})}, {box({40, 0, -50}, {50, 50, 50})}});
 
-    const auto from_the_left = level::sweep(bsp, {0, 10, 0}, {100, 10, 0});
-    REQUIRE(from_the_left.normal);
-    CHECK(*from_the_left.normal == Vec3{-1, 0, 0});
-    CHECK(from_the_left.end.x == doctest::Approx(10.0F - level::rest_before_a_plane));
-    CHECK(from_the_left.share == doctest::Approx(from_the_left.end.x / 100.0F));
+    const auto from_left = level::sweep(bsp, {0, 10, 0}, {100, 10, 0});
+    REQUIRE(from_left.normal);
+    CHECK(*from_left.normal == Vec3{-1, 0, 0});
+    CHECK(from_left.end.x == doctest::Approx(10.0F - level::plane_rest_distance));
+    CHECK(from_left.share == doctest::Approx(from_left.end.x / 100.0F));
 
     CHECK(!level::sweep(bsp, {0, 60, 0}, {100, 60, 0}).normal);
     CHECK(level::sweep(bsp, {0, 60, 0}, {100, 60, 0}).end == Vec3{100, 60, 0});
@@ -54,7 +54,7 @@ TEST_CASE("a sweep gives the plane that stops it, turned to where it comes from"
     const auto turned = level::sweep(bsp, {0, 10, 700}, {0, 10, 400}, placements);
     REQUIRE(turned.normal);
     CHECK(turned.normal->z == doctest::Approx(1.0F));
-    CHECK(turned.end.z == doctest::Approx(490.0F + level::rest_before_a_plane));
+    CHECK(turned.end.z == doctest::Approx(490.0F + level::plane_rest_distance));
     CHECK(level::passes_through(bsp, 0, placements[0], {0, 10, 700}, {0, 10, 400}));
     CHECK(!level::passes_through(bsp, 0, {}, {0, 10, 700}, {0, 10, 400}));
 }
@@ -145,19 +145,19 @@ TEST_CASE("a body is pushed out of what stands beside it, or has no room") {
     world.obstacles.set_creature(9, body, {0, rest, 0});
     const float apart = 2.0F * body.radius;
 
-    const auto away = simulation::out_of_the_way(world.paths, 0, body, {-800, rest, 0}, {-600, rest, 0}, step);
+    const auto away = simulation::resolve_overlap(world.paths, 0, body, {-800, rest, 0}, {-600, rest, 0}, step);
     REQUIRE(away);
     check_near(*away, {-apart, rest, 0});
     // A body at the creature's exact centre is pushed back to where it came from.
-    const auto back = simulation::out_of_the_way(world.paths, 0, body, {-800, rest, 0}, {0, rest, 0}, step);
+    const auto back = simulation::resolve_overlap(world.paths, 0, body, {-800, rest, 0}, {0, rest, 0}, step);
     REQUIRE(back);
     check_near(*back, {-apart, rest, 0});
     const Vec3 beside{-apart, rest, 0};
-    CHECK(simulation::out_of_the_way(world.paths, 0, body, beside, beside, step) == beside);
+    CHECK(simulation::resolve_overlap(world.paths, 0, body, beside, beside, step) == beside);
     // Between the creature and the wall there are 800 units, and from its middle it needs 716.
-    CHECK(simulation::out_of_the_way(world.paths, 0, body, {760, rest, 0}, {700, rest, 0}, step));
+    CHECK(simulation::resolve_overlap(world.paths, 0, body, {760, rest, 0}, {700, rest, 0}, step));
     world.obstacles.set_creature(9, body, {200, rest, 0});
-    CHECK(!simulation::out_of_the_way(world.paths, 0, body, {780, rest, 700}, {780, rest, 100}, step));
+    CHECK(!simulation::resolve_overlap(world.paths, 0, body, {780, rest, 700}, {780, rest, 100}, step));
 }
 
 TEST_CASE("a body is pushed across a wall only when it is well inside it") {
@@ -176,7 +176,7 @@ TEST_CASE("a body is pushed across a wall only when it is well inside it") {
     obstacles.set_props(0, {prop});
     const simulation::Paths paths([](const Vec3&, const simulation::Obstacles&) { return 0.0F; }, {}, obstacles);
     const auto pushed_from = [&](float from, float to) {
-        return simulation::out_of_the_way(paths, 0, body, wall + Vec3{from, 0, 0}, wall + Vec3{to, 0, 0}, step);
+        return simulation::resolve_overlap(paths, 0, body, wall + Vec3{from, 0, 0}, wall + Vec3{to, 0, 0}, step);
     };
 
     const auto back = pushed_from(-400, -100);

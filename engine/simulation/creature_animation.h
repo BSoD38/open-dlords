@@ -20,7 +20,7 @@ inline constexpr std::uint8_t swimming = 170;
 } // namespace creature_stance
 
 // The blend-out time, in seconds, with which the game releases a held animation over the body.
-inline constexpr float ease_of_letting_go = 0.35F;
+inline constexpr float release_ease = 0.35F;
 
 // What decides which animations a creature does an action with.
 struct Performer {

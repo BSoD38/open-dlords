@@ -55,12 +55,12 @@ struct GearPlace {
     };
 };
 // Whether that place has the `worn_icon` of its item, for one that is not 0, in place of the `icon`.
-constexpr bool shows_the_worn_icon(std::size_t gear_place) {
+constexpr bool has_worn_icon(std::size_t gear_place) {
     return gear_place <= GearPlace::Belt || (gear_place >= GearPlace::Rings && gear_place < GearPlace::Shoulders);
 }
 // What is at each place, as places in `Character::carried` (1.5C `004e1600`, `004e1760`). The ranged weapon is at that
 // of the second one.
-std::array<std::optional<std::size_t>, GearPlace::Count> worn_on_the_page(const data::Character& character,
-                                                                          const data::ItemTable& items);
+std::array<std::optional<std::size_t>, GearPlace::Count> worn_page_items(const data::Character& character,
+                                                                         const data::ItemTable& items);
 
 } // namespace odl::rules

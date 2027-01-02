@@ -60,9 +60,9 @@ TEST_CASE("Steam's target frame has the portrait under its frame, and over it th
                                                     piece({410, 160, 17, 17}, {438, 73, 17, 17})});
 
     // An NPC has a crest. Without a portrait of the creature the ring is empty.
-    const auto of_an_npc = sprites_of({.is_npc = true});
-    CHECK(with_texture(of_an_npc, art) == std::vector{piece({9, 275, 275, 120}, {303, 16, 275, 120})});
-    CHECK(with_texture(of_an_npc, portrait).empty());
+    const auto npc_sprites = sprites_of({.is_npc = true});
+    CHECK(with_texture(npc_sprites, art) == std::vector{piece({9, 275, 275, 120}, {303, 16, 275, 120})});
+    CHECK(with_texture(npc_sprites, portrait).empty());
 
     // At the left edge of a wide screen, where a pixel of the layout is 1.125 pixels wide and 1.0546875 high.
     CHECK(with_texture(sprites_of({}, 1920.0F, 1080.0F), art) ==
@@ -75,7 +75,7 @@ TEST_CASE("Steam's target frame has the name with capitals, and the level in the
 
     const auto font_of_level = [&](int level, bool is_npc = false, bool is_hostile = false) {
         const auto sprites = sprites_of(
-            {.level = level, .level_of_the_player = 10, .is_npc = is_npc, .is_hostile = is_hostile});
+            {.level = level, .player_level = 10, .is_npc = is_npc, .is_hostile = is_hostile});
         return sprites.back().texture - digits;
     };
     CHECK(font_of_level(8) == 1);

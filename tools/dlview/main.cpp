@@ -75,7 +75,7 @@ struct Options {
     std::optional<double> field_of_view_degrees;
     bool unlit = false;
     bool light_alone = false;
-    bool lightmaps_where_taken = false;
+    bool uses_taken_lightmaps = false;
     bool no_props = false;
     bool no_monsters = false;
     bool no_gear = false;
@@ -319,7 +319,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
         } else if (arg == "--light-alone") {
             options.light_alone = true;
         } else if (arg == "--light-where-taken") {
-            options.lightmaps_where_taken = true;
+            options.uses_taken_lightmaps = true;
         } else if (arg == "--no-props") {
             options.no_props = true;
         } else if (arg == "--no-monsters") {
@@ -403,37 +403,37 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     if (options.list_devices) {
         return options;
     }
-    const bool names_a_model_twice = names.size() == 2 && options.body_type;
-    const bool names_a_model = names.size() == 2 || options.body_type;
+    const bool has_two_models = names.size() == 2 && options.body_type;
+    const bool has_model = names.size() == 2 || options.body_type;
     const bool flying = options.level || options.overworld;
-    const bool for_a_level_only =
-        options.waypoint || options.lightmaps_where_taken || options.doors || options.props_on;
-    const bool for_the_overworld_only =
+    const bool needs_level =
+        options.waypoint || options.uses_taken_lightmaps || options.doors || options.props_on;
+    const bool needs_overworld =
         options.arrival || options.view_distance || options.no_roads || options.no_vsync || options.no_cover ||
         options.no_placed;
-    const bool for_a_flight_only = options.position || options.unlit || options.light_alone || options.no_water ||
-                                   options.no_player_light || options.launch || options.emit || options.no_fog ||
-                                   options.no_sky || options.hour || options.weather || options.no_props ||
-                                   options.no_monsters || options.no_gear || options.no_items || options.unnoticed ||
-                                   options.field_of_view_degrees;
-    const bool not_for_what_is_shown = (options.level && options.overworld) || (flying && names_a_model) ||
-                                       (!options.level && for_a_level_only) ||
-                                       (!options.overworld && for_the_overworld_only) ||
-                                       (!flying && for_a_flight_only) || (flying && options.crowd) ||
-                                       (flying && options.look) || (options.look && !options.look->valid()) ||
-                                       (options.arrival && options.position) || (options.no_vsync && options.shot);
+    const bool needs_flight = options.position || options.unlit || options.light_alone || options.no_water ||
+                              options.no_player_light || options.launch || options.emit || options.no_fog ||
+                              options.no_sky || options.hour || options.weather || options.no_props ||
+                              options.no_monsters || options.no_gear || options.no_items || options.unnoticed ||
+                              options.field_of_view_degrees;
+    const bool has_conflicting_options = (options.level && options.overworld) || (flying && has_model) ||
+                                         (!options.level && needs_level) ||
+                                         (!options.overworld && needs_overworld) ||
+                                         (!flying && needs_flight) || (flying && options.crowd) ||
+                                         (flying && options.look) || (options.look && !options.look->valid()) ||
+                                         (options.arrival && options.position) || (options.no_vsync && options.shot);
     const bool bad_view_distance = options.view_distance &&
         !(*options.view_distance > 0.0F && *options.view_distance <= 4096.0F);
     const bool doors_too_far = options.doors && !(*options.doors >= 0.0F && *options.doors <= 1.0F);
     const bool no_such_hour = (options.hour && !(*options.hour >= 0.0F && *options.hour <= 24.0F)) ||
                               (options.weather && *options.weather >= sky::weather_count);
-    const bool no_such_field_of_view =
+    const bool is_bad_field_of_view =
         options.field_of_view_degrees &&
         !(*options.field_of_view_degrees >= 1.0 && *options.field_of_view_degrees <= 179.0);
-    if (names.empty() || names.size() > 2 || names_a_model_twice || options.orbit.zoom <= 0.0F ||
+    if (names.empty() || names.size() > 2 || has_two_models || options.orbit.zoom <= 0.0F ||
         !(options.seconds >= 0.0F && options.seconds <= max_seconds) ||
-        (options.style && *options.style >= data::BodyTable::style_count) || not_for_what_is_shown ||
-        (options.unlit && options.light_alone) || doors_too_far || no_such_hour || no_such_field_of_view ||
+        (options.style && *options.style >= data::BodyTable::style_count) || has_conflicting_options ||
+        (options.unlit && options.light_alone) || doors_too_far || no_such_hour || is_bad_field_of_view ||
         bad_view_distance || (options.crowd && (*options.crowd == 0 || *options.crowd > max_crowd))) {
         return std::nullopt;
     }
@@ -572,7 +572,7 @@ public:
             playback_.play(body_animations(), performer().stance, seconds);
         }
         action_ = action;
-        playback_.let_go(seconds, simulation::ease_of_letting_go);
+        playback_.let_go(seconds, simulation::release_ease);
         simulation::act(playback_, body_animations(), tables_.actions, action, performer(), seconds,
                         std::uniform_real_distribution<float>()(random_));
         report_action();
@@ -685,7 +685,7 @@ private:
     // Returns false for a body type that no player character can have.
     bool give_looks(model::Drawable& drawable, std::size_t body_type) const {
         const auto swaps =
-            level::texture_swaps_of_player(static_cast<std::int32_t>(body_type), *look_, {}, tables_.body_textures);
+            level::player_texture_swaps(static_cast<std::int32_t>(body_type), *look_, {}, tables_.body_textures);
         std::cout << "  body type " << body_type;
         if (swaps.empty()) {
             std::cout << " is not one that a player character has: it keeps its looks\n";
@@ -772,18 +772,18 @@ private:
         orbit_.widen(1.0F + 1.2F * std::numbers::sqrt2_v<float> * centre);
     }
 
-    model::Pose pose(std::size_t one_of_the_crowd) const {
-        return pose_of(renderer_.drawable(), other_, set_, one_of_the_crowd);
+    model::Pose pose(std::size_t crowd_index) const {
+        return pose_of(renderer_.drawable(), other_, set_, crowd_index);
     }
 
-    model::Pose hair_pose(std::size_t one_of_the_crowd) const {
-        return pose_of(renderer_.drawable(hair_->model), hair_->other, hair_->set, one_of_the_crowd);
+    model::Pose hair_pose(std::size_t crowd_index) const {
+        return pose_of(renderer_.drawable(hair_->model), hair_->other, hair_->set, crowd_index);
     }
 
     model::Pose pose_of(const model::Drawable& drawable, const std::optional<model::Animation>& other,
-                        const std::optional<model::AnimationSet>& set, std::size_t one_of_the_crowd) const {
+                        const std::optional<model::AnimationSet>& set, std::size_t crowd_index) const {
         constexpr float seconds_apart = 0.137F;
-        const float moment = seconds + static_cast<float>(one_of_the_crowd) * seconds_apart;
+        const float moment = seconds + static_cast<float>(crowd_index) * seconds_apart;
         if (action_ && set) {
             return model::pose_at(drawable, *set, playback_, moment);
         }
@@ -1117,7 +1117,7 @@ int main(int argc, char** argv) {
             level.field_of_view = field_of_view(*options);
             level.textured = !options->light_alone;
             level.lit = !options->unlit;
-            level.lightmaps_where_taken = options->lightmaps_where_taken;
+            level.uses_taken_lightmaps = options->uses_taken_lightmaps;
             level.props = !options->no_props;
             level.monsters = !options->no_monsters;
             level.gear = !options->no_gear;

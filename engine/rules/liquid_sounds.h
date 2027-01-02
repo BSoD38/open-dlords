@@ -13,7 +13,7 @@ public:
     struct Player {
         // `DeepWater` when the head is under water.
         Within within = Within::Nothing;
-        bool in_a_level = false;
+        bool is_in_level = false;
         bool is_female = false;
         // A fall has just ended in a liquid.
         bool fell_in = false;

@@ -82,7 +82,7 @@ TEST_CASE("one hour in twelve draws the weather anew, any of the four") {
     for (int hour = 0; hour < hours; ++hour) {
         const bool anew = same.below(12) == 0;
         const std::size_t expected = anew ? same.below(4) : weather;
-        weather = sky::weather_after_an_hour(random, weather);
+        weather = sky::next_weather(random, weather);
         REQUIRE(weather == expected);
         drawn += anew ? 1 : 0;
         seen.insert(weather);
@@ -351,7 +351,7 @@ TEST_CASE("a model of the sky is lit by one light at the viewer, of the square o
     }
 
     SUBCASE("under water it is a dim green made of the fog's colour there") {
-        const auto light = sky::dome_light_under_water(dome, {8, 24, 28}, usual_factors);
+        const auto light = sky::underwater_dome_light(dome, {8, 24, 28}, usual_factors);
         CHECK(light.colour[0] == doctest::Approx(1.33F * 45.6F / 255.0F));
         CHECK(light.colour[1] == doctest::Approx(1.33F * 61.56F / 255.0F));
         CHECK(light.colour[2] == doctest::Approx(1.33F * 26.6F / 255.0F));

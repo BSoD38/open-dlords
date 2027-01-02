@@ -276,7 +276,7 @@ TEST_CASE("a loader destroyed with blocks left to load stops after the one in pr
 namespace {
 
 // Two units long along model-space x, with a bone three units along model-space z.
-model::Drawable a_stick() {
+model::Drawable stick_model() {
     model::Drawable stick;
     stick.models.push_back(
         {"stick", {{"Flame", std::nullopt, formats::Gr2Transform{1, {0.0F, 0.0F, 3.0F}}, model::identity}}});
@@ -310,7 +310,7 @@ struct Models {
                         const std::lock_guard lock(mutex);
                         asked.push_back(model);
                     }
-                    return model == 2 ? std::nullopt : std::optional(a_stick());
+                    return model == 2 ? std::nullopt : std::optional(stick_model());
                 },
                 {},
                 {},
@@ -420,13 +420,13 @@ TEST_CASE("a loader gives each block the props placed on it, and a model once fo
     reads.objects = [](std::size_t block) {
         return block == 4 ? std::vector{prop_in(block, 3, 5000.0F, 6000.0F)} : std::vector<formats::TerrainObject>{};
     };
-    auto an_item = placed_in(3, 1, 100.0F, 0.0F, 100.0F);
-    an_item.kind = formats::TerrainPlacement::Kind::Item;
+    auto placed_item = placed_in(3, 1, 100.0F, 0.0F, 100.0F);
+    placed_item.kind = formats::TerrainPlacement::Kind::Item;
     reads.placements = {placed_in(4, 1, 1000.0F, 950.0F, 2000.0F), placed_in(3, 3, 3000.0F, 250.0F, 4000.0F),
-                        placed_in(3, 2, 100.0F, 0.0F, 100.0F),      an_item,
+                        placed_in(3, 2, 100.0F, 0.0F, 100.0F),      placed_item,
                         placed_in(4, 3, 100.0F, 0.0F, 200.0F),      placed_in(9, 1, 100.0F, 0.0F, 100.0F)};
     Models models;
-    models.prop_lights.outdoors_lit_by_their_models = {3};
+    models.prop_lights.outdoor_model_lit_kinds = {3};
     terrain::BlockLoader loader(reads.source(), noise(), models.source());
     const std::vector<std::uint32_t> wanted{3, 4};
     loader.request(wanted);
@@ -638,14 +638,14 @@ struct Inhabitants {
     std::vector<std::pair<std::size_t, std::size_t>> worn;
     using Look = std::pair<std::size_t, std::vector<odl::data::TextureSwap>>;
     std::vector<Look> looks;
-    bool looks_can_be_had = true;
+    bool has_looks = true;
 
     terrain::ScenerySource::Inhabitants source() {
         const auto reading = [this](std::vector<std::size_t>& asked) {
             return [this, &asked](std::size_t number) {
                 const std::lock_guard lock(mutex);
                 asked.push_back(number);
-                return number == 2 ? std::nullopt : std::optional(a_stick());
+                return number == 2 ? std::nullopt : std::optional(stick_model());
             };
         };
         return {monsters_of({{1}, {2}}),
@@ -686,14 +686,14 @@ struct Inhabitants {
             if (number == 2) {
                 return std::nullopt;
             }
-            auto body = a_stick();
+            auto body = stick_model();
             body.models.front().bones = {{"Root", {}, {}, {}}, {"Grip", 0, {}, {}}};
             return body;
         };
         inhabitants.worn = [this](std::size_t model, std::size_t body_type) {
             const std::lock_guard lock(mutex);
             worn.emplace_back(model, body_type);
-            return std::optional(a_stick());
+            return std::optional(stick_model());
         };
         return inhabitants;
     }
@@ -714,7 +714,7 @@ struct Inhabitants {
         inhabitants.dressed = [this](std::size_t body_type, const std::vector<odl::data::TextureSwap>& swaps) {
             const std::lock_guard lock(mutex);
             looks.emplace_back(body_type, swaps);
-            return looks_can_be_had ? std::optional(a_stick()) : std::nullopt;
+            return has_looks ? std::optional(stick_model()) : std::nullopt;
         };
         return inhabitants;
     }
@@ -813,7 +813,7 @@ TEST_CASE("a loader gives each block the monsters and the items placed on it, an
     CHECK(fourth.monsters.monsters[0].position.y == 400.0F);
     CHECK(fourth.items.without_model == 1);
     REQUIRE(fourth.items.items.size() == 1);
-    CHECK(fourth.items.items[0].position.y == 400.0F + level::item_over_the_ground);
+    CHECK(fourth.items.items[0].position.y == 400.0F + level::item_ground_clearance);
     CHECK(fourth.bodies.empty());
     CHECK(fourth.item_models.empty());
     CHECK(fourth.models.empty());
@@ -863,7 +863,7 @@ TEST_CASE("a loader dresses the monsters of a block, and delivers what they wear
     CHECK(third.monsters.monsters[0].transform ==
           model::world_transform(third.monsters.monsters[0].position, {0, 256, 0}, 2.0F));
     CHECK(third.monsters.pieces == pieces);
-    CHECK(third.monsters.pieces_skipped == 2);
+    CHECK(third.monsters.skipped_pieces == 2);
     REQUIRE(third.item_models.size() == 1);
     CHECK(third.item_models[0].number == 1);
     REQUIRE(third.worn.size() == 1);
@@ -970,7 +970,7 @@ TEST_CASE("a loader delivers the body of a monster with texture swaps with the s
         CHECK(inhabitants.looks_asked().size() == 1);
     }
     SUBCASE("and leaves the monster with its unswapped body when the swapped one cannot be had") {
-        inhabitants.looks_can_be_had = false;
+        inhabitants.has_looks = false;
         auto scenery = models.source();
         scenery.inhabitants = inhabitants.with_other_textures();
         terrain::BlockLoader loader(reads.source(), noise(), std::move(scenery));

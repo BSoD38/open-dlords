@@ -86,9 +86,9 @@ DaylightCode find_daylight_code(const PeImage& image, const std::vector<std::uin
             continue;
         }
         const auto globals = distinct(routine.loaded_globals);
-        const bool picks_by_a_global = routine.stack_release == 0 && distinct(routine.indexed_tables).size() == 1 &&
+        const bool uses_global_index = routine.stack_release == 0 && distinct(routine.indexed_tables).size() == 1 &&
                                        routine.jump_tables.empty() && globals.size() == 1;
-        if (!picks_by_a_global) {
+        if (!uses_global_index) {
             continue;
         }
         if (found) {

@@ -158,12 +158,12 @@ LevelMesh LevelMesh::build(const LevelBsp& bsp, std::span<const std::uint32_t> t
             const auto among_samples = [&](int axis, std::int32_t first_sample) {
                 return (component(lit, axis) - static_cast<float>(first_sample)) / sample_step;
             };
-            const auto on_lightmap = samples == nullptr ? white_patch_centre
-                                                        : std::array{among_samples(axes.s, samples->s_min),
-                                                                     among_samples(axes.t, samples->t_min)};
+            const auto lightmap_point = samples == nullptr ? white_patch_centre
+                                                           : std::array{among_samples(axes.s, samples->s_min),
+                                                                        among_samples(axes.t, samples->t_min)};
             mesh.vertices.push_back({corner,
                                      texture_coordinates_of(corner),
-                                     on_lightmap,
+                                     lightmap_point,
                                      plane.normal,
                                      {static_cast<std::uint16_t>(axes.s), static_cast<std::uint16_t>(axes.t)}});
             rectangle_of_vertex.push_back(rectangle);
@@ -172,7 +172,7 @@ LevelMesh LevelMesh::build(const LevelBsp& bsp, std::span<const std::uint32_t> t
             mesh.indices.insert(mesh.indices.end(), {first, first + i + 1, first + i});
         }
     };
-    const auto too_large_a_lightmap = [&](std::size_t face) {
+    const auto has_oversized_lightmap = [&](std::size_t face) {
         return lightmaps != nullptr && (lightmaps->faces[face].width > max_lightmap_size ||
                                         lightmaps->faces[face].height > max_lightmap_size);
     };
@@ -193,8 +193,8 @@ LevelMesh LevelMesh::build(const LevelBsp& bsp, std::span<const std::uint32_t> t
                 } else if (!liquid &&
                            (info.texture_index() >= texture_sizes.size() || texture_sizes[info.texture_index()] == 0)) {
                     throw FormatError("level: a face with a texture the level does not have");
-                } else if (too_large_a_lightmap(face)) {
-                    ++mesh.faces_with_too_large_a_lightmap;
+                } else if (has_oversized_lightmap(face)) {
+                    ++mesh.oversized_lightmap_faces;
                 } else if (liquid) {
                     water.push_back(face);
                 } else {

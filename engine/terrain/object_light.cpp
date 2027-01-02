@@ -13,9 +13,9 @@ constexpr float in_ambient = 0.33F;
 
 } // namespace
 
-BesideTheSun lights_beside_the_sun(std::span<const ObjectLight> lights, const formats::Vec3& centre, float radius,
-                                   const data::LightFactors& factors, bool is_player) {
-    BesideTheSun beside;
+ExtraLights extra_lights(std::span<const ObjectLight> lights, const formats::Vec3& centre, float radius,
+                         const data::LightFactors& factors, bool is_player) {
+    ExtraLights beside;
     std::size_t main = 0;
     level::LightAtCentre special{0.0F, {}, -1.0F};
     for (std::size_t i = 0; i < lights.size(); ++i) {
@@ -35,12 +35,12 @@ BesideTheSun lights_beside_the_sun(std::span<const ObjectLight> lights, const fo
     }
     if (beside.special_main) {
         const auto first = beside.lights.begin();
-        const auto of_main = first + static_cast<std::ptrdiff_t>(main);
-        std::rotate(first, of_main, of_main + 1);
+        const auto main_position = first + static_cast<std::ptrdiff_t>(main);
+        std::rotate(first, main_position, main_position + 1);
         const auto share = level::share_of_special_light(is_player);
         for (std::size_t part = 0; part < 3; ++part) {
-            first->colour[part] *= share.of_the_light;
-            beside.ambient[part] = special.colour[part] * in_ambient * factors.ambient * share.of_its_ambient;
+            first->colour[part] *= share.light_factor;
+            beside.ambient[part] = special.colour[part] * in_ambient * factors.ambient * share.ambient_factor;
             beside.specular[part] = special.colour[part] * factors.specular;
         }
     }

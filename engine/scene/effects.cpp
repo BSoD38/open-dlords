@@ -82,19 +82,19 @@ Effects::Effects(const render::Device& device, VkRenderPass render_pass, const a
 
 Effects::ModelLighting Effects::ModelLighting::of(const level::ObjectLighting& lighting,
                                                   std::span<const level::PointLight> lights) {
-    ModelLighting of_the_model{
+    ModelLighting model_lights{
         {}, glm::make_vec3(lighting.ambient.data()), glm::make_vec3(lighting.specular.data())};
     for (const auto& light : lighting.lights) {
         const auto& at = lights[light.source].position;
-        of_the_model.lights.push_back({{at.x, at.y, at.z}, light.range, glm::make_vec3(light.colour.data())});
+        model_lights.lights.push_back({{at.x, at.y, at.z}, light.range, glm::make_vec3(light.colour.data())});
     }
-    return of_the_model;
+    return model_lights;
 }
 
 std::optional<std::uint32_t> Effects::launch(effects::EffectKind kind, const formats::Vec3& from,
                                              const formats::Vec3& to, const effects::Bound& bound) {
     const auto id = effects_.launch(kind, from, to, bound);
-    light_the_frame(false);
+    light_frame(false);
     return id;
 }
 
@@ -104,8 +104,8 @@ void Effects::advance(float seconds, const effects::Obstacle& obstacle, const fo
     seconds_ += std::max(seconds, 0.0F);
     effects_.advance(seconds, obstacle, camera, around);
     model_renderer_.advance(seconds);
-    light_the_frame(static_cast<std::uint64_t>(seconds_ * flickers_per_second) != flickers_before);
-    show_the_frame(camera);
+    light_frame(static_cast<std::uint64_t>(seconds_ * flickers_per_second) != flickers_before);
+    show_frame(camera);
 }
 
 std::optional<effects::Emitters::Id> Effects::add_emitter(std::size_t kind, const formats::Vec3& position,
@@ -176,11 +176,11 @@ void Effects::load_texture(std::uint16_t number) {
 }
 
 void Effects::gather_billboards(const render::BillboardRenderer::View& view, const effects::LightingAt& lighting_at) {
-    const auto from_the_camera = [&](const formats::Vec3& at) {
+    const auto to_camera_space = [&](const formats::Vec3& at) {
         return glm::vec3(glm::dvec3(at.x, at.y, at.z) * double{view.world_unit} - view.camera_position);
     };
     const effects::InView in_view = [&](const formats::Vec3& low, const formats::Vec3& high) {
-        return !render::outside_frustum(view.view_projection, {from_the_camera(low), from_the_camera(high)});
+        return !render::outside_frustum(view.view_projection, {to_camera_space(low), to_camera_space(high)});
     };
     const glm::vec3 camera(view.camera_position / double{view.world_unit});
     billboards_.clear();
@@ -196,7 +196,7 @@ void Effects::gather_billboards(const render::BillboardRenderer::View& view, con
     }
 }
 
-void Effects::show_the_frame(const formats::Vec3& camera) {
+void Effects::show_frame(const formats::Vec3& camera) {
     // Loads textures for out-of-view emitters too, so that turning to one does not wait for a file.
     for (const auto& emitter : effects_.emitters().alive()) {
         for (const auto texture : emitter.textures) {
@@ -262,8 +262,8 @@ void Effects::point_at(const std::optional<formats::Vec3>& head) {
 // Turns a model on and off as the game does for a prop (1.5C `0044a9a0`).
 void Effects::act(const effects::EffectModel& shown, std::size_t index) {
     const auto& drawable = model_renderer_.drawable(index);
-    const auto [animations, first_of_its_model] = animations_.try_emplace(index);
-    if (first_of_its_model && !drawable.models.empty()) {
+    const auto [animations, is_first_of_model] = animations_.try_emplace(index);
+    if (is_first_of_model && !drawable.models.empty()) {
         try {
             animations->second = models_->animations(table_.models[shown.number], drawable.models.front());
         } catch (const std::exception& error) {
@@ -308,9 +308,9 @@ void Effects::draw_models(VkCommandBuffer commands, VkExtent2D extent, const ren
         if (!index) {
             continue;
         }
-        const glm::vec3 from_the_camera =
+        const glm::vec3 to_camera_space =
             glm::vec3(shown.position.x, shown.position.y, shown.position.z) - camera / view.world_unit;
-        auto transform = model::world_transform({from_the_camera.x, from_the_camera.y, from_the_camera.z},
+        auto transform = model::world_transform({to_camera_space.x, to_camera_space.y, to_camera_space.z},
                                                 shown.angles, shown.scale);
         if (shown.transform) {
             const auto in_model_axes = model::world_transform(
@@ -343,7 +343,7 @@ void Effects::draw_models(VkCommandBuffer commands, VkExtent2D extent, const ren
     }
 }
 
-void Effects::light_the_frame(bool flicker_anew) {
+void Effects::light_frame(bool flicker_anew) {
     const auto& alive = effects_.alive();
     if (flicker_anew) {
         flickers_.clear();
@@ -364,7 +364,7 @@ void Effects::light_the_frame(bool flicker_anew) {
 }
 
 void launch_effects(Effects& effects, const simulation::Simulation& simulation, const effects::Surroundings& around) {
-    constexpr float before_a_shield = 128.0F;
+    constexpr float shield_forward_offset = 128.0F;
     for (const auto& effect : simulation.effect_launches()) {
         auto from = effect.from;
         auto to = effect.to;
@@ -372,9 +372,9 @@ void launch_effects(Effects& effects, const simulation::Simulation& simulation, 
             effect.shield ? around.socket_of(effect.shield->creature, effect.shield->socket) : std::nullopt;
         if (socket) {
             const auto place = effects::position_of(*socket);
-            const auto offset = effect.shield->struck_from - place;
+            const auto offset = effect.shield->hit_origin - place;
             const float apart = length(offset);
-            from = to = place + (apart > 0.0F ? offset * (before_a_shield / apart) : formats::Vec3{});
+            from = to = place + (apart > 0.0F ? offset * (shield_forward_offset / apart) : formats::Vec3{});
         }
         effects.launch(effects::EffectKind{effect.kind}, from, to,
                        {.source = effect.source,
@@ -397,9 +397,9 @@ void show_beams(Effects& effects, const simulation::Simulation& simulation, std:
     for (const auto& [kind, from, to] : simulation.beams()) {
         if (kind < kinds.size()) {
             const auto& [half_width, colour, opacity] = kinds[kind];
-            const auto of_one = [](std::uint8_t channel) { return static_cast<float>(channel) / 255.0F; };
-            effects.beams.push_back({from, to, half_width, {of_one(colour[0]), of_one(colour[1]), of_one(colour[2])},
-                                     of_one(opacity)});
+            const auto to_unit = [](std::uint8_t channel) { return static_cast<float>(channel) / 255.0F; };
+            effects.beams.push_back({from, to, half_width, {to_unit(colour[0]), to_unit(colour[1]), to_unit(colour[2])},
+                                     to_unit(opacity)});
         }
     }
 }
@@ -433,16 +433,16 @@ void EmittersOfItems::follow(Effects& effects, const simulation::Simulation& sim
             wanted.emplace(item.id, *emitter);
         }
     }
-    keep(of_items_, wanted);
+    keep(item_effects_, wanted);
     wanted.clear();
     // Steam `0056e3e0`.
     for (const auto& actor : simulation.actors()) {
         if (!actor.holds.empty()) {
-            const auto over_it = actor.creature.position + formats::Vec3{0.0F, level::item_emitter_height, 0.0F};
-            wanted.emplace(actor.creature.number, level::CarriedEmitter{over_it, level::blue_stars});
+            const auto above_creature = actor.creature.position + formats::Vec3{0.0F, level::item_emitter_height, 0.0F};
+            wanted.emplace(actor.creature.number, level::CarriedEmitter{above_creature, level::blue_stars});
         }
     }
-    keep(of_bodies_, wanted);
+    keep(body_effects_, wanted);
 }
 
 void EmittersOfCreatures::follow(Effects& effects, std::span<const simulation::HandEmitter> wanted,

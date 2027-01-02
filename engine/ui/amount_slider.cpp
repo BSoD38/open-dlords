@@ -47,14 +47,14 @@ void AmountSlider::add(const CollectorsCanvas& canvas, const Art& art, float y) 
 std::optional<AmountSlider::Part> AmountSlider::at(const Art& art, float y, float pointer_x, float pointer_y) const {
     const auto along = static_cast<float>(skull);
     const float right_end = right_x + art.right.width;
-    const float after_the_skull = skull_x + along + 10.0F;
+    const float label_x = skull_x + along + 10.0F;
     if (contains({skull_x + along, y + skull_drop, art.skull.width, art.skull.height}, pointer_x, pointer_y)) {
         return Part::Skull;
     }
     if (contains({left_x, y, art.left.width + along, art.left.height}, pointer_x, pointer_y)) {
         return Part::Left;
     }
-    if (contains({after_the_skull, y, right_end - after_the_skull, art.right.height}, pointer_x, pointer_y)) {
+    if (contains({label_x, y, right_end - label_x, art.right.height}, pointer_x, pointer_y)) {
         return Part::Right;
     }
     return std::nullopt;

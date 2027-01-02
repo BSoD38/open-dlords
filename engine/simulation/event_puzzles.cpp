@@ -60,7 +60,7 @@ void Simulation::move_chessman(const SceneEvents::ChessMove& move) {
 // shortcut: the player character does not fade in, as after any move of the player; fade it once the renderer can.
 void Simulation::reset_chess(const SceneEvents::Chessmen& men) {
     constexpr float heading = 512.0F;
-    constexpr std::uint8_t beam_of_a_teleport = 123;
+    constexpr std::uint8_t teleport_beam = 123;
     constexpr Vec3 up{0.0F, 1152.0F, 0.0F};
     if (scene_rules_ == nullptr) {
         return;
@@ -81,9 +81,9 @@ void Simulation::reset_chess(const SceneEvents::Chessmen& men) {
     }
     if (player_) {
         const auto from = player_->movement.feet();
-        const auto to = on_the_ground(chess.party_start.front()).value_or(chess.party_start.front());
-        effects_to_come_.push_back({beam_of_a_teleport, from, from + up});
-        effects_to_come_.push_back({beam_of_a_teleport, to, to + up});
+        const auto to = place_on_ground(chess.party_start.front()).value_or(chess.party_start.front());
+        pending_effects_.push_back({teleport_beam, from, from + up});
+        pending_effects_.push_back({teleport_beam, to, to + up});
         events_->move_player({std::nullopt, level_, to, false});
     }
 }
@@ -93,7 +93,7 @@ void Simulation::respawn(Actor& actor, const Vec3& place, float heading) {
     actor.life.leave();
     actor.moved = true;
     std::erase_if(remembered_, [&](const data::CreatureState& was) { return was.object == object; });
-    spawns_.push_back({actor.creature.kind, on_the_ground(place).value_or(place), {0.0F, heading, 0.0F}, 0,
+    spawns_.push_back({actor.creature.kind, place_on_ground(place).value_or(place), {0.0F, heading, 0.0F}, 0,
                        next_spawned_++, actor.creature.instance, object});
 }
 

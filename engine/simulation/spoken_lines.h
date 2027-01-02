@@ -37,7 +37,7 @@ public:
     // picks a reply or a topic, or leaves.
     void cut_off_conversation(std::size_t speaker);
     // During a conversation the lines over heads are heard but not shown, and hold nobody up.
-    void advance(float seconds, bool in_a_conversation);
+    void advance(float seconds, bool is_in_conversation);
     // The recordings that begin with the last `advance`.
     std::span<const Started> started() const { return started_; }
     // The speakers whose recordings were cut off before those began.
@@ -52,7 +52,7 @@ public:
     void keep_overhead(std::size_t speaker, std::size_t count);
     void clear_overhead() {
         overhead_.clear();
-        over_.reset();
+        ended_line_.reset();
     }
 
     // Cuts everybody off.
@@ -83,7 +83,7 @@ private:
     std::vector<Spoken> spoken_;
     std::deque<Shown> overhead_;
     // The last line that is over, while it is still shown.
-    std::optional<Shown> over_;
+    std::optional<Shown> ended_line_;
     std::vector<Started> started_;
     std::vector<std::size_t> cut_off_;
     // Since the last `advance`.

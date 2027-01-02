@@ -197,9 +197,9 @@ TEST_CASE("which way a star twinkles is determined by the star and the clock") {
     CHECK(sky::scrambled(1023) == 0x8A4E59C5);
 
     SUBCASE("stars at one time of the clock have chances of their own") {
-        const std::array<std::uint32_t, 8> at_the_start{0, 2, 1, 3, 4, 6, 0, 2};
-        for (std::uint32_t star = 0; star < at_the_start.size(); ++star) {
-            CHECK(sky::star_chance(star, 0) == at_the_start[star]);
+        const std::array<std::uint32_t, 8> at_start{0, 2, 1, 3, 4, 6, 0, 2};
+        for (std::uint32_t star = 0; star < at_start.size(); ++star) {
+            CHECK(sky::star_chance(star, 0) == at_start[star]);
         }
     }
     SUBCASE("a star keeps its chance for 256 parts of the clock, from an offset of its own") {
@@ -287,9 +287,9 @@ TEST_CASE("the moon's quad is parallel to the camera plane, its texture mirrored
     SUBCASE("it is aligned to the camera's axes wherever it is in the sky") {
         const formats::Vec3 east{1.0F, 0.0F, 0.0F};
         const formats::Vec3 south{0.0F, 0.0F, -1.0F};
-        const auto in_the_east = sky::moon_corners(east, south, up, 128, 128);
-        CHECK(in_the_east[0] == formats::Vec3{16384.0F, 768.0F, 768.0F});
-        CHECK(in_the_east[2] == formats::Vec3{16384.0F, -768.0F, -768.0F});
+        const auto in_east = sky::moon_corners(east, south, up, 128, 128);
+        CHECK(in_east[0] == formats::Vec3{16384.0F, 768.0F, 768.0F});
+        CHECK(in_east[2] == formats::Vec3{16384.0F, -768.0F, -768.0F});
     }
 }
 
@@ -312,11 +312,11 @@ TEST_CASE("the red sky hides the moon and the stars, in the Collector's Edition 
         CHECK_FALSE(sky::under_red_sky(sky::steam_rules, 15, 18688.0, -48800.0));
     }
     SUBCASE("the clouds are the red sky's own on the first segment alone") {
-        CHECK(sky::clouds_of_the_red_sky(0, inside_x, inside_z));
-        CHECK_FALSE(sky::clouds_of_the_red_sky(0, red_sky_east, inside_z));
-        CHECK_FALSE(sky::clouds_of_the_red_sky(0, inside_x, red_sky_north));
-        CHECK_FALSE(sky::clouds_of_the_red_sky(1, inside_x, inside_z));
-        CHECK_FALSE(sky::clouds_of_the_red_sky(15, 0.0, 0.0));
+        CHECK(sky::has_red_sky_clouds(0, inside_x, inside_z));
+        CHECK_FALSE(sky::has_red_sky_clouds(0, red_sky_east, inside_z));
+        CHECK_FALSE(sky::has_red_sky_clouds(0, inside_x, red_sky_north));
+        CHECK_FALSE(sky::has_red_sky_clouds(1, inside_x, inside_z));
+        CHECK_FALSE(sky::has_red_sky_clouds(15, 0.0, 0.0));
     }
 }
 

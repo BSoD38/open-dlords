@@ -38,8 +38,8 @@ constexpr float value_line = 46.0F;
 // Calls `use` with the index and the place of each item on the page.
 template <typename Use>
 void for_each_item(const SteamLootWindow::State& state, Use use) {
-    const std::size_t first = state.page * SteamLootWindow::rows_on_a_page;
-    for (std::size_t i = first; i < std::min(state.rows.size(), first + SteamLootWindow::rows_on_a_page); ++i) {
+    const std::size_t first = state.page * SteamLootWindow::rows_per_page;
+    for (std::size_t i = first; i < std::min(state.rows.size(), first + SteamLootWindow::rows_per_page); ++i) {
         if (state.rows[i]) {
             use(i, SteamLootWindow::item_place(i - first));
         }
@@ -48,7 +48,7 @@ void for_each_item(const SteamLootWindow::State& state, Use use) {
 
 } // namespace
 
-std::size_t SteamLootWindow::page_count(std::size_t rows) { return (rows + rows_on_a_page - 1) / rows_on_a_page; }
+std::size_t SteamLootWindow::page_count(std::size_t rows) { return (rows + rows_per_page - 1) / rows_per_page; }
 
 Rect SteamLootWindow::item_place(std::size_t row) {
     return {first_item.x, first_item.y + row_step * static_cast<float>(row), first_item.width, first_item.height};

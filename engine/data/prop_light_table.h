@@ -19,11 +19,11 @@ namespace odl::data {
 struct PropAnchor {
     // The prop's record number in D6PROP.DAT.
     std::uint16_t kind = 0;
-    // The point is `of_bone` times the position of a bone of the prop's model, plus `of_prop` times the prop's
+    // The point is `bone_share` times the position of a bone of the prop's model, plus `prop_share` times the prop's
     // position, plus the offsets below. An empty `bone` means no bone.
     std::string bone;
-    float of_bone = 0;
-    float of_prop = 0;
+    float bone_share = 0;
+    float prop_share = 0;
     // In world space, Y up.
     formats::Vec3 offset;
     // Added along the up axis, per unit of the kind's height.
@@ -78,11 +78,11 @@ struct PropLightTable {
     LightFactors usual;
     // The prop kinds that the game lights with their model's light factors where there is no terrain, in ascending
     // order.
-    std::vector<std::uint16_t> lit_by_their_models;
+    std::vector<std::uint16_t> model_lit_kinds;
     // The kinds that get no specular highlight there, in ascending order. None is in both lists.
     std::vector<std::uint16_t> without_specular;
     // The same two lists for places with terrain, where the game uses different kinds.
-    std::vector<std::uint16_t> outdoors_lit_by_their_models;
+    std::vector<std::uint16_t> outdoor_model_lit_kinds;
     std::vector<std::uint16_t> outdoors_without_highlight;
     // Emitter positions for the kinds whose emitter is not at the prop's position. Ascending by kind, one per kind.
     std::vector<PropAnchor> emitter_anchors;

@@ -50,7 +50,7 @@ constexpr Colour breath_colour{0.0F, 128.0F / 255.0F, 1.0F, 128.0F / 255.0F};
 // both are small letters without a capital: the sharp s and the y with two dots.
 bool is_capital(char32_t code) { return (code >= 'A' && code <= 'Z') || (code >= 0xC0 && code <= 0xDE); }
 bool is_small(char32_t code) { return (code >= 'a' && code <= 'z') || (code >= 0xDF && code <= 0xFF); }
-bool has_a_capital(char32_t code) { return is_small(code) && code != 0xDF && code != 0xFF; }
+bool has_capital(char32_t code) { return is_small(code) && code != 0xDF && code != 0xFF; }
 // shortcut: a character past the character codes of the game counts as a letter and keeps its case; map its case
 // when a name in those letters is given in the wrong one.
 bool is_letter(char32_t code) { return is_capital(code) || is_small(code) || code > 0xFF; }
@@ -60,19 +60,19 @@ bool is_letter(char32_t code) { return is_capital(code) || is_small(code) || cod
 std::string PlayerFrame::shown_name(std::string_view name) {
     constexpr char32_t capital_to_small = 0x20;
     std::string shown;
-    bool starts_a_word = true;
+    bool is_word_start = true;
     while (!name.empty()) {
         char32_t code = formats::take_code_point(name);
-        if (starts_a_word) {
-            starts_a_word = !is_letter(code);
-            if (has_a_capital(code)) {
+        if (is_word_start) {
+            is_word_start = !is_letter(code);
+            if (has_capital(code)) {
                 code -= capital_to_small;
             }
         } else if (is_capital(code)) {
             code += capital_to_small;
         } else {
             // An apostrophe is inside a word.
-            starts_a_word = !is_small(code) && code <= 0xFF && code != '\'';
+            is_word_start = !is_small(code) && code <= 0xFF && code != '\'';
         }
         formats::append_utf8(shown, code);
     }
@@ -92,10 +92,10 @@ int PlayerFrame::shown_class(std::span<const std::int8_t> classes) {
 }
 
 Rect PlayerFrame::class_icon(std::size_t number) {
-    constexpr std::size_t in_a_row = 7;
+    constexpr std::size_t icons_per_row = 7;
     constexpr float step = 54.0F;
-    return {612.0F + step * static_cast<float>((number - 1) % in_a_row),
-            320.0F + step * static_cast<float>((number - 1) / in_a_row), 52.0F, 52.0F};
+    return {612.0F + step * static_cast<float>((number - 1) % icons_per_row),
+            320.0F + step * static_cast<float>((number - 1) / icons_per_row), 52.0F, 52.0F};
 }
 
 formats::Image PlayerFrame::shown_portrait(const formats::Image& portrait_image, const formats::Image& frame_art,
@@ -124,7 +124,7 @@ formats::Image PlayerFrame::shown_portrait(const formats::Image& portrait_image,
 
 void PlayerFrame::add(std::vector<Sprite>& sprites, const Player& player, float screen_width,
                       float screen_height) const {
-    const auto layout = steam_frame::layout_at_the_left(screen_width, screen_height);
+    const auto layout = steam_frame::left_aligned_layout(screen_width, screen_height);
     const SteamCanvas canvas(sprites, layout);
     const auto bar = [&](const Piece& piece, std::int64_t part, std::int64_t all) {
         steam_frame::put_bar(canvas, texture, piece.source, piece.x, piece.y, part, all);

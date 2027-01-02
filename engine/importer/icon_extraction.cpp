@@ -32,7 +32,7 @@ struct Loop {
 
 // In bytes of code, from where a loop hands its pattern to the formatter: how far back it names its table, and how
 // far on it can end.
-constexpr std::uint32_t named_before = 32;
+constexpr std::uint32_t name_search_bytes = 32;
 constexpr std::uint32_t ends_after = 96;
 
 std::optional<std::string> name_at(const X86Machine& memory, std::uint32_t address) {
@@ -54,14 +54,14 @@ std::uint32_t end_of_loop(const PeImage& image, const PeImage::Section& code, st
     return 0;
 }
 
-std::vector<std::string> names_loaded_by(const Loop& loop, const PeImage& image) {
+std::vector<std::string> find_loaded_names(const Loop& loop, const PeImage& image) {
     const auto icons = "the icons of its " + loop.what;
     const X86Machine memory(image);
     std::optional<std::uint32_t> table;
     std::vector<std::string> names;
     bool loads_pairs = false;
-    const auto take_the_table_of = [&](const PeImage::Section& code, std::uint32_t mention) {
-        for (auto at = mention - std::min(mention - code.address, named_before); at < mention; ++at) {
+    const auto find_icon_table = [&](const PeImage::Section& code, std::uint32_t mention) {
+        for (auto at = mention - std::min(mention - code.address, name_search_bytes); at < mention; ++at) {
             const auto address = image.number_at(at);
             const auto* section = image.section_at(address);
             if (section == nullptr || section->executable || table == address || !name_at(memory, address)) {
@@ -94,13 +94,13 @@ std::vector<std::string> names_loaded_by(const Loop& loop, const PeImage& image)
         for (const auto pattern : patterns) {
             if (section.executable) {
                 for (const auto mention : mentions_of(image, section, pattern)) {
-                    take_the_table_of(section, mention);
+                    find_icon_table(section, mention);
                 }
             }
         }
     }
-    const bool lacks_the_grey = loop.grey_names != nullptr && (!loads_pairs || names.size() % 2 != 0);
-    if (!patterns.empty() && (names.empty() || lacks_the_grey)) {
+    const bool lacks_grey = loop.grey_names != nullptr && (!loads_pairs || names.size() % 2 != 0);
+    if (!patterns.empty() && (names.empty() || lacks_grey)) {
         throw FormatError("icons: the game loads " + icons + " in a way that the importer does not know");
     }
     return names;
@@ -117,7 +117,7 @@ IconTable extract_icons(const PeImage& image) {
                                 &IconTable::grey_small_icons}};
     IconTable table;
     for (const auto& loop : loops) {
-        auto names = names_loaded_by(loop, image);
+        auto names = find_loaded_names(loop, image);
         if (loop.grey_names == nullptr) {
             table.*loop.names = std::move(names);
             continue;

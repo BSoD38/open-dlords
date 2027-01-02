@@ -79,16 +79,16 @@ RELEASE_TEST_CASE("game data: the films of the game are read, with a sound that 
         FilmFile logo(install.find("bink_video/hp_logo.bik").value());
         std::size_t frames = 0;
         std::size_t samples = 0;
-        bool has_a_picture = false;
+        bool has_picture = false;
         while (const auto* frame = logo.next_frame()) {
             ++frames;
             samples += logo.take_samples().size();
-            has_a_picture = has_a_picture || std::ranges::any_of(frame->rgba, [](std::byte value) {
+            has_picture = has_picture || std::ranges::any_of(frame->rgba, [](std::byte value) {
                                 return value > std::byte{32} && value < std::byte{255};
                             });
         }
         CHECK(frames == (install.is_steam_version() ? 80 : 121));
-        CHECK(has_a_picture);
+        CHECK(has_picture);
         const double seconds_of_sound = static_cast<double>(samples) / logo.sound()->channels / logo.sound()->rate;
         const double seconds_of_picture = static_cast<double>(frames) * logo.seconds_per_frame();
         CHECK(seconds_of_sound == doctest::Approx(seconds_of_picture).epsilon(0.02));

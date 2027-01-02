@@ -23,7 +23,7 @@ constexpr Rect window_key_plate{78.0F, 150.0F, 14.0F, 15.0F};
 constexpr Rect first_window_button{2.0F, 52.0F, 36.0F, 39.0F};
 constexpr float bag_buttons_top = 94.0F;
 // Across, from a button to that of an open window or bag.
-constexpr float to_the_open_one = 246.0F;
+constexpr float open_bag_offset = 246.0F;
 constexpr Rect glow{6.0F, 150.0F, 52.0F, 56.0F};
 constexpr Rect grey_shield{248.0F, 150.0F, 31.0F, 37.0F};
 constexpr Rect gold_shield{248.0F, 190.0F, 31.0F, 37.0F};
@@ -43,8 +43,8 @@ constexpr Rect block_mode_place{10.0F, 926.0F, 31.0F, 37.0F};
 constexpr Rect pointer_mode_place{49.0F, 926.0F, 31.0F, 37.0F};
 
 Rect slot_place(std::size_t slot) {
-    return {307.0F + 56.0F * static_cast<float>(slot % SteamActionBar::slots_in_a_row),
-            slot < SteamActionBar::slots_in_a_row ? 966.0F : 902.0F, 52.0F, 52.0F};
+    return {307.0F + 56.0F * static_cast<float>(slot % SteamActionBar::slots_per_row),
+            slot < SteamActionBar::slots_per_row ? 966.0F : 902.0F, 52.0F, 52.0F};
 }
 
 Rect button_place(float first, std::size_t number) {
@@ -56,12 +56,12 @@ Rect bag_place(std::size_t bag) { return button_place(1044.0F, bag); }
 // In the order of the art. That of the third bag is the last one.
 Rect button_piece(std::size_t at, bool is_open) {
     auto piece = first_window_button;
-    piece.x += 41.0F * static_cast<float>(at) + (is_open ? to_the_open_one : 0.0F);
+    piece.x += 41.0F * static_cast<float>(at) + (is_open ? open_bag_offset : 0.0F);
     return piece;
 }
 
 bool shows(const SteamActionBar::State& state, std::size_t slot) {
-    return slot < SteamActionBar::slots_in_a_row || state.slots[slot].icon || state.shows_empty_slots;
+    return slot < SteamActionBar::slots_per_row || state.slots[slot].icon || state.shows_empty_slots;
 }
 
 // How strong the glow is: it comes for a second, goes for a second, and is away for a third one.
@@ -81,10 +81,10 @@ void put_faded(std::vector<Sprite>& sprites, const SteamCanvas& canvas, const Te
 void add_shade(std::vector<Sprite>& sprites, const SteamCanvas& canvas, const Texture& texture, const Rect& slot,
                float wait) {
     constexpr int cells = 172;
-    constexpr int cells_in_a_row = 22;
+    constexpr int cells_per_row = 22;
     const int cell = std::clamp(static_cast<int>((1.0F - wait) * static_cast<float>(cells)), 0, cells - 1);
-    const Rect source{2.0F + 46.0F * static_cast<float>(cell % cells_in_a_row),
-                      2.0F + 46.0F * static_cast<float>(cell / cells_in_a_row), 44.0F, 44.0F};
+    const Rect source{2.0F + 46.0F * static_cast<float>(cell % cells_per_row),
+                      2.0F + 46.0F * static_cast<float>(cell / cells_per_row), 44.0F, 44.0F};
     put_faded(sprites, canvas, texture, source, slot.x + 4.0F, slot.y + 4.0F, 154.0F / 255.0F);
 }
 
@@ -164,9 +164,9 @@ void SteamActionBar::add(std::vector<Sprite>& sprites, const State& state, const
     }
 
     for (std::size_t bag = 0; bag < bag_count; ++bag) {
-        static constexpr std::array<std::size_t, bag_count> in_the_art{0, 1, 5, 2, 3, 4};
+        static constexpr std::array<std::size_t, bag_count> art_index{0, 1, 5, 2, 3, 4};
         const auto place = bag_place(bag);
-        auto piece = button_piece(in_the_art[bag], state.open_bags[bag]);
+        auto piece = button_piece(art_index[bag], state.open_bags[bag]);
         piece.y = bag_buttons_top;
         canvas.put(buttons.number, piece, place.x, place.y);
     }

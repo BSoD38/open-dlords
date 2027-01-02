@@ -98,7 +98,7 @@ enum class Release { Collectors, Steam };
 struct ListedSkill {
     std::uint8_t number = 0;
     SkillGroup group = SkillGroup::Hidden;
-    bool of_classes = false;
+    bool is_class_only = false;
 };
 
 struct SkillList {
@@ -119,18 +119,18 @@ std::optional<std::vector<ListedSkill>> read_listed_skills(ByteReader& reader, R
         const auto number = reader.read<std::int16_t>();
         const auto icon = reader.read<std::int16_t>();
         const auto state = reader.read<std::int16_t>();
-        const auto of_classes = reader.read<std::int16_t>();
+        const auto is_class_only = reader.read<std::int16_t>();
         const auto group = reader.read<std::int16_t>();
         const auto padding = release == Release::Steam ? reader.read<std::int16_t>() : std::int16_t{0};
         const bool is_first = skills.empty();
         if (number < 0 || number >= static_cast<std::int16_t>(listed.size()) || icon != number || state != 0 ||
-            of_classes < 0 || of_classes > 1 || padding != 0 || listed[static_cast<std::size_t>(number)] ||
+            is_class_only < 0 || is_class_only > 1 || padding != 0 || listed[static_cast<std::size_t>(number)] ||
             (is_first ? number != 0 || group != -1 : group < 0 || group >= static_cast<std::int16_t>(groups.size()))) {
             break;
         }
         listed[static_cast<std::size_t>(number)] = true;
         skills.push_back({static_cast<std::uint8_t>(number), is_first ? Hidden : groups[static_cast<std::size_t>(group)],
-                          of_classes != 0});
+                          is_class_only != 0});
     }
     // The list has no end marker. The skill numbers have no gaps.
     const bool complete = std::all_of(listed.begin(), listed.begin() + static_cast<std::ptrdiff_t>(skills.size()),
@@ -148,17 +148,17 @@ std::optional<SkillList> read_skill_list(ByteReader& reader) {
     return std::nullopt;
 }
 
-bool is_a_class(std::int32_t number) {
+bool is_valid_class(std::int32_t number) {
     return number > 0 && number < static_cast<std::int32_t>(CharacterRules::max_classes);
 }
 
-bool is_a_skill(std::int32_t number) {
+bool is_valid_skill(std::int32_t number) {
     return number >= 0 && number < static_cast<std::int32_t>(CharacterRules::max_skills);
 }
 
 template <typename Value>
 struct ClassRow {
-    std::uint8_t of_class = 0;
+    std::uint8_t class_number = 0;
     std::uint8_t skill = 0;
     Value value{};
 };
@@ -170,21 +170,21 @@ std::optional<std::vector<ClassRow<Value>>> read_class_rows(ByteReader& reader, 
     constexpr std::size_t max_rows = CharacterRules::max_classes * CharacterRules::max_skills;
     std::array<bool, CharacterRules::max_classes> seen{};
     while (rows.size() < max_rows) {
-        const auto of_class = reader.read<std::int32_t>();
-        if (of_class == 0) {
+        const auto class_number = reader.read<std::int32_t>();
+        if (class_number == 0) {
             return rows.size() < min_rows ? std::nullopt : std::optional(rows);
         }
         const auto skill = reader.read<std::int32_t>();
         const auto value = accept(reader);
-        if (!is_a_class(of_class) || !is_a_skill(skill) || !value) {
+        if (!is_valid_class(class_number) || !is_valid_skill(skill) || !value) {
             return std::nullopt;
         }
-        auto& seen_before = seen[static_cast<std::size_t>(of_class)];
-        if (seen_before && rows.back().of_class != of_class) {
+        auto& is_class_seen = seen[static_cast<std::size_t>(class_number)];
+        if (is_class_seen && rows.back().class_number != class_number) {
             return std::nullopt;
         }
-        seen_before = true;
-        rows.push_back({static_cast<std::uint8_t>(of_class), static_cast<std::uint8_t>(skill), *value});
+        is_class_seen = true;
+        rows.push_back({static_cast<std::uint8_t>(class_number), static_cast<std::uint8_t>(skill), *value});
     }
     return std::nullopt;
 }
@@ -212,11 +212,11 @@ std::optional<Requirements> read_requirements(ByteReader& reader) {
     while (found.attributes.size() < CharacterRules::max_classes) {
         const auto start = reader.position();
         std::array<std::uint8_t, attribute_count> min_values{};
-        const bool is_a_row =
+        const bool is_row =
             read_numbers(reader, min_values, 0, 100) &&
             std::all_of(min_values.begin(), min_values.end(), [](auto of) { return of % attribute_step == 0; });
         const bool asks = min_values != decltype(min_values){};
-        if (is_a_row && asks != (found.attributes.size() < classes_without_requirements)) {
+        if (is_row && asks != (found.attributes.size() < classes_without_requirements)) {
             found.attributes.push_back(min_values);
             continue;
         }
@@ -281,11 +281,11 @@ constexpr std::uint32_t player_size = 0x2000;
 constexpr std::uint64_t kit_step_limit = 4096;
 constexpr std::uint32_t max_item = 0xFFFF;
 // A value, not an item, that tells the routine to give the starting items of the player's class.
-constexpr std::uint32_t of_its_class = 0x80000000;
+constexpr std::uint32_t own_class_flag = 0x80000000;
 
 struct Kit {
     std::vector<KitItem> items;
-    std::vector<std::uint16_t> takes_off;
+    std::vector<std::uint16_t> removed_items;
     // The routine that gives an item: it takes the player in ECX, the item in EDX, and on the stack the amount and, in
     // the Steam release, the placement.
     std::uint32_t giver = 0;
@@ -294,16 +294,16 @@ struct Kit {
 };
 
 // The items that the routine at `entry` gives a player through `giver`. If `giver` is 0, the first routine that it
-// calls to give an item becomes the giver. With `of_class` 0 these are the items that every player gets. Otherwise they
-// are the items of the class: every byte of the fake player is set to the class number, which the routine reads as the
-// class. A class may first look for an item that the player has, to remove it. Any other call works out the player's
-// stats and ends the list. Returns nothing if the routine does anything else.
-std::optional<Kit> kit_given_by(Code& code, std::uint32_t entry, std::uint8_t of_class, std::uint32_t giver,
-                                const std::vector<KitItem>& had) {
+// calls to give an item becomes the giver. With `class_number` 0 these are the items that every player gets. Otherwise
+// they are the items of the class: every byte of the fake player is set to the class number, which the routine reads as
+// the class. A class may first look for an item that the player has, to remove it. Any other call works out the
+// player's stats and ends the list. Returns nothing if the routine does anything else.
+std::optional<Kit> read_kit(Code& code, std::uint32_t entry, std::uint8_t class_number, std::uint32_t giver,
+                            const std::vector<KitItem>& had) {
     X86Machine machine(code.image());
     machine.map(player_at, player_size);
-    for (std::uint32_t at = 0; of_class != 0 && at < player_size; at += 4) {
-        machine.write_u32(player_at + at, of_class * 0x01010101U);
+    for (std::uint32_t at = 0; class_number != 0 && at < player_size; at += 4) {
+        machine.write_u32(player_at + at, class_number * 0x01010101U);
     }
     Kit kit{{}, {}, giver};
     bool astray = false;
@@ -311,19 +311,19 @@ std::optional<Kit> kit_given_by(Code& code, std::uint32_t entry, std::uint8_t of
         const auto item = m.reg(X86Machine::EDX);
         const auto stack = m.reg(X86Machine::ESP);
         const auto release = code.stack_release_of(target);
-        const bool names_an_item = m.reg(X86Machine::ECX) == player_at && item != 0 && item <= max_item;
-        const auto is_it = [&](const KitItem& given) { return given.item == item; };
-        if (names_an_item && release >= 4 && (kit.giver == 0 || kit.giver == target)) {
+        const bool has_item = m.reg(X86Machine::ECX) == player_at && item != 0 && item <= max_item;
+        const auto is_match = [&](const KitItem& given) { return given.item == item; };
+        if (has_item && release >= 4 && (kit.giver == 0 || kit.giver == target)) {
             kit.giver = target;
             kit.items.push_back(
                 {static_cast<std::uint16_t>(item), static_cast<std::int32_t>(m.read_u32(stack)),
                  release >= 8 ? static_cast<std::int16_t>(static_cast<std::int32_t>(m.read_u32(stack + 4)))
                               : std::int16_t{0}});
-        } else if (of_class != 0 && names_an_item &&
-                   (std::ranges::any_of(had, is_it) || std::ranges::any_of(kit.items, is_it))) {
-            kit.takes_off.push_back(static_cast<std::uint16_t>(item));
+        } else if (class_number != 0 && has_item &&
+                   (std::ranges::any_of(had, is_match) || std::ranges::any_of(kit.items, is_match))) {
+            kit.removed_items.push_back(static_cast<std::uint16_t>(item));
         } else {
-            astray = of_class == 0;
+            astray = class_number == 0;
             m.stop();
             return true;
         }
@@ -336,7 +336,7 @@ std::optional<Kit> kit_given_by(Code& code, std::uint32_t entry, std::uint8_t of
         return true;
     });
     machine.set_reg(X86Machine::ECX, player_at);
-    machine.set_reg(X86Machine::EDX, of_class != 0 ? of_its_class : 0);
+    machine.set_reg(X86Machine::EDX, class_number != 0 ? own_class_flag : 0);
     try {
         machine.call(entry, kit_step_limit);
     } catch (const FormatError&) {
@@ -346,36 +346,36 @@ std::optional<Kit> kit_given_by(Code& code, std::uint32_t entry, std::uint8_t of
 }
 
 struct StartingKit {
-    Kit of_everyone;
+    Kit common_kit;
     // Indexed by class number.
-    std::vector<Kit> of_classes;
+    std::vector<Kit> class_kits;
 
     bool operator==(const StartingKit&) const = default;
 };
 
 // Returns nothing if the routine gives every class the same items.
-std::optional<StartingKit> starting_kit_given_by(Code& code, std::uint32_t entry) {
-    const auto of_everyone = kit_given_by(code, entry, 0, 0, {});
-    if (!of_everyone || of_everyone->items.empty()) {
+std::optional<StartingKit> extract_starting_kit(Code& code, std::uint32_t entry) {
+    const auto common_kit = read_kit(code, entry, 0, 0, {});
+    if (!common_kit || common_kit->items.empty()) {
         return std::nullopt;
     }
-    StartingKit kit{*of_everyone, {}};
-    std::optional<Kit> of_the_first;
-    bool goes_by_the_class = false;
+    StartingKit kit{*common_kit, {}};
+    std::optional<Kit> first_kit;
+    bool depends_on_class = false;
     for (std::size_t number = 1; number < CharacterRules::max_classes; ++number) {
-        const auto of_class =
-            kit_given_by(code, entry, static_cast<std::uint8_t>(number), of_everyone->giver, of_everyone->items);
-        if (!of_class) {
+        const auto class_number =
+            read_kit(code, entry, static_cast<std::uint8_t>(number), common_kit->giver, common_kit->items);
+        if (!class_number) {
             return std::nullopt;
         }
-        goes_by_the_class = goes_by_the_class || (of_the_first && *of_class != *of_the_first);
-        of_the_first = of_the_first ? of_the_first : of_class;
-        if (!of_class->items.empty()) {
-            kit.of_classes.resize(number + 1);
-            kit.of_classes[number] = *of_class;
+        depends_on_class = depends_on_class || (first_kit && *class_number != *first_kit);
+        first_kit = first_kit ? first_kit : class_number;
+        if (!class_number->items.empty()) {
+            kit.class_kits.resize(number + 1);
+            kit.class_kits[number] = *class_number;
         }
     }
-    return goes_by_the_class ? std::optional(kit) : std::nullopt;
+    return depends_on_class ? std::optional(kit) : std::nullopt;
 }
 
 // The starting items from the only routine that gives items to everyone and other items to some classes.
@@ -387,7 +387,7 @@ StartingKit find_starting_kit(const PeImage& image) {
             continue;
         }
         for (const auto entry : call_targets_in(image, section)) {
-            const auto kit = starting_kit_given_by(code, entry);
+            const auto kit = extract_starting_kit(code, entry);
             if (kit && found && *kit != *found) {
                 throw FormatError(
                     "character rules: more than one routine in the executable gives a new character a kit");
@@ -422,7 +422,7 @@ CharacterRules extract_character_rules(const PeImage& image) {
     }
     for (const auto& listed : list.skills) {
         rules.skills[listed.number].group = listed.group;
-        rules.skills[listed.number].of_classes = listed.of_classes;
+        rules.skills[listed.number].is_class_only = listed.is_class_only;
         rules.skill_order.push_back(listed.number);
     }
 
@@ -431,37 +431,37 @@ CharacterRules extract_character_rules(const PeImage& image) {
         return rules.classes[number];
     };
     for (const auto& row : find_table(image, file, "the skills of the classes", read_class_skills)) {
-        class_at(row.of_class).skills.push_back(row.skill);
+        class_at(row.class_number).skills.push_back(row.skill);
     }
     if (list.release == Release::Collectors) {
         for (const auto& row : find_table(image, file, "the skills that a class favours", read_favoured_skills)) {
-            class_at(row.of_class).favoured_skills.push_back({row.skill, row.value});
+            class_at(row.class_number).favoured_skills.push_back({row.skill, row.value});
         }
         const auto requirements = find_table(image, file, "what a class asks for", read_requirements);
         for (std::size_t number = 0; number < requirements.attributes.size(); ++number) {
             class_at(number).min_attributes = requirements.attributes[number];
         }
         for (const auto& row : requirements.skills) {
-            class_at(row.of_class).min_skills.push_back({row.skill, row.value});
+            class_at(row.class_number).min_skills.push_back({row.skill, row.value});
         }
-        const auto of_skills =
+        const auto skill_descriptions =
             find_table(image, file, "the descriptions of the skills",
                        [&](ByteReader& reader) { return read_skill_descriptions(reader, rules.skills.size()); });
-        for (std::size_t number = 0; number < of_skills.size(); ++number) {
-            rules.skills[number].description = of_skills[number];
+        for (std::size_t number = 0; number < skill_descriptions.size(); ++number) {
+            rules.skills[number].description = skill_descriptions[number];
         }
-        const auto of_classes =
+        const auto class_descriptions =
             find_table(image, file, "the descriptions of the classes",
                        [&](ByteReader& reader) { return read_class_descriptions(reader, rules.classes.size()); });
-        for (std::size_t number = 0; number < of_classes.size(); ++number) {
-            rules.classes[number].description = of_classes[number];
+        for (std::size_t number = 0; number < class_descriptions.size(); ++number) {
+            rules.classes[number].description = class_descriptions[number];
         }
     }
     const auto kit = find_starting_kit(image);
-    rules.kit = kit.of_everyone.items;
-    for (std::size_t number = 0; number < kit.of_classes.size(); ++number) {
-        class_at(number).kit = kit.of_classes[number].items;
-        class_at(number).takes_off = kit.of_classes[number].takes_off;
+    rules.kit = kit.common_kit.items;
+    for (std::size_t number = 0; number < kit.class_kits.size(); ++number) {
+        class_at(number).kit = kit.class_kits[number].items;
+        class_at(number).removed_items = kit.class_kits[number].removed_items;
     }
     rules.require_sense();
     return rules;

@@ -24,7 +24,7 @@ struct Billboard {
     float opacity = 1.0F;
     Blend blend = Blend::Additive;
     // Fades out over the last fifth of the effect draw distance, as particles do.
-    bool fades_far_away = false;
+    bool has_distance_fade = false;
     // Multiplies the texture colour: the light on a lit particle.
     std::array<float, 3> colour{1.0F, 1.0F, 1.0F};
     // Unit vectors along the width and the height of a quad that lies flat or runs along a beam. Both zero

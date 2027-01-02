@@ -49,10 +49,10 @@ void require_valid(const FontTable& table) {
         !std::ranges::all_of(bitmaps, has_valid_files)) {
         throw FormatError("fonts: a file name that makes no sense");
     }
-    const auto has_all_colours_or_none = [](const FontTable::BitmapFont& font) {
+    const auto has_consistent_colours = [](const FontTable::BitmapFont& font) {
         return font.colours.empty() || font.colours.size() == FontTable::made_colours;
     };
-    if (!std::ranges::all_of(bitmaps, has_all_colours_or_none)) {
+    if (!std::ranges::all_of(bitmaps, has_consistent_colours)) {
         throw FormatError("fonts: a bitmap font with a wrong number of colours");
     }
 }

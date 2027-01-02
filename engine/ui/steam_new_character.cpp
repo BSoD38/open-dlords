@@ -29,7 +29,7 @@ constexpr float panel_middle = 241.0F;
 constexpr float heading_x = 122.0F;
 constexpr float label_x = 68.0F;
 constexpr float row_step = 18.0F;
-constexpr std::size_t heads_in_a_row = 5;
+constexpr std::size_t heads_per_row = 5;
 
 // Where a description ends, to the right and below.
 constexpr float description_right = 1260.0F;
@@ -44,8 +44,8 @@ Rect heraldry_place(std::size_t place) {
 
 // Of a head, from the place or the piece of the first one.
 Rect head(std::size_t figure, float x, float y, float row_height) {
-    const bool is_below = figure >= heads_in_a_row;
-    const auto column = static_cast<float>(figure % heads_in_a_row);
+    const bool is_below = figure >= heads_per_row;
+    const auto column = static_cast<float>(figure % heads_per_row);
     return {x + 78.0F * column + (is_below ? 38.0F : 0.0F), y + (is_below ? row_height : 0.0F), 70.0F, 77.0F};
 }
 Rect head_piece(std::size_t figure) { return head(figure, 38.0F, 788.0F, 80.0F); }
@@ -151,7 +151,7 @@ void SteamNewCharacter::add(std::vector<Sprite>& sprites, const State& state, co
     }
     const auto& chosen = figures.at(state.figure);
     const float head_middle = head_place(state.figure).x + 32.0F;
-    const float race_line = state.figure < heads_in_a_row ? 432.0F : 624.0F;
+    const float race_line = state.figure < heads_per_row ? 432.0F : 624.0F;
     canvas.write_centred(fonts[Name], worded(races[chosen.race]), head_middle, race_line);
     canvas.write_centred(fonts[Name], worded(sexes[chosen.is_female ? 1 : 0]), head_middle, race_line + 15.0F);
 

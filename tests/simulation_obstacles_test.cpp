@@ -115,7 +115,7 @@ struct WalkedPath {
 // Updates `walk` until it arrives, gives up, or a minute has passed.
 WalkedPath walked_path(Walk& walk, const simulation::Paths& paths) {
     WalkedPath path{{walk.position}};
-    for (int i = 0; i < 1800 && walk.on_its_way(); ++i) {
+    for (int i = 0; i < 1800 && walk.has_destination(); ++i) {
         path.gave_up = !walk.update(frame, paths);
         path.places.push_back(walk.position);
     }
@@ -283,14 +283,14 @@ TEST_CASE("there is room for a new creature where no creature, no prop and no bo
     MonsterRecord kind;
     kind.radius = 1000;
     kind.height = 900;
-    Obstacles by_a_creature;
-    by_a_creature.set_creature(7, simulation::body_of(kind), {0, 0, 0});
-    CHECK_FALSE(by_a_creature.has_room({1499, 0, 0}, radius));
-    CHECK(by_a_creature.has_room({1501, 0, 0}, radius));
-    CHECK_FALSE(by_a_creature.has_room({0, 931, 0}, radius));
-    CHECK(by_a_creature.has_room({0, 933, 0}, radius));
-    CHECK_FALSE(by_a_creature.has_room({0, -2047, 0}, radius));
-    CHECK(by_a_creature.has_room({0, -2049, 0}, radius));
+    Obstacles by_creature;
+    by_creature.set_creature(7, simulation::body_of(kind), {0, 0, 0});
+    CHECK_FALSE(by_creature.has_room({1499, 0, 0}, radius));
+    CHECK(by_creature.has_room({1501, 0, 0}, radius));
+    CHECK_FALSE(by_creature.has_room({0, 931, 0}, radius));
+    CHECK(by_creature.has_room({0, 933, 0}, radius));
+    CHECK_FALSE(by_creature.has_room({0, -2047, 0}, radius));
+    CHECK(by_creature.has_room({0, -2049, 0}, radius));
 
     // A long wall with a cylinder of 400 units around its place.
     auto wall = box({-3000, 0, -100}, {3000, 5000, 100});
@@ -430,7 +430,7 @@ TEST_CASE("a creature goes round what is in its way, not much further than it mu
         constexpr float units = formats::world_units_per_level_unit;
         const auto obstacles = with({round_prop({-60 * units, 0, -200 * units}, {500, 2000})});
         const simulation::Paths paths(bsp, {}, obstacles);
-        auto walk = walker_at({-60 * units, level::rest_before_a_plane * units, -500 * units});
+        auto walk = walker_at({-60 * units, level::plane_rest_distance * units, -500 * units});
         const Vec3 beyond{-60 * units, 0, 50 * units};
         REQUIRE(walk.go_to(beyond, paths));
         const auto path = walked_path(walk, paths);
@@ -459,7 +459,7 @@ TEST_CASE("a creature crosses a gap in a level's floor on a prop") {
     constexpr float units = formats::world_units_per_level_unit;
     const auto obstacles = with({box({390 * units, -100, -1000}, {610 * units, 50, 1000})});
     const simulation::Paths paths(bsp, {}, obstacles);
-    auto walk = walker_at({300 * units, level::rest_before_a_plane * units, 0});
+    auto walk = walker_at({300 * units, level::plane_rest_distance * units, 0});
     const Vec3 beyond{700 * units, 0, 0};
     REQUIRE(walk.go_to(beyond, paths));
     const auto path = walked_path(walk, paths);
@@ -481,7 +481,7 @@ TEST_CASE("a creature gives up only when it is stopped for half a second on end"
         obstacles.set_creature(2, {5000, 2000}, in_front ? walk.position + Vec3{5450, 0, 0} : Vec3{-90000, 0, 0});
         CHECK(walk.update(frame, paths));
     }
-    CHECK(walk.on_its_way());
+    CHECK(walk.has_destination());
     CHECK(walk.position.x > 5000.0F);
 }
 
@@ -496,7 +496,7 @@ TEST_CASE("two creatures that meet pass each other") {
     float nearest = 12000.0F;
     int frames = 0;
     for (int i = 0; i < 600; ++i) {
-        frames += one.on_its_way() || other.on_its_way();
+        frames += one.has_destination() || other.has_destination();
         for (auto* walk : {&one, &other}) {
             CHECK(walk->update(frame, paths));
             obstacles.set_creature(walk->number, walk->body, walk->position);
@@ -518,7 +518,7 @@ TEST_CASE("a creature that cannot get on gives up, and one that can still get ne
     REQUIRE(walk.go_to({9000, 0, 0}, paths));
     const auto path = walked_path(walk, paths);
     CHECK(path.gave_up);
-    CHECK(!walk.on_its_way());
+    CHECK(!walk.has_destination());
     CHECK(walk.position.x > 500.0F);
     CHECK(walk.position.x < 1101.0F);
 
@@ -574,10 +574,10 @@ TEST_CASE("on the overworld a creature stays on its side of the water's edge") {
     const auto round = walked_path(walk, paths);
     CHECK(!round.gave_up);
     CHECK(walk.distance_to({12000, 0, 100}) <= Walk::arrival);
-    const auto in_the_lake = [](const Vec3& at) {
+    const auto in_lake = [](const Vec3& at) {
         return at.x > 4000.0F && at.x < 8000.0F && std::abs(at.z) < 1500.0F;
     };
-    CHECK(std::ranges::none_of(round.places, in_the_lake));
+    CHECK(std::ranges::none_of(round.places, in_lake));
 
     walk = walker_at({0, 0, 0});
     walk.medium = Medium::Both;
@@ -590,7 +590,7 @@ TEST_CASE("on the overworld a creature stays on its side of the water's edge") {
     REQUIRE(walk.go_to({12000, 0, 0}, paths));
     const auto swum = walked_path(walk, paths);
     CHECK(swum.gave_up);
-    CHECK(std::ranges::all_of(swum.places, in_the_lake));
+    CHECK(std::ranges::all_of(swum.places, in_lake));
     CHECK(walk.position.x > 7000.0F);
 
     // A tall body wades through.
@@ -636,7 +636,7 @@ TEST_CASE("a creature that something stops stands, and tries again a second late
     // It wanders between two waypoints of a level, and is walled in at the first.
     const auto bsp = walled_level();
     constexpr float units = formats::world_units_per_level_unit;
-    made.position = {-500 * units, level::rest_before_a_plane * units, 0};
+    made.position = {-500 * units, level::plane_rest_distance * units, 0};
     const auto& at = made.position;
     auto obstacles = with({box({at.x - 360, at.y - 100, -360}, {at.x + 360, at.y + 3000, 360})});
     const simulation::Paths paths(bsp, waypoints_at({{{-500, 64, 0}, {1}}, {{-900, 64, 0}, {0}}}), obstacles);
@@ -672,7 +672,7 @@ TEST_CASE("a line stops at the side of a prop that is nearest, whichever way tha
     board.triangles = {{2000.0F, 0.0F, -500.0F}, {2000.0F, 1000.0F, -500.0F}, {2000.0F, 0.0F, 500.0F}};
     board.centre = {2000.0F, 0.0F, 0.0F};
     board.radius = 500.0F;
-    const auto meets = [&](const Vec3& from, const Vec3& to) { return obstacles.meets_a_prop(from, to); };
+    const auto meets = [&](const Vec3& from, const Vec3& to) { return obstacles.find_prop_hit(from, to); };
     for (const auto& props : {std::vector{board, post}, std::vector{post, board}}) {
         obstacles.set_props(3, props);
         const auto nearest = meets({0.0F, 200.0F, 0.0F}, {3000.0F, 200.0F, 0.0F});
@@ -682,13 +682,13 @@ TEST_CASE("a line stops at the side of a prop that is nearest, whichever way tha
     }
 
     // A line above the post hits the board behind it, and a line straight down hits the post's top.
-    const auto at_the_board = meets({0.0F, 600.0F, -300.0F}, {3000.0F, 600.0F, -300.0F});
-    REQUIRE(at_the_board);
-    CHECK(at_the_board->x == doctest::Approx(2000.0F));
+    const auto at_board = meets({0.0F, 600.0F, -300.0F}, {3000.0F, 600.0F, -300.0F});
+    REQUIRE(at_board);
+    CHECK(at_board->x == doctest::Approx(2000.0F));
     CHECK(meets({3000.0F, 600.0F, -300.0F}, {1500.0F, 600.0F, -300.0F}).has_value());
-    const auto on_the_top = meets({1000.0F, 900.0F, 0.0F}, {1000.0F, 100.0F, 0.0F});
-    REQUIRE(on_the_top);
-    CHECK(on_the_top->y == doctest::Approx(500.0F));
+    const auto on_top = meets({1000.0F, 900.0F, 0.0F}, {1000.0F, 100.0F, 0.0F});
+    REQUIRE(on_top);
+    CHECK(on_top->y == doctest::Approx(500.0F));
 
     CHECK(!meets({0.0F, 900.0F, 400.0F}, {3000.0F, 900.0F, 400.0F}));
     CHECK(!meets({0.0F, 200.0F, 0.0F}, {800.0F, 200.0F, 0.0F}));

@@ -308,8 +308,8 @@ The personal stats cover the attributes (1.5C `004e14d0`). They are:
 **The pack** of the Collector's Edition is made of four parts, each with `under` and `add`: `ui::PackPage`,
 `ui::GearPage`, `ui::QuantityBox` and `ui::MixturePanel`, in files of these names. They share `ui::PackIcon`, which is
 an item with its wear, its charge and its frame, and `ui::AmountSlider`. `rules::listed_in` says what a tab lists, and
-`Ui::use_the_pack` (`game/ui_pack.cpp`) does what a press asks. For a lock the page lists only the lockpicks, and
-closing it without a press on one leaves none chosen. `rules::worn_on_the_page` says which item is at which place of
+`Ui::use_pack` (`game/ui_pack.cpp`) does what a press asks. For a lock the page lists only the lockpicks, and
+closing it without a press on one leaves none chosen. `rules::worn_page_items` says which item is at which place of
 the gear page. The six numbers and the penalty of that page are those of `rules::CombatRules`.
 
 Not as in the game:
@@ -326,7 +326,7 @@ Not as in the game:
 player (`CharacterPage::State`). The page is scaled by the height of the screen over 600: the left half stays at the
 left edge and the right half at the right edge. `under` says what is at a place of the screen, and `pressed` what a
 press there asks for: an attribute or a skill to raise, or the cross. `Ui::shown_character` fills the account, with the
-numbers of `rules::CombatRules::sheet` and the prices of `rules::Growth`, and `Ui::press_the_character_page` does what
+numbers of `rules::CombatRules::sheet` and the prices of `rules::Growth`, and `Ui::press_character_page` does what
 the press asks. A player who is dead cannot raise anything. The page takes the place of the plain window in a game of
 the Collector's Edition only, because [the rules differ](README.md#which-parts-can-be-exchanged).
 

@@ -14,7 +14,7 @@ constexpr float margin = 5.0F;
 constexpr float area = 35.0F;
 constexpr float max_name_width = 150.0F;
 
-float left_of_the_panel(const CollectorsLayout& layout) { return layout.width - 289.0F; }
+float panel_left_edge(const CollectorsLayout& layout) { return layout.width - 289.0F; }
 
 float key_x(std::size_t key) { return 105.0F + 45.0F * static_cast<float>(key % 4); }
 float key_y(std::size_t key) { return top + 14.0F + 38.0F * static_cast<float>(key / 4); }
@@ -24,7 +24,7 @@ float key_y(std::size_t key) { return top + 14.0F + 38.0F * static_cast<float>(k
 std::optional<std::size_t> QuickKeys::under(const State& state, float x, float y, float screen_width,
                                             float screen_height) {
     const CollectorsLayout layout(screen_width, screen_height);
-    const float across = x / layout.scale - left_of_the_panel(layout);
+    const float across = x / layout.scale - panel_left_edge(layout);
     const float down = y / layout.scale;
     if (state.large && contains({large_x, top + large_y, state.large->icon.width(), state.large->icon.height()},
                                 across, down)) {
@@ -41,7 +41,7 @@ std::optional<std::size_t> QuickKeys::under(const State& state, float x, float y
 void QuickKeys::add(std::vector<Sprite>& sprites, const State& state, float screen_width, float screen_height) const {
     const CollectorsLayout layout(screen_width, screen_height);
     const CollectorsCanvas canvas(sprites, layout);
-    const float left = left_of_the_panel(layout);
+    const float left = panel_left_edge(layout);
     canvas.put(panel, left, top);
     if (state.large) {
         state.large->icon.add(canvas, white, left + large_x, top + large_y, trimmed);
@@ -62,7 +62,7 @@ void QuickKeys::add_name(const CollectorsCanvas& canvas, const Large& large, flo
     constexpr float plate_y = top - 15.0F;
     constexpr float text_y = top - 10.0F;
     constexpr float right_end = 35.0F;
-    auto name = with_ascii_capitals(large.name);
+    auto name = to_ascii_upper(large.name);
     name.resize(count_fitting(font, name, max_name_width));
     const float width = width_of(font, name);
     const float divider_x = left + 50.0F + width;

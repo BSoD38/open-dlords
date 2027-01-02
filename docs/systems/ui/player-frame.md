@@ -243,7 +243,7 @@ alpha alone), in a pale blue. An install of either version has both files.
   8.6 pixels. Each floats about its place in its own way, up to 3 pixels along the plate and 1.4 across it, without
   leaving the hollow.
 - **A bubble bursts each time another bubble's share of the breath is spent.** It does not burst on the beat, but at its
-  own moment within that share (`BreathMeter::bubbles_left`). The bubble that bursts is the one farthest to the right at
+  own moment within that share (`BreathMeter::intact_bubbles`). The bubble that bursts is the one farthest to the right at
   that moment, wherever it has floated from, so no bubble is left to the right of one that bursts. The last bubble
   bursts with the last of the breath. A burst is a ring that widens and fades in 0.35 seconds, where the bubble floats.
 - The meter takes the breath as it runs, to the fraction of a second, and not in the steps of 4 seconds that [the

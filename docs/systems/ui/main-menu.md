@@ -189,7 +189,7 @@ four entries that work:
 | Entry | Leads to | Function of `Ui` |
 |---|---|---|
 | New Game | [The screen or the window for a new character](new-character.md#what-this-engine-does) | `create_character` |
-| Load Game | [The load screen](menus.md#the-load-screen-here) of the version, with the saved games of all characters | `choose_a_save` with the page `OpenWindows::list_before_a_game` |
+| Load Game | [The load screen](menus.md#the-load-screen-here) of the version, with the saved games of all characters | `choose_save` with the page `OpenWindows::main_menu_list` |
 | Options | [The page of the settings](options.md#what-this-engine-does), or the plain window that Pause opens too | `open_options` |
 | Exit | The end of the program, without a question | `quit` |
 
@@ -232,16 +232,16 @@ Load Game of Steam's menu in play ends the game and opens the screen that loads,
 the window of the program end the program.
 
 **The world stays in memory behind the menu.** `Play` is made once, when the program starts. While the menu or a screen
-that leads back to it is open, `Ui::in_the_menu` is true. The program then neither moves the play on nor draws it, and
+that leads back to it is open, `Ui::is_in_menu` is true. The program then neither moves the play on nor draws it, and
 only the theme is heard.
 
-**A new game begins as the first one did.** `Play::begin_a_game` puts the new hero at the place where the game begins,
+**A new game begins as the first one did.** `Play::begin_game` puts the new hero at the place where the game begins,
 on day 1, at 12 o'clock or at the hour of `--hour`. It does so by loading a saved game with nothing else in it, and a
 loaded game keeps nothing of the one before. Besides the place, the time, the flags and the segments these start anew:
 
 - in `Play`: the notices, the sounds and the hits that were still to be told, the spell that was cast last, the distance
   of the camera, and [the clock of the random encounters](../random-encounters.md#what-this-engine-does);
-- in `Ui`, by `forget_the_game`: the open windows and bags, what the pointer holds, the notices on the screen, and the
+- in `Ui`, by `reset_game_ui`: the open windows and bags, what the pointer holds, the notices on the screen, and the
   pages that the spellbook and the quest log were open on;
 - in `GameAudio`: every sound but the music, and the fight that the music of Steam goes by.
 

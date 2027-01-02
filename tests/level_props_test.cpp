@@ -341,7 +341,7 @@ void add_model(formats::LevelBsp& bsp, std::int32_t head) {
 
 // A level, in level units, whose collision hull for objects is open over a floor at a height of
 // 10 and, from x = 100 on, solid up to a height of 60.
-formats::LevelBsp level_with_a_floor_and_a_block() {
+formats::LevelBsp level_with_floor_and_block() {
     formats::LevelBsp bsp;
     const auto floor = add_node(bsp, {0.0F, 1.0F, 0.0F}, 10.0F, ClipNode::empty, ClipNode::solid);
     const auto block = add_node(bsp, {0.0F, 1.0F, 0.0F}, 60.0F, ClipNode::empty, ClipNode::solid);
@@ -352,7 +352,7 @@ formats::LevelBsp level_with_a_floor_and_a_block() {
 } // namespace
 
 TEST_CASE("the open space that a prop is set down from is that of the first model's collision hull for objects") {
-    const auto bsp = level_with_a_floor_and_a_block();
+    const auto bsp = level_with_floor_and_block();
     CHECK(level::in_open_space(bsp, {0.0F, 30.0F, 0.0F}));
     CHECK(level::in_open_space(bsp, {150.0F, 61.0F, 0.0F}));
     CHECK_FALSE(level::in_open_space(bsp, {0.0F, 9.0F, 0.0F}));
@@ -366,21 +366,21 @@ TEST_CASE("the open space that a prop is set down from is that of the first mode
         CHECK(level::in_open_space(bsp, {100.0F, 30.0F, 0.0F}));
     }
     SUBCASE("the models that move do not count") {
-        auto with_a_door = bsp;
-        add_model(with_a_door, ClipNode::solid);
-        CHECK(level::in_open_space(with_a_door, {0.0F, 30.0F, 0.0F}));
-        formats::LevelBsp behind_a_door;
-        add_model(behind_a_door, ClipNode::solid);
-        add_model(behind_a_door, ClipNode::empty);
-        CHECK_FALSE(level::in_open_space(behind_a_door, {0.0F, 30.0F, 0.0F}));
+        auto with_door = bsp;
+        add_model(with_door, ClipNode::solid);
+        CHECK(level::in_open_space(with_door, {0.0F, 30.0F, 0.0F}));
+        formats::LevelBsp behind_door;
+        add_model(behind_door, ClipNode::solid);
+        add_model(behind_door, ClipNode::empty);
+        CHECK_FALSE(level::in_open_space(behind_door, {0.0F, 30.0F, 0.0F}));
     }
     SUBCASE("a hull that the file leaves incomplete has no open space") {
-        auto without_the_plane = bsp;
-        without_the_plane.planes.clear();
-        CHECK_FALSE(level::in_open_space(without_the_plane, {0.0F, 30.0F, 0.0F}));
-        formats::LevelBsp past_the_end;
-        add_model(past_the_end, 7);
-        CHECK_FALSE(level::in_open_space(past_the_end, {0.0F, 30.0F, 0.0F}));
+        auto without_plane = bsp;
+        without_plane.planes.clear();
+        CHECK_FALSE(level::in_open_space(without_plane, {0.0F, 30.0F, 0.0F}));
+        formats::LevelBsp past_end;
+        add_model(past_end, 7);
+        CHECK_FALSE(level::in_open_space(past_end, {0.0F, 30.0F, 0.0F}));
     }
 }
 
@@ -389,9 +389,9 @@ TEST_CASE("placed_props sets a prop of a kind that is set down on the floor unde
     const auto kinds =
         kinds_with_flags({{1, PropRecord::Grounded}, {1, 0}, {1, PropRecord::Grounded | PropRecord::Sized}});
     const auto models = models_with_scales({{"", 1.0F}, {"crate.grn", 2.0F}});
-    const auto bsp = level_with_a_floor_and_a_block();
+    const auto bsp = level_with_floor_and_block();
     // The floor of the hull is 160 world units high, and an object rests half a unit over it.
-    constexpr float rest = (10.0F + level::rest_before_a_plane) * level::world_units_per_level_unit;
+    constexpr float rest = (10.0F + level::plane_rest_distance) * level::world_units_per_level_unit;
     REQUIRE(rest == 160.5F);
     const formats::Vec3 angles{0, 256, 0};
     LevelObjects objects;
@@ -429,7 +429,7 @@ TEST_CASE("placed_props sets a prop of a kind that is set down on the floor unde
         return made.props[0].position.y;
     };
     SUBCASE("unless its record in the file keeps it in its place") {
-        CHECK(placed_alone({32, 480, -48}, {0, 0, 0, level::prop_keeps_its_place}) == 480.0F);
+        CHECK(placed_alone({32, 480, -48}, {0, 0, 0, level::prop_keeps_place}) == 480.0F);
         CHECK(placed_alone({32, 480, -48}, {0, 0, 0, 0x03}) == 480.0F);
         CHECK(placed_alone({32, 480, -48}, {0, 1, 1, 0x01}) == doctest::Approx(rest));
     }
@@ -451,9 +451,9 @@ TEST_CASE("placed_props sets a prop of a kind that is set down on the floor unde
         CHECK(without.set_down == 0);
         formats::LevelBsp open;
         add_model(open, ClipNode::empty);
-        const auto over_nothing = level::placed_props(one, kinds, models, open);
-        CHECK(over_nothing.props[0].position == formats::Vec3{32, 480, -48});
-        CHECK(over_nothing.set_down == 0);
+        const auto over_void = level::placed_props(one, kinds, models, open);
+        CHECK(over_void.props[0].position == formats::Vec3{32, 480, -48});
+        CHECK(over_void.set_down == 0);
     }
 }
 

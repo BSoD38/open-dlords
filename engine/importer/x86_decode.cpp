@@ -182,8 +182,8 @@ Decoded decode(const PeImage& image, std::uint32_t address) {
             if (opcode == 0x8B && !decoded.two_byte_opcode && operand_bytes == 4) {
                 decoded.loaded_global = image.number_at(at);
             }
-            const bool with_a_number = opcode == 0x80 || opcode == 0x81 || opcode == 0x83;
-            if (with_a_number && !decoded.two_byte_opcode && ((modrm >> 3) & 7) == 7) {
+            const bool has_immediate = opcode == 0x80 || opcode == 0x81 || opcode == 0x83;
+            if (has_immediate && !decoded.two_byte_opcode && ((modrm >> 3) & 7) == 7) {
                 decoded.compared_global = image.number_at(at);
             }
             at += 4;

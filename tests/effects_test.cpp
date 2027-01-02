@@ -207,17 +207,17 @@ TEST_CASE("the behaviour of the kinds of effect that are not lit, by the game's 
     }
     for (const int number : {32, 42}) {
         CHECK(behaviour(number) ==
-              EffectBehaviour{.speed = 2048.0F, .seconds = 10.0F, .homing = true, .seconds_once_stopped = 2.0F});
+              EffectBehaviour{.speed = 2048.0F, .seconds = 10.0F, .homing = true, .stopped_seconds = 2.0F});
     }
     CHECK(
         behaviour(34) ==
         EffectBehaviour{
-            .speed = 1024.0F, .seconds = 30.0F, .homing = true, .seconds_once_stopped = 2.0F, .creeps_under = 128.0F});
+            .speed = 1024.0F, .seconds = 30.0F, .homing = true, .stopped_seconds = 2.0F, .creep_depth = 128.0F});
     CHECK(behaviour(43) == EffectBehaviour{});
     for (const int number : {107, 108, 112}) {
         CHECK(behaviour(number) == EffectBehaviour{.follows = Follows::Apart});
     }
-    CHECK(behaviour(133) == EffectBehaviour{.seconds = 3.5F, .at_its_source = true, .follows = Follows::Source});
+    CHECK(behaviour(133) == EffectBehaviour{.seconds = 3.5F, .is_at_source = true, .follows = Follows::Source});
     CHECK(behaviour(120) == EffectBehaviour{0.0F, 32.0F, 2.0F, std::nullopt});
     CHECK(behaviour(123) == EffectBehaviour{0.0F, 3.0F, 0.0F, std::nullopt});
     for (const int number : {21, 68, 95, 96, 109, 110, 113, 114, 118, 122, 125, 132}) {
@@ -246,16 +246,16 @@ TEST_CASE("rings stay for 3.15 seconds, one kind at its target and three where t
     };
     CHECK(behaviour(26) == EffectBehaviour{.seconds = 3.15F});
     for (const int number : {27, 28, 29}) {
-        CHECK(behaviour(number) == EffectBehaviour{.seconds = 3.15F, .at_its_source = true});
+        CHECK(behaviour(number) == EffectBehaviour{.seconds = 3.15F, .is_at_source = true});
     }
     const Vec3 from{100.0F, 200.0F, 300.0F};
     const Vec3 to{100.0F, 200.0F, 5000.0F};
     ActiveEffects effects(burst_frames);
-    const auto at_the_target = effects.launch(EffectKind{26}, from, to);
-    const auto at_the_source = effects.launch(EffectKind{28}, from, to);
-    REQUIRE(at_the_target);
-    REQUIRE(at_the_source);
-    CHECK(*at_the_source == *at_the_target + 1);
+    const auto at_target = effects.launch(EffectKind{26}, from, to);
+    const auto at_source = effects.launch(EffectKind{28}, from, to);
+    REQUIRE(at_target);
+    REQUIRE(at_source);
+    CHECK(*at_source == *at_target + 1);
     REQUIRE(effects.alive().size() == 2);
     CHECK(effects.alive()[0].position == to);
     CHECK(effects.alive()[1].position == from);
@@ -318,7 +318,7 @@ TEST_CASE("a stream stays where it was launched, aimed at its target, until it i
     for (const int number : {22, 24, 25, 31, 33, 35, 41, 67, 69, 90, 91, 94, 124, 134, 135, 136}) {
         CAPTURE(number);
         CHECK(effects::behaviour_of(EffectKind{static_cast<std::uint8_t>(number)}, burst_frames) ==
-              EffectBehaviour{.at_its_source = true, .stream = true});
+              EffectBehaviour{.is_at_source = true, .stream = true});
     }
     const Vec3 from{0.0F, 100.0F, 1000.0F};
     const Vec3 to{0.0F, 100.0F, 9000.0F};
@@ -625,11 +625,11 @@ TEST_CASE("an effect on a creature goes with the socket it is on, or with the cr
         REQUIRE(id);
         return effects.alive().size() - 1;
     };
-    const auto on_the_shield = on(37, shield_socket);
-    const auto at_the_feet = on(1, std::nullopt);
-    const auto on_a_bone_it_lacks = on(1, std::uint8_t{24});
-    const auto over_a_helm_it_lacks = on(14, effects::helm_socket);
-    const auto level_with_the_feet = on(50, shield_socket);
+    const auto on_shield = on(37, shield_socket);
+    const auto at_feet = on(1, std::nullopt);
+    const auto on_missing_bone = on(1, std::uint8_t{24});
+    const auto over_missing_helm = on(14, effects::helm_socket);
+    const auto level_with_feet = on(50, shield_socket);
     const auto fading_at_once = on(2, shield_socket);
     for (int moves = 0; moves < 2; ++moves) {
         one.body.position.x += 700.0F;
@@ -638,14 +638,14 @@ TEST_CASE("an effect on a creature goes with the socket it is on, or with the cr
         const auto& alive = effects.alive();
         REQUIRE(alive.size() == 6);
         const Vec3 feet = one.body.position;
-        check_position(alive[on_the_shield].position, feet + Vec3{300.0F, 900.0F, 0.0F});
-        check_position(alive[at_the_feet].position, feet);
-        check_position(alive[on_a_bone_it_lacks].position, feet);
+        check_position(alive[on_shield].position, feet + Vec3{300.0F, 900.0F, 0.0F});
+        check_position(alive[at_feet].position, feet);
+        check_position(alive[on_missing_bone].position, feet);
         // 256 units over the head of a body without the bone.
-        check_position(alive[over_a_helm_it_lacks].position, feet + Vec3{0.0F, 1600.0F + 256.0F, 0.0F});
-        check_position(alive[level_with_the_feet].position, feet + Vec3{300.0F, 0.0F, 0.0F});
+        check_position(alive[over_missing_helm].position, feet + Vec3{0.0F, 1600.0F + 256.0F, 0.0F});
+        check_position(alive[level_with_feet].position, feet + Vec3{300.0F, 0.0F, 0.0F});
         check_position(alive[fading_at_once].position, feet + Vec3{300.0F, 900.0F, 0.0F});
-        CHECK(alive[on_the_shield].heading == one.body.heading);
+        CHECK(alive[on_shield].heading == one.body.heading);
     }
 }
 
@@ -811,8 +811,9 @@ TEST_CASE("one kind creeps on at half the speed for thirty seconds, 128 units un
 TEST_CASE("blood stays as far from the creature as it was launched, and one kind high up the creature it is from") {
     OneCreature one;
     ActiveEffects effects(burst_frames);
-    const Vec3 before_it = one.body.position + Vec3{0.0F, 800.0F, -212.0F};
-    REQUIRE(effects.launch(EffectKind{107}, before_it + Vec3{0.0F, 0.0F, -1000.0F}, before_it, {{}, creature}));
+    const Vec3 point_in_front = one.body.position + Vec3{0.0F, 800.0F, -212.0F};
+    const Vec3 start = point_in_front + Vec3{0.0F, 0.0F, -1000.0F};
+    REQUIRE(effects.launch(EffectKind{107}, start, point_in_front, {{}, creature}));
     REQUIRE(effects.launch(EffectKind{133}, {}, {}, {creature, {}}));
     CHECK(effects.alive()[0].direction == Vec3{0.0F, 0.0F, 1.0F});
     effects.advance(0.1F, {}, {}, one.around());
@@ -822,11 +823,11 @@ TEST_CASE("blood stays as far from the creature as it was launched, and one kind
     check_position(effects.alive()[0].position, one.body.position + Vec3{0.0F, 800.0F, -212.0F});
     check_position(effects.alive()[1].position, one.body.position + Vec3{0.0F, 1440.0F, 0.0F});
     // The blood stays where its creature died.
-    const Vec3 where_it_died = effects.alive()[0].position;
+    const Vec3 death_position = effects.alive()[0].position;
     one.body.alive = false;
     one.body.position.x += 3000.0F;
     effects.advance(0.1F, {}, {}, one.around());
-    CHECK(effects.alive()[0].position == where_it_died);
+    CHECK(effects.alive()[0].position == death_position);
     effects.advance(3.3F, {}, {}, one.around());
     REQUIRE(effects.alive().size() == 1);
     CHECK(effects.alive()[0].kind.number == 107);

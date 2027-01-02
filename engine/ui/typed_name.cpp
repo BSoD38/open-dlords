@@ -9,7 +9,7 @@ namespace odl::ui {
 
 namespace {
 
-bool starts_a_character(char byte) { return (static_cast<unsigned char>(byte) & 0xC0) != 0x80; }
+bool is_utf8_start(char byte) { return (static_cast<unsigned char>(byte) & 0xC0) != 0x80; }
 
 // The fallback font has every letter that the fonts of the game have.
 bool has_glyph(const Font& font, char32_t character) {
@@ -32,7 +32,7 @@ std::optional<TypedName::Answer> TypedName::press(Key key) {
     switch (key) {
     case Key::Backspace:
         for (bool was_whole = false; !name.empty() && !was_whole; name.pop_back()) {
-            was_whole = starts_a_character(name.back());
+            was_whole = is_utf8_start(name.back());
         }
         return std::nullopt;
     case Key::Clear: name.clear(); return std::nullopt;
@@ -47,7 +47,7 @@ void TypedName::type(const Font& font, std::string_view text, std::size_t max_ch
         const char32_t character = formats::take_code_point(text);
         auto longer = name;
         formats::append_utf8(longer, character);
-        const auto count = static_cast<std::size_t>(std::ranges::count_if(longer, starts_a_character));
+        const auto count = static_cast<std::size_t>(std::ranges::count_if(longer, is_utf8_start));
         if (has_glyph(font, character) && count <= max_characters && width_of(font, longer) <= max_width) {
             name = std::move(longer);
         }

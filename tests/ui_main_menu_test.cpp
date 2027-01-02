@@ -123,10 +123,10 @@ TEST_CASE("the main menu of 1.5C lowers its portcullis and then moves its bars o
                                              frame_of(5, 4, 300, 339), frame_of(6, 4, 300, 388)});
     CHECK(pressed(state, 400, 260) == std::nullopt);
     state.choose(Entry::Options);
-    CHECK(state.stage == Stage::BarsComeOut);
+    CHECK(state.stage == Stage::BarsOut);
 
     state.advance(11.0F * bar_frame_seconds);
-    CHECK(state.stage == Stage::WaitsForAClick);
+    CHECK(state.stage == Stage::NeedsClick);
     CHECK(take(state).empty());
     CHECK(pressed(state, 400, 260) == Entry::Singleplayer);
 }
@@ -213,7 +213,7 @@ TEST_CASE("the main menu of 1.5C tells what was chosen once the portcullis is up
 TEST_CASE("a long step of time moves the main menu of 1.5C as far as it goes by itself, with every sound") {
     State state;
     state.advance(1000);
-    CHECK(state.stage == Stage::WaitsForAClick);
+    CHECK(state.stage == Stage::NeedsClick);
     CHECK(take(state) == Sounds{400, 401, 414});
     state.choose(Entry::Singleplayer);
     state.advance(1000);

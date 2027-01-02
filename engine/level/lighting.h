@@ -156,8 +156,8 @@ void fade(std::vector<InReach>& now, std::span<const InReach> before, float seco
 // would add. The player character takes less of the light and all of the ambient light (1.5C `00482b50`, Steam
 // `0049a130`).
 struct ShareOfSpecialLight {
-    float of_the_light = 1.0F;
-    float of_its_ambient = 0.7F;
+    float light_factor = 1.0F;
+    float ambient_factor = 0.7F;
 };
 constexpr ShareOfSpecialLight share_of_special_light(bool is_player) {
     return is_player ? ShareOfSpecialLight{0.7F, 1.0F} : ShareOfSpecialLight{};

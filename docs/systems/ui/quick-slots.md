@@ -368,7 +368,7 @@ closes the pack and uses the item too, or takes it to the lock that the pack is 
 `ui::QuickKeys` (`engine/ui/quick_keys.h`) draws the panel, and its `under` says which key's item, or the item in the
 large field, a point is on (1.5C `004de9d0`). It is given the icon and the count of each key. `game/ui_quick_keys.cpp`
 connects it to the game: what the panel shows, the description of what the pointer is over, and the press of a key over
-the pack (`Ui::put_on_a_quick_key`), which [is heard](../audio.md#interface).
+the pack (`Ui::assign_quick_key`), which [is heard](../audio.md#interface).
 
 The panel belongs to no role, as the action bar of Steam does not. It shows with the pack of the Collector's Edition, and
 a game of Steam never shows that pack.
@@ -384,7 +384,7 @@ button casts the spell:
 | Q, the action `swap_weapon` | Puts the spell away. With none ready, it changes the weapon |
 | An oil, or the spells 29, 39 and 40 | Put the spell away once they are used |
 
-`Play::make_ready` makes a spell ready, `Play::has_a_ready_spell` says whether one is, and `Play::toggle_ready_spell` is
+`Play::make_ready` makes a spell ready, `Play::has_ready_spell` says whether one is, and `Play::toggle_ready_spell` is
 the key F. The weapon stays in the hand, as in the game. A press waits until the player is free, but a press of the
 attack button in the meantime is lost.
 
@@ -403,13 +403,13 @@ What differs from the game:
 screen, and its `pressed` says which slot or button a point is on (steam `004f9f90`). Every game of Steam has the bar.
 It is under every other part of the UI, and like the cast bar it belongs to no role.
 
-`game/ui_action_bar.cpp` connects it to the game. `rules::state_of_quick_slot` says [which slots are
-shaded](#the-shade-of-a-slot), and `simulation::Casting::steady_for` how much is left of the second after a cast. In
+`game/ui_action_bar.cpp` connects it to the game. `rules::quick_slot_state` says [which slots are
+shaded](#the-shade-of-a-slot), and `simulation::Casting::steady_seconds` how much is left of the second after a cast. In
 that second neither a spell nor an item can be used. The bar answers the pointer while a window, a bag or a conversation
 shows it. At a lock and in the menu it does not.
 
 **An item goes onto a slot** from a bag or the equipment window, by a drag or by two left presses, and comes off it by
-a right press (`Ui::use_slot_of_the_bar`). A spell or an ability comes from [the
+a right press (`Ui::use_bar_slot`). A spell or an ability comes from [the
 spellbook](loot-and-spells.md#the-spells-here) in the same way. [What the pointer
 holds](pages.md#what-this-engine-does) then is the number of the item, which stays in the pack. The pointer lets go of
 it once the player has no such item left.

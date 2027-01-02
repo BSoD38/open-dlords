@@ -439,7 +439,7 @@ player sets for [the group `survival`](rulesets.md) (`rules::CombatRules::max_br
 Not as in the game: items 9998 and 9999, which lengthen the breath, add nothing, and creatures do not drown.
 
 **Healing.** [Healing by itself](#healing-by-itself) works by the rules of the version that the player sets for [the
-group `healing`](rulesets.md) (`rules::CombatRules::natural_healing`, `Simulation::heal_the_player_naturally`). Another
+group `healing`](rulesets.md) (`rules::CombatRules::natural_healing`, `Simulation::regenerate_player`). Another
 version's rules start with an empty healing clock. The fix `damage_stops_healing` of
 [`settings.json`](../formats/configuration.md#what-this-engine-does) makes any damage except poison stop the healing
 for 5 seconds under the rules of Steam, as an attack does. The fix is off unless the player turns it on, and changes
@@ -450,7 +450,7 @@ healing clock too.
 `survival`](rulesets.md) (`rules::CombatRules::fall_damage`, `PlayerCharacter::land_after`).
 
 **Difficulty.** [The strength of a creature](#difficulty-and-monster-strength) follows the option `monster_difficulty` of
-[`settings.json`](../formats/configuration.md#what-this-engine-does). `rules::CombatRules::strength_of_a_creature`
+[`settings.json`](../formats/configuration.md#what-this-engine-does). `rules::CombatRules::roll_creature_strength`
 gives f, and a creature is spawned with it once, together with what its [encounter](random-encounters.md#each-creature)
 adds, which a saved game keeps. The arithmetic is in 32-bit floats and in the order of the games.
 

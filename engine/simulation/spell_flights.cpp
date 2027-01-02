@@ -33,14 +33,14 @@ std::optional<Area> area_of(std::uint8_t kind) {
 
 // The age at which an effect that does not fly gives its spell, if that is before its end: rings (1.5C `00521940`)
 // and radiance (`00520d70`).
-float arrives_after(std::uint8_t kind) {
+float arrival_age(std::uint8_t kind) {
     if (kind >= 26 && kind <= 29) {
         return 0.25F;
     }
     return kind >= 60 && kind <= 65 ? 1.0F : std::numeric_limits<float>::infinity();
 }
 
-constexpr float lightning_strikes_after = 0.35F;
+constexpr float lightning_strike_delay = 0.35F;
 
 // 1.5C `0041f1d0`, Steam `00421ed0`.
 bool is_whole_breath(std::uint16_t spell) {
@@ -50,7 +50,7 @@ bool is_whole_breath(std::uint16_t spell) {
 
 // Any other damage of a sprite is multiplied by the length of the frame in which the sprite lands. This is that of a
 // game at 60 frames a second.
-constexpr float seconds_of_a_sprite = 1.0F / 60.0F;
+constexpr float sprite_frame_seconds = 1.0F / 60.0F;
 
 // 1.5C `00527bb0`, Steam `00549f00`.
 float distance_between(const Vec3& place, float reach, const effects::Body& body) {
@@ -78,7 +78,7 @@ const effects::Flight* SpellFlights::flight(std::uint32_t number) const {
     return found != flying_.end() ? &found->flight : nullptr;
 }
 
-void SpellFlights::drop_what_is_over() {
+void SpellFlights::remove_finished() {
     std::erase_if(flying_, [](const Flying& flying) { return flying.flight.over; });
 }
 
@@ -97,8 +97,8 @@ void SpellFlights::touch(const Flying& flying, std::optional<std::uint32_t> cast
     }
 }
 
-void SpellFlights::touch_all_within(const Flying& flying, float reach, float seconds, const Vec3& place,
-                                    const effects::Surroundings& around) {
+void SpellFlights::touch_all_in_range(const Flying& flying, float reach, float seconds, const Vec3& place,
+                                      const effects::Surroundings& around) {
     if (!around.creatures) {
         return;
     }
@@ -115,7 +115,7 @@ void SpellFlights::stream(Flying& flying, float seconds, const effects::Obstacle
     const auto stream = effects::stream_of(flight.effect.kind);
     for (const auto& landed : flight.flow.advance(*stream, flight.effect, seconds, random_, obstacle, around)) {
         const float share =
-            is_whole_breath(flying.launch.spell) ? stream->interval / stream->seconds : seconds_of_a_sprite;
+            is_whole_breath(flying.launch.spell) ? stream->interval / stream->seconds : sprite_frame_seconds;
         touch(flying, landed.source, landed.creature, share, 0.0F, landed.at);
     }
     if (flight.flow.is_over(*stream)) {
@@ -157,11 +157,11 @@ void SpellFlights::advance(float seconds, const effects::Obstacle& obstacle, con
         }
         const auto area = area_of(effect.kind.number);
         if (area && flying.seconds > area->after) {
-            touch_all_within(flying, area->reach, lasted, flight.flow.cloud_at.value_or(effect.position), around);
+            touch_all_in_range(flying, area->reach, lasted, flight.flow.cloud_at.value_or(effect.position), around);
         }
         if (behaviour.beam) {
             // As in the game, lightning strikes its target even through a wall.
-            const bool strikes = !effects::is_lightning(effect.kind) || flying.seconds > lightning_strikes_after;
+            const bool strikes = !effects::is_lightning(effect.kind) || flying.seconds > lightning_strike_delay;
             const auto struck = effects::is_lightning(effect.kind) && !effect.met
                                     ? effects::target_of(effect.bound, around)
                                     : effect.met;
@@ -170,7 +170,7 @@ void SpellFlights::advance(float seconds, const effects::Obstacle& obstacle, con
             }
         }
         const bool arrives = !area && !behaviour.stream && !behaviour.beam && !flying.given &&
-                             (ends || (!flies && flying.seconds > arrives_after(effect.kind.number)));
+                             (ends || (!flies && flying.seconds > arrival_age(effect.kind.number)));
         if (arrives) {
             const bool sent_back = effect.bound.source != flying.launch.caster;
             flying.given = true;

@@ -53,10 +53,10 @@ SegmentTable small_table() {
 
 // The offset at which the files of two tables first differ.
 std::size_t first_difference(const SegmentTable& a, const SegmentTable& b) {
-    const auto file_a = a.serialize();
+    const auto serialized_a = a.serialize();
     const auto file_b = b.serialize();
-    return static_cast<std::size_t>(std::mismatch(file_a.begin(), file_a.end(), file_b.begin(), file_b.end()).first -
-                                    file_a.begin());
+    const auto difference = std::ranges::mismatch(serialized_a, file_b).in1;
+    return static_cast<std::size_t>(difference - serialized_a.begin());
 }
 
 PeImage image_with_loader(const std::vector<TestSegment>& segments, const TestFog& fog = {},
@@ -99,9 +99,9 @@ TEST_CASE("SegmentTable") {
         table = small_table();
         auto file = table.serialize();
         // After the header: the flags, the name of the water texture and the view of segment 0.
-        const std::size_t encounters_of_the_first = 28 + 1 + (1 + 7) + 21;
-        REQUIRE(file[encounters_of_the_first] == std::byte{1});
-        file[encounters_of_the_first] = std::byte{2};
+        const std::size_t first_segment_encounters = 28 + 1 + (1 + 7) + 21;
+        REQUIRE(file[first_segment_encounters] == std::byte{1});
+        file[first_segment_encounters] = std::byte{2};
         CHECK_THROWS_WITH_AS(SegmentTable::parse(file), "segment table: encounters that are neither on nor off",
                              FormatError);
     }
@@ -297,8 +297,8 @@ TEST_CASE("SegmentTable") {
         farther.segments[0].settings->view_distance = 71681.0F;
         const auto view_distance = first_difference(small_table(), farther);
         auto file = small_table().serialize();
-        const std::array<std::byte, 4> not_a_number{std::byte{0x00}, std::byte{0x00}, std::byte{0xC0}, std::byte{0x7F}};
-        std::copy(not_a_number.begin(), not_a_number.end(), file.begin() + static_cast<std::ptrdiff_t>(view_distance));
+        const std::array<std::byte, 4> nan_bytes{std::byte{0x00}, std::byte{0x00}, std::byte{0xC0}, std::byte{0x7F}};
+        std::copy(nan_bytes.begin(), nan_bytes.end(), file.begin() + static_cast<std::ptrdiff_t>(view_distance));
         CHECK_THROWS_AS(SegmentTable::parse(file), FormatError);
     }
     SUBCASE("refuses segments it could not hold") {
@@ -444,8 +444,8 @@ TEST_CASE("extract_segment_table") {
         });
         CHECK(!same.levels[1].settings);
 
-        const auto through_the_fog_routine = with([](TestLevelSettings& settings) { settings.fog_opacity = 255; });
-        CHECK(through_the_fog_routine.levels[1].settings == indoors);
+        const auto through_fog_routine = with([](TestLevelSettings& settings) { settings.fog_opacity = 255; });
+        CHECK(through_fog_routine.levels[1].settings == indoors);
     }
     SUBCASE("says which level it cannot change the settings on") {
         const auto fails_with = [](auto&& change, const std::string& reason) {
@@ -514,7 +514,7 @@ TEST_CASE("extract_segment_table") {
             return "segment table: the fog is not coloured in a way the importer knows (" + reason + ")";
         };
         TestFog fog;
-        fog.rule_kept_in_a_global = false;
+        fog.rule_kept_in_global = false;
         fails_with(fog, unknown_loader);
         fog = {};
         fog.called = false;

@@ -41,7 +41,7 @@ void RemarkBox::add(std::vector<Sprite>& sprites, const ItemFrame& frame, std::s
     const float middle = std::trunc(layout.width / 2.0F);
     const float width = std::max(lines.widest, least_width) + 32.0F;
     frame.add_frame(canvas, {middle - std::trunc(width / 2.0F) - 16.0F, 64.0F, width, lines.height() + 2.0F},
-                    with_ascii_capitals(std::string(name)), 1.0F);
+                    to_ascii_upper(std::string(name)), 1.0F);
     float top = 86.0F;
     for (const auto line : lines.texts) {
         canvas.write_centred(text_font, line, middle, top);

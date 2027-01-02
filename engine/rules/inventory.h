@@ -21,7 +21,7 @@ inline constexpr std::size_t empty_hand = 1;
 const data::Character::Carried* carried_in_hand(const data::Character& character, const data::ItemTable& items);
 const data::ItemRecord* weapon_in_hand(const data::Character& character, const data::ItemTable& items);
 // The other worn melee weapon. Null when the player holds none in its second hand.
-const data::Character::Carried* carried_in_second_hand(const data::Character& character, const data::ItemTable& items);
+const data::Character::Carried* second_hand_item(const data::Character& character, const data::ItemTable& items);
 // The melee weapon in the main hand, also while the ranged one is in use. Null when the player wears none.
 const data::ItemRecord* melee_weapon_of(const data::Character& character, const data::ItemTable& items);
 bool holds_ranged_weapon(const data::Character& character, const data::ItemTable& items);
@@ -38,7 +38,7 @@ std::uint8_t weapon_stance(const data::Character& character, const data::ItemTab
 int skill_of(const data::Character& character, int skill);
 // A heraldry counts only while its owner is alive (1.5C `004eb3e0`, Steam `004fddc0`).
 bool has_heraldry(const data::Character& character, int number);
-inline constexpr int the_acrobat = 3;
+inline constexpr int acrobat_heraldry = 3;
 // Whether the player sees what an item does as it finds it: the item needs no identifying, or the player carries an
 // identified one like it (1.5C `0044c320`, Steam `0045eb50`).
 bool recognises(const data::Character& character, const data::ItemTable& items, std::int32_t item);
@@ -70,7 +70,7 @@ public:
     // Takes a duplicate back out. False when the player carries another one of the item that is not set aside (`004dd550`).
     bool keep_duplicate(data::Character& character, std::size_t place) const;
     // Removes the cheapest duplicate when there are more than the player can keep, and returns it (`0044c3c0`).
-    std::optional<data::Character::Carried> discard_a_duplicate(data::Character& character) const;
+    std::optional<data::Character::Carried> discard_duplicate(data::Character& character) const;
 
     // Whether the item can leave the player, once it is taken off.
     bool can_part_with(const data::Character& character, std::size_t place) const;
@@ -121,7 +121,7 @@ public:
     int mendable(const data::Character& character, std::size_t place) const;
     int percent_once_mended(const data::Character& character, std::size_t place) const;
     // Whether the item has lost some and the player has the skill Repair, however tired it is.
-    bool asks_for_mending(const data::Character& character, std::size_t place) const;
+    bool can_be_mended(const data::Character& character, std::size_t place) const;
     // Mends them, which tires the player. False when there are none (1.5C `004dd460`).
     bool mend(data::Character& character, std::size_t place) const;
     enum class KitMend : std::uint8_t { Failed, KitLeft, KitUsedUp };
@@ -141,8 +141,8 @@ private:
     bool wear(data::Character& character, std::size_t place, std::uint16_t slot) const;
     void come_off(data::Character& character, std::size_t place, std::optional<std::uint16_t> slot) const;
     void fill_other_crystals(data::Character& character, std::size_t place) const;
-    bool takes_a_charge(const data::ItemRecord& item) const;
-    bool drops_as_a_whole(const data::ItemRecord& item) const;
+    bool uses_charge(const data::ItemRecord& item) const;
+    bool drops_whole_stack(const data::ItemRecord& item) const;
     void mend_by(data::Character& character, std::size_t place, int points) const;
     void limit_health_and_mana(data::Character& character) const;
 

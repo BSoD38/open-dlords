@@ -245,7 +245,7 @@ the creatures (`engine/simulation/encounters.cpp`). A scene hands it the tables 
 the spawned creatures with `take_spawns`. Each spawned creature has a number among the objects from 65,536 on, which no
 placed object has, and has the player as its target. It is [taken away](#when-spawned-creatures-are-removed) as in the game.
 
-Both the overworld and the levels spawn creatures. In a level `Paths::place_for_an_encounter` finds the waypoint. A
+Both the overworld and the levels spawn creatures. In a level `Paths::find_encounter_waypoint` finds the waypoint. A
 scene adds a creature to the simulation at once, and draws it when its models and animations have been loaded, which
 another thread does. So a monster that has not been seen before is drawn a few frames after it is spawned, where the
 player does not see it or 36,864 units away. A creature that cannot be drawn leaves.

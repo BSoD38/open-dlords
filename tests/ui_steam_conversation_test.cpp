@@ -103,9 +103,9 @@ TEST_CASE("the panel of Steam with what was said has a colour for each speaker, 
                   {Line::Player, "Ann", "Mill"},
                   {Line::Npc, "Old Tom", "No."},
                   {Line::Game, "", "a sack"}};
-    const auto sprites_of = [&](bool with_the_equipment) {
+    const auto sprites_of = [&](bool has_equipment) {
         std::vector<Sprite> sprites;
-        window.add_said(sprites, shown, with_the_equipment, 1280, 1024);
+        window.add_said(sprites, shown, has_equipment, 1280, 1024);
         return sprites;
     };
     constexpr Colour old_text{176.0F / 255, 176.0F / 255, 176.0F / 255, 1};

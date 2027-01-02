@@ -32,17 +32,17 @@ DayColours day_colours(const Rules& rules, float daylight, bool red_sky);
 std::array<float, 3> in_daylight(const std::array<float, 3>& colour, const std::array<float, 3>& day);
 
 // A terrain segment's settings as the game changes them while the player is under the red sky (1.5C `00442b90`).
-data::SegmentSettings under_red_sky(data::SegmentSettings of_segment);
+data::SegmentSettings under_red_sky(data::SegmentSettings segment_settings);
 
 // The same settings as the game changes them while the camera is under water.
-data::SegmentSettings under_water(const Rules& rules, data::SegmentSettings of_segment);
+data::SegmentSettings under_water(const Rules& rules, data::SegmentSettings segment_settings);
 
 // The fog of a terrain segment in world units. Ground fog depends on a point's view-space depth,
 // all other fog on the distance from the camera.
 level::Fog fog_of(const data::SegmentSettings& settings, const level::Colour& colour);
 
 // The weight of daytime at an hour from 0 to 24: 0 at midnight, 0.5 at noon (Steam `00574350`).
-float share_of_the_day(float hour);
+float day_fraction(float hour);
 
 // The part of the sunlight that is the same for all objects of the overworld. From it the game
 // gives each object its own light, positioned by the object's bounding sphere and dimmed by the

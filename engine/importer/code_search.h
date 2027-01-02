@@ -41,7 +41,7 @@ struct Mention {
 
 // Every mention of `values` in the executable sections, paired with each CALL target at most `max_distance` bytes
 // before it, nearest first.
-std::vector<Mention> routines_mentioning(const PeImage& image, const std::vector<std::uint32_t>& values,
-                                         std::uint32_t max_distance);
+std::vector<Mention> find_mentions(const PeImage& image, const std::vector<std::uint32_t>& values,
+                                   std::uint32_t max_distance);
 
 } // namespace odl::importer

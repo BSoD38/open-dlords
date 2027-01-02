@@ -91,7 +91,7 @@ struct TestFog {
                                    1.0F, 1.0F, 1.0F, 1.0F, 1.0F,  1.0F, 0.75F, 0.5F, 0.25F, 0.0F, 0.0F, 0.0F};
     // What the colour routine tells the renderer it sets.
     std::uint8_t render_state = 34;
-    bool rule_kept_in_a_global = true;
+    bool rule_kept_in_global = true;
     bool called = true;
 };
 
@@ -232,7 +232,7 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
     const auto set_fog = [&](const TestSettings& settings) {
         push_fog(settings.fog);
         code.hex("b9").u32(settings.fog_colour); // mov ecx,colour
-        if (fog.rule_kept_in_a_global) {
+        if (fog.rule_kept_in_global) {
             code.hex("89 0d").u32(colour_rule); // mov [rule],ecx
         }
         code.hex("ba").u32(settings.fog_opacity).call("fog"); // mov edx,opacity

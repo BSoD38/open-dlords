@@ -19,7 +19,7 @@ constexpr float wall_light_ahead = 80.0F;
 constexpr float min_extra = 32.0F;
 constexpr float chest_height = 32.0F;
 constexpr float head_height = 1766.0F / 16.0F;
-constexpr float aside_of_the_head = 32.0F;
+constexpr float head_side_offset = 32.0F;
 
 } // namespace
 
@@ -27,12 +27,12 @@ Vec3 towards(const Vec3& from, float heading, float distance) {
     return {from.x + std::sin(heading) * distance, from.y, from.z + std::cos(heading) * distance};
 }
 
-Vec3 beside_the_head(const Vec3& head, const Vec3& camera, float distance) {
-    constexpr float rotation_from_the_camera = std::numbers::pi_v<float> / 8.0F;
+Vec3 player_light_position(const Vec3& head, const Vec3& camera, float distance) {
+    constexpr float camera_rotation = std::numbers::pi_v<float> / 8.0F;
     // Directly above or below, the game takes the camera to be along +Z.
     const bool overhead = camera.x == head.x && camera.z == head.z;
     const float to_camera = overhead ? 0.0F : std::atan2(camera.x - head.x, camera.z - head.z);
-    return towards(head, to_camera + rotation_from_the_camera, distance);
+    return towards(head, to_camera + camera_rotation, distance);
 }
 
 Colour MovingLight::on(const formats::LevelBsp::Plane& plane, const formats::LightmapAxes& axes,
@@ -66,7 +66,8 @@ PointLight PlayerLight::on_objects(const formats::LevelBsp& bsp, const Vec3& fee
                                    std::span<const ModelPlacement> placements) const {
     const Vec3 head = trace(bsp, {feet.x, feet.y + chest_height, feet.z}, {feet.x, feet.y + head_height, feet.z},
                             placements);
-    return {trace(bsp, head, beside_the_head(head, camera, aside_of_the_head), placements), radius, colour, false, true};
+    const auto position = trace(bsp, head, player_light_position(head, camera, head_side_offset), placements);
+    return {position, radius, colour, false, true};
 }
 
 } // namespace odl::level

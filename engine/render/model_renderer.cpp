@@ -173,7 +173,7 @@ enum class InstancingGroup : std::uint32_t {
 
 constexpr std::uint32_t max_own_poses = 8;
 
-bool lit_by_the_sun(const View& view, const ModelRenderer::Instance& instance) {
+bool receives_sunlight(const View& view, const ModelRenderer::Instance& instance) {
     return view.sun && instance.sunlit && !instance.lighting;
 }
 
@@ -181,7 +181,7 @@ InstancingGroup instancing_group_of(const View& view, const ModelRenderer::Insta
     if (instance.lighting) {
         return InstancingGroup::None;
     }
-    const bool sunlit = lit_by_the_sun(view, instance);
+    const bool sunlit = receives_sunlight(view, instance);
     if (sunlit && instance.sunlit->beside != nullptr) {
         return InstancingGroup::NoneSunlit;
     }
@@ -244,7 +244,7 @@ std::vector<std::uint32_t> blended_vertices_of(const model::Drawable& drawable, 
     return vertices;
 }
 
-bool fits_together(const model::Drawable& drawable) {
+bool is_consistent(const model::Drawable& drawable) {
     for (const auto& texture : drawable.textures) {
         const auto& image = texture.image;
         const bool sized = image.width >= 1 && image.height >= 1 && image.width <= formats::Image::max_dimension &&
@@ -504,7 +504,7 @@ std::vector<ModelRenderer::InstanceLighting> ModelRenderer::write_lighting(const
     std::vector<LightingData> lightings;
     std::vector<LightData> lights;
     std::vector<InstanceLighting> numbers(drawn.size());
-    std::optional<std::uint32_t> of_the_view;
+    std::optional<std::uint32_t> view_lighting;
     // `first_is_main` applies only to a sunlit instance's `beside` lights.
     const auto begin = [&](const glm::vec3& ambient, const glm::vec3& specular, std::size_t light_count,
                            bool first_is_main = false) {
@@ -521,19 +521,19 @@ std::vector<ModelRenderer::InstanceLighting> ModelRenderer::write_lighting(const
         if (const auto& lighting = instances[drawn[i]].lighting) {
             numbers[i].index = begin(lighting->ambient, lighting->specular, lighting->lights.size());
             std::for_each(lighting->lights.begin(), lighting->lights.end(), add);
-        } else if (lit_by_the_sun(view, instances[drawn[i]])) {
+        } else if (receives_sunlight(view, instances[drawn[i]])) {
             numbers[i] = {no_lighting, true};
             if (const auto* beside = instances[drawn[i]].sunlit->beside) {
                 numbers[i].index = begin(beside->ambient, beside->specular, beside->lights.size(),
-                                         instances[drawn[i]].sunlit->beside_is_main);
+                                         instances[drawn[i]].sunlit->has_main_extra_light);
                 std::for_each(beside->lights.begin(), beside->lights.end(), add);
             }
         } else {
-            if (!of_the_view) {
-                of_the_view = begin(view.ambient, glm::vec3(0.0F), 1);
+            if (!view_lighting) {
+                view_lighting = begin(view.ambient, glm::vec3(0.0F), 1);
                 add({view.light_direction, 0.0F, view.light_colour});
             }
-            numbers[i].index = *of_the_view;
+            numbers[i].index = *view_lighting;
         }
     }
     const bool moved = make_room(device_, lightings_, lightings.size() * sizeof(LightingData),
@@ -555,8 +555,8 @@ std::vector<std::uint32_t> ModelRenderer::write_skin_matrices(std::span<const In
     constexpr auto not_written = std::numeric_limits<std::uint32_t>::max();
     std::vector<std::uint32_t> first(drawn.size(), 0);
     // By model: the first matrix index of the pose shared by the instances in their model's pose.
-    std::vector<std::uint32_t> of_the_model(loaded_.size(), not_written);
-    std::unordered_map<const model::Pose*, std::uint32_t> of_its_own;
+    std::vector<std::uint32_t> model_pose_index(loaded_.size(), not_written);
+    std::unordered_map<const model::Pose*, std::uint32_t> own_pose_index;
     std::size_t count = 0;
     const auto place = [&count](const model::Pose& pose) {
         const auto at = static_cast<std::uint32_t>(count);
@@ -566,13 +566,13 @@ std::vector<std::uint32_t> ModelRenderer::write_skin_matrices(std::span<const In
     for (std::size_t i = 0; i < drawn.size(); ++i) {
         const Instance& instance = instances[drawn[i]];
         if (instance.pose == nullptr) {
-            auto& at = of_the_model[instance.model];
+            auto& at = model_pose_index[instance.model];
             if (at == not_written) {
                 at = place(loaded_[instance.model]->pose);
             }
             first[i] = at;
         } else {
-            const auto [found, is_new] = of_its_own.try_emplace(instance.pose, 0);
+            const auto [found, is_new] = own_pose_index.try_emplace(instance.pose, 0);
             if (is_new) {
                 found->second = place(*instance.pose);
             }
@@ -586,12 +586,12 @@ std::vector<std::uint32_t> ModelRenderer::write_skin_matrices(std::span<const In
         std::memcpy(skin_matrices_.data() + at * sizeof(model::Matrix), pose.skin_matrices.data(),
                     pose.skin_matrices.size() * sizeof(model::Matrix));
     };
-    for (std::size_t model = 0; model < of_the_model.size(); ++model) {
-        if (of_the_model[model] != not_written) {
-            write(loaded_[model]->pose, of_the_model[model]);
+    for (std::size_t model = 0; model < model_pose_index.size(); ++model) {
+        if (model_pose_index[model] != not_written) {
+            write(loaded_[model]->pose, model_pose_index[model]);
         }
     }
-    for (const auto& [pose, at] : of_its_own) {
+    for (const auto& [pose, at] : own_pose_index) {
         write(*pose, at);
     }
     return first;
@@ -648,7 +648,7 @@ std::size_t ModelRenderer::add(model::Drawable drawable) {
 }
 
 std::unique_ptr<ModelRenderer::Loaded> ModelRenderer::make(model::Drawable drawable) {
-    if (!fits_together(drawable)) {
+    if (!is_consistent(drawable)) {
         throw RenderError("a model whose parts do not fit together");
     }
     auto loaded = std::make_unique<Loaded>();
@@ -915,15 +915,15 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
     drawn_ = visible_instances.size();
     const DepthSlices slices(view_depths);
     constexpr auto kinds = static_cast<std::size_t>(InstancingGroup::kinds);
-    const std::size_t cells_in_a_slice = loaded_.size() * kinds * 2;
+    const std::size_t cells_per_slice = loaded_.size() * kinds * 2;
     std::vector<std::uint32_t> cell_of(visible_instances.size());
-    std::vector<std::uint32_t> group_of(DepthSlices::count * cells_in_a_slice, none);
+    std::vector<std::uint32_t> group_of(DepthSlices::count * cells_per_slice, none);
     std::vector<Group> groups;
     for (std::size_t i = 0; i < visible_instances.size(); ++i) {
         const Instance& instance = instances[visible_instances[i]];
         const InstancingGroup together = instancing_group_of(view, instance);
         cell_of[i] = static_cast<std::uint32_t>(
-            slices.of(view_depths[i]) * cells_in_a_slice +
+            slices.of(view_depths[i]) * cells_per_slice +
             (instance.model * kinds + static_cast<std::size_t>(together)) * 2 +
                 (mirrored[visible_instances[i]] ? 1 : 0));
         if (group_of[cell_of[i]] == none) {
@@ -973,7 +973,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
     for (std::size_t i = 0; i < drawn.size(); ++i) {
         const Instance& instance = instances[drawn[i]];
         InstanceData instance_data{instance.transform, first_skin_matrix[i]};
-        if (lighting[i].by_the_sun) {
+        if (lighting[i].is_sunlit) {
             instance_data.sphere = glm::vec4(instance.sunlit->centre, instance.sunlit->radius);
             instance_data.shade = instance.sunlit->shade;
         }
@@ -990,8 +990,8 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
     set_viewport(commands, extent);
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 1, 1, &lighting_set_, 0, nullptr);
     const VkBuffer instance_buffer = instance_data_.handle();
-    const VkDeviceSize from_the_start = 0;
-    vkCmdBindVertexBuffers(commands, 1, 1, &instance_buffer, &from_the_start);
+    const VkDeviceSize zero_offset = 0;
+    vkCmdBindVertexBuffers(commands, 1, 1, &instance_buffer, &zero_offset);
 
     using data::TextureTraits;
     VkPipeline bound = VK_NULL_HANDLE;
@@ -1009,7 +1009,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         }
         const TextureTraits traits = batch.texture ? drawable.textures[*batch.texture].traits : TextureTraits{};
         const bool skinned = !drawable.meshes[mesh].rigid;
-        const bool sunlit = lighting[first_instance].by_the_sun;
+        const bool sunlit = lighting[first_instance].is_sunlit;
         const Pipelines& kind = pipelines_[skinned ? 1 : 0][sunlit ? 1 : 0];
         const bool turned_round = mirrored[drawn[first_instance]];
         // In the alpha-blended pass, face culling ignores the texture's `DoubleSided` trait.
@@ -1081,13 +1081,13 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         if (loaded.leaf_batches.empty()) {
             return;
         }
-        const bool sunlit = lighting[first_instance].by_the_sun;
+        const bool sunlit = lighting[first_instance].is_sunlit;
         if (const VkPipeline pipeline = leaf_pipelines_[sunlit ? 1 : 0]; pipeline != bound) {
             vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
             bound = pipeline;
         }
         const VkBuffer buffer = loaded.leaf_corners.handle();
-        vkCmdBindVertexBuffers(commands, 0, 1, &buffer, &from_the_start);
+        vkCmdBindVertexBuffers(commands, 0, 1, &buffer, &zero_offset);
         bound_vertices = {nullptr, false};
         if (&loaded != bound_model) {
             vkCmdBindIndexBuffer(commands, loaded.indices.handle(), 0, VK_INDEX_TYPE_UINT32);

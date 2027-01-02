@@ -51,7 +51,7 @@ void HeroFigure::load(const Shown& wanted) {
     if (!body) {
         return;
     }
-    models_.dress_player(*body, level::texture_swaps_of_player(number, wanted.look, clothes, tables_.body_textures));
+    models_.dress_player(*body, level::player_texture_swaps(number, wanted.look, clothes, tables_.body_textures));
     body_ = renderer_.add(std::move(*body));
 
     const auto& drawable = renderer_.drawable(*body_);

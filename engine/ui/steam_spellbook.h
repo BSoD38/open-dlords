@@ -22,8 +22,8 @@ struct SteamSpellbook {
     // A page of a school has two levels, each in a column.
     static constexpr std::size_t page_count = 5;
     static constexpr std::size_t column_count = 2;
-    static constexpr std::size_t rows_in_a_column = 5;
-    static constexpr std::size_t spell_count = column_count * rows_in_a_column;
+    static constexpr std::size_t rows_per_column = 5;
+    static constexpr std::size_t spell_count = column_count * rows_per_column;
     static constexpr std::size_t reagent_count = 29;
     // From the folder of the game. It has an alpha channel.
     static constexpr const char* texture_file = "interface_DL2012/Spellbook_DL2012_GUI_V04_RM.bmp";

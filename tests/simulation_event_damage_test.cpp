@@ -21,9 +21,9 @@ using formats::Vec3;
 namespace {
 
 constexpr std::int32_t segment = 0;
-constexpr std::int32_t the_shadow_ruins = 45;
+constexpr std::int32_t shadow_ruins = 45;
 constexpr std::int32_t overworld = formats::SceneBounds::terrain;
-constexpr std::int32_t on_the_x = 500000;
+constexpr std::int32_t on_x = 500000;
 
 // Rows 0 to 2 of either table: those of `data::PoolKind` and `data::FireKind` in order, so that a row is a kind.
 data::SceneRules hazards() {
@@ -33,7 +33,7 @@ data::SceneRules hazards() {
     };
     rules.pools = {row(data::PoolHeals, 0, 5000, 0), row(data::PoolHurts, 0, 3000, 8), row(data::PoolPoisons, 15, 2000, 8)};
     rules.fires = {row(data::FireBurns, 0, 500, 40), row(data::FireHeals, 0, 500, 3),
-                   row(data::FireBurnsAtAnyDistance, 0, 500, 40), row(data::FirePoisons, 15, 250, 8),
+                   row(data::UnlimitedFireRange, 0, 500, 40), row(data::FirePoisons, 15, 250, 8),
                    row(data::FireKills, 0, 250, 0)};
     return rules;
 }
@@ -76,7 +76,7 @@ struct Haunted {
 
 TEST_CASE("a pool hurts the player who stands in it after two seconds and then at each interval") {
     Haunted world;
-    world.logic.while_near(start, 1000.0F, EventScripts::ActAsPool, {data::PoolHurts, overworld, 0, 0, 0, 0});
+    world.logic.advance_near(start, 1000.0F, EventScripts::ActAsPool, {data::PoolHurts, overworld, 0, 0, 0, 0});
     world.begin();
     world.field->live(1.9F);
     CHECK(world.lost() == 0);
@@ -101,9 +101,9 @@ TEST_CASE("a pool hurts the player who stands in it after two seconds and then a
 
 TEST_CASE("a pool poisons, and another heals and undoes stone") {
     Haunted world;
-    world.logic.while_near(start, 1000.0F, EventScripts::ActAsPool, {data::PoolPoisons, overworld, 0, 0, 0, 0});
-    world.logic.while_near(start + Vec3{9000.0F, 0.0F, 0.0F}, 1000.0F, EventScripts::ActAsPool,
-                           {data::PoolHeals, overworld, 0, 0, 0, 0});
+    world.logic.advance_near(start, 1000.0F, EventScripts::ActAsPool, {data::PoolPoisons, overworld, 0, 0, 0, 0});
+    world.logic.advance_near(start + Vec3{9000.0F, 0.0F, 0.0F}, 1000.0F, EventScripts::ActAsPool,
+                             {data::PoolHeals, overworld, 0, 0, 0, 0});
     world.begin();
     world.field->live(2.1F);
     CHECK(world.on().poison == 15);
@@ -120,8 +120,8 @@ TEST_CASE("a pool poisons, and another heals and undoes stone") {
 
 TEST_CASE("a fire burns at once and sets the player on fire, less far from its centre and not one who is fireproof") {
     Haunted world;
-    world.logic.while_near(start, 5000.0F, EventScripts::ActAsFire,
-                           {data::FireBurns, overworld, 1000, on_the_x, 0, on_the_x});
+    world.logic.advance_near(start, 5000.0F, EventScripts::ActAsFire,
+                             {data::FireBurns, overworld, 1000, on_x, 0, on_x});
     world.begin();
     world.field->live(frame);
     CHECK(world.lost() == 40);
@@ -153,11 +153,11 @@ TEST_CASE("a fire burns at once and sets the player on fire, less far from its c
 }
 
 TEST_CASE("a fire burns the same at any distance, heals by its roll or gives gas and poison") {
-    for (const auto kind : {data::FireBurnsAtAnyDistance, data::FireHeals, data::FirePoisons}) {
+    for (const auto kind : {data::UnlimitedFireRange, data::FireHeals, data::FirePoisons}) {
         CAPTURE(static_cast<int>(kind));
         Haunted world;
-        world.logic.while_near(start, 5000.0F, EventScripts::ActAsFire,
-                               {kind, overworld, 1000, on_the_x + 1500, 0, on_the_x});
+        world.logic.advance_near(start, 5000.0F, EventScripts::ActAsFire,
+                                 {kind, overworld, 1000, on_x + 1500, 0, on_x});
         world.begin();
         world.field->character.hit_points = kind == data::FireHeals ? 5 : 100000;
         world.field->live(frame);
@@ -176,10 +176,10 @@ TEST_CASE("a fire burns the same at any distance, heals by its roll or gives gas
 }
 
 TEST_CASE("the fire under the shadow ruins consumes who falls into it and has the dead put on the first level") {
-    for (const auto in_segment : {segment, the_shadow_ruins}) {
+    for (const auto in_segment : {segment, shadow_ruins}) {
         CAPTURE(in_segment);
         Haunted world;
-        world.logic.while_near(start, 1000.0F, EventScripts::ActAsFire, {data::FireKills, -1, 0, 0, 0, 0});
+        world.logic.advance_near(start, 1000.0F, EventScripts::ActAsFire, {data::FireKills, -1, 0, 0, 0, 0});
         world.begin(in_segment);
         world.field->live(frame);
         CHECK(world.lost() == 32);
@@ -191,7 +191,7 @@ TEST_CASE("the fire under the shadow ruins consumes who falls into it and has th
         world.field->live(0.3F);
         CHECK(world.field->simulation->player()->dead());
         const auto moved = world.events->take_player_teleport();
-        CHECK(moved.has_value() == (in_segment == the_shadow_ruins));
+        CHECK(moved.has_value() == (in_segment == shadow_ruins));
         if (moved) {
             CHECK(moved->level == 1);
             CHECK(moved->position == Vec3{27392.0F, 256.0F, -19712.0F});
@@ -236,7 +236,7 @@ TEST_CASE("an event fully heals a player and cures it, unless healing has been s
         Haunted world;
         world.logic.on_change(1, EventScripts::SetGameStatus, {1, 1});
         world.logic.on_change(2, EventScripts::SetGameStatus, {1, 0});
-        world.logic.while_near(start + Vec3{9000.0F, 0.0F, 0.0F}, 1000.0F, EventScripts::GiveToPlayer, {0, 0, 0});
+        world.logic.advance_near(start + Vec3{9000.0F, 0.0F, 0.0F}, 1000.0F, EventScripts::GiveToPlayer, {0, 0, 0});
         world.begin(segment, steam);
         auto& character = world.field->character;
         const auto most =

@@ -13,7 +13,7 @@ Cover cover_of(std::span<const formats::TerrainObject> objects, std::size_t bloc
                const CoverTables& tables, const ShadeAt& shade_at, const Rules& rules) {
     const float corner_x = static_cast<float>(block % Terrain::blocks_per_side) * Terrain::block_size;
     const float corner_z = static_cast<float>(block / Terrain::blocks_per_side) * Terrain::block_size;
-    constexpr std::int64_t squares_a_side = 1 << 20;
+    constexpr std::int64_t squares_per_side = 1 << 20;
     Cover cover;
     std::unordered_map<std::int64_t, std::size_t> held_by_square;
     for (const auto& object : objects) {
@@ -32,7 +32,7 @@ Cover cover_of(std::span<const formats::TerrainObject> objects, std::size_t bloc
         }
         const auto square_x = static_cast<std::int64_t>(std::floor(object.position.x / Cover::cell_size));
         const auto square_z = static_cast<std::int64_t>(std::floor(object.position.z / Cover::cell_size));
-        std::size_t& held = held_by_square[square_z * squares_a_side + square_x];
+        std::size_t& held = held_by_square[square_z * squares_per_side + square_x];
         if (held >= rules.cover_per_cell) {
             ++cover.refused;
             continue;
@@ -56,9 +56,9 @@ Cover cover_of(std::span<const formats::TerrainObject> objects, std::size_t bloc
 }
 
 float cover_phase_lead(const formats::Vec3& position) {
-    constexpr float units_a_step = 12.0F;
+    constexpr float units_per_step = 12.0F;
     constexpr std::int64_t turn = 1024;
-    return static_cast<float>(static_cast<std::int64_t>((position.z + position.x) / units_a_step) % turn);
+    return static_cast<float>(static_cast<std::int64_t>((position.z + position.x) / units_per_step) % turn);
 }
 
 CoverDrawDistance cover_draw_distance(float view_distance) {
@@ -81,9 +81,9 @@ std::uint8_t cover_opacity(const CoverDrawDistance& draw_distance, float distanc
 }
 
 CoverSway cover_sway_at(const Rules& rules, double seconds) {
-    constexpr float more_in_a_gust = 0.125F;
+    constexpr float gust_gain = 0.125F;
     const auto wind = model::wind_at(cover_wind, seconds);
-    return {rules.cover_sway * (1.0F + more_in_a_gust * wind.gust), wind.phase};
+    return {rules.cover_sway * (1.0F + gust_gain * wind.gust), wind.phase};
 }
 
 } // namespace odl::terrain

@@ -14,7 +14,7 @@ struct SpellPower {
     int spellfire = 0;
     // How much more a player's gear asks for than the player has.
     int shortfall = 0;
-    // `CombatRules::strength_of_a_creature`, for a creature.
+    // `CombatRules::roll_creature_strength`, for a creature.
     float strength = 1;
     // Player characters only: the level in Drain Life (skill 43 in 1.5C, 41 in Steam), and heraldry 16.
     int drain_life = 0;

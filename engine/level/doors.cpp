@@ -173,11 +173,11 @@ std::vector<ModelPlacement> placements(const LevelBsp& bsp, std::span<const Door
 }
 
 void mark_heavy(std::span<Door> doors, std::size_t segment, std::size_t level) {
-    constexpr std::size_t their_segment = 50;
-    constexpr std::size_t their_level = 1;
+    constexpr std::size_t heavy_segment = 50;
+    constexpr std::size_t heavy_level = 1;
     constexpr std::uint32_t first = 36;
     constexpr std::uint32_t last = 41;
-    if (segment != their_segment || level != their_level) {
+    if (segment != heavy_segment || level != heavy_level) {
         return;
     }
     for (auto& door : doors) {
@@ -271,7 +271,7 @@ void MovingDoors::open(bool wanted) {
 
 bool MovingDoors::are_open() const { return std::ranges::any_of(doors_, &Moving::opens); }
 
-void MovingDoors::ends_leg(Moving& moving) {
+void MovingDoors::finish_leg(Moving& moving) {
     if (moving.counts) {
         legs_.push_back({moving.door.id, true});
     }
@@ -297,19 +297,19 @@ void MovingDoors::turn_back(Moving& moving) const {
 
 bool MovingDoors::arrives(std::size_t door) {
     auto& moving = doors_[door];
-    const bool at_the_end = !moving.door.rotates_endlessly() && moving.course == Course::Forth &&
-                            moving.position == (moving.opens ? moving.door.open_at : 0.0F);
+    const bool is_at_end = !moving.door.rotates_endlessly() && moving.course == Course::Forth &&
+                           moving.position == (moving.opens ? moving.door.open_at : 0.0F);
     const bool far_enough = moving.left && *moving.left <= 0.0F;
-    if (!moving.sent || moving.loops || !(at_the_end || far_enough)) {
+    if (!moving.sent || moving.loops || !(is_at_end || far_enough)) {
         return false;
     }
-    arrivals_.push_back({moving.door.id, moving.opens, at_the_end});
-    if (at_the_end) {
-        ends_leg(moving);
+    arrivals_.push_back({moving.door.id, moving.opens, is_at_end});
+    if (is_at_end) {
+        finish_leg(moving);
     }
     moving.sent = false;
     moving.left.reset();
-    moving.course = at_the_end ? Course::Forth : Course::Stopped;
+    moving.course = is_at_end ? Course::Forth : Course::Stopped;
     return true;
 }
 
@@ -372,7 +372,7 @@ bool MovingDoors::update(float seconds, const AskClearance& ask) {
         }
         const bool is_back = moving.course == Course::Back || moving.course == Course::GaveUp;
         if (is_back && !endless && position == (towards_open ? door.open_at : 0.0F)) {
-            ends_leg(moving);
+            finish_leg(moving);
         }
         arrives(i);
     }

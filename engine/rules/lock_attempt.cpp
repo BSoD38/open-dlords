@@ -32,7 +32,7 @@ std::size_t count_to_find(int level) {
     for (int rest = level - 1; rest > 0; rest -= count) {
         ++count;
     }
-    return std::min(static_cast<std::size_t>(count), LockAttempt::max_to_find);
+    return std::min(static_cast<std::size_t>(count), LockAttempt::max_wanted_symbols);
 }
 
 template <std::size_t size>
@@ -67,23 +67,24 @@ LockAttempt::LockAttempt(bool steam_version, const Skills& skills, const data::C
     const auto wanted = count_to_find(level);
     if (lock_) {
         for (; count_ < wanted; ++count_) {
-            to_find_[count_].symbol = symbols[count_];
+            wanted_symbols_[count_].symbol = symbols[count_];
         }
     } else {
         const auto own = static_cast<std::size_t>(effect) < rules.trap_symbols.size() ? rules.trap_symbols[effect] : 0;
         for (std::uint8_t symbol = 0; symbol < SceneRules::symbols && count_ < wanted; ++symbol) {
             if ((own >> symbol & 1U) != 0) {
-                to_find_[count_++].symbol = symbol;
+                wanted_symbols_[count_++].symbol = symbol;
             }
         }
     }
     const auto order = shuffled<places>(random);
     std::size_t placed = 0;
     for (; placed < count_; ++placed) {
-        ring_[order[placed]] = to_find_[placed].symbol;
+        ring_[order[placed]] = wanted_symbols_[placed].symbol;
     }
     for (const auto symbol : symbols) {
-        if (placed < places && std::ranges::find(to_find(), symbol, &ToFind::symbol) == to_find().end()) {
+        if (placed < places &&
+            std::ranges::find(wanted_symbols(), symbol, &WantedSymbol::symbol) == wanted_symbols().end()) {
             ring_[order[placed++]] = symbol;
         }
     }
@@ -95,7 +96,7 @@ float LockAttempt::speed() const {
            (steam_version_ ? steam_ring : collectors_ring).place;
 }
 
-bool LockAttempt::all_found() const { return std::ranges::all_of(to_find(), &ToFind::found); }
+bool LockAttempt::all_found() const { return std::ranges::all_of(wanted_symbols(), &WantedSymbol::found); }
 
 // A lock jams unless a number drawn below the chance is above its level and 5 more.
 LockAttempt::Outcome LockAttempt::failed(bool by_bash, std::minstd_rand& random) {
@@ -160,14 +161,14 @@ void LockAttempt::choose(const data::ItemRecord* item) {
 }
 
 std::optional<LockAttempt::Outcome> LockAttempt::pick(std::size_t index, std::minstd_rand& random) {
-    if (ended_ || !running_ || automatic_ || index >= count_ || to_find_[index].found) {
+    if (ended_ || !running_ || automatic_ || index >= count_ || wanted_symbols_[index].found) {
         return std::nullopt;
     }
     const auto place = std::min(static_cast<std::size_t>(position_), places - 1);
-    if (to_find_[index].symbol != ring_[place]) {
+    if (wanted_symbols_[index].symbol != ring_[place]) {
         return end(failed(false, random));
     }
-    to_find_[index].found = true;
+    wanted_symbols_[index].found = true;
     return all_found() ? std::optional(end(Outcome::Solved)) : std::nullopt;
 }
 
@@ -189,11 +190,11 @@ std::optional<LockAttempt::Outcome> LockAttempt::advance(float seconds, std::min
     }
     position_ += seconds * speed();
     if (automatic_) {
-        const auto to_find = std::span(to_find_).first(count_);
+        const auto wanted_symbols = std::span(wanted_symbols_).first(count_);
         const auto reached = std::min(static_cast<std::size_t>(position_) + 1, places);
-        while (places_tried_ < reached) {
-            const auto wanted = std::ranges::find(to_find, ring_[places_tried_++], &ToFind::symbol);
-            if (wanted == to_find.end()) {
+        while (tried_places_ < reached) {
+            const auto wanted = std::ranges::find(wanted_symbols, ring_[tried_places_++], &WantedSymbol::symbol);
+            if (wanted == wanted_symbols.end()) {
                 continue;
             }
             if (below(random, 100) >= bash_chance_) {

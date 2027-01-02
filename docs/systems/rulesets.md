@@ -65,9 +65,9 @@ the Collector's Edition. A character would have to be converted, or keep the rul
 ## What this engine does
 
 `odl::data::RuleChoice` is what the player asks for. `rules_of` (`game/rulesets.h`) says which version a group follows,
-and `can_go_by` whether it can. `Play::set_rules` passes the result to every scene that is loaded:
+and `can_use_rules` whether it can. `Play::set_rules` passes the result to every scene that is loaded:
 `Simulation::set_rulesets` for the movement, the falls and the breath, the healing, the locks and the loot, and
 `Simulation::set_encounter_rules` with the tables. `Play` itself follows the rules of the conversations, and `Ui` does
-for the keys. `GameAudio` asks `Play::goes_by_steam` for the music. `Game::other_version` holds the install and the
+for the keys. `GameAudio` asks `Play::is_steam_ruled` for the music. `Game::other_version` holds the install and the
 tables of the other version. Without these calls a simulation follows the version of its combat rules, as it does in
 the viewer.

@@ -106,7 +106,7 @@ public:
     camera::Barriers barriers() const;
     // The fog for the hour and the weather. Empty for a level that belongs to no segment.
     std::optional<level::Fog> fog() const;
-    bool under_the_sky() const { return under_the_sky_; }
+    bool is_under_sky() const { return is_under_sky_; }
     bool has_water() const { return has_water_; }
 
     // Every prop of the level, including those that are not drawn, such as the locks of doors.
@@ -178,7 +178,7 @@ private:
         // Its number among the objects of the level.
         std::uint32_t object = 0;
         // Its index in `objects_`. Empty for a prop without a model.
-        std::optional<std::size_t> drawn_as = std::nullopt;
+        std::optional<std::size_t> render_index = std::nullopt;
         bool shown = true;
         std::optional<level::CarriedEmitter> emitter = std::nullopt;
         // Set while the emitter emits.
@@ -208,8 +208,8 @@ private:
     // being read is left out.
     void show_items();
     // Removes the player and the items, which follow the monsters in `objects_`, and puts them there again.
-    void drop_after_the_monsters();
-    void show_after_the_monsters();
+    void remove_player_and_items();
+    void add_player_and_items();
     // The models of the player in a weapon stance.
     Loading& models_of_player(std::uint8_t style);
     // Adds a creature that the simulation has spawned in mid-play. It is drawn once its models are loaded.
@@ -224,22 +224,22 @@ private:
     const ActingMonster* acting(std::uint32_t creature) const;
     // Gives the props that turn their models and their poses.
     void show_active_props();
-    void show_what_events_say();
+    void apply_event_visibility();
     // Moves what is drawn of the props and the items that events move.
     void show_moved();
     level::CarriedEmitter emitter_of(const Showable& prop) const;
     // Gives the acting monsters their poses.
     void give_own_poses();
-    void hang_the_player(render::ModelRenderer::Instance& body) const;
+    void align_to_ledge(render::ModelRenderer::Instance& body) const;
     // Null for a prop that never moves.
     const simulation::ActiveProp* active_prop(std::uint32_t object) const;
     void find_lights_of(Lit& object) const;
-    void find_lights_of_all();
+    void find_all_lights();
     void fade_lights(float seconds);
 
     // The per-frame lights added to those of the level: the player's and those of the effects.
     void gather_lights(const Camera& camera, const std::optional<LightBearer>& bearer);
-    void light_what_circles();
+    void light_circling_objects();
     // The lights that events have given props with emitters, each at its emitter.
     std::vector<Effects::Lit> added_lights() const;
     void light_objects(const std::vector<bool>& visible);
@@ -255,7 +255,7 @@ private:
     // One for each of the level's models, or none in a level without doors.
     const std::vector<level::ModelPlacement>& placements() const { return simulation_->doors().placements(); }
     std::span<const level::PointLight> lasting_lights() const { return std::span(lights_).first(lasting_lights_); }
-    std::span<const level::PointLight> lights_of_the_frame() const {
+    std::span<const level::PointLight> frame_lights() const {
         return std::span(lights_).subspan(lasting_lights_);
     }
 
@@ -272,7 +272,7 @@ private:
 
     assets::Level level_;
     bool has_water_ = false;
-    bool under_the_sky_ = false;
+    bool is_under_sky_ = false;
     std::optional<SegmentLogic> own_logic_;
     // Reads the level, the logic and the models.
     std::optional<simulation::Simulation> simulation_;

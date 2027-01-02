@@ -205,7 +205,7 @@ TEST_CASE("scene traps: fields are read") {
     CHECK(trap.treasure == 264);
     CHECK(trap.state == 5);
     CHECK(trap.level == 8);
-    CHECK(trap.wears_out);
+    CHECK(trap.has_wear);
     CHECK(trap.harmless_chance == 100);
     CHECK(trap.ambush_chance == 50);
     CHECK(trap.ambush_monster == 582);
@@ -273,9 +273,9 @@ TEST_CASE("event scripts: declarations and code are joined") {
 TEST_CASE("event scripts: code that does not fit its declaration is refused") {
     const auto declarations = door_declarations().bytes();
 
-    ByteBuilder jump_into_an_instruction;
-    jump_into_an_instruction.u16(4).i16(1).u16(2).u32(12).u16(1).i16(0);
-    CHECK_THROWS_AS(EventScripts::parse(declarations, jump_into_an_instruction.bytes), FormatError);
+    ByteBuilder jump_into_instruction;
+    jump_into_instruction.u16(4).i16(1).u16(2).u32(12).u16(1).i16(0);
+    CHECK_THROWS_AS(EventScripts::parse(declarations, jump_into_instruction.bytes), FormatError);
 
     ByteBuilder undeclared_argument;
     undeclared_argument.u16(8).i16(2).u16(2).u16(3).u16(1).i16(0);

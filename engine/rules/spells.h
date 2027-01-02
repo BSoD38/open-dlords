@@ -36,9 +36,9 @@ struct TouchGrowth {
     ScalingValue value;
     int level = 0;
 };
-inline constexpr TouchGrowth chill_of_a_touch{{5, 2}, 1};
-inline constexpr TouchGrowth burn_of_a_touch{{10, 10, 50}, 2};
-inline constexpr TouchGrowth strength_of_a_touch{{2, 10}, 2};
+inline constexpr TouchGrowth touch_chill{{5, 2}, 1};
+inline constexpr TouchGrowth touch_burn{{10, 10, 50}, 2};
+inline constexpr TouchGrowth touch_strength{{2, 10}, 2};
 
 // What a spell does (1.5C `0041f7a0`, Steam `00430270`). What a `Work` does not name stays at its default.
 struct SpellEffect {
@@ -103,7 +103,7 @@ struct SpellEffect {
     int skill = 0;
     formats::Dice dice{};
     // For a player, when `count` is above 0.
-    formats::Dice dice_on_a_player{};
+    formats::Dice player_dice{};
     // Full within `full_within` of the radius, then down to 0 at its edge. A radius of 0 means that distance does not
     // count.
     ScalingValue radius{};
@@ -123,7 +123,7 @@ struct SpellEffect {
     // A shield has to face the caster, not the centre.
     bool shield_faces_caster = false;
     // Steam: a player who casts gets a fifth of the damage or more back.
-    bool gives_back_a_fifth = false;
+    bool has_life_leech = false;
 
     std::optional<data::Condition> condition{};
     // Steam: lasts shorter on a player that was held before (`SpellTarget::recent_holds`).
@@ -131,7 +131,7 @@ struct SpellEffect {
     std::array<std::optional<data::Status>, 2> statuses{};
     ScalingValue seconds{};
     // In place of `seconds`. 0 for the same as on a player.
-    float seconds_on_a_creature = 0;
+    float creature_seconds = 0;
     // Steam: the points of `Status::DivineAura`. A target keeps the higher number.
     ScalingValue aura{};
     // Steam: the caster attacks once at once.
@@ -156,14 +156,14 @@ struct SpellCaster {
     // `Condition::Possessed`, which a summoned creature has as well.
     bool possessed = false;
     // Possessed or summoned by a player character. Counts in the Steam release.
-    bool serves_a_player = false;
+    bool is_player_servant = false;
     bool insane = false;
     std::size_t kind = 0;
     std::size_t body_type = 0;
 };
 
 struct SpellTarget {
-    // `guards` is whether the guard is raised, with `Spells::arc_of_a_shield` to either side of where it faces, towards
+    // `guards` is whether the guard is raised, with `Spells::shield_arc` to either side of where it faces, towards
     // the centre of the spell, or its caster by `SpellEffect::shield_faces_caster`.
     Fighter fighter;
     // Of its collision cylinder.
@@ -206,7 +206,7 @@ struct SpellDamage {
     float seconds_slowed = 0;
     float seconds_paralysed = 0;
     // Hit points that a player who cast it gets back.
-    int gives_back = 0;
+    int leeched_hit_points = 0;
     // The resistance of the target stopped all of it.
     bool resisted = false;
 };
@@ -216,9 +216,9 @@ struct SpellCure {
     // For `StatusRules::healed`.
     int points = 0;
     // Off sleep, paralysis, frost and vines. When it ends one that has a time of its own, all four end.
-    float seconds_off_holds = 0;
-    int levels_off_poison = 0;
-    float seconds_off_illness = 0;
+    float hold_seconds_reduction = 0;
+    int poison_level_reduction = 0;
+    float illness_seconds_reduction = 0;
     // Bit n for the end of `data::Condition` n.
     std::uint32_t ends = 0;
     bool ends_statuses = false;
@@ -250,7 +250,7 @@ public:
     struct Tick {
         // For `Spells::stream_tick_damage`, when damage is due.
         std::optional<int> points{};
-        // `Spells::statuses_of_a_stream` are due.
+        // `Spells::stream_statuses` are due.
         bool applies_statuses = false;
         // The stream has left the target, and this ticker is done.
         bool over = false;
@@ -266,14 +266,14 @@ private:
     bool touched_ = false;
     bool does_damage_ = false;
     int ms_ = 500;
-    int ms_since_a_hit_ = 0;
+    int ms_since_hit_ = 0;
 };
 
 // What the streams of one frame hand on: the fire or frost of one is also that of each that comes after it.
 struct StreamFlags {
     bool burns = false;
     bool freezes = false;
-    bool pushes_nobody = false;
+    bool has_no_push = false;
 };
 
 struct StreamStatuses {
@@ -289,7 +289,7 @@ struct StreamStatuses {
 class Spells {
 public:
     // In units of 1024 to a full turn.
-    static constexpr float arc_of_a_shield = 160;
+    static constexpr float shield_arc = 160;
     // How long the damage of a spell burns at most, slows and paralyses, and in Steam freezes.
     static constexpr float max_seconds_burning = 5;
     static constexpr float seconds_slowed = 6;
@@ -320,7 +320,7 @@ public:
     // `apart` is the distance between the centre of the spell and the target's.
     bool reaches(const SpellEffect& effect, const SpellCaster& caster, const SpellTarget& target, float apart) const;
     bool meets(const SpellEffect& effect, const SpellCaster& caster, const SpellTarget& target,
-               bool is_the_caster) const;
+               bool is_caster) const;
 
     // One roll for each target (1.5C `0041cf30` and `0041d300`, Steam `0042ee40` and `0042f340`).
     SpellDamage damage(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, float apart,
@@ -354,8 +354,8 @@ public:
     // `flags` starts anew in each frame.
     SpellDamage stream_tick_damage(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
                                    int points, StreamFlags& flags, std::minstd_rand& random) const;
-    StreamStatuses statuses_of_a_stream(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
-                                        std::minstd_rand& random) const;
+    StreamStatuses stream_statuses(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
+                                   std::minstd_rand& random) const;
     // The hit points that the caster of a stream gets of those that it took.
     static int given_back(const SpellEffect& effect, int lost, std::minstd_rand& random);
 
@@ -365,11 +365,12 @@ public:
                               SpellTarget& target, bool by_level, std::minstd_rand& random) const;
 
 private:
-    int left_at(const SpellEffect& effect, const SpellCaster& caster, const SpellTarget& target, float apart,
-                int amount) const;
+    int amount_at_distance(const SpellEffect& effect, const SpellCaster& caster, const SpellTarget& target, float apart,
+                           int amount) const;
     SpellDamage strike(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, int damage,
                        std::minstd_rand& random) const;
-    int by_difficulty(int damage, const SpellCaster& caster, const SpellTarget& target, std::minstd_rand& random) const;
+    int scale_by_difficulty(int damage, const SpellCaster& caster, const SpellTarget& target,
+                            std::minstd_rand& random) const;
     int poison_of_level(int level, data::DamageType type, const SpellCaster& caster, SpellTarget& target,
                         std::minstd_rand& random) const;
     std::optional<Burning> burning(int damage, SpellTarget& target, std::minstd_rand& random) const;

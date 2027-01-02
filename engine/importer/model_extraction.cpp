@@ -130,7 +130,7 @@ private:
 };
 
 // `what` prefixes the error message.
-std::vector<Model> models_loaded_by(Loader& loader, const std::string& what) {
+std::vector<Model> find_loaded_models(Loader& loader, const std::string& what) {
     std::vector<Model> models;
     for (std::uint32_t number = 0;; ++number) {
         const auto load = loader.load(number);
@@ -145,7 +145,7 @@ std::vector<Model> models_loaded_by(Loader& loader, const std::string& what) {
 }
 
 // Whether a caller of the loader compares a number with `count` shortly before the call.
-bool callers_stop_at(const PeImage& image, std::uint32_t loader, std::size_t count) {
+bool has_caller_limit(const PeImage& image, std::uint32_t loader, std::size_t count) {
     for (const auto& section : image.sections()) {
         if (!section.executable) {
             continue;
@@ -162,7 +162,7 @@ bool callers_stop_at(const PeImage& image, std::uint32_t loader, std::size_t cou
     return false;
 }
 
-bool names_lie_at(const X86Machine& memory, std::uint32_t table, std::uint32_t size_of_record,
+bool has_names_at(const X86Machine& memory, std::uint32_t table, std::uint32_t size_of_record,
                   const std::vector<Model>& models) {
     try {
         for (std::size_t number = 0; number < models.size(); ++number) {
@@ -188,7 +188,7 @@ std::uint32_t table_holding(const PeImage& image, std::uint32_t size_of_record, 
                             const std::string& what) {
     const X86Machine memory(image);
     for (const auto first_name : find_text(image, models[1].file)) {
-        if (names_lie_at(memory, first_name - size_of_record, size_of_record, models)) {
+        if (has_names_at(memory, first_name - size_of_record, size_of_record, models)) {
             return first_name - size_of_record;
         }
     }
@@ -224,8 +224,8 @@ void read_numbers(const PeImage& image, std::vector<Model>& models) {
 
 ModelTable table_loaded_by(const PeImage& image, Loader& loader) {
     ModelTable table;
-    table.models = models_loaded_by(loader, "models");
-    if (!callers_stop_at(image, loader.entry(), table.models.size())) {
+    table.models = find_loaded_models(loader, "models");
+    if (!has_caller_limit(image, loader.entry(), table.models.size())) {
         throw FormatError("models: the table ends where the game does not stop taking model numbers");
     }
     read_numbers(image, table.models);
@@ -235,7 +235,7 @@ ModelTable table_loaded_by(const PeImage& image, Loader& loader) {
 // The models of a loader whose table has a name and a scale for each. The loader is passed the scale, or
 // reads it itself at the address of the field in record 0 plus the model's offset.
 std::vector<Model> models_with_scales(const PeImage& image, Loader& loader, const std::string& what) {
-    auto models = models_loaded_by(loader, what);
+    auto models = find_loaded_models(loader, what);
     const auto table = table_holding(image, short_record_size, models, what);
     if (!code_mentions(image, table + scale_offset)) {
         throw FormatError(what + ": the game reads a model's scale in a way the importer does not know");
@@ -250,7 +250,7 @@ std::vector<Model> models_with_scales(const PeImage& image, Loader& loader, cons
 
 // The routine that references `said` close to its entry and passes on a file for number 1.
 std::optional<Loader> loader_saying(const PeImage& image, std::string_view said) {
-    for (const auto& mention : routines_mentioning(image, find_text(image, said), max_message_from_entry)) {
+    for (const auto& mention : find_mentions(image, find_text(image, said), max_message_from_entry)) {
         Loader loader(image, mention.entry, mention.value);
         if (const auto first = loader.load(1); first.happened && !first.model.file.empty()) {
             return loader;
@@ -274,7 +274,7 @@ data::ItemModelTable extract_item_models(const PeImage& image) {
         throw FormatError("item models: no routine in the executable loads the model of an item by its number");
     }
     const auto loaded = models_with_scales(image, *loader, "item models");
-    if (!callers_stop_at(image, loader->entry(), loaded.size())) {
+    if (!has_caller_limit(image, loader->entry(), loaded.size())) {
         throw FormatError("item models: the table ends where the game does not stop taking model numbers");
     }
     data::ItemModelTable models;

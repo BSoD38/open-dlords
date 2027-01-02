@@ -13,18 +13,18 @@ namespace {
 
 // The game spreads each mouse count over seven frames, or three in Steam, each applying half as much as the one before.
 // This is the total (1.5C `0049d6a0`, Steam `004b5b00`).
-constexpr float share_of_a_count = 0.8F * (2.0F - 1.0F / 64.0F) / 7.0F;
-constexpr float share_of_a_count_in_steam = (2.0F - 1.0F / 4.0F) / 3.0F;
+constexpr float turn_per_count = 0.8F * (2.0F - 1.0F / 64.0F) / 7.0F;
+constexpr float steam_turn_per_count = (2.0F - 1.0F / 4.0F) / 3.0F;
 constexpr float turn_by_keys = 192.0F;
 constexpr float turn_by_keys_in_steam = 400.0F;
 constexpr float pitch_by_keys = 128.0F;
 constexpr float ease_of_keys = 5.0F;
 
 // In units of angle, 1024 to a full turn (1.5C `00434ad0`, Steam `004402c0`).
-float turn_of_a_count(std::uint32_t sensitivity, bool is_inverted, bool steam_version) {
+float mouse_count_turn(std::uint32_t sensitivity, bool is_inverted, bool steam_version) {
     const auto set = static_cast<float>(sensitivity);
-    const float turn = steam_version ? std::clamp(set / 50.0F, 0.1F, 2.0F) * share_of_a_count_in_steam
-                                     : std::clamp(set * 0.030003F, 0.1F, 3.0F) * share_of_a_count;
+    const float turn = steam_version ? std::clamp(set / 50.0F, 0.1F, 2.0F) * steam_turn_per_count
+                                     : std::clamp(set * 0.030003F, 0.1F, 3.0F) * turn_per_count;
     return is_inverted ? -turn : turn;
 }
 
@@ -32,14 +32,14 @@ float turn_of_a_count(std::uint32_t sensitivity, bool is_inverted, bool steam_ve
 
 Controls::Controls(const odl::data::Settings& settings, bool steam_version)
     : options_(settings.options), fixes_(settings.fixes), steam_version_(steam_version),
-      keys_turn_as_in_steam_(steam_version) {
+      has_steam_key_turning_(steam_version) {
     set_keys(settings);
 }
 
 void Controls::set_keys(const odl::data::Settings& settings) {
     Keys keys;
     const auto bind = [&](std::string_view name, Action action, std::size_t quick_slot = 0) {
-        const bool opens_a_window = action >= Action::QuestLog && action <= Action::ClassesAndSkills;
+        const bool opens_window = action >= Action::QuestLog && action <= Action::ClassesAndSkills;
         const auto bound = settings.keys.find(name);
         if (bound == settings.keys.end()) {
             return;
@@ -51,8 +51,8 @@ void Controls::set_keys(const odl::data::Settings& settings) {
             }
             // A window wins the key from any other action but these.
             const auto other = keys.action_of[scancode];
-            const bool opens_a_page = other >= Action::MousePage && other <= Action::MouseYLock && !steam_version_;
-            if (opens_a_window && (other == Action::QuickSlot || opens_a_page)) {
+            const bool opens_page = other >= Action::MousePage && other <= Action::MouseYLock && !steam_version_;
+            if (opens_window && (other == Action::QuickSlot || opens_page)) {
                 continue;
             }
             keys.action_of[scancode] = action;
@@ -109,9 +109,9 @@ void Controls::set_keys(const odl::data::Settings& settings) {
 }
 
 Controls::Action Controls::action_of(const SDL_Event& event) const {
-    const bool is_a_press =
+    const bool is_press =
         event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && event.key.scancode < SDL_SCANCODE_COUNT;
-    return is_a_press ? keys_.action_of[event.key.scancode] : Action::None;
+    return is_press ? keys_.action_of[event.key.scancode] : Action::None;
 }
 
 std::optional<std::size_t> Controls::quick_slot_of(const SDL_Event& event) const {
@@ -159,11 +159,11 @@ Controls::Command Controls::handle(const SDL_Event& event) {
         break;
     case SDL_EVENT_MOUSE_MOTION:
         turn(event.motion.xrel *
-             turn_of_a_count(options_.mouse_x_sensitivity, options_.mouse_x_inverted, steam_version_));
+             mouse_count_turn(options_.mouse_x_sensitivity, options_.mouse_x_inverted, steam_version_));
         // Steam has the lock in its file and never reads it (`007d18e4`).
         if (steam_version_ || !options_.mouse_y_locked || held(Action::Camera)) {
-            next_.steering.pitch += event.motion.yrel * turn_of_a_count(options_.mouse_y_sensitivity,
-                                                                        options_.mouse_y_inverted, steam_version_);
+            next_.steering.pitch += event.motion.yrel * mouse_count_turn(options_.mouse_y_sensitivity,
+                                                                         options_.mouse_y_inverted, steam_version_);
         }
         return Command::None;
     case SDL_EVENT_MOUSE_WHEEL:
@@ -173,16 +173,16 @@ Controls::Command Controls::handle(const SDL_Event& event) {
     case SDL_EVENT_MOUSE_BUTTON_UP: {
         const bool down = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
         if (event.button.button == SDL_BUTTON_RIGHT) {
-            holds_the_block_button_ = down;
+            is_block_held_ = down;
         }
         if (event.button.button == SDL_BUTTON_LEFT) {
             // Steam `004b5b00`: a press within 200 ms of another is a double click, and a third press starts anew.
             constexpr std::uint64_t double_click_ns = 200'000'000;
-            holds_after_a_double_click_ =
+            is_double_click_held_ =
                 down && pressed_attack_at_ && event.button.timestamp - *pressed_attack_at_ < double_click_ns;
             if (down) {
                 pressed_attack_at_ =
-                    holds_after_a_double_click_ ? std::nullopt : std::optional(event.button.timestamp);
+                    is_double_click_held_ ? std::nullopt : std::optional(event.button.timestamp);
             }
         }
         next_.steering.strikes = next_.steering.strikes || (down && event.button.button == SDL_BUTTON_LEFT);
@@ -243,10 +243,10 @@ Controls::Input Controls::take(float seconds) {
     const auto rate = [&](float& now, float max_rate, Action more, Action less) {
         const float wanted = (held(more) ? max_rate : 0.0F) - (held(less) ? max_rate : 0.0F);
         // The Steam release turns at the full rate at once (`004069b0`).
-        now = keys_turn_as_in_steam_ ? wanted : wanted + (now - wanted) * std::exp(-ease_of_keys * seconds);
+        now = has_steam_key_turning_ ? wanted : wanted + (now - wanted) * std::exp(-ease_of_keys * seconds);
         return now * seconds;
     };
-    turn(rate(turn_rate_, keys_turn_as_in_steam_ ? turn_by_keys_in_steam : turn_by_keys, Action::TurnRight,
+    turn(rate(turn_rate_, has_steam_key_turning_ ? turn_by_keys_in_steam : turn_by_keys, Action::TurnRight,
               Action::TurnLeft));
     next_.steering.pitch += rate(pitch_rate_, pitch_by_keys, Action::LookDown, Action::LookUp);
     next_.steering.forward = held(Action::Forward);
@@ -255,11 +255,11 @@ Controls::Input Controls::take(float seconds) {
     next_.steering.right = held(Action::Right);
     // No key makes a player walk: docs/systems/player-movement.md.
     next_.steering.runs = true;
-    next_.steering.runs_diagonally = fixes_.run_diagonally;
-    next_.steering.tilts_under_water = fixes_.tilt_under_water;
-    next_.steering.blocks = holds_the_block_button_ || held(Action::Block);
-    next_.steering.holds_strike = holds_after_a_double_click_;
-    next_.holds_the_swing = held(Action::Camera);
+    next_.steering.is_running_diagonally = fixes_.run_diagonally;
+    next_.steering.has_underwater_tilt = fixes_.tilt_under_water;
+    next_.steering.blocks = is_block_held_ || held(Action::Block);
+    next_.steering.is_strike_held = is_double_click_held_;
+    next_.is_camera_held = held(Action::Camera);
     next_.handling = {.orbits = fixes_.orbit_camera, .stiff = fixes_.stiff_camera};
     // Steam works out a speed from the smoothing and never uses it (`00540370`).
     if (!steam_version_) {

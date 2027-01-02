@@ -58,7 +58,7 @@ struct ConversationPage {
     std::optional<TalkSpot> under(const Conversation& shown, float x, float y, float screen_width,
                                   float screen_height) const;
     // How far below the upper end of the track of the thumb `y` is, in pixels of the layout.
-    static float along_the_track(float y, float screen_height);
+    static float track_offset(float y, float screen_height);
 };
 
 } // namespace odl::ui

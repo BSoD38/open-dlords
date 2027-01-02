@@ -37,10 +37,10 @@ std::vector<std::uint32_t> cell_orders(const PeImage& image) {
         for (std::size_t start = 0; start + 4 * EncounterTable::cell_count <= data.size(); ++start) {
             std::uint32_t seen = 0;
             for (std::size_t at = start; seen != every_cell; at += 4) {
-                const bool is_a_cell = data[at] < std::byte{EncounterTable::cell_count} && data[at + 1] == std::byte{0} &&
-                                       data[at + 2] == std::byte{0} && data[at + 3] == std::byte{0};
-                const auto cell = is_a_cell ? 1U << std::to_integer<std::uint32_t>(data[at]) : 0U;
-                if (!is_a_cell || (seen & cell) != 0) {
+                const bool is_cell = data[at] < std::byte{EncounterTable::cell_count} && data[at + 1] == std::byte{0} &&
+                                     data[at + 2] == std::byte{0} && data[at + 3] == std::byte{0};
+                const auto cell = is_cell ? 1U << std::to_integer<std::uint32_t>(data[at]) : 0U;
+                if (!is_cell || (seen & cell) != 0) {
                     break;
                 }
                 seen |= cell;
@@ -149,7 +149,7 @@ void read_rows(const PeImage& image, std::uint32_t& address, Rows& rows) {
     }
 }
 
-bool starts_with_an_empty_table(const PeImage& image, std::uint32_t address) {
+bool has_empty_first_table(const PeImage& image, std::uint32_t address) {
     EncounterTable::Table table;
     read_rows(image, address, table);
     return table == EncounterTable::Table{};
@@ -212,10 +212,10 @@ std::optional<EncounterTable> table_made_by(Code& code, std::uint32_t maker, std
     // water do not, which tells them apart.
     auto land = *word_tables.begin();
     auto water = *word_tables.rbegin();
-    if (starts_with_an_empty_table(image, water)) {
+    if (has_empty_first_table(image, water)) {
         std::swap(land, water);
     }
-    if (!starts_with_an_empty_table(image, land) || starts_with_an_empty_table(image, water)) {
+    if (!has_empty_first_table(image, land) || has_empty_first_table(image, water)) {
         throw FormatError("encounters: tables of monsters laid out in a way the importer does not know");
     }
     std::uint8_t last = *std::max_element(table.overworld.begin(), table.overworld.end());
@@ -242,7 +242,7 @@ EncounterTable extract_encounters(const PeImage& image) {
     Code code(image);
     for (const auto order : cell_orders(image)) {
         // The game also addresses the order from its second cell (`order + 4`).
-        for (const auto& mention : routines_mentioning(image, {order, order + 4}, max_cell_from_entry)) {
+        for (const auto& mention : find_mentions(image, {order, order + 4}, max_cell_from_entry)) {
             if (auto table = table_made_by(code, mention.entry, order)) {
                 return std::move(*table);
             }

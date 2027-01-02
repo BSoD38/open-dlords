@@ -41,7 +41,7 @@ std::vector<KitItem> read_kit(ByteReader& reader) {
     return kit;
 }
 
-bool is_a_factor(float factor) {
+bool is_valid_factor(float factor) {
     return std::isfinite(factor) && factor > 0;
 }
 
@@ -51,10 +51,10 @@ void CharacterRules::require_sense() const {
     if (skills.size() > max_skills || classes.size() > max_classes) {
         throw FormatError("character rules: too many skills or classes");
     }
-    const auto is_a_skill = [&](std::uint8_t skill) { return skill < skills.size(); };
+    const auto is_valid_skill = [&](std::uint8_t skill) { return skill < skills.size(); };
     if (!std::all_of(skills.begin(), skills.end(), [&](const Skill& skill) {
-            return is_a_factor(skill.price_factor) && skill.group < SkillGroup::count &&
-                   is_a_skill(skill.required_skill) && skill.description >= -1;
+            return is_valid_factor(skill.price_factor) && skill.group < SkillGroup::count &&
+                   is_valid_skill(skill.required_skill) && skill.description >= -1;
         })) {
         throw FormatError("character rules: a skill that makes no sense");
     }
@@ -69,15 +69,15 @@ void CharacterRules::require_sense() const {
     auto order = skill_order;
     std::sort(order.begin(), order.end());
     if (order.size() != skills.size() || std::adjacent_find(order.begin(), order.end()) != order.end() ||
-        !std::all_of(order.begin(), order.end(), is_a_skill)) {
+        !std::all_of(order.begin(), order.end(), is_valid_skill)) {
         throw FormatError("character rules: a list of skills that does not name each once");
     }
     for (const auto& each : classes) {
-        if (!std::all_of(each.skills.begin(), each.skills.end(), is_a_skill) ||
+        if (!std::all_of(each.skills.begin(), each.skills.end(), is_valid_skill) ||
             !std::all_of(each.min_skills.begin(), each.min_skills.end(),
-                         [&](const auto& required) { return is_a_skill(required.skill); }) ||
+                         [&](const auto& required) { return is_valid_skill(required.skill); }) ||
             !std::all_of(each.favoured_skills.begin(), each.favoured_skills.end(), [&](const auto& favoured) {
-                return is_a_skill(favoured.skill) && is_a_factor(favoured.price_factor);
+                return is_valid_skill(favoured.skill) && is_valid_factor(favoured.price_factor);
             })) {
             throw FormatError("character rules: a class with a skill that makes no sense");
         }
@@ -103,7 +103,7 @@ CharacterRules CharacterRules::parse(std::span<const std::byte> file) {
         skill.required_skill = reader.read<std::uint8_t>();
         skill.required_level = reader.read<std::uint8_t>();
         skill.group = static_cast<SkillGroup>(reader.read<std::uint8_t>());
-        skill.of_classes = reader.read<std::uint8_t>() != 0;
+        skill.is_class_only = reader.read<std::uint8_t>() != 0;
         skill.description = reader.read<std::int16_t>();
     }
     rules.skill_order.resize(rules.skills.size());
@@ -124,8 +124,8 @@ CharacterRules CharacterRules::parse(std::span<const std::byte> file) {
         each.skills.resize(reader.read<std::uint8_t>());
         read_bytes_into(reader, each.skills);
         each.kit = read_kit(reader);
-        each.takes_off.resize(reader.read<std::uint8_t>());
-        for (auto& item : each.takes_off) {
+        each.removed_items.resize(reader.read<std::uint8_t>());
+        for (auto& item : each.removed_items) {
             item = reader.read<std::uint16_t>();
         }
         each.description = reader.read<std::int16_t>();
@@ -153,7 +153,7 @@ std::vector<std::byte> CharacterRules::serialize() const {
         append(file, skill.required_skill, 1);
         append(file, skill.required_level, 1);
         append(file, static_cast<std::uint8_t>(skill.group), 1);
-        append(file, skill.of_classes ? 1 : 0, 1);
+        append(file, skill.is_class_only ? 1 : 0, 1);
         append(file, static_cast<std::uint16_t>(skill.description), 2);
     }
     append_bytes(file, skill_order);
@@ -187,8 +187,8 @@ std::vector<std::byte> CharacterRules::serialize() const {
         append_count(each.skills.size());
         append_bytes(file, each.skills);
         append_kit(each.kit);
-        append_count(each.takes_off.size());
-        for (const auto item : each.takes_off) {
+        append_count(each.removed_items.size());
+        for (const auto item : each.removed_items) {
             append(file, item, 2);
         }
         append(file, static_cast<std::uint16_t>(each.description), 2);

@@ -266,8 +266,8 @@ void CoverRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
             bound = true;
         }
         const VkBuffer sprites = block.sprites.handle();
-        const VkDeviceSize from_the_start = 0;
-        vkCmdBindVertexBuffers(commands, 0, 1, &sprites, &from_the_start);
+        const VkDeviceSize zero_offset = 0;
+        vkCmdBindVertexBuffers(commands, 0, 1, &sprites, &zero_offset);
         for (const auto& batch : block.batches) {
             const Kind& kind = kinds_.at(batch.kind);
             const BatchData constants{glm::vec3(block.origin - view.camera_position), kind.sway, kind.uv_extent};

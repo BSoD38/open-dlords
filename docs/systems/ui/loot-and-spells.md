@@ -366,7 +366,7 @@ the rules of the Collector's Edition has nothing to search, so the window never 
 - `ui::SteamLootWindow` (`engine/ui/steam_loot_window.h`) draws the window from a plain account of the body
   (`SteamLootWindow::State`), and `pressed` says what is at a place of the screen.
 - `game/ui_loot.cpp` fills the account and does what a press asks.
-- `Play::searched` is the body. `Play::take_from_the_body` takes the item of one row, `Play::take_all_from_the_body` takes
+- `Play::searched` is the body. `Play::take_from_corpse` takes the item of one row, `Play::take_all_from_corpse` takes
   everything, and `Play::end_search` closes the window.
 - The items of a body are in `simulation::Actor::holds`, which has 0 in the place of one that is taken. A saved game keeps
   the empty rows too.

@@ -115,7 +115,7 @@ inline const odl::formats::Image red_and_green =
 
 // `check_colour` reads the pixel whose centre is this far right of and below the point asked for.
 inline constexpr float to_pixel_centre = 1.0F / 64.0F;
-inline constexpr glm::vec3 straight_at_the_wall{0.0F, 0.0F, -1.0F};
+inline constexpr glm::vec3 straight_at_wall{0.0F, 0.0F, -1.0F};
 
 // The colours at the top left of a quad, its top right, its bottom left and its bottom right.
 using Quarters = std::array<Rgb, 4>;
@@ -294,7 +294,7 @@ struct CoverScene : SceneryScene {
         renderer.set_cover(far_block, std::vector{sprite});
     }
 
-    void look_at_it(float turned = 0.0F, float up = 0.0F, double from = 1000.0) {
+    void look_at_model(float turned = 0.0F, float up = 0.0F, double from = 1000.0) {
         const glm::dvec3 ahead{std::sin(turned) * std::cos(up), std::sin(up), std::cos(turned) * std::cos(up)};
         look_from(glm::dvec3{centre.x, centre.y, centre.z} - from * ahead, turned, up);
     }

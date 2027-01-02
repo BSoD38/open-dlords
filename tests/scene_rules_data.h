@@ -114,7 +114,7 @@ inline TestSceneRulesImage build_scene_rules(std::uint32_t data_address, const o
         data.fill((4 - ladder.props.size()) * 4, 0);
         place(ladder.bottom);
         place(ladder.top);
-        place(ladder.beside_the_top);
+        place(ladder.top_exit);
     }
     data.u32(0xFFFFFFFF);
     end_table();

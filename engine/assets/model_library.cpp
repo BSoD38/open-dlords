@@ -43,7 +43,7 @@ std::optional<formats::Image> image_in(const Install& install, const std::string
 
 // Returns the contents of `file` in `kept`, and reads them into it the first time.
 template <typename Contents, std::invocable Read>
-Contents kept_or_read(std::map<fs::path, Contents>& kept, std::mutex& mutex, const fs::path& file, Read read) {
+Contents cached_or_read(std::map<fs::path, Contents>& kept, std::mutex& mutex, const fs::path& file, Read read) {
     {
         const std::scoped_lock lock(mutex);
         if (const auto found = kept.find(file); found != kept.end()) {
@@ -127,7 +127,7 @@ formats::Gr2Scene ModelLibrary::scene(const fs::path& file) const {
         return resident->second;
     }
     const auto parse = [&] { return formats::Gr2Scene::parse(formats::read_file(file)); };
-    return kept_ ? kept_or_read(kept_->scenes, kept_->mutex, file, parse) : parse();
+    return kept_ ? cached_or_read(kept_->scenes, kept_->mutex, file, parse) : parse();
 }
 
 model::Drawable ModelLibrary::read(const fs::path& file) const {
@@ -140,7 +140,7 @@ model::Drawable ModelLibrary::load(const fs::path& file) const {
     if (const auto resident = resident_models_.find(file); resident != resident_models_.end()) {
         return resident->second;
     }
-    return kept_ ? kept_or_read(kept_->models, kept_->mutex, file, [&] { return read(file); }) : read(file);
+    return kept_ ? cached_or_read(kept_->models, kept_->mutex, file, [&] { return read(file); }) : read(file);
 }
 
 std::optional<model::Animation> ModelLibrary::animation(const fs::path& file, const model::Model& model) const {
@@ -225,7 +225,7 @@ ModelLibrary::SkyModels ModelLibrary::load_sky_models() const {
                 install_->report("no " + name + " in the sky, " + error.what());
             }
         }
-        sky.of_file.push_back(place->second);
+        sky.model_by_file.push_back(place->second);
     }
     return sky;
 }

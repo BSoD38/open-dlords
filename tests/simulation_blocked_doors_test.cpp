@@ -18,7 +18,7 @@ using level::Door;
 namespace {
 
 constexpr float units = formats::world_units_per_level_unit;
-constexpr float rest = level::rest_before_a_plane * units;
+constexpr float rest = level::plane_rest_distance * units;
 constexpr float frame = 1.0F / 30.0F;
 
 const Planes ground = box({-4000, -64, -4000}, {4000, 0, 4000});
@@ -76,7 +76,7 @@ struct Doorway {
 
 const Door slides{1, 0, Door::Kind::Sliding, 2, 200.0F, {}};
 // The door shuts against the wall.
-const std::vector<Planes> with_a_wall{ground, box({-400, 0, -120}, {400, 400, -30})};
+const std::vector<Planes> with_wall{ground, box({-400, 0, -120}, {400, 400, -30})};
 
 } // namespace
 
@@ -86,10 +86,10 @@ TEST_CASE("a door that is blocked goes all the way back and comes again, or stay
     for (const bool try_again : {true, false}) {
         level::MovingDoors doors(bsp, {slides}, 1.0F);
         doors.blocked_try_again = try_again;
-        bool in_the_way = true;
+        bool blocker = true;
         const auto ask = [&](const Door&, const std::vector<level::ModelPlacement>& next, const Vec3& by) {
             CHECK(by.z == next[1].translation.z - doors.placements()[1].translation.z);
-            return in_the_way && next[1].translation.z < 150.0F ? Clearance::Blocked : Clearance::Free;
+            return blocker && next[1].translation.z < 150.0F ? Clearance::Blocked : Clearance::Free;
         };
         const auto run = [&](int steps) {
             for (int i = 0; i < steps; ++i) {
@@ -106,7 +106,7 @@ TEST_CASE("a door that is blocked goes all the way back and comes again, or stay
         CHECK(later == (try_again ? 156.0F : 200.0F));
         CHECK(doors.moving() == try_again);
         CHECK(doors.are_open() != try_again);
-        in_the_way = false;
+        blocker = false;
         CHECK(run(200) == (try_again ? 0.0F : 200.0F));
         doors.open(false);
         CHECK(run(60) == 0.0F);
@@ -140,15 +140,15 @@ TEST_CASE("a door pushes whoever it meets, if there is room") {
     doorway.simulation.open_doors(false);
     doorway.run(4.0F);
     CHECK(doorway.door_at() == 0.0F);
-    const float step_of_the_door = 4.0F / level::seconds_per_door_speed * frame * units;
+    const float door_step = 4.0F / level::seconds_per_door_speed * frame * units;
     CHECK(doorway.creature().creature.position.z <= -40.0F * units);
-    CHECK(doorway.creature().creature.position.z > -40.0F * units - step_of_the_door);
+    CHECK(doorway.creature().creature.position.z > -40.0F * units - door_step);
     CHECK(!doorway.creature().life.dead());
 }
 
 TEST_CASE("a door that is blocked again and again crushes a creature to death, unless it gives up") {
     for (const bool try_again : {true, false}) {
-        Doorway doorway(slides, with_a_wall);
+        Doorway doorway(slides, with_wall);
         doorway.simulation.set_blocked_doors_try_again(try_again);
         // A door takes 2 to 6 hit points at a time.
         doorway.add_creature({0, rest, 60 * units}, 7);
@@ -169,21 +169,21 @@ TEST_CASE("a door that is blocked by the player takes hit points from it, twice 
         CAPTURE(heavy);
         Door door = slides;
         door.heavy = heavy;
-        Doorway doorway(door, with_a_wall);
+        Doorway doorway(door, with_wall);
         data::Character character;
         character.hit_points = 40;
         doorway.simulation.set_combat_rules(rules::CombatRules(false), items);
         doorway.simulation.set_player({30, {0, rest, 60 * units}, 0.0F, doorway.actions});
         doorway.simulation.player()->character = &character;
         doorway.simulation.open_doors(false);
-        double hurt_at = -1.0;
+        double hurt_seconds = -1.0;
         int times = 0;
         for (int i = 0; i < 3000 && character.hit_points > 0; ++i) {
             const int before = character.hit_points;
             doorway.run(frame);
             if (const int lost = before - character.hit_points; lost > 0) {
-                CHECK(doorway.now - hurt_at > 0.49);
-                hurt_at = doorway.now;
+                CHECK(doorway.now - hurt_seconds > 0.49);
+                hurt_seconds = doorway.now;
                 ++times;
                 CHECK(lost <= (heavy ? 30 : 6));
                 CHECK((lost >= (heavy ? 15 : 2) || character.hit_points == 0));
@@ -200,7 +200,7 @@ TEST_CASE("a door that is blocked by the player takes hit points from it, twice 
 TEST_CASE("a heavy door kills at once, and nobody collides with who is dead") {
     Door heavy = slides;
     heavy.heavy = true;
-    Doorway doorway(heavy, with_a_wall);
+    Doorway doorway(heavy, with_wall);
     doorway.add_creature({0, rest, 60 * units}, 15);
     doorway.simulation.open_doors(false);
     doorway.run(3.0F);
@@ -235,11 +235,11 @@ TEST_CASE("a door pushes the player too, who does what the player asked for once
     steering.jumps = true;
     doorway.simulation.set_steering(steering);
     doorway.run(frame);
-    CHECK(player.in_the_air());
+    CHECK(player.is_airborne());
     doorway.run(1.0F);
     CHECK(player.heading() == 0.0F);
     CHECK(player.feet().z > 500.0F);
-    CHECK(!player.in_the_air());
+    CHECK(!player.is_airborne());
     doorway.simulation.open_doors(false);
     doorway.run(4.0F);
     CHECK(doorway.door_at() == 0.0F);
@@ -350,9 +350,9 @@ TEST_CASE("a door that rotates waits until nobody is in its way") {
 
 TEST_CASE("a lift carries whoever stands on it, up to the ceiling") {
     const Door lift{1, 0, Door::Kind::Sliding, 1, -120.0F, {}};
-    for (const bool with_a_ceiling : {false, true}) {
+    for (const bool has_ceiling : {false, true}) {
         std::vector<Planes> solids{box({-4000, -64, 60}, {4000, 0, 4000})};
-        if (with_a_ceiling) {
+        if (has_ceiling) {
             solids.push_back(box({-400, 200, -400}, {400, 300, 400}));
         }
         Doorway doorway(lift, solids);
@@ -366,8 +366,8 @@ TEST_CASE("a lift carries whoever stands on it, up to the ceiling") {
             doorway.run(frame);
             highest = std::max(highest, feet().y);
         }
-        CHECK(highest == doctest::Approx((with_a_ceiling ? 97.0F : 120.0F) * units).epsilon(0.05));
-        if (!with_a_ceiling) {
+        CHECK(highest == doctest::Approx((has_ceiling ? 97.0F : 120.0F) * units).epsilon(0.05));
+        if (!has_ceiling) {
             CHECK(feet().y == doctest::Approx(120.0F * units + rest));
             doorway.simulation.open_doors(true);
             doorway.run(3.0F);

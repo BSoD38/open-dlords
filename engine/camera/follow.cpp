@@ -13,18 +13,18 @@ namespace {
 using formats::Vec3;
 
 constexpr float units_per_turn = 1024.0F;
-constexpr float distance_of_a_step = 256.0F;
-constexpr float height_of_the_focus = 1580.0F;
-constexpr float height_under_a_ceiling = 512.0F;
+constexpr float step_distance = 256.0F;
+constexpr float focus_height = 1580.0F;
+constexpr float ceiling_clearance = 512.0F;
 constexpr float max_raise = 768.0F;
 // The height the camera looks at, as a fraction of the player's height.
 constexpr float looked_at = 0.825F;
-constexpr float too_far_to_move = 16384.0F;
+constexpr float snap_distance = 16384.0F;
 constexpr float margin = 200.0F;
-constexpr float over_the_ground = 256.0F;
-constexpr float from_the_surface = 200.0F;
-constexpr float farther_in_a_swing = 1024.0F;
-constexpr float swing_of_a_walk = 4.0F;
+constexpr float ground_clearance = 256.0F;
+constexpr float surface_clearance = 200.0F;
+constexpr float swing_extra_distance = 1024.0F;
+constexpr float walk_swing = 4.0F;
 
 // Exponential easing rates per second: the remaining difference is multiplied by exp(-rate * seconds). The rates of
 // the yaw, the pitch and the tilt are those at a smoothing of 50.
@@ -34,8 +34,8 @@ constexpr float ease_of_zoom = 7.5F;
 constexpr float ease_of_distance = 4.0F;
 constexpr float ease_of_raise = 2.5F;
 constexpr float ease_of_place = 14.0F;
-constexpr float ease_of_tilt = 24.0F;
-constexpr float ease_of_tilt_on_the_overworld = 4.0F;
+constexpr float tilt_ease = 24.0F;
+constexpr float overworld_tilt_ease = 4.0F;
 // The remaining swing is multiplied by 0.9 per frame at 60 frames a second.
 constexpr float ease_of_swing = 6.3F;
 
@@ -77,12 +77,12 @@ float room_on_path(const Vec3& focus, const Vec3& place, const Barriers& barrier
 }
 
 // Moves a position away from the water surface, to the side that the player's head is on.
-void keep_off_the_surface(Vec3& place, const Vec3& head, const Barriers& barriers) {
+void push_off_surface(Vec3& place, const Vec3& head, const Barriers& barriers) {
     if (!barriers.under_water) {
         return;
     }
     const bool below = barriers.under_water(head);
-    const float off = below ? -from_the_surface : from_the_surface;
+    const float off = below ? -surface_clearance : surface_clearance;
     auto outside = place - Vec3{0.0F, off, 0.0F};
     if (barriers.under_water(outside) == below) {
         return;
@@ -99,7 +99,7 @@ void keep_off_the_surface(Vec3& place, const Vec3& head, const Barriers& barrier
 } // namespace
 
 void FollowCamera::zoom(float steps) {
-    wanted_distance_ = std::clamp(wanted_distance_ - steps * distance_of_a_step, min_distance, max_distance);
+    wanted_distance_ = std::clamp(wanted_distance_ - steps * step_distance, min_distance, max_distance);
 }
 
 Vec3 FollowCamera::ahead() const {
@@ -107,7 +107,7 @@ Vec3 FollowCamera::ahead() const {
 }
 
 void FollowCamera::update(float seconds, const Followed& whom, const Barriers& barriers, bool holds) {
-    const bool at_once = !placed_ || length(whom.feet - feet_) > too_far_to_move;
+    const bool at_once = !placed_ || length(whom.feet - feet_) > snap_distance;
     const bool stiff = at_once || handling_.stiff;
     const auto follow = [&](float& value, float target, float ease, bool now) {
         value = now ? target : eased(value, target, ease, seconds);
@@ -129,26 +129,26 @@ void FollowCamera::update(float seconds, const Followed& whom, const Barriers& b
     const float farther =
         handling_.orbits
             ? 0.0F
-            : std::min(std::abs(swing_) * (whom.walks_forward ? swing_of_a_walk : 1.0F), farther_in_a_swing);
+            : std::min(std::abs(swing_) * (whom.is_walking_forward ? walk_swing : 1.0F), swing_extra_distance);
     follow(distance_, zoomed_ + farther, ease_of_distance, at_once);
 
-    const Vec3 chest{whom.feet.x, whom.feet.y + height_under_a_ceiling, whom.feet.z};
+    const Vec3 chest{whom.feet.x, whom.feet.y + ceiling_clearance, whom.feet.z};
     const Vec3 head{whom.feet.x, whom.feet.y + whom.height, whom.feet.z};
-    const auto focus_raised_by = [&](float raise) {
-        Vec3 focus{whom.feet.x, whom.feet.y + height_of_the_focus + raise, whom.feet.z};
-        const auto over_it = focus + Vec3{0.0F, margin, 0.0F};
-        if (const auto ceiling = barriers.obstacle ? barriers.obstacle(chest, over_it) : std::nullopt) {
+    const auto raised_focus = [&](float raise) {
+        Vec3 focus{whom.feet.x, whom.feet.y + focus_height + raise, whom.feet.z};
+        const auto above_focus = focus + Vec3{0.0F, margin, 0.0F};
+        if (const auto ceiling = barriers.obstacle ? barriers.obstacle(chest, above_focus) : std::nullopt) {
             focus.y = std::max(ceiling->y - margin, chest.y);
         }
-        keep_off_the_surface(focus, head, barriers);
+        push_off_surface(focus, head, barriers);
         return focus;
     };
     // The raise depends on the room at the unraised position and the full zoom distance. With the current distance it
     // would oscillate without end: rise over a low wall, move back out, come down and be blocked again.
-    const auto unraised = focus_raised_by(0.0F);
+    const auto unraised = raised_focus(0.0F);
     const float room = room_on_path(unraised, unraised + behind(yaw_, pitch_, zoomed_), barriers);
     follow(raise_, (1.0F - room) * max_raise, ease_of_raise, at_once);
-    const auto focus = focus_raised_by(raise_);
+    const auto focus = raised_focus(raise_);
     distance_ *= room_on_path(focus, focus + behind(yaw_, pitch_, distance_), barriers);
     const auto place = focus + behind(yaw_, pitch_, distance_);
     if (stiff) {
@@ -157,9 +157,9 @@ void FollowCamera::update(float seconds, const Followed& whom, const Barriers& b
         position_ = place + (position_ - place) * std::exp(-ease_of_place * seconds);
         position_ = focus + (position_ - focus) * room_on_path(focus, position_, barriers);
     }
-    keep_off_the_surface(position_, head, barriers);
+    push_off_surface(position_, head, barriers);
     if (barriers.ground) {
-        position_.y = std::max(position_.y, barriers.ground(position_) + over_the_ground);
+        position_.y = std::max(position_.y, barriers.ground(position_) + ground_clearance);
     }
 
     const Vec3 aim{whom.feet.x, whom.feet.y + whom.height * looked_at + raise_, whom.feet.z};
@@ -169,7 +169,7 @@ void FollowCamera::update(float seconds, const Followed& whom, const Barriers& b
         facing_ = std::atan2(offset.x, offset.z);
     }
     follow(tilt_, std::atan2(offset.y, flat),
-           (barriers.ground && !whom.in_the_air ? ease_of_tilt_on_the_overworld : ease_of_tilt) * tilt_speed, stiff);
+           (barriers.ground && !whom.is_airborne ? overworld_tilt_ease : tilt_ease) * tilt_speed, stiff);
 }
 
 } // namespace odl::camera

@@ -33,7 +33,7 @@ constexpr double block_size = Terrain::block_size;
 // uses.
 constexpr std::uint32_t player_block = Terrain::block_count;
 // Likewise, the creatures spawned in mid-play are drawn as the monsters of the block after that one.
-constexpr std::uint32_t block_of_the_spawned = player_block + 1;
+constexpr std::uint32_t spawned_block = player_block + 1;
 constexpr std::size_t player_scenery_body = std::numeric_limits<std::size_t>::max();
 // Likewise, dropped items are drawn as items of that block. Their models, and those of what the player holds and wears,
 // are numbered from here.
@@ -100,11 +100,11 @@ OverworldScene::OverworldScene(const render::Device& device, VkRenderPass render
     if (models != nullptr) {
         sky_.load_models(tables_, *models);
     }
-    const auto roads_of_the_ground = assets::road_textures(install_);
+    const auto ground_roads = assets::road_textures(install_);
     const auto water = assets::water_textures(install_, settings_.water_texture);
     has_water_ = water.has_value();
     renderer_.load({static_cast<std::uint32_t>(files_.textures().textures.size()),
-                    static_cast<std::uint32_t>(formats::TerrainTextureIndex::texture_size), roads_of_the_ground,
+                    static_cast<std::uint32_t>(formats::TerrainTextureIndex::texture_size), ground_roads,
                     water ? &*water : nullptr});
     renderer_.texture_inset = rules_.texture_inset;
 }
@@ -274,7 +274,7 @@ void OverworldScene::take(terrain::LoadedBlock block, bool in_range) {
     left_out_.props += block.scenery.refused + block.scenery.without_model;
     left_out_.props += block.placed.refused + block.placed.without_model;
     left_out_.monsters += block.monsters.refused + block.monsters.without_model;
-    left_out_.pieces += block.monsters.pieces_skipped;
+    left_out_.pieces += block.monsters.skipped_pieces;
     left_out_.items += block.items.refused + block.items.without_model;
     left_out_.sprites += block.cover.refused + block.cover.without_texture;
     if (!in_range) {
@@ -337,7 +337,7 @@ void OverworldScene::restart(const data::SegmentState* state) {
     if (brought_.valid()) {
         take(brought_.get());
     }
-    scenery_.drop_block(block_of_the_spawned);
+    scenery_.drop_block(spawned_block);
     simulation_.reset();
     populate(*models_, state);
     for (const auto& [number, block] : blocks_) {
@@ -474,7 +474,7 @@ void OverworldScene::add_emitters(const terrain::LoadedBlock& block) {
 }
 
 simulation::ModelledProp OverworldScene::modelled(const terrain::SceneryProp& prop) const {
-    const auto shown_by = [&](std::size_t model) {
+    const auto prop_model = [&](std::size_t model) {
         return simulation::PropModel{&scenery_.model(model), &prop_animations_.at(model), std::nullopt};
     };
     level::PlacedProp placed{prop.kind, prop.model, prop.position, {0.0F, prop.heading, 0.0F}, prop.transform};
@@ -483,10 +483,10 @@ simulation::ModelledProp OverworldScene::modelled(const terrain::SceneryProp& pr
     placed.object = prop.object;
     placed.used_unseen = prop.kind == used_unseen;
     simulation::ModelledProp made{placed, formats::PropRecord::parse(tables_.prop_kinds->record(prop.kind)),
-                                  shown_by(prop.model)};
+                                  prop_model(prop.model)};
     if (prop.second_model && scenery_.has_model(*prop.second_model)) {
         made.prop.second_model = prop.second_model;
-        made.second_model = shown_by(*prop.second_model);
+        made.second_model = prop_model(*prop.second_model);
     }
     return made;
 }
@@ -559,16 +559,16 @@ SpawnedCreatureModels OverworldScene::lacking(const level::Creature& creature) {
     const auto body_type = creature.body_type;
     SpawnedCreatureModels wanted;
     wanted.body_type = body_type;
-    const auto ask_for = [&](SpawnedCreatureModels::Animated& part, const model::Drawable* loaded,
-                             const model::AnimationSet& animations) {
+    const auto request_model = [&](SpawnedCreatureModels::Animated& part, const model::Drawable* loaded,
+                                   const model::AnimationSet& animations) {
         part.wanted = loaded == nullptr;
         part.numbers = cast_->missing_from(animations, body_type);
         if (loaded != nullptr && !part.numbers.empty()) {
             part.model = loaded->models.front();
         }
     };
-    ask_for(wanted.body, scenery_.has_body(body_type) ? &scenery_.body(body_type) : nullptr,
-            body_animations_[body_type]);
+    request_model(wanted.body, scenery_.has_body(body_type) ? &scenery_.body(body_type) : nullptr,
+                  body_animations_[body_type]);
     const auto ask_for_piece = [&](const level::Attachment& attachment) {
         const auto item_model = attachment.model;
         if (attachment.socket) {
@@ -578,9 +578,9 @@ SpawnedCreatureModels OverworldScene::lacking(const level::Creature& creature) {
             return;
         }
         SpawnedCreatureModels::Animated part;
-        ask_for(part,
-                scenery_.has_worn_model(item_model, body_type) ? &scenery_.worn_model(item_model, body_type) : nullptr,
-                worn_animations_[{item_model, body_type}]);
+        const bool is_loaded = scenery_.has_worn_model(item_model, body_type);
+        request_model(part, is_loaded ? &scenery_.worn_model(item_model, body_type) : nullptr,
+                      worn_animations_[{item_model, body_type}]);
         if (part.wanted || !part.numbers.empty()) {
             wanted.worn[item_model] = std::move(part);
         }
@@ -623,7 +623,7 @@ void OverworldScene::show_arrived() {
         const auto& oldest = arriving_.front();
         if (!brought_.valid()) {
             if (auto wanted = lacking(oldest.creature); !wanted.empty()) {
-                brought_ = bring_on_another_thread(*cast_, std::move(wanted));
+                brought_ = load_async(*cast_, std::move(wanted));
             }
         }
         if (brought_.valid()) {
@@ -640,12 +640,12 @@ void OverworldScene::show_arrived() {
 // shortcut: a creature that has gone keeps its place among the actors, and among those drawn until none of the spawned
 // is left; free both once a long play is seen to slow down.
 void OverworldScene::show_spawned(const level::Creature& creature, std::size_t actor) {
-    const auto is_made = [](const Inhabitant& inhabitant) { return inhabitant.block == block_of_the_spawned; };
+    const auto is_made = [](const Inhabitant& inhabitant) { return inhabitant.block == spawned_block; };
     if (std::ranges::none_of(inhabitants_, [&](const Inhabitant& inhabitant) {
             return is_made(inhabitant) && !actor_of(inhabitant).life.gone();
         })) {
         std::erase_if(inhabitants_, is_made);
-        inhabited_.erase(block_of_the_spawned);
+        inhabited_.erase(spawned_block);
     }
     const auto gear = tables_.gear();
     const terrain::MonsterTables tables{
@@ -670,7 +670,7 @@ void OverworldScene::show_spawned(const level::Creature& creature, std::size_t a
         [&](std::size_t body, const std::vector<data::TextureSwap>& swaps) {
             return scenery_.has_dressed_body(body, swaps);
         }};
-    auto monsters = inhabited_[block_of_the_spawned];
+    auto monsters = inhabited_[spawned_block];
     bool drawn = false;
     try {
         drawn = terrain::add_monster(monsters, creature, tables);
@@ -685,8 +685,8 @@ void OverworldScene::show_spawned(const level::Creature& creature, std::size_t a
         ++left_out_.monsters;
         return;
     }
-    inhabitants_.push_back({actor, block_of_the_spawned});
-    settle_monsters(block_of_the_spawned, std::move(monsters));
+    inhabitants_.push_back({actor, spawned_block});
+    settle_monsters(spawned_block, std::move(monsters));
 }
 
 void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Target>& player) {
@@ -782,8 +782,8 @@ SpawnedCreatureModels OverworldScene::lacking_for_player(std::uint8_t style, con
         wanted.body.numbers = simulation_->player()->animations(style);
         wanted.body.model = scenery_.body(player_scenery_body).models.front();
     }
-    auto swaps = level::texture_swaps_of_player(number, dress.look, level::armour_of_player(dress.worn, gear),
-                                                tables_.body_textures);
+    auto swaps = level::player_texture_swaps(number, dress.look, level::armour_of_player(dress.worn, gear),
+                                             tables_.body_textures);
     if (!swaps.empty() && !scenery_.has_dressed_body(player_scenery_body, swaps)) {
         wanted.swaps = std::move(swaps);
     }
@@ -845,16 +845,16 @@ void OverworldScene::dress_player(std::uint8_t style, const level::PlayerOutfit&
         take_for_player(style, cast.bring(lacking_for_player(style, dress)));
     } else if (!fitting_.is_done(
                    style, dress, cast, [&] { return lacking_for_player(style, dress); },
-                   [&](std::uint8_t of_style, SpawnedCreatureModels brought) {
-                       take_for_player(of_style, std::move(brought));
+                   [&](std::uint8_t player_style, SpawnedCreatureModels brought) {
+                       take_for_player(player_style, std::move(brought));
                    })) {
         return;
     }
-    player.dress_again(style, dress.is_right_handed);
+    player.redress(style, dress.is_right_handed);
     auto& drawn = drawn_player_.emplace();
     drawn.dress = dress;
-    if (auto swaps = level::texture_swaps_of_player(number, dress.look, level::armour_of_player(dress.worn, gear),
-                                                    tables_.body_textures);
+    if (auto swaps = level::player_texture_swaps(number, dress.look, level::armour_of_player(dress.worn, gear),
+                                                 tables_.body_textures);
         scenery_.has_dressed_body(player_scenery_body, swaps)) {
         drawn.dressed.push_back({0, std::move(swaps)});
     }
@@ -1056,13 +1056,13 @@ void OverworldScene::draw(VkCommandBuffer commands, VkExtent2D extent, const Cam
     // Where there is terrain the game lights a lit particle with the daylight.
     const effects::ParticleLighting by_day{renderer_.day.ground, {}};
     effects_.draw(commands, extent, {view_projection, position, 1.0F}, renderer_.fog,
-                  [&](const formats::Vec3& centre, float radius) { return lighting_of_an_effect(centre, radius); },
+                  [&](const formats::Vec3& centre, float radius) { return effect_lighting(centre, radius); },
                   [&](const formats::Vec3&) { return by_day; });
 }
 
 // The game applies no sunlight to the model of an effect.
-std::optional<Effects::ModelLighting> OverworldScene::lighting_of_an_effect(const formats::Vec3& centre,
-                                                                            float radius) const {
+std::optional<Effects::ModelLighting> OverworldScene::effect_lighting(const formats::Vec3& centre,
+                                                                      float radius) const {
     if (!lit) {
         return std::nullopt;
     }
@@ -1122,7 +1122,7 @@ effects::Obstacle OverworldScene::obstacle() const {
             return formats::Vec3{std::lerp(from.x, to.x, share), std::lerp(from.y, to.y, share),
                                  std::lerp(from.z, to.z, share)};
         };
-        const auto under_the_ground = [&](const formats::Vec3& point) {
+        const auto is_underground = [&](const formats::Vec3& point) {
             return double{point.y} < land_.height_at(point.x, point.z);
         };
         const double length = std::hypot(to.x - from.x, to.y - from.y, to.z - from.z);
@@ -1130,14 +1130,14 @@ effects::Obstacle OverworldScene::obstacle() const {
         float over = 0.0F;
         for (int step = 1; step <= steps; ++step) {
             float under = static_cast<float>(step) / static_cast<float>(steps);
-            if (!under_the_ground(at(under))) {
+            if (!is_underground(at(under))) {
                 over = under;
                 continue;
             }
             constexpr int halvings = 12;
             for (int halving = 0; halving < halvings; ++halving) {
                 const float middle = (over + under) * 0.5F;
-                (under_the_ground(at(middle)) ? under : over) = middle;
+                (is_underground(at(middle)) ? under : over) = middle;
             }
             return at(over);
         }

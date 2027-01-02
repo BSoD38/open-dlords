@@ -102,7 +102,7 @@ std::vector<Attachment> put_away_of(const formats::MonsterRecord& record, std::u
 
 // Whether the game dresses monsters of this body type like player characters: their armour is texture swaps on the
 // body, and they have hair of their own.
-bool dressed_as_a_player(std::int32_t body_type);
+bool uses_player_dress(std::int32_t body_type);
 
 // The texture swaps of a monster's body (1.5C `0047e580`), in the game's order: when two swap the same texture, the
 // first wins. `kind` is the index of the monster's record.
@@ -140,9 +140,9 @@ WornArmour armour_of_player(std::span<const std::uint16_t> worn, const GearTable
 
 // The texture swaps of a player character's body, from its look and its armour (1.5C `004825a0`, `00481390`): when two
 // swap the same texture, the first wins. Empty for a body type that no player has.
-std::vector<data::TextureSwap> texture_swaps_of_player(std::int32_t body_type, data::Look look,
-                                                       const WornArmour& armour,
-                                                       const data::BodyTextureTable& textures);
+std::vector<data::TextureSwap> player_texture_swaps(std::int32_t body_type, data::Look look,
+                                                    const WornArmour& armour,
+                                                    const data::BodyTextureTable& textures);
 
 // The hair of a creature of this body type (1.5C `00482500`). It depends on what the shown helm leaves of the hair and,
 // for a player character, on its look. Empty when the game has no hair, no model or no socket for it.

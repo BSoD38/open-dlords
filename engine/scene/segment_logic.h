@@ -122,7 +122,7 @@ private:
     std::map<const model::AnimationSet*, std::set<std::uint8_t>> completed_;
 };
 
-std::future<SpawnedCreatureModels> bring_on_another_thread(Cast cast, SpawnedCreatureModels wanted);
+std::future<SpawnedCreatureModels> load_async(Cast cast, SpawnedCreatureModels wanted);
 
 // The outfit that a player changes into while its models load on another thread.
 class Fitting {

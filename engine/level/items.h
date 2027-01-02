@@ -20,8 +20,8 @@ namespace odl::level {
 // The flags passed when the game creates an item (1.5C `0050e1b0`). An item of the overworld gets both, and one that
 // a level's object file places gets neither.
 enum ItemFlag : std::uint32_t {
-    // The item is put down on the floor: see `set_down_in_a_level`. Outside a level, an item stored at the height 0
-    // lies `item_over_the_ground` over the ground, and any other where it is stored.
+    // The item is put down on the floor: see `level_item_position`. Outside a level, an item stored at the height 0
+    // lies `item_ground_clearance` over the ground, and any other where it is stored.
     SetDown = 0x01,
     // Without it, an item of a level that would land higher than the record has it stays where
     // it is.
@@ -29,13 +29,13 @@ enum ItemFlag : std::uint32_t {
 };
 
 // In world units.
-inline constexpr float item_over_the_ground = 128.0F;
+inline constexpr float item_ground_clearance = 128.0F;
 inline constexpr float item_emitter_height = 64.0F;
 
 // Bit of the first option byte of an item in a level's object file: an item whose type gives it no emitter gets a
 // column of smoke (1.5C `005100c0`, Steam `005352a0`).
 inline constexpr std::uint8_t item_smokes = 0x02;
-inline constexpr data::PropEmitterSetup smoke_of_an_item{67, 1.0F, {{128}}};
+inline constexpr data::PropEmitterSetup item_smoke{67, 1.0F, {{128}}};
 
 inline constexpr data::PropEmitterSetup blue_stars{40, 1.0F, {{107}}};
 
@@ -76,7 +76,7 @@ GroundItemResult ground_item(std::int32_t item, const formats::Vec3& position, c
 
 // The final position of a level item that a record with `flags` places at `position`: an item that is set down rests
 // one world unit above the resting position there.
-formats::Vec3 set_down_in_a_level(const formats::Vec3& position, std::uint32_t flags,
+formats::Vec3 level_item_position(const formats::Vec3& position, std::uint32_t flags,
                                   const RestingPosition& resting_position);
 
 struct PlacedItems {

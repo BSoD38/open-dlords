@@ -37,6 +37,6 @@ inline constexpr std::uint8_t fog_colour_under_water = 4;
 
 // The fog of a level while the camera is under water, in place of its own (1.5C `00442b90`, Steam
 // `00451a40`).
-Fog fog_under_water(const data::SegmentSettings& of_level, const Colour& colour, WallFogEnd wall_end);
+Fog fog_under_water(const data::SegmentSettings& level_settings, const Colour& colour, WallFogEnd wall_end);
 
 } // namespace odl::level

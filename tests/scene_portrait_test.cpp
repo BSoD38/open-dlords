@@ -25,14 +25,14 @@ TEST_CASE("the shot of a portrait has the camera and the light in front of the c
     CHECK(shot.light.y == doctest::Approx(50.0F + 2384.0F));
     CHECK(shot.light.z == doctest::Approx(2000.0F + 3360.0F));
     // 60 units to the left of the camera, which is itself a little to the left.
-    const float to_the_camera = std::atan(132.0F / 3360.0F) * 1024.0F / (2.0F * std::numbers::pi_v<float>);
-    CHECK(shot.heading == doctest::Approx(1024.0F - 60.0F - to_the_camera));
+    const float to_camera = std::atan(132.0F / 3360.0F) * 1024.0F / (2.0F * std::numbers::pi_v<float>);
+    CHECK(shot.heading == doctest::Approx(1024.0F - 60.0F - to_camera));
 
     SUBCASE("whatever way the creature faced, it is seen from the same side") {
         const auto turned = scene::portrait_shot({1000.0F, 50.0F, 2000.0F}, 256.0F);
         CHECK(turned.camera.x == doctest::Approx(1000.0F + 3360.0F));
         CHECK(turned.camera.z == doctest::Approx(2000.0F + 132.0F));
-        CHECK(turned.heading == doctest::Approx(256.0F - 60.0F - to_the_camera));
+        CHECK(turned.heading == doctest::Approx(256.0F - 60.0F - to_camera));
     }
 }
 
@@ -67,7 +67,7 @@ struct Standing {
     }
 };
 
-glm::vec3 on_the_portrait(const scene::Portrait& portrait, const formats::Vec3& place, float units) {
+glm::vec3 on_portrait(const scene::Portrait& portrait, const formats::Vec3& place, float units) {
     const auto clip = portrait.camera.view_projection *
                       glm::vec4(glm::vec3(place.x, place.y, place.z) * units - glm::vec3(portrait.camera.position), 1.0F);
     return glm::vec3(clip) / clip.w;
@@ -112,7 +112,7 @@ std::pair<glm::vec2, float> seen(const scene::Portrait& portrait, const Box& box
     glm::vec2 max_corner(-2.0F);
     for (const auto& vertex : box_on(0, box).vertices) {
         const auto at =
-            on_the_portrait(portrait, level::world_position(portrait.turned.transform, vertex.position), 1.0F);
+            on_portrait(portrait, level::world_position(portrait.turned.transform, vertex.position), 1.0F);
         min_corner = glm::min(min_corner, glm::vec2(at));
         max_corner = glm::max(max_corner, glm::vec2(at));
     }
@@ -141,29 +141,29 @@ TEST_CASE("a portrait is taken of a creature that stands at ease and upright, wh
 TEST_CASE("the head of a body with the bone Bip01 Head takes half of the portrait, in the middle of what the player "
           "frame shows of it") {
     Headed headed;
-    const float under_the_middle = 2.0F * (46.0F + 67.0F / 2.0F - 64.0F) / 128.0F;
+    const float under_middle = 2.0F * (46.0F + 67.0F / 2.0F - 64.0F) / 128.0F;
     const auto portrait = scene::portrait_of(headed.subject, headed.bodies, 0.2F, 1.0F);
     const auto [middle, size] = seen(portrait, headed.head);
     // But for the perspective, which makes the near side of the head larger.
     CHECK(size == doctest::Approx(1.0F).epsilon(0.04));
     CHECK(middle.x == doctest::Approx(0.0F).epsilon(0.01));
-    CHECK(middle.y == doctest::Approx(under_the_middle).epsilon(0.04));
+    CHECK(middle.y == doctest::Approx(under_middle).epsilon(0.04));
 
     SUBCASE("from the side that the game sees the creature from, and under the game's light") {
         const auto shot = scene::portrait_shot({1000.0F, 50.0F, 2000.0F}, 0.0F);
-        const auto of_the_head = level::world_position(portrait.turned.transform, {0.0F, -100.0F, 1850.0F});
-        const auto to_the_game = glm::normalize(glm::vec3(shot.camera.x, shot.camera.y, shot.camera.z) -
-                                                glm::vec3(of_the_head.x, of_the_head.y, of_the_head.z));
-        const auto to_the_camera = glm::normalize(glm::vec3(portrait.camera.position) -
-                                                  glm::vec3(of_the_head.x, of_the_head.y, of_the_head.z));
-        CHECK(glm::dot(to_the_game, to_the_camera) == doctest::Approx(1.0F).epsilon(0.0001));
+        const auto head_position = level::world_position(portrait.turned.transform, {0.0F, -100.0F, 1850.0F});
+        const auto to_game = glm::normalize(glm::vec3(shot.camera.x, shot.camera.y, shot.camera.z) -
+                                            glm::vec3(head_position.x, head_position.y, head_position.z));
+        const auto to_camera = glm::normalize(glm::vec3(portrait.camera.position) -
+                                              glm::vec3(head_position.x, head_position.y, head_position.z));
+        CHECK(glm::dot(to_game, to_camera) == doctest::Approx(1.0F).epsilon(0.0001));
         CHECK(portrait.turned.heading == doctest::Approx(shot.heading));
         CHECK(portrait.light.position.y == doctest::Approx(shot.light.y));
     }
     SUBCASE("as large on a screen of any size") {
         const auto narrow = seen(scene::portrait_of(headed.subject, headed.bodies, 0.05F, 1.0F), headed.head);
         CHECK(narrow.second == doctest::Approx(1.0F).epsilon(0.04));
-        CHECK(narrow.first.y == doctest::Approx(under_the_middle).epsilon(0.04));
+        CHECK(narrow.first.y == doctest::Approx(under_middle).epsilon(0.04));
     }
     SUBCASE("a larger head is seen from further away") {
         const Box large{{-100.0F, -200.0F, 1500.0F}, {100.0F, 0.0F, 2100.0F}};
@@ -178,8 +178,8 @@ TEST_CASE("the head of a body with the bone Bip01 Head takes half of the portrai
               portrait.camera.position);
 
         headed.body.meshes.push_back(box_on(1, {{-50.0F, -150.0F, 1400.0F}, {50.0F, -50.0F, 1700.0F}}));
-        const Box with_the_jaw{{-50.0F, -150.0F, 1400.0F}, {50.0F, -50.0F, 2000.0F}};
-        const auto framed = seen(scene::portrait_of(headed.subject, headed.bodies, 0.2F, 1.0F), with_the_jaw);
+        const Box with_jaw{{-50.0F, -150.0F, 1400.0F}, {50.0F, -50.0F, 2000.0F}};
+        const auto framed = seen(scene::portrait_of(headed.subject, headed.bodies, 0.2F, 1.0F), with_jaw);
         CHECK(framed.second == doctest::Approx(1.0F).epsilon(0.04));
     }
     SUBCASE("a vertex with weights is of the bone that moves it most") {
@@ -213,12 +213,12 @@ TEST_CASE("a portrait looks at the bone of the helm of the turned creature") {
 
     const auto direction = 2.0F * std::numbers::pi_v<float> * portrait.turned.heading / 1024.0F;
     const formats::Vec3 head{1000.0F + 100.0F * std::sin(direction), 1850.0F, 2000.0F + 100.0F * std::cos(direction)};
-    const auto middle = on_the_portrait(portrait, head, 1.0F);
+    const auto middle = on_portrait(portrait, head, 1.0F);
     CHECK(middle.x == doctest::Approx(0.0F).epsilon(0.001));
     CHECK(middle.y == doctest::Approx(0.0F).epsilon(0.001));
     // Vulkan's y points down, and what is to the creature's left is on the right of the portrait.
-    CHECK(on_the_portrait(portrait, head + formats::Vec3{0.0F, 100.0F, 0.0F}, 1.0F).y < 0.0F);
-    CHECK(on_the_portrait(portrait, head + formats::Vec3{-100.0F, 0.0F, 0.0F}, 1.0F).x > 0.0F);
+    CHECK(on_portrait(portrait, head + formats::Vec3{0.0F, 100.0F, 0.0F}, 1.0F).y < 0.0F);
+    CHECK(on_portrait(portrait, head + formats::Vec3{-100.0F, 0.0F, 0.0F}, 1.0F).x > 0.0F);
 
     SUBCASE("a bone named ArrowHead comes before it, and a body without either is seen whole") {
         Standing with_arrow("ArrowHead");
@@ -227,17 +227,17 @@ TEST_CASE("a portrait looks at the bone of the helm of the turned creature") {
 
         Standing bare("Spine");
         const auto whole = scene::portrait_of(bare.subject, bare.bodies, 0.2F, 1.0F);
-        const auto centre = on_the_portrait(whole, {1000.0F, 50.0F + 900.0F, 2000.0F}, 1.0F);
+        const auto centre = on_portrait(whole, {1000.0F, 50.0F + 900.0F, 2000.0F}, 1.0F);
         CHECK(centre.x == doctest::Approx(0.0F).epsilon(0.001));
         // In the middle of the 67 rows from 46 on, but for the camera, which looks a little down.
         CHECK(centre.y == doctest::Approx((46.0F + 33.5F) / 64.0F - 1.0F).epsilon(0.01));
-        const auto side = on_the_portrait(whole, {2000.0F, 50.0F + 900.0F, 2000.0F}, 1.0F);
+        const auto side = on_portrait(whole, {2000.0F, 50.0F + 900.0F, 2000.0F}, 1.0F);
         CHECK(std::abs(side.x) == doctest::Approx(1.0F).epsilon(0.03));
     }
     SUBCASE("a large body without a head is seen whole too") {
         standing.subject.radius = 2000.0F;
         const auto whole = scene::portrait_of(standing.subject, standing.bodies, 0.2F, 1.0F);
-        const auto side = on_the_portrait(whole, {3000.0F, 50.0F + 900.0F, 2000.0F}, 1.0F);
+        const auto side = on_portrait(whole, {3000.0F, 50.0F + 900.0F, 2000.0F}, 1.0F);
         CHECK(std::abs(side.x) == doctest::Approx(1.0F).epsilon(0.03));
     }
     SUBCASE("in the units of a scene") {
@@ -245,7 +245,7 @@ TEST_CASE("a portrait looks at the bone of the helm of the turned creature") {
         CHECK(small.camera.position.z == doctest::Approx(5360.0 / 16.0));
         CHECK(small.light.position.y == doctest::Approx(2434.0F / 16.0F));
         CHECK(small.light.range == doctest::Approx(32000.0F / 16.0F));
-        const auto same = on_the_portrait(small, head, 1.0F / 16.0F);
+        const auto same = on_portrait(small, head, 1.0F / 16.0F);
         CHECK(same.x == doctest::Approx(0.0F).epsilon(0.001));
         CHECK(same.y == doctest::Approx(0.0F).epsilon(0.001));
     }
@@ -263,11 +263,11 @@ TEST_CASE("the page of the gear sees the player from in front and to its left, o
     CHECK(figure.light.position.y == doctest::Approx(50.0F + 2976.0F));
     CHECK(figure.light.position.z == doctest::Approx(2000.0F + 3712.0F));
     // It faces the camera and 24 units past it.
-    const float to_the_camera = std::atan(1728.0F / 3712.0F) * 1024.0F / (2.0F * std::numbers::pi_v<float>);
-    CHECK(figure.turned.heading == doctest::Approx(1024.0F + 24.0F - to_the_camera));
+    const float to_camera = std::atan(1728.0F / 3712.0F) * 1024.0F / (2.0F * std::numbers::pi_v<float>);
+    CHECK(figure.turned.heading == doctest::Approx(1024.0F + 24.0F - to_camera));
 
     // The camera looks along z, not at the player: with a focal length of 500 the feet are left of the middle.
-    const auto feet = on_the_portrait(figure, {1000.0F, 50.0F, 2000.0F}, 1.0F);
+    const auto feet = on_portrait(figure, {1000.0F, 50.0F, 2000.0F}, 1.0F);
     CHECK((feet.x + 1.0F) * 400.0F == doctest::Approx(400.0F - 500.0F * 1728.0F / 3712.0F));
     CHECK((feet.y + 1.0F) * 300.0F == doctest::Approx(300.0F + 500.0F * 928.0F / 3712.0F));
 
@@ -275,7 +275,7 @@ TEST_CASE("the page of the gear sees the player from in front and to its left, o
         const scene::FigureArea area{100.0F, 150.0F, 120.0F, 280.0F};
         const auto take = scene::figure_in(scene::collectors_figure, area);
         const auto part = take(standing.subject, standing.bodies, 1.0F / 16.0F);
-        const auto there = on_the_portrait(part, {1000.0F, 50.0F, 2000.0F}, 1.0F / 16.0F);
+        const auto there = on_portrait(part, {1000.0F, 50.0F, 2000.0F}, 1.0F / 16.0F);
         CHECK(100.0F + (there.x + 1.0F) * 60.0F == doctest::Approx((feet.x + 1.0F) * 400.0F));
         CHECK(150.0F + (there.y + 1.0F) * 140.0F == doctest::Approx((feet.y + 1.0F) * 300.0F));
     }
@@ -283,10 +283,10 @@ TEST_CASE("the page of the gear sees the player from in front and to its left, o
         standing.subject.creature.heading = 300.0F;
         const auto turned =
             scene::figure_of(standing.subject, standing.bodies, scene::collectors_figure, screen, 1.0F);
-        const auto same = on_the_portrait(turned, {1000.0F, 50.0F, 2000.0F}, 1.0F);
+        const auto same = on_portrait(turned, {1000.0F, 50.0F, 2000.0F}, 1.0F);
         CHECK(same.x == doctest::Approx(feet.x));
         CHECK(same.y == doctest::Approx(feet.y));
-        CHECK(turned.turned.heading == doctest::Approx(300.0F + 24.0F - to_the_camera));
+        CHECK(turned.turned.heading == doctest::Approx(300.0F + 24.0F - to_camera));
     }
 }
 
@@ -301,11 +301,11 @@ TEST_CASE("Steam's equipment window sees the player from further off, turned to 
     CHECK(figure.light.position.x == doctest::Approx(1000.0F).epsilon(0.0001));
     CHECK(figure.light.position.y == doctest::Approx(50.0F + 2912.0F));
     CHECK(figure.light.position.z == doctest::Approx(2000.0F + 6144.0F));
-    const float to_the_camera = std::atan(2336.0F / 6144.0F) * 1024.0F / (2.0F * std::numbers::pi_v<float>);
-    CHECK(figure.turned.heading == doctest::Approx(1024.0F - to_the_camera));
+    const float to_camera = std::atan(2336.0F / 6144.0F) * 1024.0F / (2.0F * std::numbers::pi_v<float>);
+    CHECK(figure.turned.heading == doctest::Approx(1024.0F - to_camera));
 
     // The window is 500 wide at 16, and its art has a shadow on the ground at 497 from its top, which is at 152.
-    const auto feet = on_the_portrait(figure, {1000.0F, 50.0F, 2000.0F}, 1.0F);
+    const auto feet = on_portrait(figure, {1000.0F, 50.0F, 2000.0F}, 1.0F);
     CHECK((feet.x + 1.0F) * 640.0F == doctest::Approx(16.0F + 250.0F).epsilon(0.005));
     CHECK((feet.y + 1.0F) * 512.0F == doctest::Approx(152.0F + 497.0F).epsilon(0.005));
 }
@@ -318,7 +318,7 @@ TEST_CASE("a new character stands with its feet on the place of its version's sc
         const auto portrait = scene::hero_of(standing.subject, standing.bodies, hero, 1.0F);
         CHECK(portrait.turned.heading == hero.heading);
         CHECK(portrait.light.position == glm::vec3(-1024.0F, 1552.0F, 1440.0F));
-        const auto seen = on_the_portrait(portrait, hero.feet, 1.0F);
+        const auto seen = on_portrait(portrait, hero.feet, 1.0F);
         return (glm::vec2(seen) + 1.0F) / 2.0F * hero.screen;
     };
     const auto steam = feet_of(scene::steam_hero(1280.0F, 1024.0F));

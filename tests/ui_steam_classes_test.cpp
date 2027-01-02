@@ -31,7 +31,7 @@ constexpr std::uint32_t frame_white = 5;
 constexpr std::uint32_t first_frame_font = 20;
 constexpr Rect skill_box{946, 256, 37, 41};
 constexpr Rect lit_cross{612, 285, 17, 17};
-constexpr std::size_t of_a_class = SteamClasses::group_count;
+constexpr std::size_t class_group = SteamClasses::group_count;
 
 // Every glyph of a font is 4 wide and moves the pen by `advance`.
 ui::Font font_of(std::uint32_t texture, float advance) {
@@ -81,7 +81,7 @@ ui::SteamItemFrame frame() {
     return made;
 }
 
-State of_one_class() {
+State one_class_state() {
     State state;
     state.heading = {"Mira", "Lvl 1 - Gnome Baker"};
     state.classes = {3, 0, 0, 0, 0};
@@ -92,7 +92,7 @@ State of_one_class() {
     return state;
 }
 
-State of_five_classes() {
+State five_class_state() {
     State state;
     state.heading = {"Mira Longname", "Lvl 30 - Gnome Baker"};
     state.classes = {1, 9, -14, 42, 7};
@@ -100,15 +100,15 @@ State of_five_classes() {
     state.skills = {
         {.number = 1, .group = 0, .level = 30, .experience_for_next_level = 3000},
         {.number = 8,
-         .group = of_a_class,
+         .group = class_group,
          .class_place = 0,
          .level = 4,
          .experience = 1,
          .experience_for_next_level = 400},
         {.number = 2, .group = 0, .level = 12, .experience = 600, .experience_for_next_level = 1200},
-        {.number = 23, .group = of_a_class, .class_place = 4, .level = 0, .experience_for_next_level = 80},
+        {.number = 23, .group = class_group, .class_place = 4, .level = 0, .experience_for_next_level = 80},
         {.number = 24,
-         .group = of_a_class,
+         .group = class_group,
          .class_place = 4,
          .level = 2,
          .experience = 199,
@@ -180,7 +180,7 @@ using Lines = std::vector<std::pair<ui::FrameLine::Style, std::string>>;
 
 TEST_CASE("Steam's window of the classes has the name of the player, its classes, its points and the five groups") {
     const auto made = window();
-    const auto sprites = sprites_of(of_one_class());
+    const auto sprites = sprites_of(one_class_state());
     CHECK(places_of(sprites, art, {0, 0, 562, 635}) == Places{{16, 152, 562, 635}});
     // Both lines start half of the width of the name before 122.
     CHECK(shows(sprites, made.name_font, "Mira", 122 - 18, 186));
@@ -200,12 +200,12 @@ TEST_CASE("Steam's window of the classes has the name of the player, its classes
     CHECK(std::ranges::count(sprites, heraldry_art, &Sprite::texture) == 0);
 
     CHECK(places_of(sprites, art, lit_cross).empty());
-    CHECK(places_of(sprites_of(of_one_class(), Spot{Kind::Cross}), art, lit_cross) == Places{{522, 184, 17, 17}});
+    CHECK(places_of(sprites_of(one_class_state(), Spot{Kind::Cross}), art, lit_cross) == Places{{522, 184, 17, 17}});
 }
 
 TEST_CASE("Steam's window of the classes shows five of them, and in grey the one whose quest is open") {
     const auto made = window();
-    const auto sprites = sprites_of(of_five_classes());
+    const auto sprites = sprites_of(five_class_state());
     CHECK(places_of(sprites, art, {612, 320, 52, 52}) == Places{{77, 259, 52, 52}});
     CHECK(places_of(sprites, art, {612 + 54, 374, 52, 52}) == Places{{173, 259, 52, 52}});
     CHECK(places_of(sprites, grey_art, {612 + 6 * 54, 374, 52, 52}) == Places{{269, 259, 52, 52}});
@@ -218,7 +218,7 @@ TEST_CASE("Steam's window of the classes shows five of them, and in grey the one
 
 TEST_CASE("Steam's window of the classes has the skills of a group side by side, and those of a class under it") {
     const auto made = window();
-    const auto sprites = sprites_of(of_five_classes());
+    const auto sprites = sprites_of(five_class_state());
     CHECK(places_of(sprites, art, skill_box) ==
           Places{{157, 420, 37, 41}, {65, 321, 37, 41}, {194, 420, 37, 41}, {449, 321, 37, 41}, {489, 321, 37, 41},
                  {157, 470, 37, 41}, {157, 520, 37, 41}, {157, 570, 37, 41}, {157, 620, 37, 41}});
@@ -236,7 +236,7 @@ TEST_CASE("Steam's window of the classes has the skills of a group side by side,
 }
 
 TEST_CASE("the bar of a skill in Steam is a pixel longer than its share of the next level, and none without any") {
-    const auto sprites = sprites_of(of_five_classes());
+    const auto sprites = sprites_of(five_class_state());
     Places bars;
     for (const auto& sprite : sprites) {
         if (sprite.texture == art && sprite.source.x == 950) {
@@ -251,7 +251,7 @@ TEST_CASE("the bar of a skill in Steam is a pixel longer than its share of the n
 
 TEST_CASE("Steam's window of the classes shows 22 heraldries at the most, 11 in a row") {
     const auto places_with = [](std::uint64_t heraldries) {
-        auto state = of_one_class();
+        auto state = one_class_state();
         state.heraldries = heraldries;
         Places places;
         for (const auto& sprite : sprites_of(state)) {
@@ -269,7 +269,7 @@ TEST_CASE("Steam's window of the classes shows 22 heraldries at the most, 11 in 
     CHECK(all[11] == Rect{157, 723, 35, 44});
     CHECK(all[21] == Rect{157 + 340, 723, 35, 44});
 
-    const auto sprites = sprites_of(of_five_classes());
+    const auto sprites = sprites_of(five_class_state());
     CHECK(places_of(sprites, heraldry_art, {2, 2, 35, 44}) == Places{{157, 680, 35, 44}});
     CHECK(places_of(sprites, heraldry_art, {2 + 2 * 36, 2, 35, 44}) == Places{{191, 680, 35, 44}});
     CHECK(places_of(sprites, heraldry_art, {2 + 36, 48, 35, 44}) == Places{{225, 680, 35, 44}});
@@ -277,13 +277,13 @@ TEST_CASE("Steam's window of the classes shows 22 heraldries at the most, 11 in 
 
 TEST_CASE("Steam's window of the classes stays over the middle 4:3 of a wide screen") {
     // A pixel of the layout is 1.125 pixels wide and 1.0546875 high there, and the area starts 240 pixels in.
-    const auto sprites = sprites_of(of_five_classes(), std::nullopt, 1920, 1080);
+    const auto sprites = sprites_of(five_class_state(), std::nullopt, 1920, 1080);
     CHECK(places_of(sprites, art, {0, 0, 562, 635}) == Places{{258, 160, 632, 670}});
     CHECK(places_of(sprites, art, skill_box).front() == Rect{std::round(157 * 1.125F) + 240, 443, 42, 43});
 }
 
 TEST_CASE("a press on Steam's window of the classes is on the cross, a class, a skill or a heraldry") {
-    auto state = of_five_classes();
+    auto state = five_class_state();
     state.heraldries = (std::uint64_t{1} << 40) - 1;
     for (const auto& [width, height] : {std::pair{1280.0F, 1024.0F}, std::pair{1920.0F, 1080.0F}}) {
         CAPTURE(width);
@@ -321,19 +321,19 @@ TEST_CASE("a press on Steam's window of the classes is on the cross, a class, a 
         CHECK(!pressed(231.5F, 440));
         CHECK(!pressed(5, 600));
     }
-    CHECK(!SteamClasses::pressed(of_one_class(), 180, 280, 1280, 1024));
+    CHECK(!SteamClasses::pressed(one_class_state(), 180, 280, 1280, 1024));
 }
 
 TEST_CASE("Steam's window describes a class by its name, and by its quest while that is open") {
     using Style = ui::FrameLine::Style;
-    CHECK(description_of(of_five_classes(), {Kind::Class, 9}) == Lines{{Style::Title, "A Trade 9"}});
-    CHECK(description_of(of_five_classes(), {Kind::Class, 14}) == Lines{{Style::Title, "To Become Trade 14"}});
-    CHECK(description_of(of_five_classes(), {Kind::Cross}).empty());
+    CHECK(description_of(five_class_state(), {Kind::Class, 9}) == Lines{{Style::Title, "A Trade 9"}});
+    CHECK(description_of(five_class_state(), {Kind::Class, 14}) == Lines{{Style::Title, "To Become Trade 14"}});
+    CHECK(description_of(five_class_state(), {Kind::Cross}).empty());
 }
 
 TEST_CASE("Steam's window describes a heraldry and a skill, with what the next point does to the skill") {
     using Style = ui::FrameLine::Style;
-    const auto state = of_five_classes();
+    const auto state = five_class_state();
     CHECK(description_of(state, {Kind::Heraldry, 15}) ==
           Lines{{Style::GoldTitle, "Sign 15"}, {Style::Plain, "Luck: +15%"}});
     const auto about = [&](std::size_t number, const char* rank, const char* learnt, const char* next) {
@@ -356,7 +356,7 @@ TEST_CASE("Steam's window describes a heraldry and a skill, with what the next p
 
 TEST_CASE("the descriptions of Steam's window end at 1260, 899 of the layout") {
     std::vector<Sprite> sprites;
-    window().describe(sprites, of_five_classes(), {Kind::Class, 1}, frame(), 1280, 1024);
+    window().describe(sprites, five_class_state(), {Kind::Class, 1}, frame(), 1280, 1024);
     REQUIRE(!sprites.empty());
     float right = 0;
     float bottom = 0;

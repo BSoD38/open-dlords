@@ -22,7 +22,7 @@ using formats::Vec3;
 // Two objects collide at this fraction of the sum of their radii (1.5C `004681c0`).
 constexpr float touching = 0.7F;
 // Very wide creatures can step over more, so that dragons get out of their nests.
-constexpr float step_for_its_width = 0.5F;
+constexpr float step_width_share = 0.5F;
 constexpr float usual_radius = 512.0F;
 // The default height of a creature.
 constexpr float usual_height = 1648.0F;
@@ -41,13 +41,13 @@ Outline cut(const Outline& outline, float height, float side) {
     for (std::size_t i = 0; i < outline.count; ++i) {
         const auto& a = outline.corners[i];
         const auto& b = outline.corners[(i + 1) % outline.count];
-        const float over_a = (a.y - height) * side;
-        const float over_b = (b.y - height) * side;
-        if (over_a >= 0.0F) {
+        const float height_a = (a.y - height) * side;
+        const float height_b = (b.y - height) * side;
+        if (height_a >= 0.0F) {
             kept.corners[kept.count++] = a;
         }
-        if ((over_a > 0.0F && over_b < 0.0F) || (over_a < 0.0F && over_b > 0.0F)) {
-            kept.corners[kept.count++] = a + (b - a) * (over_a / (over_a - over_b));
+        if ((height_a > 0.0F && height_b < 0.0F) || (height_a < 0.0F && height_b > 0.0F)) {
+            kept.corners[kept.count++] = a + (b - a) * (height_a / (height_a - height_b));
         }
     }
     return kept;
@@ -110,8 +110,8 @@ std::optional<float> meets(const Vec3& from, const Vec3& direction, const Body& 
 
 } // namespace
 
-std::optional<float> meets_a_triangle(const Vec3& from, const Vec3& direction, const Vec3& a, const Vec3& b,
-                                      const Vec3& c) {
+std::optional<float> triangle_hit_distance(const Vec3& from, const Vec3& direction, const Vec3& a, const Vec3& b,
+                                           const Vec3& c) {
     const auto side = b - a;
     const auto other_side = c - a;
     const auto across = cross(direction, other_side);
@@ -237,7 +237,7 @@ std::optional<float> Obstacles::surface_at(float x, float z, float max_height) c
     return highest;
 }
 
-std::optional<Vec3> Obstacles::meets_a_prop(const Vec3& from, const Vec3& to) const {
+std::optional<Vec3> Obstacles::find_prop_hit(const Vec3& from, const Vec3& to) const {
     const auto direction = to - from;
     const Obstacle line{from, to};
     std::optional<float> first;
@@ -259,15 +259,16 @@ std::optional<Vec3> Obstacles::meets_a_prop(const Vec3& from, const Vec3& to) co
                 keep(meets(from, direction, *prop.body, prop.centre));
             }
             for (std::size_t i = 0; i + 2 < prop.triangles.size(); i += 3) {
-                keep(meets_a_triangle(from, direction, prop.triangles[i], prop.triangles[i + 1], prop.triangles[i + 2]));
+                keep(triangle_hit_distance(from, direction, prop.triangles[i], prop.triangles[i + 1],
+                                           prop.triangles[i + 2]));
             }
         }
     }
     return first ? std::optional(from + direction * *first) : std::nullopt;
 }
 
-std::optional<Obstacles::MetCreature> Obstacles::meets_a_creature(const Vec3& from, const Vec3& to, float radius,
-                                                                  const std::function<bool(std::uint32_t)>& ignores)
+std::optional<Obstacles::MetCreature> Obstacles::find_creature_hit(const Vec3& from, const Vec3& to, float radius,
+                                                                   const std::function<bool(std::uint32_t)>& ignores)
     const {
     std::optional<std::uint32_t> first;
     float nearest = 0.0F;
@@ -287,22 +288,22 @@ std::optional<Obstacles::MetCreature> Obstacles::meets_a_creature(const Vec3& fr
 
 std::optional<std::uint32_t> Obstacles::first_creature_on(const Vec3& from, const Vec3& to, float radius,
                                                           std::uint32_t but) const {
-    const auto met = meets_a_creature(from, to, radius, [but](std::uint32_t number) { return number == but; });
+    const auto met = find_creature_hit(from, to, radius, [but](std::uint32_t number) { return number == but; });
     return met ? std::optional(met->number) : std::nullopt;
 }
 
 // 1.5C `00463bb0`, Steam `00479d80`.
 bool Obstacles::has_room(const Vec3& feet, float radius) const {
-    constexpr float over_the_feet = 2048.0F;
-    constexpr float over_its_top = 32.0F;
-    const auto at_its_height = [&](float bottom, float top) {
-        return bottom < feet.y + over_the_feet && feet.y < top + over_its_top;
+    constexpr float feet_clearance = 2048.0F;
+    constexpr float top_clearance = 32.0F;
+    const auto overlaps_height = [&](float bottom, float top) {
+        return bottom < feet.y + feet_clearance && feet.y < top + top_clearance;
     };
     const auto touches = [&](const Body& full_body, const Vec3& position) {
         return flat_distance(feet, position) < radius + full_body.radius &&
-               at_its_height(position.y, position.y + full_body.height);
+               overlaps_height(position.y, position.y + full_body.height);
     };
-    const auto within_the_box = [&](const SolidProp& prop) {
+    const auto is_within_box = [&](const SolidProp& prop) {
         if (flat_distance(feet, prop.centre) >= std::numbers::sqrt2_v<float> * radius + prop.radius) {
             return false;
         }
@@ -313,20 +314,20 @@ bool Obstacles::has_room(const Vec3& feet, float radius) const {
             high = {std::max(high.x, corner.x), std::max(high.y, corner.y), std::max(high.z, corner.z)};
         }
         return low.x - radius <= feet.x && feet.x <= high.x + radius && low.z - radius <= feet.z &&
-               feet.z <= high.z + radius && at_its_height(low.y, high.y);
+               feet.z <= high.z + radius && overlaps_height(low.y, high.y);
     };
-    const auto in_the_way = [&](const SolidProp& prop) {
+    const auto blocks_line = [&](const SolidProp& prop) {
         if (!prop.has_path_map) {
             return touches(prop.full_body, prop.position);
         }
-        if (!within_the_box(prop)) {
+        if (!is_within_box(prop)) {
             return false;
         }
         if (!prop.holds_creatures) {
             return true;
         }
         std::vector<Obstacle> sides;
-        add_outlines(sides, prop.triangles, feet, feet.y + Walk::max_step_height, feet.y + over_the_feet, radius);
+        add_outlines(sides, prop.triangles, feet, feet.y + Walk::max_step_height, feet.y + feet_clearance, radius);
         return !sides.empty();
     };
     return std::ranges::none_of(creatures_, [&](const auto& creature) {
@@ -334,7 +335,7 @@ bool Obstacles::has_room(const Vec3& feet, float radius) const {
                return body.radius > 0.0F && touches({body.radius / touching, body.height}, position);
            }) &&
            std::ranges::none_of(blocks_, [&](const auto& block) {
-               return std::ranges::any_of(block.second->props, in_the_way);
+               return std::ranges::any_of(block.second->props, blocks_line);
            });
 }
 
@@ -356,7 +357,7 @@ std::vector<Obstacle> Obstacles::around(std::uint32_t number, const Body& body, 
             add(creature.body, creature.position, true);
         }
     }
-    const float low = feet.y + std::max(max_step_height, body.radius * step_for_its_width);
+    const float low = feet.y + std::max(max_step_height, body.radius * step_width_share);
     const float high = std::max(feet.y + body.height, low + 1.0F);
     for (const auto& [name, block] : blocks_) {
         if (feet.x < block->low.x - far || feet.x > block->high.x + far || feet.z < block->low.z - far ||

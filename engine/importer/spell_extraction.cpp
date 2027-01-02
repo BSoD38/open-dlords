@@ -30,7 +30,7 @@ constexpr std::int16_t max_cast_ms = 20'000;
 constexpr std::int32_t end_of_recipes = -1;
 constexpr std::int32_t max_number = 4096;
 constexpr std::int32_t max_kinds = 64;
-constexpr std::int32_t always_used_up = 100;
+constexpr std::int32_t full_use_chance = 100;
 
 enum class Release { Collectors, Steam };
 
@@ -72,7 +72,7 @@ std::optional<Spell> read_spell(ByteReader& reader, Release release) {
     spell.level = static_cast<std::uint8_t>(level);
     spell.place = static_cast<std::uint8_t>(place);
     spell.purpose = static_cast<Spell::Purpose>(purpose);
-    spell.aims_at_an_enemy = aims != 0;
+    spell.targets_enemy = aims != 0;
     spell.needs_clear_line = (flags & 1) != 0;
     spell.cast_time_ms = static_cast<std::uint16_t>(cast_time);
     // One spell that is out of use has no level here.
@@ -137,7 +137,7 @@ std::optional<std::vector<SpellRecipe>> read_recipes(ByteReader& reader, ReadPar
 using Part = std::pair<std::int32_t, std::int32_t>;
 
 std::optional<std::vector<SpellRecipe>> read_mixtures(ByteReader& reader) {
-    return read_recipes(reader, [](ByteReader& row) { return Part{row.read<std::int8_t>(), always_used_up}; });
+    return read_recipes(reader, [](ByteReader& row) { return Part{row.read<std::int8_t>(), full_use_chance}; });
 }
 
 std::optional<std::vector<SpellRecipe>> read_stones(ByteReader& reader) {

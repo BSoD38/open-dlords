@@ -62,7 +62,7 @@ void Ui::load_heraldries(const Game& game) {
                             .about = std::move(about)};
 }
 
-void Ui::keep_the_heraldries_in_step(const Play& play) {
+void Ui::sync_heraldries(const Play& play) {
     offered_heraldries_ = play.offered_heraldries();
     if (!offered_heraldries_.empty() && std::ranges::count(offered_heraldries_, chosen_heraldry_) == 0) {
         chosen_heraldry_ = offered_heraldries_.front();
@@ -82,19 +82,19 @@ void Ui::add_heraldries(float width, float height) {
 }
 
 // 1.5C `004e8380`, Steam `00453d80`.
-bool Ui::press_the_heraldries(const Pointer& pointer, Play& play) {
+bool Ui::press_heraldries(const Pointer& pointer, Play& play) {
     using Kind = ui::SteamHeraldryWindow::Spot::Kind;
-    const auto width = static_cast<float>(drawn_on_.width);
-    const auto height = static_cast<float>(drawn_on_.height);
-    const bool is_a_press = pointer.pressed == Pointer::Button::Left;
+    const auto width = static_cast<float>(drawn_extent_.width);
+    const auto height = static_cast<float>(drawn_extent_.height);
+    const bool is_press = pointer.pressed == Pointer::Button::Left;
     if (heraldry_page_) {
         const auto press = heraldry_page_->pressed({offered_heraldries_}, pointer.x, pointer.y, width, height);
-        if (is_a_press && press) {
+        if (is_press && press) {
             take_heraldry(*press, play);
         }
         return true;
     }
-    const auto press = is_a_press && steam_heraldry_window_
+    const auto press = is_press && steam_heraldry_window_
                            ? ui::SteamHeraldryWindow::pressed({offered_heraldries_, chosen_heraldry_}, pointer.x,
                                                               pointer.y, width, height)
                            : std::nullopt;

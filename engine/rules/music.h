@@ -17,7 +17,7 @@ public:
 
     // What the music goes by. What has happened did so since the last call.
     struct Moment {
-        bool in_the_menu = false;
+        bool is_in_menu = false;
         std::size_t segment = 0;
         // Differs from that of the last call when a game was loaded or begun.
         std::uint32_t loads = 0;
@@ -26,7 +26,7 @@ public:
         // A creature died.
         bool kill = false;
         bool player_is_dead = false;
-        // The player sees a creature that it can fight. Only asked for `in_a_fight()`.
+        // The player sees a creature that it can fight. Only asked for `is_in_fight()`.
         bool foe_in_sight = false;
         // The track that was started or resumed last has not ended, and has not been silent since a `FadeOut`.
         bool playing = false;
@@ -55,26 +55,26 @@ public:
     std::vector<Order> advance(float seconds, const Moment& now, std::minstd_rand& random);
     // The caller has stopped the music. The next call of `advance` starts a track again.
     void stopped() { fall_silent(); }
-    bool in_a_fight() const { return fight_left_ > 0; }
+    bool is_in_fight() const { return fight_left_ > 0; }
     bool is_steam_version() const { return steam_version_; }
 
 private:
     void order(Order::What what, std::string_view file = {});
     void play(std::size_t track);
-    void go_on(float seconds, std::minstd_rand& random);
+    void advance_music(float seconds, std::minstd_rand& random);
     std::size_t next_track(std::minstd_rand& random);
-    void go_by_the_fight(float seconds, const Moment& now, std::minstd_rand& random);
+    void update_combat_music(float seconds, const Moment& now, std::minstd_rand& random);
     void start_interlude(std::size_t track);
     void end_interlude();
     void fall_silent();
 
     bool steam_version_;
     std::vector<Order> orders_;
-    bool in_the_menu_ = false;
+    bool is_in_menu_ = false;
     std::size_t segment_ = 0;
     std::uint32_t loads_ = 0;
     bool playing_ = false;
-    bool fades_out_ = false;
+    bool is_fading_out_ = false;
     // The last track that `next_track` chose.
     std::optional<std::size_t> last_;
     // The seconds of silence before the next track. Without them it follows at once.

@@ -184,7 +184,7 @@ piece the animation that its body is in.
 - `odl::simulation::act` makes a creature do an action. It goes by the creature's body type, whether the creature is
   mirrored and the stance it is in. It includes what the game does before an action over the body, and it takes a speed
   for the animation of the whole body. `update` takes the creature back into its stance afterwards.
-- `PlayerCharacter::dress_again` is for [a player that is dressed](#when-a-players-equipment-changes). The scenes call it when
+- `PlayerCharacter::redress` is for [a player that is dressed](#when-a-players-equipment-changes). The scenes call it when
   what the player wears or the player's weapon stance changes. The `start` that follows eases the player into standing
   at ease.
 - The [viewer](../viewer/README.md#actions) has a body do the actions one after another.

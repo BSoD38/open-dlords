@@ -27,7 +27,7 @@ void make_grey(formats::Image& image, const Rect& place) {
 }
 
 formats::Image SteamItemIcons::greyed(formats::Image page) {
-    for (std::size_t icon = 0; icon < icons_on_a_page; ++icon) {
+    for (std::size_t icon = 0; icon < icons_per_page; ++icon) {
         make_grey(page, place(icon).source);
     }
     return page;

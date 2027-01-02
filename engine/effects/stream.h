@@ -39,7 +39,7 @@ struct Stream {
     float fading_seconds = 0;
     float speed_once_landed = 1024.0F;
     // How much wider than its body a creature is for a part that flies at it, in world units.
-    float touches_within = 0;
+    float touch_margin = 0;
     // A part loses a quarter of its speed a second.
     bool slows = false;
     // Its parts rise straight up, and touch a creature that they are inside of.
@@ -75,7 +75,7 @@ struct StreamPart {
     // The first frame that it shows, as a share of its texture's frames out of 65,536, and how many frames have
     // gone by since.
     std::uint16_t first_frame = 0;
-    std::uint16_t frames_gone_by = 0;
+    std::uint16_t elapsed_frames = 0;
     // The number of the creature that sent it: the one that made the stream, or one that sent it back.
     std::optional<std::uint32_t> source;
 };

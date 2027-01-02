@@ -21,12 +21,12 @@ layout(location = 2) out vec3 out_normal;
 layout(location = 3) flat out Sun out_sun;
 
 void main() {
-    mat4 of_the_mesh = skin_matrices[first_skin_matrix + batch.skin_matrix];
-    vec4 placed = transform * (of_the_mesh * vec4(position, 1.0));
+    mat4 mesh_transform = skin_matrices[first_skin_matrix + batch.skin_matrix];
+    vec4 placed = transform * (mesh_transform * vec4(position, 1.0));
     gl_Position = frame.to_clip * placed;
     out_coordinates = texture_coordinates + batch.scroll;
     out_position = (frame.to_world * placed).xyz;
-    out_normal = mat3(frame.to_world) * (mat3(transform) * (mat3(of_the_mesh) * normal));
+    out_normal = mat3(frame.to_world) * (mat3(transform) * (mat3(mesh_transform) * normal));
     if (sunlit) {
         out_sun = sun_of(sphere, shade);
     }

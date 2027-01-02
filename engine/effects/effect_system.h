@@ -100,7 +100,7 @@ private:
         std::array<std::optional<Emitters::Id>, 2> followers;
         // In 1,024ths of a turn.
         float turned = 0;
-        float seconds_since_a_puff = 0;
+        float puff_age = 0;
         formats::Vec3 last_position;
         std::vector<TrailPuff> trail;
         Flow flow;
@@ -120,12 +120,12 @@ private:
         float seconds_turned = 0;
         float seconds_left = 0;
         std::vector<Bubble> bubbles;
-        int bubbles_sent = 0;
+        int sent_bubbles = 0;
     };
 
-    // `share_of_the_flight`: as in `ActiveEffects::advance`.
+    // `flight_share`: as in `ActiveEffects::advance`.
     void live(float seconds, const Obstacle& obstacle, const formats::Vec3& camera, const Surroundings& around,
-              float share_of_the_flight);
+              float flight_share);
     void follow(Shown& shown, const Effect& effect, float seconds, unsigned texture_frames,
                 const Surroundings& around);
     void bubble(Shown& shown, const Effect& effect, float seconds, const Surroundings& around);
@@ -139,7 +139,7 @@ private:
     Random random_;
     std::vector<Shown> shown_;
     // Time passed since the emitters' last step.
-    float seconds_owed_ = 0;
+    float pending_seconds_ = 0;
     double seconds_ = 0;
 };
 

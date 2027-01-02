@@ -41,7 +41,7 @@ inline std::vector<std::byte> build_action_code(std::uint32_t address, std::uint
         }
         code.hex("8B CF").call(routine);
     };
-    const auto play_on_what_is_worn = [&] { code.hex("6A 00  6A 01  6A 02  8B CE").call("worn"); };
+    const auto play_on_worn = [&] { code.hex("6A 00  6A 01  6A 02  8B CE").call("worn"); };
 
     code.call("single").hex("C3");
 
@@ -65,7 +65,7 @@ inline std::vector<std::byte> build_action_code(std::uint32_t address, std::uint
     // Plays over the current animation, except for body types 3 and 5. CMP ESI, 3; JE; CMP ESI, 5; JE
     code.label("action 0").hex("83 FE 03  0F 84").relative("whole").hex("83 FE 05  0F 84").relative("whole");
     play("over", 1, 0.5F, 33);
-    play_on_what_is_worn();
+    play_on_worn();
     code.jump("single out");
     code.label("whole");
     play("base", 1, 0.25F, 33);

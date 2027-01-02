@@ -42,7 +42,7 @@ TEST_CASE("what stops a cast leaves nothing of it to come") {
 TEST_CASE("damage delays what waits for the cast") {
     Casting casting;
     CHECK_FALSE(casting.bears(10, 100));
-    casting.begin({.launches = {launch(1, 1.0F, true), launch(2, 1.0F)}, .held_for = 1.0F, .steady_for = 1.0F});
+    casting.begin({.launches = {launch(1, 1.0F, true), launch(2, 1.0F)}, .held_for = 1.0F, .steady_seconds = 1.0F});
     CHECK(casting.bears(100, 100));
     casting.update(1.1F);
     const auto free = casting.take_launches();
@@ -64,7 +64,7 @@ TEST_CASE("damage delays what waits for the cast") {
 TEST_CASE("a cast that damage can delay says how far it is, and of which spell") {
     Casting casting;
     CHECK_FALSE(casting.progress());
-    casting.begin({.launches = {launch(7, 2.0F, true)}, .held_for = 2.0F, .steady_for = 1.0F});
+    casting.begin({.launches = {launch(7, 2.0F, true)}, .held_for = 2.0F, .steady_seconds = 1.0F});
     CHECK(casting.progress() == Casting::Progress{7, 0.0F});
     casting.update(0.5F);
     CHECK(casting.progress() == Casting::Progress{7, 0.25F});
@@ -76,7 +76,7 @@ TEST_CASE("a cast that damage can delay says how far it is, and of which spell")
     casting.update(0.25F);
     CHECK_FALSE(casting.progress());
 
-    casting.begin({.launches = {launch(8, 1.0F)}, .steady_for = 1.0F});
+    casting.begin({.launches = {launch(8, 1.0F)}, .steady_seconds = 1.0F});
     CHECK_FALSE(casting.progress());
 }
 

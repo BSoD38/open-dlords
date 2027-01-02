@@ -101,7 +101,7 @@ struct SceneryTables {
     const data::ModelTable& models;
     std::function<const std::vector<formats::Vec3>*(std::size_t model)> bounds_vertices;
     // The prop kinds that the game lights by model number on terrain, in ascending order.
-    std::span<const std::uint16_t> lit_by_their_models{};
+    std::span<const std::uint16_t> model_lit_kinds{};
     // Likewise the kinds that get no specular highlight there.
     std::span<const std::uint16_t> without_highlight{};
     // `lights` are the lights that props carry, null for none. `bone_position` returns the
@@ -164,7 +164,7 @@ struct Monsters {
     std::size_t unseen = 0;
     // Worn or held objects that cannot be drawn: the body lacks the bone, or the model cannot be
     // loaded.
-    std::size_t pieces_skipped = 0;
+    std::size_t skipped_pieces = 0;
 };
 
 struct MonsterTables {
@@ -174,15 +174,15 @@ struct MonsterTables {
     // starts to stand, or null when the body type cannot be loaded.
     std::function<const std::vector<formats::Vec3>*(std::size_t body_type)> bounds_vertices;
     // What the monsters wear, and which of them are mirrored. Without it they wear nothing and are
-    // not mirrored, and `bone_of` and `piece_can_be_had` are not called.
+    // not mirrored, and `bone_of` and `can_attach_piece` are not called.
     const level::GearTables* gear = nullptr;
     // Returns the index of a bone of a body type's first model, or nothing for a body type without that bone.
     std::function<std::optional<std::size_t>(std::size_t body_type, std::string_view bone)> bone_of{};
     // Whether the model of an item can be loaded: as a held object, or with `worn_by` as something
     // that this body type wears with a skeleton of its own.
-    std::function<bool(std::size_t item_model, std::optional<std::size_t> worn_by)> piece_can_be_had{};
+    std::function<bool(std::size_t item_model, std::optional<std::size_t> worn_by)> can_attach_piece{};
     // Whether a body type can be loaded with texture swaps applied. Without it no monster gets them.
-    std::function<bool(std::size_t body_type, const std::vector<data::TextureSwap>& swaps)> dressed_can_be_had{};
+    std::function<bool(std::size_t body_type, const std::vector<data::TextureSwap>& swaps)> can_dress{};
 };
 
 // Adds a creature to `monsters` as it is drawn, with what it wears and holds, and without the shade and the height of

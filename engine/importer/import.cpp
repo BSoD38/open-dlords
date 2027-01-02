@@ -70,7 +70,7 @@ struct Tables {
         }
     }
 
-    static bool all_come_from(const data::SourceId& source, const fs::path& dir) {
+    static bool has_single_source(const data::SourceId& source, const fs::path& dir) {
         return ((Table::parse(formats::read_file(dir / Table::file_name)).source == source) && ...);
     }
 };
@@ -115,9 +115,9 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     auto bodies = extract_bodies(image);
     auto prop_lights = extract_prop_lights(image);
     auto attachments = extract_attachments(image, bodies.body_types.size());
-    const auto is_an_item = [&](std::uint16_t item) { return item <= items.count(); };
+    const auto is_valid_item = [&](std::uint16_t item) { return item <= items.count(); };
     const auto is_known_hair = [&](const data::AttachmentTable::Hair& hair) {
-        return std::all_of(hair.begin(), hair.end(), is_an_item);
+        return std::all_of(hair.begin(), hair.end(), is_valid_item);
     };
     const auto has_known_hair = [&](const data::AttachmentTable::BodyTypeRules& rules) {
         return is_known_hair(rules.hair);
@@ -126,7 +126,7 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
         !std::all_of(attachments.body_types.begin(), attachments.body_types.end(), has_known_hair) ||
         !std::all_of(attachments.picked_hair.begin(), attachments.picked_hair.end(),
                      [&](const data::AttachmentTable::PickedHair& picked) {
-                         return std::all_of(picked.of_a_look.begin(), picked.of_a_look.end(), is_known_hair);
+                         return std::all_of(picked.hair_by_look.begin(), picked.hair_by_look.end(), is_known_hair);
                      })) {
         throw FormatError("import: a body type has hair that the game does not have");
     }
@@ -139,20 +139,20 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     auto encounters = extract_encounters(image);
     auto scene_rules = extract_scene_rules(image);
     auto character_rules = extract_character_rules(image);
-    const auto is_a_kit = [&](const std::vector<data::KitItem>& kit) {
-        return std::all_of(kit.begin(), kit.end(), [&](const data::KitItem& given) { return is_an_item(given.item); });
+    const auto is_valid_kit = [&](const std::vector<data::KitItem>& kit) {
+        return std::ranges::all_of(kit, [&](const data::KitItem& given) { return is_valid_item(given.item); });
     };
-    if (!is_a_kit(character_rules.kit) ||
+    if (!is_valid_kit(character_rules.kit) ||
         !std::all_of(character_rules.classes.begin(), character_rules.classes.end(),
-                     [&](const data::CharacterClass& each) { return is_a_kit(each.kit); })) {
+                     [&](const data::CharacterClass& each) { return is_valid_kit(each.kit); })) {
         throw FormatError("import: a new character is given an item that the game does not have");
     }
     auto spells = extract_spells(image);
     auto fonts = extract_fonts(image);
     auto icons = extract_icons(image);
-    const auto is_a_kind = [&](std::optional<std::uint16_t> kind) { return !kind || *kind < sprites.kinds.size(); };
+    const auto is_valid_kind = [&](std::optional<std::uint16_t> kind) { return !kind || *kind < sprites.kinds.size(); };
     const auto has_known_leaves = [&](const data::Model& model) {
-        return is_a_kind(model.leaves) && is_a_kind(model.second_leaves);
+        return is_valid_kind(model.leaves) && is_valid_kind(model.second_leaves);
     };
     if (!std::all_of(models.models.begin(), models.models.end(), has_known_leaves) ||
         !std::all_of(bodies.body_types.begin(), bodies.body_types.end(),
@@ -175,7 +175,7 @@ bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
     }
     const auto source = data::SourceId::of(formats::read_file(find_game_executable(game_dir)));
     try {
-        return !ImportedTables::all_come_from(source, output_dir);
+        return !ImportedTables::has_single_source(source, output_dir);
     } catch (const FormatError&) {
         return true;
     }

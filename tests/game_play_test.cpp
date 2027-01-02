@@ -114,19 +114,20 @@ void stand_before(Play& play, std::int32_t script) {
 }
 
 // The player of `save` faces a chest of the overworld with a trap, near enough to use it.
-data::Save before_a_trapped_chest(const Game& game, data::Save save) {
+data::Save before_trapped_chest(const Game& game, data::Save save) {
     const auto placements = assets::overworld_files(game.install).placements();
     const auto chest = std::ranges::find(placements, 562, &formats::TerrainPlacement::id);
     REQUIRE(chest != placements.end());
     auto& stands = save.players.front();
     stands.heading = std::fmod(chest->angles.y + 512.0F, 1024.0F);
-    const float faces_it = stands.heading * 6.2831853F / 1024.0F;
-    stands.position = chest->position - formats::Vec3{std::sin(faces_it), 0.0F, std::cos(faces_it)} * 1500.0F;
+    const float heading_radians = stands.heading * 6.2831853F / 1024.0F;
+    const formats::Vec3 ahead{std::sin(heading_radians), 0.0F, std::cos(heading_radians)};
+    stands.position = chest->position - ahead * 1500.0F;
     return save;
 }
 
 // Turns the player to the nearest living creature with this body type, and swings.
-void strike_at_the_nearest(Play& play, std::size_t body_type) {
+void strike_at_nearest(Play& play, std::size_t body_type) {
     const auto& player = play.player();
     const auto feet = player.movement.feet();
     const simulation::Actor* nearest = nullptr;
@@ -147,7 +148,7 @@ void strike_at_the_nearest(Play& play, std::size_t body_type) {
 }
 
 // Whether any creature moves within a second.
-bool anybody_moves(Play& play) {
+bool is_anybody_moving(Play& play) {
     const auto places = [&] {
         std::vector<formats::Vec3> at;
         for (const auto& actor : std::as_const(play).simulation().actors()) {
@@ -248,8 +249,8 @@ struct SteamScreen {
         return light;
     }
     // Of the texts over the creatures and the player in front of the camera.
-    int light_over_the_heads() { return light_in(320.0F, 270.0F, 960.0F, 850.0F); }
-    int light_on_the_pointer() {
+    int light_over_heads() { return light_in(320.0F, 270.0F, 960.0F, 850.0F); }
+    int light_on_pointer() {
         move_to(beside);
         return light_in(beside.x + 4.0F, beside.y + 4.0F, beside.x + 40.0F, beside.y + 40.0F);
     }
@@ -363,10 +364,10 @@ TEST_CASE("a key has the action of the settings, and where it has two, the versi
     CHECK(action_in(others, SDL_SCANCODE_C) == Action::QuickSlot);
     CHECK(others.quick_slot_of(key(SDL_SCANCODE_C, true)) == 2);
     CHECK(action_in(others, SDL_SCANCODE_L) == Action::Help);
-    const Controls others_in_steam(settings, true);
-    CHECK(action_in(others_in_steam, SDL_SCANCODE_V) == Action::ClassesAndSkills);
-    CHECK(action_in(others_in_steam, SDL_SCANCODE_C) == Action::QuickSlot);
-    CHECK(action_in(others_in_steam, SDL_SCANCODE_L) == Action::QuestLog);
+    const Controls steam_controls(settings, true);
+    CHECK(action_in(steam_controls, SDL_SCANCODE_V) == Action::ClassesAndSkills);
+    CHECK(action_in(steam_controls, SDL_SCANCODE_C) == Action::QuickSlot);
+    CHECK(action_in(steam_controls, SDL_SCANCODE_L) == Action::QuestLog);
 }
 
 TEST_CASE("new keys work at once, and a key that is held is let go") {
@@ -510,15 +511,15 @@ TEST_CASE("a jump is asked for once, a player always runs, and a key does what t
     CHECK(!others.take(frame).steering.forward);
     others.handle(key(SDL_SCANCODE_KP_8, true));
     CHECK(others.take(frame).steering.forward);
-    CHECK(!others.take(frame).steering.runs_diagonally);
-    CHECK(!others.take(frame).steering.tilts_under_water);
+    CHECK(!others.take(frame).steering.is_running_diagonally);
+    CHECK(!others.take(frame).steering.has_underwater_tilt);
     settings.fixes.run_diagonally = true;
     settings.fixes.tilt_under_water = true;
-    CHECK(Controls{settings}.take(frame).steering.runs_diagonally);
-    CHECK(Controls{settings}.take(frame).steering.tilts_under_water);
+    CHECK(Controls{settings}.take(frame).steering.is_running_diagonally);
+    CHECK(Controls{settings}.take(frame).steering.has_underwater_tilt);
     others.set_fixes(settings.fixes);
-    CHECK(others.take(frame).steering.runs_diagonally);
-    CHECK(others.take(frame).steering.tilts_under_water);
+    CHECK(others.take(frame).steering.is_running_diagonally);
+    CHECK(others.take(frame).steering.has_underwater_tilt);
     CHECK(!others.take(frame).handling.orbits);
     CHECK(!others.take(frame).handling.stiff);
     CHECK(!others.take(frame).damage_stops_healing);
@@ -552,13 +553,13 @@ TEST_CASE("the mouse turns the player, or the camera round it, and the keys do s
     Controls controls{data::Settings()};
     // The turn per mouse count: seven frame weights, each half of the one before, summed, divided by 7 and multiplied
     // by 0.8. The sensitivity gives the rest.
-    constexpr float of_a_count = 0.030003F * 0.8F * 127.0F / 64.0F / 7.0F;
+    constexpr float turn_per_count = 0.030003F * 0.8F * 127.0F / 64.0F / 7.0F;
     controls.handle(mouse(10.0F, -5.0F));
     controls.handle(mouse(10.0F, 0.0F));
     auto input = controls.take(frame);
-    CHECK(input.steering.turn == doctest::Approx(20.0F * 50.0F * of_a_count));
+    CHECK(input.steering.turn == doctest::Approx(20.0F * 50.0F * turn_per_count));
     CHECK(input.steering.turn == doctest::Approx(6.80425F));
-    CHECK(input.steering.pitch == doctest::Approx(-5.0F * 25.0F * of_a_count));
+    CHECK(input.steering.pitch == doctest::Approx(-5.0F * 25.0F * turn_per_count));
     CHECK(input.swing == 0.0F);
     CHECK(controls.take(frame).steering.turn == 0.0F);
 
@@ -566,8 +567,8 @@ TEST_CASE("the mouse turns the player, or the camera round it, and the keys do s
     controls.handle(mouse(10.0F, 0.0F));
     input = controls.take(frame);
     CHECK(input.steering.turn == 0.0F);
-    CHECK(input.swing == doctest::Approx(10.0F * 50.0F * of_a_count));
-    CHECK(input.holds_the_swing);
+    CHECK(input.swing == doctest::Approx(10.0F * 50.0F * turn_per_count));
+    CHECK(input.is_camera_held);
     controls.handle(key(SDL_SCANCODE_LCTRL, false));
 
     controls.handle(key(SDL_SCANCODE_KP_4, true));
@@ -642,7 +643,7 @@ TEST_CASE("the options set how far the mouse turns the player, which way, and wh
         controls.handle(key(SDL_SCANCODE_LCTRL, false));
 
         // The rules of the movement are about the keys alone.
-        controls.turn_as_in(!steam_version);
+        controls.set_steam_key_turning(!steam_version);
         CHECK(moved().steering.turn == turned);
 
         options.camera_smoothing = 80;
@@ -653,8 +654,8 @@ TEST_CASE("the options set how far the mouse turns the player, which way, and wh
 TEST_CASE("each event of the mouse gives the pointer to a page once") {
     using Button = Pointer::Button;
     Pointer at_rest;
-    const auto after = [&](const SDL_Event& event, bool over_a_plain_window = false) {
-        const auto pointer = pointer_after(at_rest, event, over_a_plain_window);
+    const auto after = [&](const SDL_Event& event, bool is_over_plain_window = false) {
+        const auto pointer = pointer_after(at_rest, event, is_over_plain_window);
         at_rest = pointer.value_or(at_rest).at_rest();
         return pointer;
     };
@@ -731,7 +732,7 @@ TEST_CASE("each kind of line of a description has its style in the frame") {
     for (std::size_t i = 0; i < shown.size(); ++i) {
         CHECK(shown[i].text == lines[i].text);
         CHECK(shown[i].style == styles[i]);
-        CHECK(!shown[i].as_written);
+        CHECK(!shown[i].is_verbatim);
     }
 }
 
@@ -871,7 +872,7 @@ RELEASE_TEST_CASE("game data: the play scene has the player go about with the ca
             };
             const auto placed = play->player().movement.feet();
             play->advance(frame, {});
-            CHECK(!play->player().movement.in_the_air());
+            CHECK(!play->player().movement.is_airborne());
             CHECK(length(play->player().movement.feet() - placed) < 40.0F);
             const auto from = play->player().movement.feet();
             const auto behind = [&] {
@@ -924,7 +925,7 @@ RELEASE_TEST_CASE("game data: the play scene has the player go about with the ca
                 const float heading = play->player().movement.heading();
                 REQUIRE(play->level() != nullptr);
                 const auto inn = play->level()->place;
-                const auto walk_to_a_door = [&](const Controls::Input& walking) {
+                const auto walk_to_door = [&](const Controls::Input& walking) {
                     CHECK(!play->interaction_target().prop);
                     for (int i = 0; i < 300 && !play->interaction_target().prop; ++i) {
                         play->advance(frame, walking);
@@ -933,22 +934,22 @@ RELEASE_TEST_CASE("game data: the play scene has the player go about with the ca
                 };
                 Controls::Input backwards;
                 backwards.steering.back = true;
-                walk_to_a_door(backwards);
+                walk_to_door(backwards);
                 play->use_interaction_target();
                 play->advance(frame, {});
                 CHECK(play->level() == nullptr);
                 CHECK(play->player().movement.heading() == heading);
                 play->advance(frame, {});
-                CHECK(!play->player().movement.in_the_air());
+                CHECK(!play->player().movement.is_airborne());
                 CHECK(drawn() != before);
                 // It faces the inn out there as it did the room, and the door takes it back in.
-                walk_to_a_door(input);
+                walk_to_door(input);
                 play->use_interaction_target();
                 play->advance(frame, {});
                 REQUIRE(play->level() != nullptr);
                 CHECK(play->level()->place == inn);
                 play->advance(frame, {});
-                CHECK(!play->player().movement.in_the_air());
+                CHECK(!play->player().movement.is_airborne());
             } else {
                 // On the overworld nothing is in the camera's way here.
                 input = {};
@@ -1034,7 +1035,7 @@ RELEASE_TEST_CASE("game data: the play scene starts with a player character, and
         elf.quests[83] = 1;
         elf.dialogue_states[37].flags = 2;
         const auto feet = play->player().movement.feet();
-        play->begin_a_game(rules::Choice{"Brom", 2, false, 4, 3, {1, 2, 3}, true});
+        play->begin_game(rules::Choice{"Brom", 2, false, 4, 3, {1, 2, 3}, true});
         CHECK(play->character().look == data::Look{1, 2, 3});
         CHECK(play->character().is_right_handed);
         CHECK(play->character().name == "Brom");
@@ -1042,7 +1043,7 @@ RELEASE_TEST_CASE("game data: the play scene starts with a player character, and
         CHECK(play->character().classes.front() == 4);
         CHECK(play->character().heraldries == 8);
         CHECK(play->player().body_type() == 49);
-        CHECK_THROWS_AS(play->begin_a_game(rules::Choice{"Nobody", 8}), std::out_of_range);
+        CHECK_THROWS_AS(play->begin_game(rules::Choice{"Nobody", 8}), std::out_of_range);
         CHECK(play->character().name == "Brom");
         play->play_as(elf);
         CHECK(play->character() == elf);
@@ -1076,11 +1077,11 @@ RELEASE_TEST_CASE("game data: the play scene starts with a player character, and
         std::erase_if(told, [](const Notice& notice) {
             return notice.kind == Notice::Kind::NewSpell || notice.kind == Notice::Kind::Item;
         });
-        const std::vector<Notice> of_the_levels{
+        const std::vector<Notice> level_notices{
             {.kind = Notice::Kind::Level, .amount = 2},       {.kind = Notice::Kind::BonusPoints, .amount = 3},
             {.kind = Notice::Kind::SkillPoints, .amount = 3}, {.kind = Notice::Kind::Level, .amount = 3},
             {.kind = Notice::Kind::BonusPoints, .amount = 3}, {.kind = Notice::Kind::SkillPoints, .amount = 3}};
-        CHECK(told == (steam ? of_the_levels : std::vector<Notice>{}));
+        CHECK(told == (steam ? level_notices : std::vector<Notice>{}));
 
         // A saved game without a character, as older saves have.
         saved.players.front().character.reset();
@@ -1106,10 +1107,10 @@ RELEASE_TEST_CASE("game data: in the play scene a new game begins as the first o
         const auto feet = play->player().movement.feet();
         const auto heading = play->player().movement.heading();
         const auto camera = play->camera().position();
-        const auto at_the_start = play->save();
+        const auto at_start = play->save();
 
         const rules::Choice mage{.name = "Brom", .first_class = 2};
-        const auto check_the_start = [&] {
+        const auto check_start = [&] {
             CHECK(play->day() == 1);
             CHECK(play->hour() == 9.0F);
             CHECK(play->level() == nullptr);
@@ -1123,8 +1124,8 @@ RELEASE_TEST_CASE("game data: in the play scene a new game begins as the first o
             CHECK(play->spoken_lines().overhead() == nullptr);
             CHECK(play->searched() == nullptr);
             CHECK(play->lock() == nullptr);
-            CHECK(!play->has_a_ready_spell());
-            CHECK(!play->player().as_a_target().foe);
+            CHECK(!play->has_ready_spell());
+            CHECK(!play->player().to_target().foe);
             CHECK(play->take_notices().empty());
             CHECK(play->take_hit_reports().empty());
             CHECK(play->take_sounds().empty());
@@ -1133,12 +1134,12 @@ RELEASE_TEST_CASE("game data: in the play scene a new game begins as the first o
             CHECK(play->cast_again() == rules::Refusal::None);
             CHECK(!play->player().casting().progress());
             const auto now = play->save();
-            CHECK(now.flags == at_the_start.flags);
-            CHECK(now.segments == at_the_start.segments);
+            CHECK(now.flags == at_start.flags);
+            CHECK(now.segments == at_start.segments);
             CHECK(now.players.front().character->name == "Brom");
         };
-        play->begin_a_game(mage);
-        check_the_start();
+        play->begin_game(mage);
+        check_start();
 
         // On the overworld, by the goblins that attack, and once the player has died of them.
         auto later = play->save();
@@ -1156,15 +1157,15 @@ RELEASE_TEST_CASE("game data: in the play scene a new game begins as the first o
             play->advance(frame, input);
         }
         REQUIRE(play->player().dead());
-        play->begin_a_game(mage);
-        check_the_start();
+        play->begin_game(mage);
+        check_start();
 
         // The difficulty of the monsters is that of the settings as the game begins.
         constexpr int hard = 3;
         play->set_encounters(start.random_encounters, hard);
-        CHECK(play->save().segments == at_the_start.segments);
-        play->begin_a_game(mage);
-        CHECK(play->save().segments != at_the_start.segments);
+        CHECK(play->save().segments == at_start.segments);
+        play->begin_game(mage);
+        CHECK(play->save().segments != at_start.segments);
         play->set_encounters(start.random_encounters, start.monster_difficulty);
 
         // In a level of another segment, whose event ends the game.
@@ -1182,8 +1183,8 @@ RELEASE_TEST_CASE("game data: in the play scene a new game begins as the first o
             play->advance(frame, {});
         }
         REQUIRE(play->is_over());
-        play->begin_a_game(mage);
-        check_the_start();
+        play->begin_game(mage);
+        check_start();
         play->advance(frame, {});
         CHECK(!play->is_over());
         CHECK(graphics->validation_messages() == 0);
@@ -1256,10 +1257,10 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         };
         const formats::Vec3 start = play->player().movement.feet();
         // Beside the place where the goblin first shows himself.
-        const formats::Vec3 by_the_gate{10258.0F * 102.4F - 1200.0F, 0.0F, 13418.0F * 102.4F - 1200.0F};
+        const formats::Vec3 by_gate{10258.0F * 102.4F - 1200.0F, 0.0F, 13418.0F * 102.4F - 1200.0F};
 
         // Without the letter the guard has nothing to say.
-        go_near(by_the_gate);
+        go_near(by_gate);
         speak_to(87);
         CHECK(play->talk() == nullptr);
         play->end_talk();
@@ -1271,7 +1272,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         REQUIRE(play->talk() != nullptr);
         CHECK(play->said().size() == 1);
         // In Steam those go about whom the player has not spoken to.
-        CHECK(anybody_moves(*play) == steam);
+        CHECK(is_anybody_moving(*play) == steam);
         CHECK(std::ranges::find(heard, "ec000200_037.wav") != heard.end());
         using Topic = simulation::NpcScript::Topic;
         // The last that he spoke of comes first.
@@ -1279,14 +1280,14 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
                                                          {"Celestial Order", Topic::Kind::New},
                                                          {"Letter", Topic::Kind::New}});
         CHECK(!play->character().carries(120));
-        auto with_the_letter = play->character().carried;
-        with_the_letter.push_back(
+        auto with_letter = play->character().carried;
+        with_letter.push_back(
             {.item = 120, .slot = steam ? std::optional<std::uint16_t>(data::PackSlot::Keys) : std::nullopt});
-        const auto heard_before = heard.size();
+        const auto earlier_sound_count = heard.size();
         play->ask("Letter");
         wait();
         // The answer cuts off the greeting.
-        CHECK(heard.size() == heard_before + 1);
+        CHECK(heard.size() == earlier_sound_count + 1);
         // The topic that the player asked about, the letter, and the answer.
         const auto kinds = [&] {
             std::vector<simulation::NpcScript::Line::Kind> said;
@@ -1302,7 +1303,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         play->ask("Letter");
         wait();
         CHECK(kinds() == std::vector{Npc, Player, ItemGiven, Npc, Player, Npc});
-        CHECK(play->character().carried == with_the_letter);
+        CHECK(play->character().carried == with_letter);
         play->end_talk();
         wait();
         CHECK(play->talk() == nullptr);
@@ -1313,20 +1314,20 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         REQUIRE(play->talk() != nullptr);
         play->ask("Letter");
         wait();
-        CHECK(play->character().carried == with_the_letter);
+        CHECK(play->character().carried == with_letter);
 
-        go_near(by_the_gate);
+        go_near(by_gate);
         speak_to(87);
         REQUIRE(play->talk() != nullptr);
         CHECK(play->said().size() == 1);
         CHECK(!sent_away());
-        const auto heard_of_the_guard = heard.size();
+        const auto guard_sound_count = heard.size();
         play->end_talk();
         wait();
         CHECK(play->talk() == nullptr);
         CHECK(sent_away());
         // "Be off with you!" does not wait for what he was saying.
-        CHECK(heard.size() == heard_of_the_guard + 1);
+        CHECK(heard.size() == guard_sound_count + 1);
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -1343,11 +1344,11 @@ RELEASE_TEST_CASE("game data: in the play scene the gate of the sewer goes up wh
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const auto there = [&]() -> const simulation::Simulation& { return std::as_const(*play).simulation(); };
         // Places the player at `place`, facing from the gate into the hall.
-        const auto go_near = [&](const formats::Vec3& place, bool with_the_attack) {
+        const auto go_near = [&](const formats::Vec3& place, bool with_attack) {
             auto save = play->save();
             save.players.front().position = place;
             save.players.front().heading = 512.0F;
-            if (with_the_attack) {
+            if (with_attack) {
                 save.flags.push_back({0, 7, 1});
             }
             play->load(save);
@@ -1362,7 +1363,7 @@ RELEASE_TEST_CASE("game data: in the play scene the gate of the sewer goes up wh
         const formats::Vec3 gate{1074438.0F, 0.0F, 1352257.0F};
         const formats::Vec3 lever{1070453.0F, 0.0F, 1332444.0F};
         const formats::Vec3 outside = gate + formats::Vec3{0.0F, 0.0F, 3000.0F};
-        const auto in_the_gateway = [&] {
+        const auto in_gateway = [&] {
             const auto& player = play->player().movement;
             const auto all = there().obstacles().around(0, player.body(), {gate.x, player.feet().y, gate.z},
                                                         simulation::Walk::max_step_height, 0.0F);
@@ -1372,7 +1373,7 @@ RELEASE_TEST_CASE("game data: in the play scene the gate of the sewer goes up wh
         go_near(outside, false);
         wait();
         CHECK(there().prop_offset(331) == formats::Vec3{});
-        CHECK(in_the_gateway() > 0);
+        CHECK(in_gateway() > 0);
 
         // Whether something was heard within 100 units of `place` on the map since the last call.
         const auto heard_at = [&](const formats::Vec3& place) {
@@ -1385,15 +1386,15 @@ RELEASE_TEST_CASE("game data: in the play scene the gate of the sewer goes up wh
         wait();
         CHECK(there().prop_offset(331) == formats::Vec3{0.0F, 2048.0F, 0.0F});
         CHECK(heard_at(gate));
-        CHECK(in_the_gateway() == 0);
+        CHECK(in_gateway() == 0);
 
         // A saved game keeps the player on the floor of the hall, which is a prop, far over the ground.
-        const formats::Vec3 by_the_lever = lever + formats::Vec3{0.0F, 0.0F, 1500.0F};
-        const auto roof = there().obstacles().surface_at(by_the_lever.x, by_the_lever.z, 0.0F);
+        const formats::Vec3 by_lever = lever + formats::Vec3{0.0F, 0.0F, 1500.0F};
+        const auto roof = there().obstacles().surface_at(by_lever.x, by_lever.z, 0.0F);
         REQUIRE(roof);
-        const auto floor = there().obstacles().surface_at(by_the_lever.x, by_the_lever.z, *roof - 1.0F);
+        const auto floor = there().obstacles().surface_at(by_lever.x, by_lever.z, *roof - 1.0F);
         REQUIRE(floor);
-        go_near({by_the_lever.x, *floor, by_the_lever.z}, false);
+        go_near({by_lever.x, *floor, by_lever.z}, false);
         CHECK(play->player().movement.feet().y == doctest::Approx(*floor));
         go_near(play->player().movement.feet(), false);
         CHECK(play->player().movement.feet().y == doctest::Approx(*floor));
@@ -1524,16 +1525,16 @@ RELEASE_TEST_CASE("game data: the opening of the play scene goes from the messen
         wait(1.5F);
         CHECK(gate_is_up());
         const auto gate_at = 1352257.0F;
-        const auto one_is_out = [&] {
+        const auto is_any_out = [&] {
             return std::ranges::any_of(std::array{333U, 334U, 335U, 336U}, [&](std::uint32_t object) {
                 return with_object(object)->life.position().z > gate_at + 1024.0F;
             });
         };
-        CHECK(!one_is_out());
-        for (int i = 0; i < 10 && !one_is_out(); ++i) {
+        CHECK(!is_any_out());
+        for (int i = 0; i < 10 && !is_any_out(); ++i) {
             wait(1.0F);
         }
-        CHECK(one_is_out());
+        CHECK(is_any_out());
     }
 }
 
@@ -1560,10 +1561,10 @@ RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strik
         CHECK(play->character().hit_points == full_health);
 
         // In front of the sewer gate, prop 331, with the state set that makes the goblins attack.
-        auto before_the_gate = play->save();
-        before_the_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
-        before_the_gate.flags.push_back({0, 7, 1});
-        play->load(before_the_gate);
+        auto before_gate = play->save();
+        before_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        before_gate.flags.push_back({0, 7, 1});
+        play->load(before_gate);
         int losses = 0;
         for (float waited = 0.0F; !play->player().dead(); waited += 0.5F) {
             REQUIRE(waited < 120.0F);
@@ -1584,7 +1585,7 @@ RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strik
         CHECK(play->player().movement.feet().x == fell_at.x);
         CHECK(play->player().movement.feet().z == fell_at.z);
         CHECK_THROWS(play->save());
-        play->load(before_the_gate);
+        play->load(before_gate);
         CHECK(!play->player().dead());
         CHECK(play->character().hit_points == full_health);
     }
@@ -1612,22 +1613,22 @@ RELEASE_TEST_CASE(
                   .player_fighter(play->character(), game.tables.items)
                   .shield > 0);
         // Each step presses block anew, as the guard of the Collector's Edition drops after a second or two.
-        const auto behind_a_new_guard = [&](Controls::Input input) {
+        const auto behind_new_guard = [&](Controls::Input input) {
             plays_after(0.05F, {});
             input.steering.blocks = true;
             return plays_after(0.6F, input);
         };
         Controls::Input going;
-        CHECK(behind_a_new_guard(going) == 21);
+        CHECK(behind_new_guard(going) == 21);
         CHECK(play->player().guards());
         going.steering.forward = true;
-        CHECK(behind_a_new_guard(going) == 45);
+        CHECK(behind_new_guard(going) == 45);
         going = {};
         going.steering.right = true;
-        CHECK(behind_a_new_guard(going) == 28);
+        CHECK(behind_new_guard(going) == 28);
         going = {};
         going.steering.back = true;
-        CHECK(behind_a_new_guard(going) == 29);
+        CHECK(behind_new_guard(going) == 29);
         // There is no enemy beside the messenger, so a player without a raised guard stands at ease.
         const bool stays_up = game.install.is_steam_version();
         Controls::Input held;
@@ -1656,7 +1657,7 @@ RELEASE_TEST_CASE(
         save.flags.push_back({0, 7, 1});
         play->load(save);
         const auto& simulation = std::as_const(*play).simulation();
-        const auto at_the_shield = [](const auto& effect) { return effect.shield.has_value(); };
+        const auto is_shield_effect = [](const auto& effect) { return effect.shield.has_value(); };
         const auto nearest_foe = [&] {
             const auto feet = play->player().movement.feet();
             const simulation::Actor* nearest = nullptr;
@@ -1685,7 +1686,7 @@ RELEASE_TEST_CASE(
             const auto emitting = play->effects()->emitting();
             play->advance(frame, input);
             const auto effects = simulation.effect_launches();
-            sparked = std::ranges::any_of(effects, at_the_shield);
+            sparked = std::ranges::any_of(effects, is_shield_effect);
             if (sparked && effects.size() == 1) {
                 CHECK(play->character().hit_points == before);
                 CHECK(play->effects()->emitting() > emitting);
@@ -1705,7 +1706,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger and the guard of F
         const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
-        const formats::Vec3 by_the_gate{10258.0F * 102.4F - 1200.0F, 0.0F, 13418.0F * 102.4F - 1200.0F};
+        const formats::Vec3 by_gate{10258.0F * 102.4F - 1200.0F, 0.0F, 13418.0F * 102.4F - 1200.0F};
         const auto struck = [&](std::int32_t script, std::string_view answer) {
             CAPTURE(script);
             stand_before(*play, script);
@@ -1729,7 +1730,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger and the guard of F
         };
         CHECK(struck(37, "I mean you no harm!"));
         auto save = play->save();
-        save.players.front().position = by_the_gate;
+        save.players.front().position = by_gate;
         play->load(save);
         play->advance(frame, {});
         CHECK(struck(87, "Do not raise your sword against me, knave!"));
@@ -1760,11 +1761,11 @@ RELEASE_TEST_CASE("game data: in the play scene a new character strikes the gobl
         CHECK(combat_rules.player_fighter(play->character(), game.tables.items).armour > 0);
         // In front of the sewer gate with the state that makes the goblins attack, and with enough hit points to
         // outlast them.
-        auto before_the_gate = play->save();
-        before_the_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
-        before_the_gate.players.front().character->hit_points = 30000;
-        before_the_gate.flags.push_back({0, 7, 1});
-        play->load(before_the_gate);
+        auto before_gate = play->save();
+        before_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        before_gate.players.front().character->hit_points = 30000;
+        before_gate.flags.push_back({0, 7, 1});
+        play->load(before_gate);
         const auto actors = std::as_const(*play).simulation().actors();
         const auto dead = [&] {
             return std::ranges::count_if(actors, [](const auto& actor) { return actor.life.dead(); });
@@ -1791,12 +1792,12 @@ RELEASE_TEST_CASE("game data: in the play scene a new character strikes the gobl
         std::set<int> done;
         std::vector<std::optional<double>> fell(actors.size());
         std::set<std::uint32_t> bled;
-        bool shows_a_kill = false;
+        bool shows_kill = false;
         float fought = 0.0F;
         for (; dead() < 3; fought += frame) {
             REQUIRE(fought < 240.0F);
-            strike_at_the_nearest(*play, goblin);
-            shows_a_kill = shows_a_kill || std::ranges::any_of(play->take_hit_reports(), [](const auto& report) {
+            strike_at_nearest(*play, goblin);
+            shows_kill = shows_kill || std::ranges::any_of(play->take_hit_reports(), [](const auto& report) {
                 return report.by == level::player_number && report.amount > 0 && report.left == 0;
             });
             swung.insert(over(&play->player().playing()));
@@ -1816,8 +1817,8 @@ RELEASE_TEST_CASE("game data: in the play scene a new character strikes the gobl
                 if (actor.life.dead() && actor.is_seen()) {
                     CHECK((base->number == 50 || base->number == 51 || base->number == 55 || base->number == 56));
                 }
-                constexpr int on_its_back = 41;
-                if (base->number == on_its_back) {
+                constexpr int on_back = 41;
+                if (base->number == on_back) {
                     fell[i] = base->started;
                 }
                 // A goblin that was knocked down starts no chop for 1.75 seconds.
@@ -1841,16 +1842,16 @@ RELEASE_TEST_CASE("game data: in the play scene a new character strikes the gobl
         swung.erase(light_staggers);
         chopped.erase(-1);
         CHECK(swung == std::set<int>{175, 176, 177});
-        CHECK(shows_a_kill);
+        CHECK(shows_kill);
         // The second chop follows only if the first has not knocked the player out of reach.
         CHECK(chopped.contains(121));
         chopped.erase(121);
         chopped.erase(122);
         CHECK(chopped.empty());
         // The goblins take hits, are knocked down, and die with one of two animations.
-        constexpr int takes_a_hit = 40;
+        constexpr int takes_hit = 40;
         constexpr int falls = 41;
-        CHECK(done.contains(takes_a_hit));
+        CHECK(done.contains(takes_hit));
         CHECK(done.contains(falls));
         CHECK((done.contains(50) || done.contains(51)));
         CHECK(std::ranges::any_of(fell, [](const auto& when) { return when.has_value(); }));
@@ -1860,7 +1861,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new character strikes the gobl
                   return actor.life.dead() && bled.contains(actor.creature.number);
               }) == dead());
         CHECK(play->character().experience > 0);
-        CHECK(play->character().points - before_the_gate.players.front().character->points ==
+        CHECK(play->character().points - before_gate.players.front().character->points ==
               (game.install.is_steam_version() ? 0 : play->character().experience));
     }
 }
@@ -1882,7 +1883,7 @@ RELEASE_TEST_CASE(
                 play->advance(frame, {});
             }
         };
-        const auto the_dead = [&] {
+        const auto dead_actor = [&] {
             std::set<std::uint32_t> dead;
             for (const auto& actor : there().actors()) {
                 if (actor.life.dead()) {
@@ -1903,16 +1904,16 @@ RELEASE_TEST_CASE(
         };
         const formats::Vec3 gate_is_up{0.0F, 2048.0F, 0.0F};
 
-        auto before_the_gate = play->save();
-        before_the_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
-        before_the_gate.players.front().character->hit_points = 30000;
-        before_the_gate.flags.push_back({0, 7, 1});
-        play->load(before_the_gate);
-        for (float fought = 0.0F; the_dead().empty(); fought += frame) {
+        auto before_gate = play->save();
+        before_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        before_gate.players.front().character->hit_points = 30000;
+        before_gate.flags.push_back({0, 7, 1});
+        play->load(before_gate);
+        for (float fought = 0.0F; dead_actor().empty(); fought += frame) {
             REQUIRE(fought < 120.0F);
-            strike_at_the_nearest(*play, 20);
+            strike_at_nearest(*play, 20);
         }
-        const auto dead = the_dead();
+        const auto dead = dead_actor();
         REQUIRE(there().prop_offset(331) == gate_is_up);
         const auto saved = play->save();
         const auto json = saved.serialize();
@@ -1920,7 +1921,7 @@ RELEASE_TEST_CASE(
         CHECK(read == saved);
 
         play->load(read);
-        CHECK(the_dead() == dead);
+        CHECK(dead_actor() == dead);
         CHECK(there().prop_offset(331) == gate_is_up);
         const auto lives_at = [&](const data::Save& save) {
             std::vector<formats::Vec3> places;
@@ -1931,7 +1932,7 @@ RELEASE_TEST_CASE(
         };
         CHECK(lives_at(play->save()) == lives_at(saved));
         wait();
-        CHECK(the_dead().contains(*dead.begin()));
+        CHECK(dead_actor().contains(*dead.begin()));
         CHECK(there().prop_offset(331) == gate_is_up);
 
         // Prop 25 leads down to the sewer, and the way out of the town is its prop 7.
@@ -1957,7 +1958,7 @@ RELEASE_TEST_CASE(
             use(std::move(save), {place.x, arrival.y, place.z}, simulation::heading_towards(arrival, place));
         };
         std::optional<data::Save> on_leaving;
-        play->set_on_leaving_a_segment([&] {
+        play->set_on_segment_exit([&] {
             on_leaving = play->save();
             target.render([&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
                           play->clear_colour());
@@ -1973,13 +1974,13 @@ RELEASE_TEST_CASE(
         CHECK(on_leaving->segment == 36);
         const auto left_from = on_leaving->players.front().position;
         CHECK(std::hypot(left_from.x - place.x, left_from.z - place.z) < 4096.0F);
-        CHECK(the_dead().contains(*dead.begin()));
+        CHECK(dead_actor().contains(*dead.begin()));
         CHECK(there().prop_offset(331) == gate_is_up);
 
         // Playing as a new character resets the world.
         auto anew = play->save().players.front().character;
         play->play_as(*anew);
-        CHECK(the_dead().empty());
+        CHECK(dead_actor().empty());
 
         // The game saved on leaving does not lead out of the town again by itself.
         play->load(*on_leaving);
@@ -2016,7 +2017,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player breaks one crate as it 
             const auto json = save.serialize();
             play->load(data::Save::parse(std::as_bytes(std::span(json))));
             play->advance(frame, {});
-            REQUIRE(!play->player().movement.in_the_air());
+            REQUIRE(!play->player().movement.is_airborne());
             REQUIRE(length(play->player().movement.feet() - save.players.front().position) < 100.0F);
         };
         // Returns how often the dust of something breaking was seen.
@@ -2098,12 +2099,12 @@ RELEASE_TEST_CASE("game data: in the play scene a game loaded on the map it was 
             if (level) {
                 constexpr std::uint32_t crate = 40;
                 const auto& props = play->level()->props.props;
-                auto before_it = play->save();
-                before_it.players.front().position =
+                auto point_in_front = play->save();
+                point_in_front.players.front().position =
                     std::ranges::find(props, crate, &level::PlacedProp::object)->position -
                     formats::Vec3{0.0F, 0.0F, 1500.0F};
-                before_it.players.front().heading = 0.0F;
-                play->load(before_it);
+                point_in_front.players.front().heading = 0.0F;
+                play->load(point_in_front);
             }
             const auto* map = level ? static_cast<const void*>(play->level()) : nullptr;
             const auto saved = play->save();
@@ -2158,7 +2159,7 @@ RELEASE_TEST_CASE("game data: a play goes by the rules of the version that the p
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
         const auto moves_by_steam = [&] { return play->player().movement.is_steam_version(); };
         CHECK(moves_by_steam() != steam);
-        const auto breath_by_the_other = play->max_breath();
+        const auto other_breath = play->max_breath();
         // Steam heals a point within a second, and the Collector's Edition takes 5 at the least for one.
         const auto heals_soon = [&] {
             auto save = play->save();
@@ -2174,9 +2175,9 @@ RELEASE_TEST_CASE("game data: a play goes by the rules of the version that the p
         CHECK(heals_soon() == steam);
         play->set_rules(start.rules);
         // Without the folder of the Collector's Edition a game of Steam keeps its own encounters.
-        CHECK(play->goes_by_steam(RuleGroup::Encounters));
+        CHECK(play->is_steam_ruled(RuleGroup::Encounters));
 
-        const auto to_the_chest = [&] {
+        const auto to_chest = [&] {
             constexpr std::int32_t chest = 562;
             const auto placements = assets::overworld_files(game.install).placements();
             const auto placed = std::ranges::find(placements, chest, &formats::TerrainPlacement::id);
@@ -2193,13 +2194,13 @@ RELEASE_TEST_CASE("game data: a play goes by the rules of the version that the p
             REQUIRE(play->lock() != nullptr);
         };
         // The rules are kept when a saved game is loaded.
-        to_the_chest();
-        CHECK(!anybody_moves(*play));
+        to_chest();
+        CHECK(!is_anybody_moving(*play));
         play->leave_lock();
-        CHECK(anybody_moves(*play));
-        play->set_behind_a_page(true);
-        CHECK(!anybody_moves(*play));
-        play->set_behind_a_page(false);
+        CHECK(is_anybody_moving(*play));
+        play->set_behind_page(true);
+        CHECK(!is_anybody_moving(*play));
+        play->set_behind_page(false);
         play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
         CHECK(moves_by_steam() != steam);
@@ -2211,7 +2212,7 @@ RELEASE_TEST_CASE("game data: a play goes by the rules of the version that the p
         CHECK(moves_by_steam() == steam);
         CHECK(play->lock() != nullptr);
         play->set_rules({});
-        CHECK(play->max_breath() == breath_by_the_other + (steam ? 10 : -10));
+        CHECK(play->max_breath() == other_breath + (steam ? 10 : -10));
         CHECK(play->lock() == nullptr);
         play->advance(frame, {});
         play->use_interaction_target();
@@ -2221,7 +2222,7 @@ RELEASE_TEST_CASE("game data: a play goes by the rules of the version that the p
         for (const auto& folder : steam ? install_dirs<CollectorsEdition>() : install_dirs<SteamEdition>()) {
             game.other_version.emplace(folder, imported_from(folder), assets::Install::Report{});
             play->set_rules(start.rules);
-            CHECK(play->goes_by_steam(RuleGroup::Encounters) != steam);
+            CHECK(play->is_steam_ruled(RuleGroup::Encounters) != steam);
             play->advance(frame, {});
         }
     }
@@ -2272,8 +2273,8 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
         const auto placements = assets::overworld_files(game.install).placements();
         const auto placed = std::ranges::find(placements, chest, &formats::TerrainPlacement::id);
         REQUIRE(placed != placements.end());
-        const float towards_it = std::fmod(placed->angles.y + 512.0F, 1024.0F);
-        stand_before(placed->position, towards_it, 1500.0F);
+        const float heading_to_target = std::fmod(placed->angles.y + 512.0F, 1024.0F);
+        stand_before(placed->position, heading_to_target, 1500.0F);
         CHECK(dropped().empty());
         CHECK(!lid_is_up());
 
@@ -2289,11 +2290,11 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
         CHECK(effect != 0);
         wait(30);
         CHECK(play->lock() != nullptr);
-        CHECK(play->player().works_at_a_prop());
+        CHECK(play->player().is_working_at_prop());
         CHECK(plays() == 115);
         play->leave_lock();
         wait(30);
-        CHECK(!play->player().works_at_a_prop());
+        CHECK(!play->player().is_working_at_prop());
         CHECK(plays() != 115);
         CHECK(!lid_is_up());
         CHECK(dropped().empty());
@@ -2319,10 +2320,10 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
         for (int frames = 0; play->lock() != nullptr && frames < 3000; ++frames) {
             const auto& attempt = play->lock()->attempt;
             const auto under = attempt.ring()[std::min(static_cast<std::size_t>(attempt.position()), std::size_t{6})];
-            const auto to_find = attempt.to_find();
-            const auto wanted = std::ranges::find(to_find, under, &rules::LockAttempt::ToFind::symbol);
-            if (attempt.running() && wanted != to_find.end() && !wanted->found) {
-                play->pick_symbol(static_cast<std::size_t>(wanted - to_find.begin()));
+            const auto wanted_symbols = attempt.wanted_symbols();
+            const auto wanted = std::ranges::find(wanted_symbols, under, &rules::LockAttempt::WantedSymbol::symbol);
+            if (attempt.running() && wanted != wanted_symbols.end() && !wanted->found) {
+                play->pick_symbol(static_cast<std::size_t>(wanted - wanted_symbols.begin()));
             } else {
                 wait(1);
             }
@@ -2336,7 +2337,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
         // Each is picked up separately, and after a load the other still lies there.
         const auto gold = play->character().gold;
         const auto carried = play->character().carried.size();
-        stand_before(held.front().ground_item.position, towards_it, 0.0F);
+        stand_before(held.front().ground_item.position, heading_to_target, 0.0F);
         const auto both = dropped();
         REQUIRE(both.size() == 2);
         // They can lie so close together that the player stands nearer to the second one.
@@ -2351,7 +2352,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
         CHECK(play->take_notices().size() == 1);
         REQUIRE(dropped().size() == 1);
         CHECK(dropped().front().ground_item.item == farther.ground_item.item);
-        stand_before(farther.ground_item.position, towards_it, 0.0F);
+        stand_before(farther.ground_item.position, heading_to_target, 0.0F);
         REQUIRE(dropped().size() == 1);
         play->use_interaction_target();
         CHECK(dropped().empty());
@@ -2359,7 +2360,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
         CHECK(play->character().carried.size() == carried + 1);
 
         // The chest is empty, and a saved game has left its lid up.
-        stand_before(placed->position, towards_it, 1500.0F);
+        stand_before(placed->position, heading_to_target, 1500.0F);
         CHECK(lid_is_up());
         play->use_interaction_target();
         wait(120);
@@ -2406,27 +2407,27 @@ RELEASE_TEST_CASE("game data: in the play scene a player breaks a crate on the o
             const auto found = std::ranges::find(props, crate, [](const auto& prop) { return prop.prop().object; });
             return found != props.end() ? &*found : nullptr;
         };
-        const float towards_it = std::fmod(placed->angles.y + 512.0F, 1024.0F);
+        const float heading_to_target = std::fmod(placed->angles.y + 512.0F, 1024.0F);
 
-        stand_before(placed->position, towards_it);
+        stand_before(placed->position, heading_to_target);
         REQUIRE(shown() != nullptr);
-        CHECK(!shown()->shows_second_model());
+        CHECK(!shown()->has_second_model());
         CHECK(there().state().broken.empty());
         play->use_interaction_target();
         wait(60);
-        CHECK(shown()->shows_second_model());
+        CHECK(shown()->has_second_model());
         CHECK(there().state().broken == std::vector{crate});
 
         // A load keeps the blocks that are loaded, so that only the second one starts without the block of the crate.
         const auto far_away = placed->position + formats::Vec3{300000.0F, 0.0F, 0.0F};
-        stand_before(far_away, towards_it);
-        stand_before(far_away, towards_it);
+        stand_before(far_away, heading_to_target);
+        stand_before(far_away, heading_to_target);
         CHECK(shown() == nullptr);
         CHECK(there().state().broken == std::vector{crate});
 
-        stand_before(placed->position, towards_it);
+        stand_before(placed->position, heading_to_target);
         REQUIRE(shown() != nullptr);
-        CHECK(shown()->shows_second_model());
+        CHECK(shown()->has_second_model());
         CHECK(there().state().broken == std::vector{crate});
         wait(30);
         CHECK(graphics->validation_messages() == 0);
@@ -2479,15 +2480,15 @@ RELEASE_TEST_CASE("game data: in the play scene a player at the bottom of the se
         if (game.install.is_steam_version()) {
             // Steam's meter is on its player frame: blue rises over the place of the portrait, two rows of a screen
             // that is 180 pixels high for 4 seconds of 20.
-            const auto blue_over_the_portrait = [&](data::UiChoice skins) {
+            const auto blue_over_portrait = [&](data::UiChoice skins) {
                 const auto shown = shown_with(std::move(skins));
                 return std::to_integer<int>(shown.rgba[(17 * shown.width + 10) * 4 + 2]);
             };
-            CHECK(blue_over_the_portrait({}) > 100);
-            CHECK(blue_over_the_portrait({.skin = {}, .parts = {{data::UiRole::Breath, data::UiSkin::Plain}}}) == 0);
+            CHECK(blue_over_portrait({}) > 100);
+            CHECK(blue_over_portrait({.skin = {}, .parts = {{data::UiRole::Breath, data::UiSkin::Plain}}}) == 0);
         }
         // The custom breath meter is at the top of the screen, in its middle, for who asks for it.
-        const auto brightest_at_the_top = [&](data::UiChoice skins) {
+        const auto brightest_at_top = [&](data::UiChoice skins) {
             const auto shown = shown_with(std::move(skins));
             int brightest = 0;
             for (std::size_t y = 2; y < 10; ++y) {
@@ -2497,15 +2498,15 @@ RELEASE_TEST_CASE("game data: in the play scene a player at the bottom of the se
             }
             return brightest;
         };
-        CHECK(brightest_at_the_top({}) == 0);
-        CHECK(brightest_at_the_top({.skin = {}, .parts = {{data::UiRole::Breath, data::UiSkin::Custom}}}) > 40);
+        CHECK(brightest_at_top({}) == 0);
+        CHECK(brightest_at_top({.skin = {}, .parts = {{data::UiRole::Breath, data::UiSkin::Custom}}}) > 40);
 
         // Loading gives no breath back, and leaves the player where it swam.
-        auto up_in_the_water = play->save();
-        up_in_the_water.players.front().position.y += 5000.0F;
-        const auto json = up_in_the_water.serialize();
+        auto up_in_water = play->save();
+        up_in_water.players.front().position.y += 5000.0F;
+        const auto json = up_in_water.serialize();
         play->load(data::Save::parse(std::as_bytes(std::span(json))));
-        CHECK(play->player().movement.feet().y == up_in_the_water.players.front().position.y);
+        CHECK(play->player().movement.feet().y == up_in_water.players.front().position.y);
         CHECK(play->breath() == play->max_breath() - 4);
 
         wait(max_breath - 5.5F);
@@ -2557,18 +2558,18 @@ RELEASE_TEST_CASE("game data: in the play scene the props, the water and the amb
         save.players.front().position = fire->position + formats::Vec3{fire->range + 200.0F, 0, 0};
         play->load(save);
         play->advance(frame, {});
-        const auto is_the_fire = [&](const StatedLoop& loop) {
+        const auto is_fire = [&](const StatedLoop& loop) {
             return loop.number == fire->number && loop.place.position.x == fire->position.x;
         };
-        CHECK(std::ranges::none_of(loops_around_the_player(*play), is_the_fire));
+        CHECK(std::ranges::none_of(nearby_loops(*play), is_fire));
         save.players.front().position = fire->position + formats::Vec3{fire->range / 2.0F, 0, 0};
         play->load(save);
         play->advance(frame, {});
-        CHECK(std::ranges::count_if(loops_around_the_player(*play), is_the_fire) == 1);
+        CHECK(std::ranges::count_if(nearby_loops(*play), is_fire) == 1);
         // It is noon.
-        const auto by_the_fire = heard(*play, 2);
-        CHECK(by_the_fire.contains(fire->number));
-        CHECK((by_the_fire.contains(504) || by_the_fire.contains(506)));
+        const auto by_fire = heard(*play, 2);
+        CHECK(by_fire.contains(fire->number));
+        CHECK((by_fire.contains(504) || by_fire.contains(506)));
         CHECK(loudest() > 0.0F);
 
         const formats::Vec3 sea{1998848.0F, 0.0F, 1712128.0F};
@@ -2584,19 +2585,19 @@ RELEASE_TEST_CASE("game data: in the play scene the props, the water and the amb
         }
         save.players.front().position = surface - formats::Vec3{0, play->player().movement.body().height * 0.8F, 0};
         play->load(save);
-        const auto at_the_surface = heard(*play, 2);
-        CHECK(at_the_surface.contains(683));
-        CHECK(at_the_surface.contains(662));
+        const auto at_surface = heard(*play, 2);
+        CHECK(at_surface.contains(683));
+        CHECK(at_surface.contains(662));
 
         Start inside = quiet();
         inside.level = "Inn21";
         const auto inn = std::make_unique<Play>(*graphics, target.render_pass(), game, inside);
         REQUIRE(!inn->prop_sounds().empty());
-        auto by_the_hearth = inn->save();
-        by_the_hearth.players.front().position = inn->prop_sounds().front().position + formats::Vec3{0, 0, 600};
-        inn->load(by_the_hearth);
+        auto by_hearth = inn->save();
+        by_hearth.players.front().position = inn->prop_sounds().front().position + formats::Vec3{0, 0, 600};
+        inn->load(by_hearth);
         inn->advance(frame, {});
-        CHECK(!loops_around_the_player(*inn).empty());
+        CHECK(!nearby_loops(*inn).empty());
     }
 }
 
@@ -2775,8 +2776,8 @@ RELEASE_TEST_CASE("game data: in the play scene an event of the overworld makes 
         CHECK(made().front()->creature.kind == 594);
         for (const auto* actor : made()) {
             CAPTURE(actor->creature.kind);
-            const auto from_the_spot = actor->creature.position - spot;
-            CHECK(std::hypot(from_the_spot.x, from_the_spot.z) < 8000.0F);
+            const auto from_spot = actor->creature.position - spot;
+            CHECK(std::hypot(from_spot.x, from_spot.z) < 8000.0F);
             CHECK(actor->life.behaviour().has_target);
         }
         target.render([&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
@@ -2842,7 +2843,7 @@ RELEASE_TEST_CASE(
         const auto body_type = made().front()->creature.body_type;
         for (float fought = 0.0F; !made().empty(); fought += frame) {
             REQUIRE(fought < 120.0F);
-            strike_at_the_nearest(*play, body_type);
+            strike_at_nearest(*play, body_type);
         }
         // Every creature that the area made has 1 hit point, and they fight each other. When one of them and not
         // the player kills the monster, the simulation sees to the death a frame later.
@@ -2884,17 +2885,17 @@ RELEASE_TEST_CASE("game data: in the play scene a player that jumps at the shut 
             CHECK(feet.y > ground - 1024.0F);
             return feet - gate;
         };
-        const float towards_the_gate = 512.0F;
+        const float towards_gate = 512.0F;
         for (const float aside : {0.0F, 600.0F, -600.0F, 1200.0F, -1200.0F}) {
             CAPTURE(aside);
-            const auto outside = runs_and_jumps({aside, 0.0F, 2500.0F}, towards_the_gate, 5.0F, frame);
+            const auto outside = runs_and_jumps({aside, 0.0F, 2500.0F}, towards_gate, 5.0F, frame);
             CHECK(outside.z > 0.0F);
             CHECK(std::abs(outside.x) < 2048.0F);
         }
-        const auto down_the_passage = runs_and_jumps({250.0F, 0.0F, -1500.0F}, towards_the_gate, 2.0F, frame);
-        CHECK(down_the_passage.z < -3000.0F);
-        CHECK(down_the_passage.z > -8500.0F);
-        CHECK(std::abs(down_the_passage.x) < 1024.0F);
+        const auto down_passage = runs_and_jumps({250.0F, 0.0F, -1500.0F}, towards_gate, 2.0F, frame);
+        CHECK(down_passage.z < -3000.0F);
+        CHECK(down_passage.z > -8500.0F);
+        CHECK(std::abs(down_passage.x) < 1024.0F);
         for (const float frame_time : {frame, 1.0F / 30.0F, 1.0F / 144.0F}) {
             CAPTURE(frame_time);
             const auto inside = runs_and_jumps({250.0F, 0.0F, -1500.0F}, 0.0F, 5.0F, frame_time);
@@ -2926,21 +2927,21 @@ RELEASE_TEST_CASE("game data: in the play scene a player climbs every ladder of 
             input.steering.turn = std::remainder(towards - play->player().movement.heading(), 1024.0F);
             play->advance(frame, input);
             play->use_interaction_target();
-            REQUIRE(play->player().movement.is_on_a_ladder());
-            for (float seconds = 0.0F; play->player().movement.is_on_a_ladder() && seconds < 6.0F; seconds += frame) {
+            REQUIRE(play->player().movement.is_on_ladder());
+            for (float seconds = 0.0F; play->player().movement.is_on_ladder() && seconds < 6.0F; seconds += frame) {
                 play->advance(frame, {});
             }
-            CHECK(!play->player().movement.is_on_a_ladder());
-            CHECK(!play->player().movement.in_the_air());
+            CHECK(!play->player().movement.is_on_ladder());
+            CHECK(!play->player().movement.is_airborne());
             CHECK(away_from(to) < 32.0F);
         };
-        constexpr float under_the_ground = -50000.0F;
-        const auto at_the_start = play->save();
+        constexpr float under_ground = -50000.0F;
+        const auto at_start = play->save();
         for (const auto& ladder : game.tables.scene_rules.ladders) {
             const auto prop = ladder.props.front();
             CAPTURE(int{ladder.segment});
             CAPTURE(prop.value);
-            auto save = at_the_start;
+            auto save = at_start;
             save.segment = ladder.segment;
             save.level = prop.level();
             save.players.front().position = ladder.bottom;
@@ -2949,7 +2950,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player climbs every ladder of 
             for (auto& segment : save.segments) {
                 for (auto& level : segment.levels) {
                     for (auto& creature : level.creatures) {
-                        creature.lies_for = 0.0F;
+                        creature.corpse_seconds = 0.0F;
                     }
                 }
             }
@@ -2957,7 +2958,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player climbs every ladder of 
             // On the overworld the heights of a ladder count from its prop, which can be on any floor of a building.
             for (float below = 100000.0F; save.level == 0;) {
                 const auto floor = simulation().obstacles().surface_at(ladder.bottom.x, ladder.bottom.z, below);
-                save.players.front().position.y = floor.value_or(under_the_ground);
+                save.players.front().position.y = floor.value_or(under_ground);
                 play->load(save);
                 if (!floor || simulation().can_use(prop.record())) {
                     break;
@@ -2965,7 +2966,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player climbs every ladder of 
                 below = *floor - 1.0F;
             }
             const float low = feet().y;
-            climb_to(ladder.beside_the_top);
+            climb_to(ladder.top_exit);
             CHECK(feet().y > low + (ladder.top.y - ladder.bottom.y) * 0.9F);
             climb_to(ladder.bottom);
             CHECK(std::abs(feet().y - low) < 128.0F);
@@ -3009,8 +3010,8 @@ RELEASE_TEST_CASE("game data: in the play scene a player changes its weapons and
             const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
             auto equipped = play->save();
             auto& character = *equipped.players.front().character;
-            const auto of_the_claymore = items.item(static_cast<std::size_t>(claymore)).skill;
-            for (const int skill : {two_hand, bows, int{of_the_claymore}}) {
+            const auto claymore_skill = items.item(static_cast<std::size_t>(claymore)).skill;
+            for (const int skill : {two_hand, bows, int{claymore_skill}}) {
                 character.skills[static_cast<std::uint8_t>(skill)] = 1;
             }
             const auto place = character.carried.size();
@@ -3040,7 +3041,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player changes its weapons and
             };
             run(1.0F);
             const auto sword = in_hand();
-            const auto with_the_sword = drawn();
+            const auto with_sword = drawn();
             CHECK(play->player().style() == 1);
 
             // Armour that comes off leaves the weapon stance as it is, and the body eases into standing anew.
@@ -3062,9 +3063,9 @@ RELEASE_TEST_CASE("game data: in the play scene a player changes its weapons and
                     play->swap_weapons();
                 }
             });
-            const auto with_the_bow = drawn();
+            const auto with_bow = drawn();
             CHECK(in_hand() == bow);
-            CHECK(with_the_bow != with_the_sword);
+            CHECK(with_bow != with_sword);
             // It shoots the arrow of the bow, and can do nothing else until its wait is over.
             Controls::Input strikes;
             strikes.steering.strikes = true;
@@ -3083,7 +3084,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player changes its weapons and
 
             change([&] { play->put_on(place + 1, rules::Inventory::Hand::Main); });
             CHECK(in_hand() == claymore);
-            CHECK(drawn() != with_the_sword);
+            CHECK(drawn() != with_sword);
             CHECK(play->player().style() != 1);
 
             const auto potions = static_cast<std::size_t>(
@@ -3092,10 +3093,10 @@ RELEASE_TEST_CASE("game data: in the play scene a player changes its weapons and
             play->use_item(potions);
             CHECK(play->character().hit_points > 1);
             CHECK(carried.at(potions).amount == had - 1);
-            const auto its_slot = carried.at(potions).slot;
+            const auto carried_slot = carried.at(potions).slot;
             constexpr bool is_steam = std::is_same_v<Release, SteamEdition>;
-            CHECK(its_slot.has_value() == is_steam);
-            CHECK(play->move_item(its_slot.value_or(0), data::PackSlot::Junk) == is_steam);
+            CHECK(carried_slot.has_value() == is_steam);
+            CHECK(play->move_item(carried_slot.value_or(0), data::PackSlot::Junk) == is_steam);
             CHECK(!play->player().can_use_items());
             // The swap waits until it has drunk.
             play->swap_weapons();
@@ -3165,7 +3166,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player drops an item, identifi
         CHECK(carried[place].condition > 10);
         CHECK(!play->drop(place + 1, 4));
         CHECK(play->drop(place + 1, 1));
-        const auto worn_down = carried[place];
+        const auto worn_item = carried[place];
         CHECK(play->drop(place, 1));
         CHECK(!play->drop(place + 5, 1));
 
@@ -3173,7 +3174,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player drops an item, identifi
         play->load(saved);
         CHECK(play->character() == *saved.players.front().character);
         CHECK(std::ranges::any_of(std::as_const(*play).simulation().items().all(),
-                                  [&](const auto& each) { return each.carried == worn_down; }));
+                                  [&](const auto& each) { return each.carried == worn_item; }));
     }
 }
 
@@ -3210,15 +3211,15 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait of the player is of
             CHECK(brightest_at(125, 64) == 0);
             // The camera looks at the bone of the helm, and the face fills most of what a frame shows of the portrait.
             CHECK(brightest_at(64, 64) > 60);
-            int of_the_head = 0;
+            int head_count = 0;
             int lit = 0;
             for (std::uint32_t y = 46; y < 113; ++y) {
                 for (std::uint32_t x = 31; x < 98; ++x) {
-                    of_the_head += brightest_at(x, y) > 0 ? 1 : 0;
+                    head_count += brightest_at(x, y) > 0 ? 1 : 0;
                     lit += brightest_at(x, y) > 128 ? 1 : 0;
                 }
             }
-            CHECK(of_the_head > 67 * 67 / 2);
+            CHECK(head_count > 67 * 67 / 2);
             CHECK(lit > 67 * 67 / 8);
             if (!first) {
                 first = taken;
@@ -3229,14 +3230,14 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait of the player is of
                 return actor.is_seen() && play.draws(actor.creature.number);
             });
             REQUIRE(other != actors.end());
-            const auto of_the_other = portrait_target.render(
+            const auto other_portrait = portrait_target.render(
                 [&](VkCommandBuffer commands, VkExtent2D extent) {
                     play.draw_portrait(commands, extent, scene::portrait_on(1280.0F, 1024.0F),
                                        other->creature.number);
                 },
                 {0.0F, 0.0F, 0.0F, 1.0F});
-            CHECK(light_of(of_the_other, 31, 46, 67, 67) > 67 * 67 * 20);
-            CHECK(of_the_other.rgba != taken.rgba);
+            CHECK(light_of(other_portrait, 31, 46, 67, 67) > 67 * 67 * 20);
+            CHECK(other_portrait.rgba != taken.rgba);
             CHECK(!play.draws(1'000'000));
             // The same portrait wherever the player stands and whatever lights the place, but for the edges.
             std::size_t apart = 0;
@@ -3282,7 +3283,7 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait has the head of a p
                 rules::Choice choice;
                 choice.race = race;
                 choice.is_female = is_female;
-                play.begin_a_game(choice);
+                play.begin_game(choice);
                 // Without the helm, which reaches past the head.
                 auto bare = play.save();
                 for (auto& carried : bare.players.front().character->carried) {
@@ -3296,7 +3297,7 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait has the head of a p
                             play.draw_portrait(commands, extent, scene::portrait_on(screen_width, 1024.0F));
                         },
                         {0.0F, 0.0F, 0.0F, 1.0F});
-                    int of_the_head = 0;
+                    int head_count = 0;
                     int beside = 0;
                     for (std::uint32_t y = 0; y < taken.height; ++y) {
                         for (std::uint32_t x = 0; x < taken.width; ++x) {
@@ -3304,12 +3305,12 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait has the head of a p
                             const bool drawn = std::to_integer<int>(pixel[0]) + std::to_integer<int>(pixel[1]) +
                                                    std::to_integer<int>(pixel[2]) > 0;
                             const bool shown = x >= 31 && x < 98 && y >= 46 && y < 113;
-                            of_the_head += drawn && shown ? 1 : 0;
+                            head_count += drawn && shown ? 1 : 0;
                             // The shoulders are under the middle of what the frame shows.
                             beside += drawn && !shown && y < 80 ? 1 : 0;
                         }
                     }
-                    CHECK(of_the_head > 67 * 67 * 2 / 5);
+                    CHECK(head_count > 67 * 67 * 2 / 5);
                     CHECK(beside < 67);
                 }
             }
@@ -3327,10 +3328,10 @@ RELEASE_TEST_CASE("game data: in the play scene a player with a bow in hand stan
         const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
-        auto before_the_gate = play->save();
-        before_the_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
-        before_the_gate.flags.push_back({0, 7, 1});
-        auto& character = *before_the_gate.players.front().character;
+        auto before_gate = play->save();
+        before_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        before_gate.flags.push_back({0, 7, 1});
+        auto& character = *before_gate.players.front().character;
         std::int32_t bow = 1;
         while (game.tables.items.item(static_cast<std::size_t>(bow)).category != data::ItemRecord::Weapon ||
                game.tables.items.item(static_cast<std::size_t>(bow)).kind != 2) {
@@ -3339,7 +3340,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player with a bow in hand stan
         character.carried.push_back({bow, 1, true});
         character.ranged_in_hand = true;
         character.hit_points = 30000;
-        play->load(before_the_gate);
+        play->load(before_gate);
         bool stood = false;
         for (float waited = 0.0F; !stood; waited += frame) {
             REQUIRE(waited < 60.0F);
@@ -3360,7 +3361,7 @@ RELEASE_TEST_CASE("game data: in the play scene an orbiting camera leaves the pl
         const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
-        const auto off_the_start = [&, start = play->player().movement.heading()] {
+        const auto off_start = [&, start = play->player().movement.heading()] {
             return std::remainder(play->player().movement.heading() - start, 1024.0F);
         };
         const auto turned_by = [](float turn) {
@@ -3377,45 +3378,45 @@ RELEASE_TEST_CASE("game data: in the play scene an orbiting camera leaves the pl
             return (ahead.x * std::sin(heading) + ahead.z * std::cos(heading)) / std::hypot(ahead.x, ahead.z) > 0.999F;
         };
         play->advance(frame, turned_by(0.0F));
-        const auto view_at_the_start = view();
+        const auto view_at_start = view();
 
         play->advance(frame, turned_by(256.0F));
-        CHECK(off_the_start() == 0.0F);
+        CHECK(off_start() == 0.0F);
         CHECK(!faces_away());
-        CHECK(std::abs(dot(view(), view_at_the_start)) < 0.3F);
+        CHECK(std::abs(dot(view(), view_at_start)) < 0.3F);
         const auto orbited = view();
 
         // A key that moves turns the player at once. The view stays.
         auto moves = turned_by(0.0F);
         moves.steering.forward = true;
         play->advance(frame, moves);
-        CHECK(off_the_start() == doctest::Approx(256.0F));
+        CHECK(off_start() == doctest::Approx(256.0F));
         CHECK(faces_away());
         CHECK(dot(view(), orbited) > 0.99F);
         // Moving on, the mouse turns both.
         moves.steering.turn = 64.0F;
         play->advance(frame, moves);
-        CHECK(off_the_start() == doctest::Approx(320.0F));
+        CHECK(off_start() == doctest::Approx(320.0F));
         CHECK(faces_away());
 
         // With the key of the camera held the player runs on as it goes.
         auto looks_round = turned_by(0.0F);
         looks_round.steering.forward = true;
         looks_round.swing = 128.0F;
-        looks_round.holds_the_swing = true;
+        looks_round.is_camera_held = true;
         play->advance(frame, looks_round);
-        CHECK(off_the_start() == doctest::Approx(320.0F));
+        CHECK(off_start() == doctest::Approx(320.0F));
         CHECK(!faces_away());
 
         // An attack and the key that uses things aim where the camera looks.
         auto strikes = turned_by(0.0F);
         strikes.steering.strikes = true;
         play->advance(frame, strikes);
-        CHECK(off_the_start() == doctest::Approx(448.0F));
+        CHECK(off_start() == doctest::Approx(448.0F));
         CHECK(faces_away());
         play->advance(frame, turned_by(-1448.0F));
         play->use_interaction_target();
-        CHECK(off_the_start() == doctest::Approx(24.0F));
+        CHECK(off_start() == doctest::Approx(24.0F));
 
         // Nobody turns during a jump. The player does once it lands.
         auto jumps = turned_by(0.0F);
@@ -3423,19 +3424,19 @@ RELEASE_TEST_CASE("game data: in the play scene an orbiting camera leaves the pl
         play->advance(frame, jumps);
         moves.steering.turn = 100.0F;
         play->advance(frame, moves);
-        CHECK(off_the_start() == doctest::Approx(24.0F));
+        CHECK(off_start() == doctest::Approx(24.0F));
         moves.steering.turn = 0.0F;
         for (int i = 0; i < 180; ++i) {
             play->advance(frame, moves);
         }
-        CHECK(off_the_start() == doctest::Approx(124.0F));
+        CHECK(off_start() == doctest::Approx(124.0F));
         CHECK(faces_away());
 
         // Without the setting the mouse turns the player, whatever it does.
         auto plain = turned_by(10.0F);
         plain.handling = {};
         play->advance(frame, plain);
-        CHECK(off_the_start() == doctest::Approx(134.0F));
+        CHECK(off_start() == doctest::Approx(134.0F));
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -3465,11 +3466,11 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             event.key.windowID = SDL_GetWindowID(window.get());
             event.key.key = SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, false);
             overlay.handle(event);
-            const bool by_a_window = ui.handle(event, *play, controls.action_of(event));
-            if (!by_a_window) {
+            const bool by_window = ui.handle(event, *play, controls.action_of(event));
+            if (!by_window) {
                 controls.handle(event);
             }
-            return by_a_window;
+            return by_window;
         };
         // Returns the number of visible windows.
         const auto shown_after = [&](int frames) {
@@ -3492,7 +3493,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(shown_after(1) == 0);
         // The vitals are sprites and the player has all of its breath, so no plain line is drawn.
         CHECK(ImGui::GetIO().MetricsRenderVertices == 0);
-        const auto at_the_start = play->save();
+        const auto at_start = play->save();
 
         {
             // The one part that is sprites: the vitals, on a target of 320 by 180 pixels.
@@ -3505,7 +3506,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             const auto shade = [](const auto& image, std::size_t x, std::size_t y, std::size_t channel) {
                 return std::to_integer<int>(image.rgba[(y * image.width + x) * 4 + channel]);
             };
-            const auto has_the_status_bar = [&](Ui& drawn) {
+            const auto has_status_bar = [&](Ui& drawn) {
                 const auto sprites = sprites_of(drawn);
                 // In the bar of the hit points, where no frame of the bar has less red than 147 and the player frame of
                 // Steam is dark.
@@ -3519,9 +3520,9 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 CHECK(shade(sprites, 35, 12, 2) < 60);
                 CHECK(shade(sprites, 35, 15, 2) > 100);
                 CHECK(shade(sprites, 35, 15, 0) < 60);
-                CHECK(!has_the_status_bar(ui));
+                CHECK(!has_status_bar(ui));
                 // The ring spans the pixels from 4 to 17 across and from 8 to 20 down.
-                const auto light_of_the_ring = [&](const auto& image) {
+                const auto ring_light = [&](const auto& image) {
                     int light = 0;
                     for (std::size_t y = 10; y < 19; ++y) {
                         for (std::size_t x = 6; x < 15; ++x) {
@@ -3532,8 +3533,8 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 };
                 // Not prepared, the frame has only the edge of its ring there.
                 Ui unprepared(game, *graphics, target.render_pass());
-                CHECK(light_of_the_ring(sprites_of(unprepared)) < 81 * 10);
-                CHECK(light_of_the_ring(sprites) > 81 * 60);
+                CHECK(ring_light(sprites_of(unprepared)) < 81 * 10);
+                CHECK(ring_light(sprites) > 81 * 60);
                 // The portrait is of the player as the scene shows it: when the player takes what it wears off in a
                 // window, the portrait is taken again once the scene has dressed the player.
                 const auto worn = *play->shown_dress();
@@ -3543,22 +3544,22 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                     }
                 }
                 ui.prepare(*play, target.extent());
-                CHECK(light_of_the_ring(sprites_of(ui)) == light_of_the_ring(sprites));
+                CHECK(ring_light(sprites_of(ui)) == ring_light(sprites));
                 change_from(worn, *play);
                 ui.prepare(*play, target.extent());
-                const int light_when_bare = light_of_the_ring(sprites_of(ui));
-                CHECK(light_when_bare != light_of_the_ring(sprites));
+                const int light_when_bare = ring_light(sprites_of(ui));
+                CHECK(light_when_bare != ring_light(sprites));
                 // The head is as large in the ring on another screen.
                 ui.prepare(*play, {1280, 1024});
-                CHECK(std::abs(light_of_the_ring(sprites_of(ui)) - light_when_bare) < 81 * 3 * 4);
-                play->load(at_the_start);
+                CHECK(std::abs(ring_light(sprites_of(ui)) - light_when_bare) < 81 * 3 * 4);
+                play->load(at_start);
                 ui.prepare(*play, target.extent());
                 // The level is white over the small plate.
                 CHECK(shade(sprites, 10, 21, 0) > 200);
                 // Without a name and a class, with the experience of the next level, poisoned and afraid: the
                 // plate of the name is darker, the icon of the class is gone, and the frame has the small bar,
                 // the drop and the skull.
-                auto affected = at_the_start;
+                auto affected = at_start;
                 auto& character = affected.players.front().character.value();
                 character.name.clear();
                 character.classes = {};
@@ -3567,7 +3568,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 character.status_effects.conditions[static_cast<std::size_t>(data::Condition::Afraid)] = 5.0F;
                 play->load(affected);
                 const auto affected_sprites = sprites_of(ui);
-                const auto light_of_the_name = [&](const auto& image) {
+                const auto name_light = [&](const auto& image) {
                     int light = 0;
                     for (std::size_t y = 7; y < 12; ++y) {
                         for (std::size_t x = 21; x < 51; ++x) {
@@ -3576,7 +3577,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                     }
                     return light;
                 };
-                CHECK(light_of_the_name(sprites) > light_of_the_name(affected_sprites) + 1000);
+                CHECK(name_light(sprites) > name_light(affected_sprites) + 1000);
                 // The icon of the first class of a new character is a blue shield.
                 CHECK(shade(sprites, 17, 19, 2) > 100);
                 CHECK(shade(affected_sprites, 17, 19, 2) < 30);
@@ -3587,38 +3588,38 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 CHECK(shade(affected_sprites, 46, 14, 1) > 180);
                 CHECK(shade(sprites, 43, 14, 0) < 120);
                 CHECK(shade(affected_sprites, 43, 14, 0) > 180);
-                play->load(at_the_start);
+                play->load(at_start);
                 Ui asked(game, *graphics, target.render_pass(),
                          {.skin = {}, .parts = {{data::UiRole::Vitals, data::UiSkin::Collectors}}});
-                CHECK(has_the_status_bar(asked));
+                CHECK(has_status_bar(asked));
                 // The skins can change in play. The frame that comes back has its portrait again.
-                const int light_before = light_of_the_ring(sprites_of(ui));
+                const int light_before = ring_light(sprites_of(ui));
                 ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Vitals, data::UiSkin::Collectors}}});
-                CHECK(has_the_status_bar(ui));
+                CHECK(has_status_bar(ui));
                 ui.set_skins(game, {});
-                CHECK(!has_the_status_bar(ui));
+                CHECK(!has_status_bar(ui));
                 ui.prepare(*play, target.extent());
-                CHECK(light_of_the_ring(sprites_of(ui)) == light_before);
+                CHECK(ring_light(sprites_of(ui)) == light_before);
             } else {
-                CHECK(has_the_status_bar(ui));
+                CHECK(has_status_bar(ui));
                 ui.set_skins(game, {.skin = data::UiSkin::Plain, .parts = {}});
-                CHECK(!has_the_status_bar(ui));
+                CHECK(!has_status_bar(ui));
                 ui.set_skins(game, {});
-                CHECK(has_the_status_bar(ui));
+                CHECK(has_status_bar(ui));
             }
         }
 
-        CHECK(!ui.shows_a_page());
+        CHECK(!ui.is_page_open());
         ui.set_skins(game, {.skin = data::UiSkin::Plain, .parts = {}});
         ui.create_character();
         CHECK(ui.is_open());
-        CHECK(ui.shows_a_page());
+        CHECK(ui.is_page_open());
         CHECK(shown_after(2) > 0);
         CHECK(taken(SDL_SCANCODE_W));
         CHECK(!controls.take(frame).steering.forward);
         CHECK(taken(SDL_SCANCODE_L));
         CHECK(taken(SDL_SCANCODE_ESCAPE));
-        CHECK(ui.in_the_menu());
+        CHECK(ui.is_in_menu());
         ui.close_window();
         CHECK(!ui.is_open());
         CHECK(shown_after(1) == 0);
@@ -3626,17 +3627,17 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(controls.take(frame).steering.forward);
         CHECK(!taken(SDL_SCANCODE_W, false));
 
-        auto with_a_goal_reached = play->character();
-        with_a_goal_reached.quests[4] = 1;
-        with_a_goal_reached.quests[66] = 1;
-        play->play_as(with_a_goal_reached);
+        auto with_goal_reached = play->character();
+        with_goal_reached.quests[4] = 1;
+        with_goal_reached.quests[66] = 1;
+        play->play_as(with_goal_reached);
         shown_after(1);
         CHECK(play->character().quests[4] == 1);
         for (const auto opens : {SDL_SCANCODE_L, SDL_SCANCODE_I, SDL_SCANCODE_B, SDL_SCANCODE_C}) {
             CAPTURE(opens);
             CHECK(taken(opens));
             CHECK(ui.is_open());
-            CHECK(ui.shows_a_page() != game.install.is_steam_version());
+            CHECK(ui.is_page_open() != game.install.is_steam_version());
             CHECK(shown_after(2) > 0);
             CHECK(play->character().quests[4] == 2);
             CHECK(taken(opens));
@@ -3690,12 +3691,12 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         data::write_save(folder.path, {brom}, saved, std::nullopt);
         ui.keep_saves_in(folder.path, [](const std::string& message) { FAIL_CHECK(message); });
         ui.set_skins(game, {.skin = data::UiSkin::Plain, .parts = {}});
-        ui.choose_a_save();
+        ui.choose_save();
         CHECK(shown_after(2) > 0);
         CHECK(!ui.take_chosen_save());
         auto& io = ImGui::GetIO();
-        const float below_the_title = ImGui::GetFrameHeight() / 2.0F;
-        io.AddMousePosEvent(io.DisplaySize.x / 2.0F, io.DisplaySize.y / 2.0F + below_the_title);
+        const float below_title = ImGui::GetFrameHeight() / 2.0F;
+        io.AddMousePosEvent(io.DisplaySize.x / 2.0F, io.DisplaySize.y / 2.0F + below_title);
         for (const bool down : {true, false}) {
             io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
             shown_after(1);
@@ -3718,7 +3719,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             CHECK(ui.is_open());
             return ImGui::GetIO().MetricsRenderWindows;
         };
-        const auto light_of_the_topics = [&] {
+        const auto topics_light = [&] {
             const auto image = target.render(
                 [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
                 {0.0F, 0.0F, 0.0F, 1.0F});
@@ -3728,9 +3729,9 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             const bool stands = rules == data::GameVersion::Collectors;
             CAPTURE(stands);
             play->set_rules({{data::RuleGroup::Conversation, rules}});
-            CHECK(light_of_the_topics() == 0);
+            CHECK(topics_light() == 0);
             CHECK(speak() == 0);
-            CHECK(light_of_the_topics() > 0);
+            CHECK(topics_light() > 0);
             // By the rules of Steam, to use the same NPC again ends the conversation and begins no other.
             play->use_interaction_target();
             shown_after(4);
@@ -3745,7 +3746,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             CHECK(taken(SDL_SCANCODE_SPACE) == stands);
             CHECK(taken(SDL_SCANCODE_SPACE, false) == stands);
             shown_after(4);
-            CHECK(play->player().movement.in_the_air() != stands);
+            CHECK(play->player().movement.is_airborne() != stands);
             if (!stands) {
                 // To open a window ends the conversation, and the window does not open.
                 REQUIRE(play->talk() != nullptr);
@@ -3772,9 +3773,9 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             REQUIRE(!play->talk()->topics.empty());
             const auto asked = play->talk()->topics.front();
             REQUIRE(asked.kind != Topic::Kind::Asked);
-            const bool below_the_gap = asked.kind == Topic::Kind::New;
+            const bool below_gap = asked.kind == Topic::Kind::New;
             const bool in_steam = game.install.is_steam_version();
-            press_at(240.0F, in_steam ? (below_the_gap ? 117.5F : 114.5F) : (below_the_gap ? 119.5F : 116.0F));
+            press_at(240.0F, in_steam ? (below_gap ? 117.5F : 114.5F) : (below_gap ? 119.5F : 116.0F));
             REQUIRE(play->talk() != nullptr);
             CHECK(std::ranges::any_of(play->talk()->topics, [&](const Topic& topic) {
                 return topic.text == asked.text && topic.kind == Topic::Kind::Asked;
@@ -3792,7 +3793,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(!ui.is_open());
 
         // What the messenger says to that is in a box at the top middle of the screen.
-        const auto light_of_the_box = [&] {
+        const auto box_light = [&] {
             const auto image = target.render(
                 [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
                 {0.0F, 0.0F, 0.0F, 1.0F});
@@ -3804,22 +3805,22 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             }
             return light;
         };
-        CHECK(light_of_the_box() > 1000);
+        CHECK(box_light() > 1000);
         ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::OverheadTexts, data::UiSkin::Plain}}});
-        CHECK(light_of_the_box() == 0);
+        CHECK(box_light() == 0);
         ui.set_skins(game, {});
         play->set_rules({});
 
         // The plain window of a corpse takes the mouse, and the keys still control the player.
         ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Loot, data::UiSkin::Plain}}});
-        auto with_a_body = at_the_start;
-        auto& body = with_a_body.segments.front().levels.front().creatures.front();
-        const auto& player = with_a_body.players.front();
+        auto with_body = at_start;
+        auto& body = with_body.segments.front().levels.front().creatures.front();
+        const auto& player = with_body.players.front();
         const float faces = player.heading * 6.2831853F / 1024.0F;
         body.position = player.position + formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 800.0F;
-        body.lies_for = 60.0F;
+        body.corpse_seconds = 60.0F;
         body.holds = {228, 256};
-        play->load(with_a_body);
+        play->load(with_body);
         shown_after(2);
         CHECK(!ui.is_open());
         play->use_interaction_target();
@@ -3843,8 +3844,8 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
 
         // The plain window of a trap opens when the player uses a trapped chest of the overworld, and takes the
         // keys. Escape leaves the trap.
-        const auto before_the_chest = before_a_trapped_chest(game, at_the_start);
-        play->load(before_the_chest);
+        const auto before_chest = before_trapped_chest(game, at_start);
+        play->load(before_chest);
         ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Lock, data::UiSkin::Plain}}});
         shown_after(2);
         CHECK(!ui.is_open());
@@ -3886,10 +3887,10 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             return light;
         };
         // Above the action bar of Steam.
-        const auto light_of_the_frame = [&] { return light_between(0.0F, 0.0F, 350.0F, 200.0F); };
+        const auto frame_light = [&] { return light_between(0.0F, 0.0F, 350.0F, 200.0F); };
         // A press and a release of the left mouse button at `x`, `y` from the top left corner of the frame.
         const auto pressed_at = [&](float x, float y) {
-            bool by_a_window = true;
+            bool by_window = true;
             for (const bool is_down : {true, false}) {
                 SDL_Event event{};
                 event.type = is_down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
@@ -3899,41 +3900,41 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 event.button.x = frame_left + x * across;
                 event.button.y = frame_top + y * down;
                 overlay.handle(event);
-                by_a_window = ui.handle(event, *play) && by_a_window;
+                by_window = ui.handle(event, *play) && by_window;
             }
-            return by_a_window;
+            return by_window;
         };
         // Presses the frame of each symbol to find while the pointer is at that symbol of the ring, until the attempt
         // ends. The middle of the first frame is at `x`, `y`, and each next one is `step` further across. At the
         // best chance the pointer of Steam takes 17 seconds for its ring, after the 3 of the countdown.
-        const auto pick_the_symbols = [&](float x, float y, float step) {
+        const auto pick_symbols = [&](float x, float y, float step) {
             for (int frames = 0; play->lock() != nullptr && frames < 1500; ++frames) {
                 const auto& attempt = play->lock()->attempt;
                 const auto place = std::min(static_cast<std::size_t>(attempt.position()), std::size_t{6});
-                const auto to_find = attempt.to_find();
+                const auto wanted_symbols = attempt.wanted_symbols();
                 const auto under = attempt.ring()[place];
-                const auto wanted = std::ranges::find(to_find, under, &rules::LockAttempt::ToFind::symbol);
-                if (attempt.running() && wanted != to_find.end() && !wanted->found) {
-                    pressed_at(x + step * static_cast<float>(wanted - to_find.begin()), y);
+                const auto wanted = std::ranges::find(wanted_symbols, under, &rules::LockAttempt::WantedSymbol::symbol);
+                if (attempt.running() && wanted != wanted_symbols.end() && !wanted->found) {
+                    pressed_at(x + step * static_cast<float>(wanted - wanted_symbols.begin()), y);
                 } else {
                     play->advance(frame, {});
                 }
             }
         };
-        CHECK(light_of_the_frame() == 0);
+        CHECK(frame_light() == 0);
         play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
         CHECK(shown_after(2) == 0);
         CHECK(ui.is_open());
         CHECK(taken(SDL_SCANCODE_W));
         CHECK(taken(SDL_SCANCODE_W, false));
-        CHECK(light_of_the_frame() > 10000);
+        CHECK(frame_light() > 10000);
         // Its buttons are 81 by 23, at 247 across and every 24 down from 106. The last is LEAVE.
         CHECK(pressed_at(287, 189));
         CHECK(play->lock() == nullptr);
         CHECK(shown_after(2) == 0);
         CHECK(!ui.is_open());
-        CHECK(light_of_the_frame() == 0);
+        CHECK(frame_light() == 0);
 
         // The first button starts the three seconds before the pointer runs. A press on the frame of a symbol to
         // find, 37 by 37 at 164 down and every 42 across from 32, picks the symbol.
@@ -3942,7 +3943,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(pressed_at(287, 117));
         REQUIRE(play->lock() != nullptr);
         CHECK(play->lock()->attempt.countdown() > 0.0F);
-        pick_the_symbols(50.0F, 182.0F, 42.0F);
+        pick_symbols(50.0F, 182.0F, 42.0F);
         CHECK(play->lock() == nullptr);
         // The trap is disarmed: the chest has none at its next use.
         play->use_interaction_target();
@@ -3952,12 +3953,12 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
 
         // A player with the skill has a better chance with a lockpick, item 198, which it chooses until the pointer
         // runs. The third button, INVENTORY, opens the window of what it carries over the screen.
-        auto with_a_lockpick = before_the_chest;
-        auto& skilled = with_a_lockpick.players.front().character.value();
+        auto with_lockpick = before_chest;
+        auto& skilled = with_lockpick.players.front().character.value();
         const auto disarm_trap = rules::LockAttempt::skills(game.install.is_steam_version()).disarm_trap;
         skilled.skills[static_cast<std::uint8_t>(disarm_trap)] = 6;
         skilled.carried.push_back({.item = 198});
-        play->load(with_a_lockpick);
+        play->load(with_lockpick);
         shown_after(1);
         play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
@@ -3965,22 +3966,22 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(play->lock()->helper == 0);
         // The lockpick has its icon over the buttons at 254, 69: 66 by 33 in a game of the Collector's Edition, and
         // 52 by 52 from the pages of Steam's icons in a game of Steam.
-        const auto light_of_the_icon = [&] { return light_between(254.0F, 69.0F, 320.0F, 102.0F); };
-        const int without_the_icon = light_of_the_icon();
+        const auto icon_light = [&] { return light_between(254.0F, 69.0F, 320.0F, 102.0F); };
+        const int without_icon = icon_light();
         play->choose_for_lock(play->character().carried.size() - 1);
         CHECK(play->lock()->helper == 198);
         CHECK(play->lock()->attempt.chance() > chance);
-        CHECK(light_of_the_icon() != without_the_icon);
+        CHECK(icon_light() != without_icon);
         play->choose_for_lock({});
         CHECK(play->lock()->helper == 0);
         CHECK(play->lock()->attempt.chance() == chance);
-        CHECK(light_of_the_icon() == without_the_icon);
+        CHECK(icon_light() == without_icon);
         // An item that is no lockpick cannot be chosen.
         REQUIRE(play->character().carried.front().item != 198);
         play->choose_for_lock(0);
         CHECK(play->lock()->helper == 0);
         CHECK(play->lock()->attempt.chance() == chance);
-        CHECK(light_of_the_icon() == without_the_icon);
+        CHECK(icon_light() == without_icon);
         ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Lock, data::UiSkin::Collectors},
                                                   {data::UiRole::Inventory, data::UiSkin::Plain}}});
         shown_after(1);
@@ -4002,7 +4003,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(play->lock() == nullptr);
 
         // A lockpick that helped is used up: the player has one, which is gone once its attempt has come to an end.
-        play->load(with_a_lockpick);
+        play->load(with_lockpick);
         shown_after(1);
         play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
@@ -4010,7 +4011,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(play->character().carries(198));
         shown_after(1);
         CHECK(pressed_at(287, 117));
-        pick_the_symbols(50.0F, 182.0F, 42.0F);
+        pick_symbols(50.0F, 182.0F, 42.0F);
         CHECK(play->lock() == nullptr);
         CHECK(!play->character().carries(198));
 
@@ -4023,7 +4024,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             down = 180.0F / 1024.0F;
             frame_left = 40.0F + 760.0F * across;
             frame_top = 296.0F * down;
-            const auto light_of_the_panel = [&] { return light_between(0.0F, 0.0F, 380.0F, 433.0F); };
+            const auto panel_light = [&] { return light_between(0.0F, 0.0F, 380.0F, 433.0F); };
             const auto moved_to = [&](float x, float y) {
                 SDL_Event event{};
                 event.type = SDL_EVENT_MOUSE_MOTION;
@@ -4033,16 +4034,16 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 ui.handle(event, *play);
             };
             skilled.skills[static_cast<std::uint8_t>(rules::LockAttempt::skills(true).bash)] = 6;
-            play->load(with_a_lockpick);
+            play->load(with_lockpick);
             shown_after(1);
-            CHECK(light_of_the_panel() == 0);
+            CHECK(panel_light() == 0);
             play->use_interaction_target();
             REQUIRE(play->lock() != nullptr);
             CHECK(shown_after(2) == 0);
             CHECK(ui.is_open());
             CHECK(taken(SDL_SCANCODE_W));
             CHECK(taken(SDL_SCANCODE_W, false));
-            CHECK(light_of_the_panel() > 10000);
+            CHECK(panel_light() > 10000);
             // Its buttons are 112 by 27, at 225 across and every 26 down from 335: the attempt, BASH and LEAVE. The
             // button under the mouse is lit.
             const auto light_of_leave = [&] { return light_between(225.0F, 387.0F, 337.0F, 414.0F); };
@@ -4066,7 +4067,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             CHECK(play->lock() == nullptr);
             CHECK(shown_after(2) == 0);
             CHECK(!ui.is_open());
-            CHECK(light_of_the_panel() == 0);
+            CHECK(panel_light() == 0);
 
             // BASH breaks at the trap, which fills the bar or ends the attempt.
             play->use_interaction_target();
@@ -4086,14 +4087,14 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
 
             // The first button starts the three seconds before the pointer runs. A press on the frame of a symbol to
             // find, 56 by 56 at 259 down and every 54 across from 52, picks the symbol.
-            play->load(with_a_lockpick);
+            play->load(with_lockpick);
             shown_after(1);
             play->use_interaction_target();
             shown_after(1);
             CHECK(pressed_at(281.0F, 348.0F));
             REQUIRE(play->lock() != nullptr);
             CHECK(play->lock()->attempt.countdown() > 0.0F);
-            pick_the_symbols(80.0F, 287.0F, 54.0F);
+            pick_symbols(80.0F, 287.0F, 54.0F);
             CHECK(play->lock() == nullptr);
             play->use_interaction_target();
             CHECK(play->lock() == nullptr);
@@ -4135,7 +4136,7 @@ TEST_CASE("game data: the keys of the Collector's Edition open the page of the m
                                  {0.0F, 0.0F, 0.0F, 1.0F});
         };
         // As the game program has it.
-        const auto takes_the_key = [&](SDL_Scancode scancode) {
+        const auto takes_key = [&](SDL_Scancode scancode) {
             const auto event = key(scancode, true);
             const auto action = controls.action_of(event);
             return ui.press_page_key(action) || ui.handle(event, *play, action);
@@ -4161,23 +4162,23 @@ TEST_CASE("game data: the keys of the Collector's Edition open the page of the m
             }
             return changed.has_value();
         };
-        const auto shows_the_page = [&] { return light_of(drawn(), 281, 264, 280, 12) > 1000; };
+        const auto shows_page = [&] { return light_of(drawn(), 281, 264, 280, 12) > 1000; };
         drawn();
 
-        CHECK(!takes_the_key(SDL_SCANCODE_W));
-        CHECK(takes_the_key(SDL_SCANCODE_V));
-        CHECK(ui.shows_a_page());
+        CHECK(!takes_key(SDL_SCANCODE_W));
+        CHECK(takes_key(SDL_SCANCODE_V));
+        CHECK(ui.is_page_open());
         const auto place = ui.cursor_place(*play, target.extent());
         REQUIRE(place);
         CHECK(place->x == 500.0F);
         CHECK(place->y == 300.0F);
-        CHECK(shows_the_page());
+        CHECK(shows_page());
         // The right arrow of X, and the two lines.
         press_at(532, 285);
         press_at(270, 358);
         press_at(270, 376);
         CHECK(!changes());
-        CHECK(takes_the_key(SDL_SCANCODE_V));
+        CHECK(takes_key(SDL_SCANCODE_V));
         CHECK(!ui.is_open());
         auto expected = settings.options;
         expected.mouse_x_sensitivity = 51;
@@ -4186,28 +4187,28 @@ TEST_CASE("game data: the keys of the Collector's Edition open the page of the m
         CHECK(changes());
         CHECK(settings.options == expected);
         CHECK(!changes());
-        CHECK(!shows_the_page());
+        CHECK(!shows_page());
 
         // Z locks the axis without the page and on it, where the change waits as any other.
-        CHECK(takes_the_key(SDL_SCANCODE_Z));
+        CHECK(takes_key(SDL_SCANCODE_Z));
         CHECK(changes());
         CHECK(!settings.options.mouse_y_locked);
-        CHECK(takes_the_key(SDL_SCANCODE_V));
-        CHECK(takes_the_key(SDL_SCANCODE_Z));
+        CHECK(takes_key(SDL_SCANCODE_V));
+        CHECK(takes_key(SDL_SCANCODE_Z));
         CHECK(!changes());
         press_at(550, 220);
         CHECK(!ui.is_open());
         CHECK(changes());
         CHECK(settings.options.mouse_y_locked);
-        CHECK(takes_the_key(SDL_SCANCODE_V));
-        CHECK(takes_the_key(SDL_SCANCODE_SPACE));
+        CHECK(takes_key(SDL_SCANCODE_V));
+        CHECK(takes_key(SDL_SCANCODE_SPACE));
         CHECK(!ui.is_open());
         CHECK(!changes());
 
-        CHECK(!ui.hides_the_cursor(*play));
-        CHECK(takes_the_key(SDL_SCANCODE_SLASH));
-        CHECK(ui.shows_a_page());
-        CHECK(ui.hides_the_cursor(*play));
+        CHECK(!ui.hides_cursor(*play));
+        CHECK(takes_key(SDL_SCANCODE_SLASH));
+        CHECK(ui.is_page_open());
+        CHECK(ui.hides_cursor(*play));
         const auto first = drawn();
         CHECK(light_of(first, 100, 80, 400, 200) > 10000);
         press_at(700, 500);
@@ -4215,20 +4216,20 @@ TEST_CASE("game data: the keys of the Collector's Edition open the page of the m
         press_at(700, 500, SDL_BUTTON_RIGHT);
         const auto second = drawn();
         CHECK(second != first);
-        CHECK(takes_the_key(SDL_SCANCODE_S));
+        CHECK(takes_key(SDL_SCANCODE_S));
         CHECK(drawn() != second);
         press_at(700, 500);
-        CHECK(takes_the_key(SDL_SCANCODE_W));
+        CHECK(takes_key(SDL_SCANCODE_W));
         CHECK(drawn() == first);
-        CHECK(takes_the_key(SDL_SCANCODE_V));
+        CHECK(takes_key(SDL_SCANCODE_V));
         CHECK(drawn() == first);
-        CHECK(takes_the_key(SDL_SCANCODE_SLASH));
+        CHECK(takes_key(SDL_SCANCODE_SLASH));
         CHECK(!ui.is_open());
 
         ui.create_character();
         drawn();
-        CHECK(takes_the_key(SDL_SCANCODE_SLASH));
-        CHECK(!ui.hides_the_cursor(*play));
+        CHECK(takes_key(SDL_SCANCODE_SLASH));
+        CHECK(!ui.hides_cursor(*play));
         drawn();
         auto* new_character = ImGui::FindWindowByName("A new character");
         REQUIRE(new_character != nullptr);
@@ -4236,7 +4237,7 @@ TEST_CASE("game data: the keys of the Collector's Edition open the page of the m
         drawn();
         drawn();
         CHECK(drawn() == first);
-        CHECK(takes_the_key(SDL_SCANCODE_ESCAPE));
+        CHECK(takes_key(SDL_SCANCODE_ESCAPE));
         drawn();
         CHECK(!ui.is_open());
         // A saved game is loaded in place of the new one.
@@ -4289,29 +4290,29 @@ TEST_CASE("game data: a press on the character page of the Collector's Edition r
             }
         };
         // The places of the two halves of the page, below the status bar and the compass.
-        const auto light_of_the_left = [&] { return light_of(drawn(), 8, 68, 183, 455); };
-        const auto light_of_the_right = [&] { return light_of(drawn(), 393, 68, 399, 410); };
+        const auto left_light = [&] { return light_of(drawn(), 8, 68, 183, 455); };
+        const auto right_light = [&] { return light_of(drawn(), 393, 68, 399, 410); };
         auto saved = play->save();
         auto& saved_character = saved.players.front().character.value();
         saved_character.points = 100000;
         saved_character.skills.clear();
         play->load(saved);
         const auto& character = play->character();
-        CHECK(light_of_the_left() < 1000);
-        CHECK(light_of_the_right() < 1000);
+        CHECK(left_light() < 1000);
+        CHECK(right_light() < 1000);
 
         CHECK(press_in(ui, SDL_SCANCODE_C, *play));
         CHECK(ui.is_open());
-        CHECK(light_of_the_left() > 100000);
-        CHECK(light_of_the_right() > 100000);
+        CHECK(left_light() > 100000);
+        CHECK(right_light() > 100000);
 
         const int strength = character.attributes[data::Strength];
         const int price = play->growth().price(character, data::Strength);
         pressed_at(100.0F, 120.0F);
         CHECK(character.attributes[data::Strength] == strength + 1);
         CHECK(character.points == 100000 - price);
-        const std::vector<std::int32_t> heard_as_it_rises{27};
-        CHECK(ui.sounds().take() == heard_as_it_rises);
+        const std::vector<std::int32_t> rising_sounds{27};
+        CHECK(ui.sounds().take() == rising_sounds);
 
         // The first skill of the first group, which the page lists because a Fighter may start it.
         const auto& rules = game.tables.character_rules;
@@ -4322,21 +4323,21 @@ TEST_CASE("game data: a press on the character page of the Collector's Edition r
         const int points = character.points;
         const auto price_of_skill = play->growth().price_of_skill(character, *first);
         REQUIRE(price_of_skill);
-        const auto without_a_level = light_of(drawn(), 413, 146, 35, 35);
+        const auto without_level = light_of(drawn(), 413, 146, 35, 35);
         pressed_at(430.0F, 160.0F);
         CHECK(character.skills.at(*first) == 1);
         CHECK(character.points == points - *price_of_skill);
-        CHECK(ui.sounds().take() == heard_as_it_rises);
+        CHECK(ui.sounds().take() == rising_sounds);
         // The icon has its colours now, a level and sparks.
-        CHECK(light_of(drawn(), 413, 146, 35, 35) != without_a_level);
+        CHECK(light_of(drawn(), 413, 146, 35, 35) != without_level);
 
         // Nothing is there.
         pressed_at(300.0F, 560.0F);
         CHECK(ui.is_open());
         pressed_at(775.0F, 35.0F);
         CHECK(!ui.is_open());
-        CHECK(light_of_the_left() < 1000);
-        CHECK(light_of_the_right() < 1000);
+        CHECK(left_light() < 1000);
+        CHECK(right_light() < 1000);
 
         // A dead player raises nothing.
         saved.players.front().character->hit_points = 0;
@@ -4356,7 +4357,7 @@ TEST_CASE("game data: a press on the character page of the Collector's Edition r
         const int level = character.level;
         CHECK(press_in(ui, SDL_SCANCODE_C, *play));
         CHECK(character.level > level);
-        CHECK(ui.sounds().take() == heard_as_it_rises);
+        CHECK(ui.sounds().take() == rising_sounds);
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -4477,26 +4478,26 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, takes off, 
 
         // The player shows through the hole of the page of the gear, dressed as the scene shows it. The numbers are at
         // the lower edge of the page.
-        const auto light_of_the_player = [&] {
+        const auto player_light = [&] {
             ui.prepare(*play, {800, 600});
             return light_of(show(), 106, 200, 109, 235);
         };
-        const auto light_of_the_numbers = [&] { return light_of(show(), 38, 474, 239, 60); };
+        const auto numbers_light = [&] { return light_of(show(), 38, 474, 239, 60); };
         CHECK(light_of(show(), 106, 200, 109, 235) < 1000);
-        const auto without_the_shield = light_of_the_player();
-        CHECK(without_the_shield > 100000);
-        CHECK(light_of_the_numbers() > 10000);
+        const auto without_shield = player_light();
+        CHECK(without_shield > 100000);
+        CHECK(numbers_light() > 10000);
         const auto bare = *play->shown_dress();
         press_on(PackTab::Equip, shield);
         CHECK(carried_of(shield).worn);
         CHECK(ui.is_open());
         change_from(bare, *play);
-        const auto with_the_shield = light_of_the_player();
-        CHECK(with_the_shield != without_the_shield);
+        const auto with_shield = player_light();
+        CHECK(with_shield != without_shield);
 
         // Neither the page of the gear nor what is on it is there while the quantity box is open.
         press_on(PackTab::Equip, armour, SDL_BUTTON_RIGHT);
-        CHECK(light_of_the_numbers() == 0);
+        CHECK(numbers_light() == 0);
         pressed_at(285.0F, 296.0F);
         CHECK(carried_of(shield).worn);
         // The cross of the box.
@@ -4506,7 +4507,7 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, takes off, 
         CHECK(!carried_of(shield).worn);
         CHECK(ui.is_open());
         change_from(dressed, *play);
-        CHECK(light_of_the_player() == without_the_shield);
+        CHECK(player_light() == without_shield);
 
         // The quantity box, whose upper button is at 242, 236 and the lower one, DROP, at 242, 269.
         press_on(PackTab::Equip, armour, SDL_BUTTON_RIGHT);
@@ -4528,27 +4529,27 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, takes off, 
         CHECK(carried_of(potion).amount == 2);
 
         // The key 3 puts what is under the pointer on the panel, whose third icon is at 706, 514.
-        const auto heard_from_the_key = [&] {
+        const auto key_sounds = [&] {
             ui.sounds().take();
             ui.press_quick_slot(2, *play);
             return ui.sounds().take();
         };
-        const auto light_of_the_third_icon = [&] { return light_of(show(), 706, 514, 25, 25); };
-        const auto without_an_item = light_of_the_third_icon();
-        CHECK(heard_from_the_key() == std::vector<std::int32_t>{22});
-        SDL_Event onto_the_item{};
-        onto_the_item.type = SDL_EVENT_MOUSE_MOTION;
-        onto_the_item.motion.x = 560.0F;
-        onto_the_item.motion.y = 100.0F;
-        ui.handle(onto_the_item, *play);
-        CHECK(heard_from_the_key() == std::vector<std::int32_t>{25});
+        const auto third_icon_light = [&] { return light_of(show(), 706, 514, 25, 25); };
+        const auto without_item = third_icon_light();
+        CHECK(key_sounds() == std::vector<std::int32_t>{22});
+        SDL_Event onto_item{};
+        onto_item.type = SDL_EVENT_MOUSE_MOTION;
+        onto_item.motion.x = 560.0F;
+        onto_item.motion.y = 100.0F;
+        ui.handle(onto_item, *play);
+        CHECK(key_sounds() == std::vector<std::int32_t>{25});
         CHECK(character.quick_slots[2] == potion);
-        CHECK(light_of_the_third_icon() != without_an_item);
+        CHECK(third_icon_light() != without_item);
         open_tab(PackTab::All);
-        ui.handle(onto_the_item, *play);
-        CHECK(heard_from_the_key() == std::vector<std::int32_t>{22});
+        ui.handle(onto_item, *play);
+        CHECK(key_sounds() == std::vector<std::int32_t>{22});
         open_tab(PackTab::Equip);
-        CHECK(heard_from_the_key().empty());
+        CHECK(key_sounds().empty());
         pressed_at(715.0F, 520.0F);
         CHECK(ui.is_open());
         open_tab(PackTab::Junk);
@@ -4588,7 +4589,7 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, takes off, 
 
         // The button INVENTORY of the screen of a trap opens the pack with the lockpicks alone.
         saved_character.carried.push_back({lockpick, 2});
-        play->load(before_a_trapped_chest(game, saved));
+        play->load(before_trapped_chest(game, saved));
         play->advance(frame, {});
         show();
         play->use_interaction_target();
@@ -4677,73 +4678,73 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
         screen.drag(PackSlot::Armour, screen.middle_of(PackSlot::Junk + 19));
         CHECK(screen.in_slot(PackSlot::Junk + 19).item == armour);
         screen.press(Button::Left, screen.middle_of(first_potion + 5));
-        CHECK(screen.light_on_the_pointer() > 0);
+        CHECK(screen.light_on_pointer() > 0);
         screen.press(Button::Left, screen.middle_of(PackSlot::Junk + 19));
-        CHECK(screen.light_on_the_pointer() == 0);
+        CHECK(screen.light_on_pointer() == 0);
         CHECK(screen.in_slot(PackSlot::Junk + 19).item == potion);
         CHECK(screen.in_slot(first_potion + 5).item == armour);
         screen.press(Button::Left, screen.middle_of(first_potion + 5));
         screen.press(Button::Left, screen.middle_of(PackSlot::Junk + 19));
 
         // The slot of what is on the pointer is darker. Losing the focus and closing the bags let go of it.
-        const auto light_of_the_slot = [&](std::uint16_t slot) {
+        const auto slot_light = [&](std::uint16_t slot) {
             const auto [x, y] = screen.middle_of(slot);
             return screen.light_in(x - 20.0F, y - 20.0F, x + 20.0F, y + 20.0F);
         };
         screen.move_to(screen.beside);
-        const int before = light_of_the_slot(PackSlot::Junk + 19);
+        const int before = slot_light(PackSlot::Junk + 19);
         screen.put(Button::Left, true, screen.middle_of(PackSlot::Junk + 19));
         screen.move_to(screen.beside);
-        CHECK(light_of_the_slot(PackSlot::Junk + 19) != before);
+        CHECK(slot_light(PackSlot::Junk + 19) != before);
         SDL_Event lost{};
         lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
         screen.send(lost);
         screen.put(Button::Left, false, screen.middle_of(first_potion));
-        CHECK(screen.light_on_the_pointer() == 0);
+        CHECK(screen.light_on_pointer() == 0);
         screen.press(Button::Left, screen.middle_of(PackSlot::Junk + 19));
-        CHECK(screen.light_on_the_pointer() > 0);
+        CHECK(screen.light_on_pointer() > 0);
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
         CHECK(!ui.is_open());
         screen.shown();
         CHECK(screen.press_key(SDL_SCANCODE_I));
         screen.shown();
-        CHECK(screen.light_on_the_pointer() == 0);
+        CHECK(screen.light_on_pointer() == 0);
         screen.press(Button::Left, screen.middle_of(first_potion));
         CHECK(screen.in_slot(PackSlot::Junk + 19).item == armour);
 
         // The kit mends what is pressed until a right press.
         screen.press(Button::Right, screen.middle_of(first_potion + 1));
-        CHECK(screen.light_on_the_pointer() > 0);
+        CHECK(screen.light_on_pointer() > 0);
         screen.press(Button::Left, screen.middle_of(first_potion + 5));
         CHECK(screen.in_slot(first_potion + 5).item == potion);
         screen.press(Button::Left, screen.middle_of(PackSlot::Junk + 19));
         CHECK(screen.in_slot(PackSlot::Junk + 19).condition > 10);
         CHECK(screen.in_slot(first_potion + 1).item == kit);
         screen.press(Button::Right, screen.middle_of(PackSlot::Junk + 19));
-        CHECK(screen.light_on_the_pointer() == 0);
+        CHECK(screen.light_on_pointer() == 0);
 
         // A spell goes to the book, and a line says so.
-        const auto light_of_the_line = [&] { return screen.light_in(440.0F, 240.0F, 600.0F, 264.0F); };
+        const auto text_line_light = [&] { return screen.light_in(440.0F, 240.0F, 600.0F, 264.0F); };
         CHECK(screen.shown() == 0);
-        CHECK(light_of_the_line() == 0);
+        CHECK(text_line_light() == 0);
         screen.press(Button::Right, screen.middle_of(first_potion + 2));
         CHECK(screen.in_slot(first_potion + 2).item == 0);
         CHECK(std::ranges::any_of(play->character().carried,
                                   [&](const auto& carried) { return carried.item == page && carried.learned; }));
         CHECK(screen.shown() == 0);
-        CHECK(light_of_the_line() > 0);
+        CHECK(text_line_light() > 0);
 
         // A letter opens its text and closes it again. Escape closes the text before the bags.
-        const auto light_of_the_text = [&] { return screen.light_in(440.0F, 320.0F, 600.0F, 400.0F); };
-        CHECK(light_of_the_text() == 0);
+        const auto text_light = [&] { return screen.light_in(440.0F, 320.0F, 600.0F, 400.0F); };
+        CHECK(text_light() == 0);
         screen.press(Button::Right, screen.middle_of(PackSlot::Keys));
         CHECK(screen.shown() == 0);
-        CHECK(light_of_the_text() > 0);
+        CHECK(text_light() > 0);
         screen.press(Button::Right, screen.middle_of(PackSlot::Keys));
-        CHECK(light_of_the_text() == 0);
+        CHECK(text_light() == 0);
         screen.press(Button::Right, screen.middle_of(PackSlot::Keys));
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
-        CHECK(light_of_the_text() == 0);
+        CHECK(text_light() == 0);
         CHECK(ui.is_open());
 
         screen.press(Button::Right, screen.middle_of(first_potion + 3));
@@ -4772,14 +4773,14 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
         CHECK(screen.shown() == 0);
         ui.advance(4.0F, *play);
         // Below the box for what an NPC says in passing.
-        const auto light_beside_the_bags = [&] { return screen.light_in(700.0F, 260.0F, 940.0F, 900.0F); };
+        const auto light_beside_bags = [&] { return screen.light_in(700.0F, 260.0F, 940.0F, 900.0F); };
         screen.move_to(screen.beside);
-        CHECK(light_beside_the_bags() == 0);
+        CHECK(light_beside_bags() == 0);
         screen.press(Button::Left, screen.middle_of(PackSlot::Armour));
-        CHECK(light_beside_the_bags() == 0);
+        CHECK(light_beside_bags() == 0);
         play->move_item(PackSlot::Junk + 19, PackSlot::Armour);
         screen.move_to(screen.middle_of(PackSlot::Armour));
-        CHECK(light_beside_the_bags() > 1000);
+        CHECK(light_beside_bags() > 1000);
 
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
         CHECK(!ui.is_open());
@@ -4789,66 +4790,66 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
         // equipment window is open for as long as there are `bonus_points`.
         character.quick_slots = {potion};
         play->load(save);
-        const auto on_the_bar = [](float x) { return SteamScreen::At{x, 992.0F}; };
+        const auto on_bar = [](float x) { return SteamScreen::At{x, 992.0F}; };
         CHECK(screen.press_key(SDL_SCANCODE_C));
         CHECK(screen.shown() == 0);
         CHECK(play->bonus_points());
-        screen.press(Button::Left, on_the_bar(106.0F));
+        screen.press(Button::Left, on_bar(106.0F));
         CHECK(screen.shown() == 0);
         CHECK(!play->bonus_points());
-        screen.press(Button::Left, on_the_bar(62.0F));
+        screen.press(Button::Left, on_bar(62.0F));
         CHECK(screen.shown() == 0);
         // The tabs of the spellbook.
         CHECK(screen.light_in(630.0F, 250.0F, 676.0F, 688.0F) > 1000);
-        screen.press(Button::Left, on_the_bar(179.0F));
-        screen.press(Button::Left, on_the_bar(23.0F));
+        screen.press(Button::Left, on_bar(179.0F));
+        screen.press(Button::Left, on_bar(23.0F));
         screen.shown();
         CHECK(screen.shown() == 0);
         CHECK(play->bonus_points());
 
         // A slot is used, and has another square for a moment.
-        const auto potion_slot = on_the_bar(333.0F);
-        const auto light_of_the_potion = [&] { return screen.light_in(307.0F, 966.0F, 359.0F, 1018.0F); };
+        const auto potion_slot = on_bar(333.0F);
+        const auto potion_light = [&] { return screen.light_in(307.0F, 966.0F, 359.0F, 1018.0F); };
         screen.press(Button::Left, potion_slot);
         screen.shown();
         CHECK(play->character().hit_points > 1);
         CHECK(screen.in_slot(first_potion).amount == 2);
-        const int while_used = light_of_the_potion();
+        const int used_light = potion_light();
         ui.advance(0.2F, *play);
-        CHECK(light_of_the_potion() != while_used);
+        CHECK(potion_light() != used_light);
 
-        screen.put(Button::Left, true, on_the_bar(23.0F));
+        screen.put(Button::Left, true, on_bar(23.0F));
         CHECK(!ui.is_open());
         CHECK(screen.press_key(SDL_SCANCODE_I));
 
         // What is dragged onto a slot stays in the pack. What the slot had goes onto the pointer, which only another
         // slot of the bar takes it from.
-        const auto& on_the_slots = play->character().quick_slots;
-        screen.drag(first_potion, on_the_bar(613.0F));
-        CHECK(on_the_slots[5] == potion);
+        const auto& on_slots = play->character().quick_slots;
+        screen.drag(first_potion, on_bar(613.0F));
+        CHECK(on_slots[5] == potion);
         CHECK(screen.in_slot(first_potion).item == potion);
-        CHECK(screen.light_on_the_pointer() == 0);
+        CHECK(screen.light_on_pointer() == 0);
         screen.press(Button::Left, screen.middle_of(first_potion + 3));
-        screen.press(Button::Left, on_the_bar(613.0F));
-        CHECK(on_the_slots[5] == scroll);
-        CHECK(screen.light_on_the_pointer() > 0);
+        screen.press(Button::Left, on_bar(613.0F));
+        CHECK(on_slots[5] == scroll);
+        CHECK(screen.light_on_pointer() > 0);
         screen.press(Button::Left, screen.middle_of(first_potion + 3));
-        CHECK(screen.light_on_the_pointer() > 0);
+        CHECK(screen.light_on_pointer() > 0);
         CHECK(screen.in_slot(first_potion + 3).item == scroll);
         const SteamScreen::At second_row{389.0F, 928.0F};
         screen.press(Button::Left, second_row);
-        CHECK(on_the_slots[13] == potion);
-        CHECK(screen.light_on_the_pointer() == 0);
+        CHECK(on_slots[13] == potion);
+        CHECK(screen.light_on_pointer() == 0);
         screen.press(Button::Right, second_row);
-        CHECK(on_the_slots[13] == 0);
-        CHECK(screen.light_on_the_pointer() > 0);
+        CHECK(on_slots[13] == 0);
+        CHECK(screen.light_on_pointer() > 0);
         screen.press(Button::Right, second_row);
-        CHECK(screen.light_on_the_pointer() == 0);
+        CHECK(screen.light_on_pointer() == 0);
         CHECK(screen.in_slot(first_potion).amount == 2);
 
         for (float button = 1062.0F; button < 1260.0F; button += 39.0F) {
             CHECK(ui.is_open());
-            screen.put(Button::Left, true, on_the_bar(button));
+            screen.put(Button::Left, true, on_bar(button));
         }
         CHECK(!ui.is_open());
         CHECK(graphics->validation_messages() == 0);
@@ -4888,43 +4889,43 @@ TEST_CASE("game data: in a game of Steam the window of a body gives what the pla
         const float faces = player.heading * 6.2831853F / 1024.0F;
         auto& body = save.segments.front().levels.front().creatures.front();
         body.position = player.position + formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 800.0F;
-        body.lies_for = 60.0F;
+        body.corpse_seconds = 60.0F;
         body.holds = {armour, gold, potion, potion, scroll};
         play->load(save);
         screen.shown();
         CHECK(!ui.is_open());
-        const auto light_of_the_window = [&] { return screen.light_in(837.0F, 355.0F, 1084.0F, 670.0F); };
-        CHECK(light_of_the_window() == 0);
+        const auto window_light = [&] { return screen.light_in(837.0F, 355.0F, 1084.0F, 670.0F); };
+        CHECK(window_light() == 0);
         play->use_interaction_target();
         CHECK(screen.shown() == 0);
         CHECK(ui.is_open());
-        CHECK(light_of_the_window() > 10000);
+        CHECK(window_light() > 10000);
         const auto cursor = ui.cursor_place(*play, {1280, 1024});
         REQUIRE(cursor.has_value());
         CHECK(cursor->x == 790.0F);
         CHECK(cursor->y == 512.0F);
 
         // The tooltip of the body and of the player.
-        const auto light_of_the_tooltip = [&] { return screen.light_in(1080.0F, 620.0F, 1250.0F, 890.0F); };
-        const auto on_the_body = play->on_screen(play->searched()->creature.position, 1.25F);
-        REQUIRE(on_the_body);
+        const auto tooltip_light = [&] { return screen.light_in(1080.0F, 620.0F, 1250.0F, 890.0F); };
+        const auto on_body = play->on_screen(play->searched()->creature.position, 1.25F);
+        REQUIRE(on_body);
         screen.move_to({40.0F, 400.0F});
-        const int without = light_of_the_tooltip();
-        screen.move_to({on_the_body->x * 1280.0F, on_the_body->y * 1024.0F});
-        CHECK(light_of_the_tooltip() > without + 1000);
+        const int without = tooltip_light();
+        screen.move_to({on_body->x * 1280.0F, on_body->y * 1024.0F});
+        CHECK(tooltip_light() > without + 1000);
         screen.move_to({200.0F, 60.0F});
-        CHECK(light_of_the_tooltip() > without + 1000);
+        CHECK(tooltip_light() > without + 1000);
 
         // The description of an item is above it.
         const auto on_row = [](std::size_t row) {
             const auto place = SteamLootWindow::item_place(row);
             return SteamScreen::At{place.x + 26.0F, place.y + 26.0F};
         };
-        const auto light_of_the_description = [&] { return screen.light_in(920.0F, 300.0F, 1080.0F, 350.0F); };
+        const auto description_light = [&] { return screen.light_in(920.0F, 300.0F, 1080.0F, 350.0F); };
         screen.move_to(screen.beside);
-        CHECK(light_of_the_description() == 0);
+        CHECK(description_light() == 0);
         screen.move_to(on_row(0));
-        CHECK(light_of_the_description() > 0);
+        CHECK(description_light() > 0);
 
         const int had = play->character().gold;
         screen.press(Button::Left, on_row(1));
@@ -4948,17 +4949,17 @@ TEST_CASE("game data: in a game of Steam the window of a body gives what the pla
         // The window lies over the slots of a bag, which do not answer there.
         CHECK(screen.press_key(SDL_SCANCODE_I));
         CHECK(screen.shown() == 0);
-        const auto under_the_window = screen.middle_of(PackSlot::Armour);
-        screen.press(Button::Left, under_the_window);
-        CHECK(screen.light_on_the_pointer() == 0);
-        CHECK(!ui.hides_the_cursor(*play));
+        const auto under_window = screen.middle_of(PackSlot::Armour);
+        screen.press(Button::Left, under_window);
+        CHECK(screen.light_on_pointer() == 0);
+        CHECK(!ui.hides_cursor(*play));
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
         CHECK(play->searched() == nullptr);
         CHECK(screen.shown() == 0);
         CHECK(ui.is_open());
-        screen.press(Button::Left, under_the_window);
-        CHECK(screen.light_on_the_pointer() > 0);
-        CHECK(ui.hides_the_cursor(*play));
+        screen.press(Button::Left, under_window);
+        CHECK(screen.light_on_pointer() > 0);
+        CHECK(ui.hides_cursor(*play));
 
         play->use_interaction_target();
         CHECK(screen.shown() == 0);
@@ -5011,7 +5012,7 @@ TEST_CASE("game data: in a game of Steam the spellbook opens on a school that th
         const auto& spell = *entry->spell;
         const SteamScreen::At at{96.0F + 288.0F * static_cast<float>(spell.level - 3),
                                  355.0F + 64.0F * static_cast<float>(spell.place)};
-        const auto light_of_the_description = [&](SteamScreen::At under) {
+        const auto description_light = [&](SteamScreen::At under) {
             screen.move_to(under);
             return screen.light_in(900.0F, 600.0F, 1260.0F, 899.0F);
         };
@@ -5021,17 +5022,17 @@ TEST_CASE("game data: in a game of Steam the spellbook opens on a school that th
         CHECK(screen.light_in(16.0F, 152.0F, 628.0F, 709.0F) > 100000);
         // The second page.
         screen.press(Button::Left, {561.0F, 660.0F});
-        CHECK(light_of_the_description(screen.beside) == 0);
-        CHECK(light_of_the_description(at) > 1000);
+        CHECK(description_light(screen.beside) == 0);
+        CHECK(description_light(at) > 1000);
         constexpr SteamScreen::At first_quick_slot{333.0F, 992.0F};
         screen.put(Button::Left, true, at);
-        CHECK(screen.light_on_the_pointer() > 0);
+        CHECK(screen.light_on_pointer() > 0);
         screen.put(Button::Left, false, first_quick_slot);
         CHECK(play->character().quick_slots.front() == play->character().carried[entry->place].item);
-        CHECK(screen.light_on_the_pointer() == 0);
+        CHECK(screen.light_on_pointer() == 0);
         screen.press(Button::Left, at);
         screen.press(Button::Right, at);
-        CHECK(screen.light_on_the_pointer() == 0);
+        CHECK(screen.light_on_pointer() == 0);
         CHECK(play->character().mana == 100);
         screen.press(Button::Right, at);
         CHECK(play->character().mana < 100);
@@ -5043,11 +5044,11 @@ TEST_CASE("game data: in a game of Steam the spellbook opens on a school that th
         screen.move_to(second_reagent);
         CHECK(screen.light_in(171.0F, 200.0F, 400.0F, 294.0F) != plain);
 
-        const auto light_of_the_third_number = [&] { return screen.light_in(208.0F, 326.0F, 222.0F, 342.0F); };
-        const int without_any = light_of_the_third_number();
+        const auto third_number_light = [&] { return screen.light_in(208.0F, 326.0F, 222.0F, 342.0F); };
+        const int unlit_bar = third_number_light();
         character.carried.push_back({.item = 32, .amount = 8, .slot = data::PackSlot::Reagents});
         play->load(save);
-        CHECK(light_of_the_third_number() > without_any);
+        CHECK(third_number_light() > unlit_bar);
 
         screen.put(Button::Left, true, {580.0F, 182.0F});
         CHECK(!screen.ui.is_open());
@@ -5069,9 +5070,9 @@ TEST_CASE("game data: in a game of Steam the player puts on and takes off what i
         const platform::Sdl sdl;
         SteamScreen screen(*graphics, root);
         const auto& play = screen.play;
-        constexpr std::uint16_t a_helmet = 5;
+        constexpr std::uint16_t helmet_item = 5;
         const auto helmet = screen.first_item([](const ItemRecord& item) {
-            return item.category == ItemRecord::Armour && item.kind == a_helmet &&
+            return item.category == ItemRecord::Armour && item.kind == helmet_item &&
                    !item.has(ItemRecord::FemaleOnly) && item.has(ItemRecord::ShownOnCharacter);
         });
         const auto melee_weapon = [&](bool two_handed) {
@@ -5099,23 +5100,23 @@ TEST_CASE("game data: in a game of Steam the player puts on and takes off what i
                              {.item = potion, .slot = PackSlot::Potions}};
         play->load(save);
 
-        const auto light_of_the_window = [&] { return screen.light_in(16.0F, 152.0F, 516.0F, 750.0F); };
+        const auto window_light = [&] { return screen.light_in(16.0F, 152.0F, 516.0F, 750.0F); };
         screen.shown();
-        CHECK(light_of_the_window() == 0);
+        CHECK(window_light() == 0);
         CHECK(screen.press_key(SDL_SCANCODE_I));
         CHECK(screen.press_key(SDL_SCANCODE_C));
         CHECK(screen.shown() == 0);
-        CHECK(light_of_the_window() > 100000);
+        CHECK(window_light() > 100000);
 
         // The player stands between the slots, dressed as the scene shows it. Its image lies over every slot, and each
         // of them answers below.
-        const auto light_of_the_player = [&] { return screen.light_in(170.0F, 360.0F, 370.0F, 660.0F); };
+        const auto player_light = [&] { return screen.light_in(170.0F, 360.0F, 370.0F, 660.0F); };
         const auto retake = [&] { screen.ui.prepare(*play, screen.target.extent()); };
         screen.move_to(screen.beside);
-        const int without_the_player = light_of_the_player();
+        const int without_player = player_light();
         retake();
-        const int bareheaded = light_of_the_player();
-        CHECK(bareheaded != without_the_player);
+        const int bareheaded = player_light();
+        CHECK(bareheaded != without_player);
 
         // By a drag and by two presses, from a bag and to another slot of it.
         const auto wears = [&](std::uint16_t slot, std::int32_t item) {
@@ -5125,28 +5126,28 @@ TEST_CASE("game data: in a game of Steam the player puts on and takes off what i
             return screen.in_slot(slot).item == item && !screen.in_slot(slot).worn;
         };
         screen.move_to(screen.beside);
-        const int without_a_helmet = light_of_the_window();
+        const int without_helmet = window_light();
         const auto without = *play->shown_dress();
         screen.drag(PackSlot::Armour + 1, screen.middle_of(PackSlot::Helmet));
         CHECK(wears(PackSlot::Helmet, helmet));
         change_from(without, *play);
         retake();
-        CHECK(light_of_the_player() != bareheaded);
+        CHECK(player_light() != bareheaded);
         CHECK(screen.in_slot(PackSlot::Armour + 1).item == 0);
         screen.move_to(screen.beside);
-        const int with_a_helmet = light_of_the_window();
-        CHECK(with_a_helmet != without_a_helmet);
+        const int with_helmet = window_light();
+        CHECK(with_helmet != without_helmet);
         const auto with = *play->shown_dress();
         screen.press(Button::Left, screen.middle_of(PackSlot::Helmet));
-        CHECK(screen.light_on_the_pointer() > 0);
+        CHECK(screen.light_on_pointer() > 0);
         // It is grey in its slot.
-        CHECK(light_of_the_window() != with_a_helmet);
+        CHECK(window_light() != with_helmet);
         screen.press(Button::Left, screen.middle_of(PackSlot::Armour + 7));
         CHECK(has(PackSlot::Armour + 7, helmet));
         screen.move_to(screen.beside);
         change_from(with, *play);
         retake();
-        CHECK(light_of_the_player() == bareheaded);
+        CHECK(player_light() == bareheaded);
         screen.drag(PackSlot::Armour + 7, screen.middle_of(PackSlot::Helmet));
 
         // What cannot be worn there stays where it was, and what is worn is not dropped.
@@ -5157,7 +5158,7 @@ TEST_CASE("game data: in a game of Steam the player puts on and takes off what i
         screen.press(Button::Right, screen.middle_of(PackSlot::Helmet));
         screen.press(Button::Left, screen.middle_of(PackSlot::Helmet));
         screen.press(Button::Right, screen.beside);
-        CHECK(screen.light_on_the_pointer() == 0);
+        CHECK(screen.light_on_pointer() == 0);
         CHECK(wears(PackSlot::Helmet, helmet));
 
         // A weapon for two hands and a shield take each other off.
@@ -5177,21 +5178,21 @@ TEST_CASE("game data: in a game of Steam the player puts on and takes off what i
         // The bags close and leave the window, where an item, an attribute and a number have a description.
         CHECK(screen.press_key(SDL_SCANCODE_I));
         screen.shown();
-        const auto light_above_the_belt = [&] { return screen.light_in(110.0F, 480.0F, 430.0F, 560.0F); };
-        const auto light_at_the_right = [&] { return screen.light_in(700.0F, 700.0F, 1260.0F, 924.0F); };
+        const auto light_above_belt = [&] { return screen.light_in(110.0F, 480.0F, 430.0F, 560.0F); };
+        const auto light_at_right = [&] { return screen.light_in(700.0F, 700.0F, 1260.0F, 924.0F); };
         screen.move_to(screen.beside);
-        const int undescribed = light_above_the_belt();
-        CHECK(light_at_the_right() == 0);
+        const int undescribed = light_above_belt();
+        CHECK(light_at_right() == 0);
         CHECK(play->move_item(PackSlot::Helmet, PackSlot::Armour));
         screen.move_to(screen.middle_of(PackSlot::Belt));
-        CHECK(light_above_the_belt() == undescribed);
+        CHECK(light_above_belt() == undescribed);
         screen.move_to(screen.middle_of(PackSlot::SecondHand));
         CHECK(screen.light_in(520.0F, 300.0F, 1280.0F, 700.0F) > 1000);
-        CHECK(light_at_the_right() == 0);
+        CHECK(light_at_right() == 0);
         screen.move_to({100.0F, 232.0F});
-        CHECK(light_at_the_right() > 1000);
+        CHECK(light_at_right() > 1000);
         screen.move_to({300.0F, 232.0F});
-        CHECK(light_at_the_right() > 1000);
+        CHECK(light_at_right() > 1000);
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -5267,9 +5268,9 @@ TEST_CASE("game data: in a game of Steam the points that the player puts into it
         screen.ui.set_skins(screen.game, {});
 
         // The dead raise them too.
-        auto of_the_dead = save;
-        of_the_dead.players.front().character->hit_points = 0;
-        open_with(of_the_dead);
+        auto dead_save = save;
+        dead_save.players.front().character->hit_points = 0;
+        open_with(dead_save);
         choose();
         screen.press_key(SDL_SCANCODE_ESCAPE);
         screen.shown();
@@ -5360,10 +5361,10 @@ TEST_CASE("game data: in a game of Steam a press on a skill in the window of the
             }
             return light;
         };
-        const auto light_of_the_window = [&] { return light_in(drawn(), 16.0F, 152.0F, 562.0F, 635.0F); };
+        const auto window_light = [&] { return light_in(drawn(), 16.0F, 152.0F, 562.0F, 635.0F); };
         // Of the text under the pointer.
-        const auto light_at_the_right = [&] { return light_in(drawn(), 900.0F, 700.0F, 360.0F, 199.0F); };
-        const auto light_of_the_notice = [&] { return light_in(drawn(), 500.0F, 866.0F, 280.0F, 30.0F); };
+        const auto light_at_right = [&] { return light_in(drawn(), 900.0F, 700.0F, 360.0F, 199.0F); };
+        const auto notice_light = [&] { return light_in(drawn(), 500.0F, 866.0F, 280.0F, 30.0F); };
         const auto send = [&](SDL_EventType type, float x, float y) {
             SDL_Event event{};
             event.type = type;
@@ -5385,25 +5386,25 @@ TEST_CASE("game data: in a game of Steam a press on a skill in the window of the
             send(SDL_EVENT_MOUSE_BUTTON_UP, x, y);
         };
 
-        CHECK(light_of_the_window() == 0);
+        CHECK(window_light() == 0);
         CHECK(press_in(ui, SDL_SCANCODE_V, *play));
         CHECK(ui.is_open());
-        CHECK(light_of_the_window() > 100000);
-        CHECK(light_at_the_right() == 0);
+        CHECK(window_light() > 100000);
+        CHECK(light_at_right() == 0);
 
         // The first weapon is a level below the player: a point is the 100 that its next level takes. Past the level of
         // the player a press takes nothing and says so.
         press(175.0F, 440.0F);
         CHECK(character.skills.at(weapon) == 2);
         CHECK(character.points == 3);
-        CHECK(light_at_the_right() > 1000);
-        CHECK(light_of_the_notice() == 0);
+        CHECK(light_at_right() > 1000);
+        CHECK(notice_light() == 0);
         press(175.0F, 440.0F);
         CHECK(character.skills.at(weapon) == 2);
         CHECK(character.points == 3);
-        CHECK(light_of_the_notice() > 1000);
+        CHECK(notice_light() > 1000);
         ui.advance(2.5F, *play);
-        CHECK(light_of_the_notice() == 0);
+        CHECK(notice_light() == 0);
 
         // A general skill, which no class has to give, has no level yet.
         press(175.0F, 640.0F);
@@ -5412,7 +5413,7 @@ TEST_CASE("game data: in a game of Steam a press on a skill in the window of the
 
         // The class has a text and takes no press.
         send(SDL_EVENT_MOUSE_MOTION, 100.0F, 285.0F);
-        CHECK(light_at_the_right() > 1000);
+        CHECK(light_at_right() > 1000);
         press(100.0F, 285.0F);
         CHECK(character.points == 2);
         CHECK(character.classes[0] == 1);
@@ -5428,7 +5429,7 @@ TEST_CASE("game data: in a game of Steam a press on a skill in the window of the
         // The bags stay while the window closes by its cross.
         CHECK(press_in(ui, SDL_SCANCODE_I, *play));
         press(530.0F, 192.0F);
-        CHECK(light_of_the_window() == 0);
+        CHECK(window_light() == 0);
         CHECK(ui.is_open());
         CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
         CHECK(!ui.is_open());
@@ -5455,14 +5456,14 @@ RELEASE_TEST_CASE("game data: in the play scene a chest of a level that the play
         const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
-        auto in_the_sewer = play->save();
-        in_the_sewer.segment = 44;
-        in_the_sewer.level = 1;
-        in_the_sewer.players.front().character->hit_points = 30000;
-        play->load(in_the_sewer);
+        auto in_sewer = play->save();
+        in_sewer.segment = 44;
+        in_sewer.level = 1;
+        in_sewer.players.front().character->hit_points = 30000;
+        play->load(in_sewer);
         REQUIRE(play->level() != nullptr);
         const auto& simulation = std::as_const(*play).simulation();
-        const auto the_chest = [&]() -> const simulation::ActiveProp& {
+        const auto chest_prop = [&]() -> const simulation::ActiveProp& {
             const auto props = simulation.props();
             const auto found = std::ranges::find(props, chest, [](const auto& prop) { return prop.prop().object; });
             REQUIRE(found != props.end());
@@ -5474,13 +5475,14 @@ RELEASE_TEST_CASE("game data: in the play scene a chest of a level that the play
             }
         };
         // Before it, where it faces.
-        auto& stands = in_the_sewer.players.front();
-        stands.heading = std::fmod(the_chest().prop().angles.y + 512.0F, 1024.0F);
+        auto& stands = in_sewer.players.front();
+        stands.heading = std::fmod(chest_prop().prop().angles.y + 512.0F, 1024.0F);
         const float faces = stands.heading * 6.2831853F / 1024.0F;
-        stands.position = the_chest().prop().position - formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 1500.0F;
-        play->load(in_the_sewer);
+        const formats::Vec3 ahead{std::sin(faces), 0.0F, std::cos(faces)};
+        stands.position = chest_prop().prop().position - ahead * 1500.0F;
+        play->load(in_sewer);
         wait(1);
-        CHECK(!the_chest().on());
+        CHECK(!chest_prop().on());
 
         // The player disarms its trap by picking each symbol to find as the pointer comes to it.
         play->use_interaction_target();
@@ -5489,20 +5491,20 @@ RELEASE_TEST_CASE("game data: in the play scene a chest of a level that the play
         for (int frames = 0; play->lock() != nullptr && frames < 3000; ++frames) {
             const auto& attempt = play->lock()->attempt;
             const auto under = attempt.ring()[std::min(static_cast<std::size_t>(attempt.position()), std::size_t{6})];
-            const auto to_find = attempt.to_find();
-            const auto wanted = std::ranges::find(to_find, under, &rules::LockAttempt::ToFind::symbol);
-            if (attempt.running() && wanted != to_find.end() && !wanted->found) {
-                play->pick_symbol(static_cast<std::size_t>(wanted - to_find.begin()));
+            const auto wanted_symbols = attempt.wanted_symbols();
+            const auto wanted = std::ranges::find(wanted_symbols, under, &rules::LockAttempt::WantedSymbol::symbol);
+            if (attempt.running() && wanted != wanted_symbols.end() && !wanted->found) {
+                play->pick_symbol(static_cast<std::size_t>(wanted - wanted_symbols.begin()));
             } else {
                 wait(1);
             }
         }
         CHECK(play->lock() == nullptr);
         wait(120);
-        REQUIRE(the_chest().on());
+        REQUIRE(chest_prop().on());
         // When the animation that the chest plays began, below 0 for none.
         const auto opening_started = [&] {
-            const auto* playing = the_chest().playing();
+            const auto* playing = chest_prop().playing();
             const auto* base = playing != nullptr ? playing->find(model::Playback::Role::Base) : nullptr;
             return base != nullptr ? base->started : -1.0;
         };
@@ -5526,7 +5528,7 @@ RELEASE_TEST_CASE("game data: in the play scene a chest of a level that the play
             play->use_interaction_target();
             wait(30);
             CHECK(play->lock() == nullptr);
-            CHECK(the_chest().on());
+            CHECK(chest_prop().on());
             CHECK(opening_started() == opened_at);
             CHECK(dropped() == lying);
         }
@@ -5544,11 +5546,11 @@ RELEASE_TEST_CASE("game data: in the play scene the ballista of the sewer throws
         const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
-        auto in_the_sewer = play->save();
-        in_the_sewer.segment = 44;
-        in_the_sewer.level = 1;
-        in_the_sewer.players.front().character->hit_points = 30000;
-        play->load(in_the_sewer);
+        auto in_sewer = play->save();
+        in_sewer.segment = 44;
+        in_sewer.level = 1;
+        in_sewer.players.front().character->hit_points = 30000;
+        play->load(in_sewer);
         REQUIRE(play->level() != nullptr);
         const auto thrower = [&]() -> const simulation::Actor& {
             const auto actors = std::as_const(*play).simulation().actors();
@@ -5559,12 +5561,12 @@ RELEASE_TEST_CASE("game data: in the play scene the ballista of the sewer throws
         };
         // Before it, where it faces.
         const float faces = thrower().creature.heading * 6.2831853F / 1024.0F;
-        in_the_sewer.players.front().position =
+        in_sewer.players.front().position =
             thrower().creature.position +
             formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * (thrower().life.record_radius() + 800.0F);
-        play->load(in_the_sewer);
+        play->load(in_sewer);
         const auto& actor = thrower();
-        const auto holds_the_spear = [&] {
+        const auto holds_spear = [&] {
             const auto& held = actor.creature.gear;
             return std::ranges::find(held, spear, &level::Attachment::item) != held.end();
         };
@@ -5575,10 +5577,10 @@ RELEASE_TEST_CASE("game data: in the play scene the ballista of the sewer throws
             play->advance(frame, {});
         }
         CHECK(actor.life.behaviour().mode == simulation::Behaviour::dormant);
-        CHECK(!holds_the_spear());
+        CHECK(!holds_spear());
         CHECK(simulation.missiles().empty());
         for (int i = 0; i < 600 && actor.life.behaviour().mode == simulation::Behaviour::dormant; ++i) {
-            strike_at_the_nearest(*play, ballista);
+            strike_at_nearest(*play, ballista);
         }
         REQUIRE(actor.life.behaviour().mode != simulation::Behaviour::dormant);
 
@@ -5588,7 +5590,7 @@ RELEASE_TEST_CASE("game data: in the play scene the ballista of the sewer throws
         const int full_health = play->character().hit_points;
         for (int i = 0; i < 60 * 60 && play->character().hit_points == full_health; ++i) {
             play->advance(frame, {});
-            loaded = loaded || holds_the_spear();
+            loaded = loaded || holds_spear();
             const auto missiles = simulation.missiles();
             CHECK(missiles.size() <= 1);
             for (const auto& missile : missiles) {
@@ -5622,15 +5624,15 @@ RELEASE_TEST_CASE("game data: in the play scene a goblin mage throws its missile
             REQUIRE(which != actors.end());
             return *which;
         };
-        auto before_it = play->save();
-        before_it.players.front().position = {1323230.0F, 0.0F, 1480000.0F};
-        before_it.players.front().character->hit_points = 30000;
-        play->load(before_it);
+        auto point_in_front = play->save();
+        point_in_front.players.front().position = {1323230.0F, 0.0F, 1480000.0F};
+        point_in_front.players.front().character->hit_points = 30000;
+        play->load(point_in_front);
         play->advance(frame, {});
         const float faces = mage().creature.heading * 6.2831853F / 1024.0F;
-        before_it.players.front().position =
+        point_in_front.players.front().position =
             mage().creature.position + formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 6000.0F;
-        play->load(before_it);
+        play->load(point_in_front);
 
         const auto pool = mage().pool;
         std::set<int> thrown;
@@ -5702,20 +5704,20 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
         character.carried = {{.item = potion, .amount = 3}};
         character.quick_slots = {potion};
         // Whether the key has the player drink, who stands anew as in `save`.
-        const auto drinks_in = [&](const data::Save& save, const auto& before_the_press) {
+        const auto drinks_in = [&](const data::Save& save, const auto& before_press) {
             play->load(save);
-            before_the_press();
+            before_press();
             const auto had = amount();
             press(SDL_SCANCODE_1);
             return amount() == had - 1;
         };
-        const auto drinks = [&](const auto& before_the_press) { return drinks_in(ready, before_the_press); };
+        const auto drinks = [&](const auto& before_press) { return drinks_in(ready, before_press); };
 
         CHECK(drinks([] {}));
         CHECK(play->character().hit_points > 1);
         CHECK(ui.sounds().take().empty());
         screen.shown();
-        CHECK((screen.light_over_the_heads() > 0) == is_steam_version);
+        CHECK((screen.light_over_heads() > 0) == is_steam_version);
         // While the player drinks, a press waits in the Collector's Edition and is lost in Steam.
         press(SDL_SCANCODE_1);
         CHECK(amount() == 2);
@@ -5730,22 +5732,22 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
         CHECK(!drinks([&] { ui.create_character(); }));
         ui.close_window();
-        const bool drinks_in_a_conversation = drinks([&] {
+        const bool drinks_in_conversation = drinks([&] {
             stand_before(*play, 37);
             screen.shown();
             play->use_interaction_target();
             screen.shown();
             REQUIRE(play->talk() != nullptr);
         });
-        CHECK(drinks_in_a_conversation == is_steam_version);
+        CHECK(drinks_in_conversation == is_steam_version);
         play->end_talk();
         screen.shown();
-        const bool drinks_at_a_lock = drinks_in(before_a_trapped_chest(screen.game, ready), [&] {
+        const bool drinks_at_lock = drinks_in(before_trapped_chest(screen.game, ready), [&] {
             play->use_interaction_target();
             screen.shown();
             REQUIRE(play->lock() != nullptr);
         });
-        CHECK(!drinks_at_a_lock);
+        CHECK(!drinks_at_lock);
         play->leave_lock();
         screen.shown();
         auto dead = ready;
@@ -5767,15 +5769,15 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
         CHECK(after({.blocks = true}) == is_steam_version);
         CHECK(play->player().guards() != is_steam_version);
         const bool used = after({.forward = true, .rolls = simulation::Roll::Forward});
-        REQUIRE(play->player().movement.stands_firm());
+        REQUIRE(play->player().movement.is_immovable());
         CHECK(used != is_steam_version);
 
         // The last one leaves its slot empty in the Collector's Edition alone, used or dropped.
-        auto with_the_last = ready;
-        with_the_last.players.front().character->carried.front().amount = 1;
+        auto with_last = ready;
+        with_last.players.front().character->carried.front().amount = 1;
         for (const bool drops : {false, true}) {
             CAPTURE(drops);
-            play->load(with_the_last);
+            play->load(with_last);
             if (drops) {
                 REQUIRE(play->drop(0, 1));
             } else {
@@ -5797,25 +5799,25 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
         const auto& spent = play->character();
         // In the Collector's Edition the key only makes the spell ready, which shows the panel of the quick keys, and a
         // strike casts it.
-        const auto light_of_the_panel = [&] { return screen.light_in(900.0F, 870.0F, 1250.0F, 1000.0F); };
+        const auto panel_light = [&] { return screen.light_in(900.0F, 870.0F, 1250.0F, 1000.0F); };
         const auto strike = [&] {
             Controls::Input input;
             input.steering.strikes = true;
             play->advance(frame, input);
             screen.shown();
         };
-        const auto light_in_play = light_of_the_panel();
+        const auto light_in_play = panel_light();
         press(SDL_SCANCODE_1);
-        CHECK(play->has_a_ready_spell() != is_steam_version);
+        CHECK(play->has_ready_spell() != is_steam_version);
         if (!is_steam_version) {
             CHECK(play->player().can_use_items());
             CHECK(spent.carried.front().spent == 0);
-            CHECK(light_of_the_panel() > light_in_play);
-            const auto with_a_ready_spell = play->save();
+            CHECK(panel_light() > light_in_play);
+            const auto with_ready_spell = play->save();
             play->load(ready);
-            CHECK(!play->has_a_ready_spell());
-            play->load(with_a_ready_spell);
-            CHECK(play->has_a_ready_spell());
+            CHECK(!play->has_ready_spell());
+            play->load(with_ready_spell);
+            CHECK(play->has_ready_spell());
             strike();
         }
         CHECK(!play->player().can_use_items());
@@ -5832,18 +5834,18 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
         CHECK(play->player().can_use_items());
         CHECK(ui.sounds().take() == std::vector<std::int32_t>{22});
         if (!is_steam_version) {
-            CHECK(play->has_a_ready_spell());
+            CHECK(play->has_ready_spell());
             play->swap_weapons();
             screen.shown();
-            CHECK(!play->has_a_ready_spell());
-            CHECK(light_of_the_panel() == light_in_play);
+            CHECK(!play->has_ready_spell());
+            CHECK(panel_light() == light_in_play);
         }
         // F takes up the spell of the first key that has one that attacks, and puts it away.
         play->load(ready);
         for (const bool is_ready : {true, false, true}) {
             play->toggle_ready_spell();
             screen.shown();
-            CHECK(play->has_a_ready_spell() == (is_ready && !is_steam_version));
+            CHECK(play->has_ready_spell() == (is_ready && !is_steam_version));
         }
 
         // Charge only says that it needs a target.
@@ -5855,11 +5857,11 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
             character.quick_slots = {charge};
             play->load(ready);
             screen.shown();
-            CHECK(screen.light_over_the_heads() == 0);
+            CHECK(screen.light_over_heads() == 0);
             press(SDL_SCANCODE_1);
             CHECK(play->character().carried.front().cooldown == 0.0F);
             CHECK(ui.sounds().take().empty());
-            CHECK(screen.light_over_the_heads() > 0);
+            CHECK(screen.light_over_heads() > 0);
         }
         CHECK(graphics->validation_messages() == 0);
     }
@@ -5893,10 +5895,10 @@ RELEASE_TEST_CASE("game data: in the play scene a player casts every spell that 
         for (std::size_t number = 1; number <= items.count(); ++number) {
             using data::ItemRecord;
             const auto& item = items.item(number);
-            const bool holds_a_spell =
+            const bool holds_spell =
                 item.use_effect == ItemRecord::AttackSpell || item.use_effect == ItemRecord::OtherSpell ||
                 item.use_effect == ItemRecord::EnchantHeldWeapon;
-            if (!holds_a_spell || cast.contains(item.use_parameter)) {
+            if (!holds_spell || cast.contains(item.use_parameter)) {
                 continue;
             }
             character.carried = kit;
@@ -5916,7 +5918,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player casts every spell that 
             CHECK(play->cast(place) == rules::Refusal::None);
             for (int i = 0; i < 90; ++i) {
                 play->advance(1.0F / 30.0F, {});
-                for (const auto& loop : loops_around_the_player(*play)) {
+                for (const auto& loop : nearby_loops(*play)) {
                     loops.insert(loop.number);
                 }
                 if (i % 15 == 0) {
@@ -5956,7 +5958,7 @@ RELEASE_TEST_CASE("game data: in the play scene the cast bar of Steam fills whil
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         Ui ui(game, *graphics, target.render_pass());
         // On the left and on the right half of the bar.
-        const auto light_of_the_halves = [&] {
+        const auto halves_light = [&] {
             const auto shown = target.render(
                 [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
                 {0.0F, 0.0F, 0.0F, 1.0F});
@@ -5981,11 +5983,11 @@ RELEASE_TEST_CASE("game data: in the play scene the cast bar of Steam fills whil
         character.carried.push_back(
             {.item = static_cast<std::int32_t>(page), .amount = 5, .learned = is_steam_version});
         play->load(ready);
-        CHECK(light_of_the_halves() == nothing);
+        CHECK(halves_light() == nothing);
 
         CHECK(play->cast(play->character().carried.size() - 1) == rules::Refusal::None);
         play->advance(frame, {});
-        const auto at_first = light_of_the_halves();
+        const auto at_first = halves_light();
         if (is_steam_version) {
             const auto cast = [&] { return play->player().casting().progress(); };
             REQUIRE(cast());
@@ -5994,10 +5996,10 @@ RELEASE_TEST_CASE("game data: in the play scene the cast bar of Steam fills whil
                 play->advance(frame, {});
             }
             REQUIRE(cast());
-            const auto near_the_end = light_of_the_halves();
+            const auto near_end = halves_light();
             CHECK(at_first.second > 0);
-            CHECK(near_the_end.first > at_first.first);
-            CHECK(near_the_end.second > at_first.second);
+            CHECK(near_end.first > at_first.first);
+            CHECK(near_end.second > at_first.second);
         } else {
             CHECK(play->player().casting().under_way());
             CHECK(at_first == nothing);
@@ -6005,7 +6007,7 @@ RELEASE_TEST_CASE("game data: in the play scene the cast bar of Steam fills whil
         for (int i = 0; i < 300; ++i) {
             play->advance(frame, {});
         }
-        CHECK(light_of_the_halves() == nothing);
+        CHECK(halves_light() == nothing);
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -6038,7 +6040,7 @@ RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notice
                                  {0.0F, 0.0F, 0.0F, 1.0F});
         };
         // In a game of Steam the action bar is there.
-        const int light_without_a_bar = light_of(drawn(), 262, 488, 116, 16);
+        const int light_without_bar = light_of(drawn(), 262, 488, 116, 16);
         const auto shown = [&] {
             overlay.begin_frame();
             ui.show(*play);
@@ -6046,18 +6048,18 @@ RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notice
             const auto sprites = drawn();
             return Shown{.low = light_of(sprites, 220, 432, 200, 16) > 0,
                          .high = light_of(sprites, 220, 118, 200, 16) > 0,
-                         .bar = light_of(sprites, 262, 488, 116, 16) != light_without_a_bar,
+                         .bar = light_of(sprites, 262, 488, 116, 16) != light_without_bar,
                          .plain = ImGui::GetIO().MetricsRenderVertices > 0};
         };
-        auto by_a_body = play->save();
-        const auto& player = by_a_body.players.front();
+        auto by_body = play->save();
+        const auto& player = by_body.players.front();
         const float faces = player.heading * 6.2831853F / 1024.0F;
-        auto& body = by_a_body.segments.front().levels.front().creatures.front();
+        auto& body = by_body.segments.front().levels.front().creatures.front();
         body.position = player.position + formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 800.0F;
-        body.lies_for = 60.0F;
+        body.corpse_seconds = 60.0F;
         body.holds = {228};
-        const auto search_the_body = [&] {
-            play->load(by_a_body);
+        const auto search_body = [&] {
+            play->load(by_body);
             play->use_interaction_target();
             play->use_interaction_target();
             play->advance(frame, {});
@@ -6067,14 +6069,14 @@ RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notice
         const Shown high{.high = true};
         const Shown bar{.bar = true};
         const Shown plain{.plain = true};
-        const auto show_the_notices_in = [&](data::UiSkin skin) {
+        const auto show_notices_in = [&](data::UiSkin skin) {
             ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Notices, skin}}});
             CHECK(shown() == nothing);
-            search_the_body();
+            search_body();
         };
 
         CHECK(shown() == nothing);
-        search_the_body();
+        search_body();
         if (game.install.is_steam_version()) {
             CHECK(shown() == low);
             ui.advance(2.0F, *play);
@@ -6096,11 +6098,11 @@ RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notice
                 CHECK(shown() == high);
             }
 
-            show_the_notices_in(data::UiSkin::Collectors);
+            show_notices_in(data::UiSkin::Collectors);
         }
         CHECK(shown() == bar);
         ui.advance(1.5F, *play);
-        show_the_notices_in(data::UiSkin::Plain);
+        show_notices_in(data::UiSkin::Plain);
         CHECK(shown() == plain);
         ui.advance(6.0F, *play);
         CHECK(shown() == nothing);
@@ -6140,12 +6142,12 @@ TEST_CASE("game data: the player chooses a heraldry that an NPC has offered, whi
             ui.set_skins(screen.game, {.skin = {}, .parts = {{data::UiRole::Conversation, data::UiSkin::Collectors}}});
         }
         // The page of the Collector's Edition is at 403, 360 of a layout that is 600 high.
-        const auto on_the_page = [](float x, float y) {
+        const auto on_page = [](float x, float y) {
             return SteamScreen::At{(403.0F + x) * 1024.0F / 600.0F, (360.0F + y) * 1024.0F / 600.0F};
         };
-        const auto second_icon = is_steam_window ? SteamScreen::At{525.0F, 357.0F} : on_the_page(60.0F, 30.0F);
-        const auto light_of_the_choice = [&] { return screen.light_in(700.0F, 620.0F, 850.0F, 700.0F); };
-        const auto light_of_the_window = [&] { return screen.light_in(420.0F, 245.0F, 860.0F, 560.0F); };
+        const auto second_icon = is_steam_window ? SteamScreen::At{525.0F, 357.0F} : on_page(60.0F, 30.0F);
+        const auto choice_light = [&] { return screen.light_in(700.0F, 620.0F, 850.0F, 700.0F); };
+        const auto window_light = [&] { return screen.light_in(420.0F, 245.0F, 860.0F, 560.0F); };
 
         auto save = play->save();
         auto& offered = *save.players.front().character;
@@ -6155,12 +6157,12 @@ TEST_CASE("game data: the player chooses a heraldry that an NPC has offered, whi
         play->load(save);
         CHECK(screen.shown() == 0);
         CHECK(!ui.is_open());
-        const int before = is_steam_window ? light_of_the_window() : light_of_the_choice();
+        const int before = is_steam_window ? window_light() : choice_light();
         offered.heraldry_offer = 1;
         play->load(save);
         CHECK(screen.shown() == 0);
         CHECK(ui.is_open());
-        CHECK((is_steam_window ? light_of_the_window() : light_of_the_choice()) > before + 1000);
+        CHECK((is_steam_window ? window_light() : choice_light()) > before + 1000);
         // In Steam the keys are still those of the game.
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE) == !is_steam_window);
         CHECK(screen.shown() == 0);
@@ -6194,98 +6196,98 @@ TEST_CASE("game data: in the play scene a game of the Collector's Edition shows 
         const auto& play = screen.play;
         auto& ui = screen.ui;
         // All in pixels of Steam's layout.
-        const auto light_of_the_class = [&] { return screen.light_in(92.0F, 100.0F, 108.0F, 126.0F); };
-        const auto light_of_the_log = [&] { return screen.light_in(40.0F, 230.0F, 600.0F, 320.0F); };
-        const auto light_of_the_panel = [&] { return screen.light_in(460.0F, 300.0F, 800.0F, 390.0F); };
-        const auto light_of_the_lock = [&] { return screen.light_in(790.0F, 400.0F, 1100.0F, 700.0F); };
-        const auto light_of_the_talk = [&] { return screen.light_in(910.0F, 620.0F, 1240.0F, 900.0F); };
-        const auto light_of_the_remark = [&] { return screen.light_in(590.0F, 120.0F, 730.0F, 160.0F); };
+        const auto class_light = [&] { return screen.light_in(92.0F, 100.0F, 108.0F, 126.0F); };
+        const auto log_light = [&] { return screen.light_in(40.0F, 230.0F, 600.0F, 320.0F); };
+        const auto panel_light = [&] { return screen.light_in(460.0F, 300.0F, 800.0F, 390.0F); };
+        const auto lock_light = [&] { return screen.light_in(790.0F, 400.0F, 1100.0F, 700.0F); };
+        const auto talk_light = [&] { return screen.light_in(910.0F, 620.0F, 1240.0F, 900.0F); };
+        const auto remark_light = [&] { return screen.light_in(590.0F, 120.0F, 730.0F, 160.0F); };
         CHECK(screen.shown() == 0);
-        CHECK(light_of_the_class() == 0);
-        const auto at_the_start = play->save();
+        CHECK(class_light() == 0);
+        const auto at_start = play->save();
 
         ui.set_skins(screen.game, {.skin = data::UiSkin::Steam, .parts = {}});
         ui.prepare(*play, screen.target.extent());
         CHECK(screen.shown() == 0);
-        CHECK(light_of_the_class() > 0);
+        CHECK(class_light() > 0);
 
-        auto save = at_the_start;
+        auto save = at_start;
         auto& player = save.players.front();
         player.character->quests = {};
         player.character->quests[1] = 1;
         play->load(save);
         CHECK(screen.shown() == 0);
-        const int without_the_log = light_of_the_log();
+        const int without_log = log_light();
         CHECK(screen.press_key(SDL_SCANCODE_L));
         CHECK(screen.shown() == 0);
-        CHECK(light_of_the_log() > without_the_log);
+        CHECK(log_light() > without_log);
         CHECK(screen.press_key(SDL_SCANCODE_L));
 
         // A new quest leaves the play going, and lies over the pack.
         auto& creatures = save.segments.front().levels.front().creatures;
         const auto npc = std::ranges::find_if(creatures, [](const auto& each) { return each.script.has_value(); });
         REQUIRE(npc != creatures.end());
-        const int without_the_panel = light_of_the_panel();
+        const int without_panel = panel_light();
         npc->script->shown_quest = 5;
         play->load(save);
         CHECK(screen.shown() == 0);
-        CHECK(light_of_the_panel() > without_the_panel);
-        CHECK(!ui.shows_a_page());
+        CHECK(panel_light() > without_panel);
+        CHECK(!ui.is_page_open());
         CHECK(screen.press_key(SDL_SCANCODE_I));
         CHECK(screen.shown() == 0);
-        const int over_the_pack = light_of_the_panel();
+        const int over_pack = panel_light();
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
         CHECK(screen.shown() == 0);
-        CHECK(light_of_the_panel() != over_the_pack);
+        CHECK(panel_light() != over_pack);
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
 
-        play->load(before_a_trapped_chest(screen.game, at_the_start));
+        play->load(before_trapped_chest(screen.game, at_start));
         CHECK(screen.shown() == 0);
-        CHECK(light_of_the_lock() == 0);
+        CHECK(lock_light() == 0);
         play->use_interaction_target();
         REQUIRE(play->lock() != nullptr);
         CHECK(screen.shown() == 0);
-        CHECK(light_of_the_lock() > 0);
+        CHECK(lock_light() > 0);
         play->leave_lock();
 
-        const auto show_a_few = [&] {
+        const auto show_few = [&] {
             for (int i = 0; i < 4; ++i) {
                 screen.shown();
             }
         };
         stand_before(*play, 37);
-        show_a_few();
-        CHECK(light_of_the_remark() == 0);
+        show_few();
+        CHECK(remark_light() == 0);
         play->use_interaction_target();
-        show_a_few();
+        show_few();
         REQUIRE(play->talk() != nullptr);
         CHECK(screen.shown() == 0);
-        CHECK(light_of_the_talk() > 0);
+        CHECK(talk_light() > 0);
         play->end_talk();
-        show_a_few();
-        CHECK(light_of_the_remark() > 0);
+        show_few();
+        CHECK(remark_light() > 0);
 
         // The goblins at the sewer gate, which attack.
-        auto before_the_gate = at_the_start;
-        before_the_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
-        before_the_gate.players.front().character->hit_points = 30000;
-        before_the_gate.flags.push_back({0, 7, 1});
-        play->load(before_the_gate);
+        auto before_gate = at_start;
+        before_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        before_gate.players.front().character->hit_points = 30000;
+        before_gate.flags.push_back({0, 7, 1});
+        play->load(before_gate);
         CHECK(screen.shown() == 0);
-        CHECK(screen.light_over_the_heads() == 0);
+        CHECK(screen.light_over_heads() == 0);
         const auto is_hurt = [](const auto& actor) { return actor.hit_points() < actor.max_hit_points(); };
         const auto actors = std::as_const(*play).simulation().actors();
         for (int i = 0; i < 3600 && std::ranges::none_of(actors, is_hurt); ++i) {
-            strike_at_the_nearest(*play, 20);
+            strike_at_nearest(*play, 20);
         }
         screen.overlay.begin_frame();
         ui.show(*play);
         ImGui::Render();
-        CHECK(screen.light_over_the_heads() > 0);
+        CHECK(screen.light_over_heads() > 0);
 
         ui.ask({.text = "Eat it?", .asks = true});
         CHECK(screen.shown() == 0);
-        CHECK(ui.stops_play());
+        CHECK(ui.is_play_stopped());
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -6308,80 +6310,80 @@ RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at onc
         // Of the bar, in pixels of Steam's layout.
         const auto light = [&] { return screen.light_in(520.0F, 976.0F, 760.0F, 1008.0F); };
         // In a game of Steam the action bar is under it.
-        const int without_a_bar = light();
+        const int without_bar = light();
 
         // The goblins at the sewer gate, which attack.
-        const auto at_the_start = play->save();
-        auto before_the_gate = at_the_start;
-        before_the_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
-        before_the_gate.players.front().character->hit_points = 30000;
-        before_the_gate.flags.push_back({0, 7, 1});
+        const auto at_start = play->save();
+        auto before_gate = at_start;
+        before_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        before_gate.players.front().character->hit_points = 30000;
+        before_gate.flags.push_back({0, 7, 1});
         const auto show = [&] {
             screen.overlay.begin_frame();
             ui.show(*play);
             ImGui::Render();
         };
-        const auto hurt_a_goblin = [&] {
-            play->load(before_the_gate);
+        const auto hurt_goblin = [&] {
+            play->load(before_gate);
             show();
             const auto is_hurt = [](const auto& actor) { return actor.hit_points() < actor.max_hit_points(); };
             const auto actors = std::as_const(*play).simulation().actors();
             REQUIRE(std::ranges::none_of(actors, is_hurt));
             for (int i = 0; i < 3600 && std::ranges::none_of(actors, is_hurt); ++i) {
-                strike_at_the_nearest(*play, 20);
+                strike_at_nearest(*play, 20);
             }
             REQUIRE(std::ranges::any_of(actors, is_hurt));
             show();
         };
-        hurt_a_goblin();
-        CHECK(light() != without_a_bar);
-        CHECK(screen.light_over_the_heads() == 0);
+        hurt_goblin();
+        CHECK(light() != without_bar);
+        CHECK(screen.light_over_heads() == 0);
         ui.advance(1.0F, *play);
-        play->load(at_the_start);
-        CHECK(light() == without_a_bar);
+        play->load(at_start);
+        CHECK(light() == without_bar);
 
         // The name of a door says where it leads, on a wider bar than that of an NPC, which goes in a conversation.
-        const auto light_at_the_end = [&] { return screen.light_in(460.0F, 976.0F, 510.0F, 1008.0F); };
-        const int without_an_end = light_at_the_end();
-        constexpr std::uint32_t door_of_the_inn = 118;
+        const auto light_at_end = [&] { return screen.light_in(460.0F, 976.0F, 510.0F, 1008.0F); };
+        const int without_end = light_at_end();
+        constexpr std::uint32_t inn_door = 118;
         const auto placements = assets::overworld_files(screen.game.install).placements();
-        const auto door = std::ranges::find(placements, door_of_the_inn, &formats::TerrainPlacement::id);
+        const auto door = std::ranges::find(placements, inn_door, &formats::TerrainPlacement::id);
         REQUIRE(door != placements.end());
         const auto is_ahead_from = [&](float heading) {
             const float faces = heading * 6.2831853F / 1024.0F;
-            auto save = at_the_start;
+            auto save = at_start;
             save.players.front().heading = heading;
             save.players.front().position =
                 door->position - formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 1500.0F;
             play->load(save);
-            return play->interaction_target().prop == door_of_the_inn;
+            return play->interaction_target().prop == inn_door;
         };
         REQUIRE(std::ranges::any_of(std::array{0.0F, 256.0F, 512.0F, 768.0F}, is_ahead_from));
         show();
-        CHECK(light_at_the_end() != without_an_end);
+        CHECK(light_at_end() != without_end);
         stand_before(*play, 37);
         show();
-        CHECK(light() != without_a_bar);
-        CHECK(light_at_the_end() == without_an_end);
+        CHECK(light() != without_bar);
+        CHECK(light_at_end() == without_end);
         play->advance(frame, {});
         play->use_interaction_target();
         play->advance(frame, {});
         show();
         REQUIRE(play->talk() != nullptr);
         // By the rules of Steam the use key still works in a conversation.
-        CHECK((light() != without_a_bar) == screen.game.install.is_steam_version());
+        CHECK((light() != without_bar) == screen.game.install.is_steam_version());
         play->end_talk();
-        play->load(at_the_start);
+        play->load(at_start);
 
         // Steam's own number over the goblin, which does not outlast the scene.
         if (screen.game.install.is_steam_version()) {
             ui.set_skins(screen.game, {});
-            hurt_a_goblin();
-            CHECK(light() == without_a_bar);
-            CHECK(screen.light_over_the_heads() > 0);
-            play->load(before_the_gate);
+            hurt_goblin();
+            CHECK(light() == without_bar);
+            CHECK(screen.light_over_heads() > 0);
+            play->load(before_gate);
             show();
-            CHECK(screen.light_over_the_heads() == 0);
+            CHECK(screen.light_over_heads() == 0);
         }
         CHECK(graphics->validation_messages() == 0);
     }
@@ -6405,25 +6407,25 @@ RELEASE_TEST_CASE("game data: in the play scene Steam's target frame is of the f
             screen.ui.prepare(*play, screen.target.extent());
         };
         // Inside the ring, and of the bar of the hit points.
-        const auto light_of_the_portrait = [&] { return screen.light_in(510.0F, 56.0F, 556.0F, 102.0F); };
-        const auto light_of_the_bar = [&] { return screen.light_in(325.0F, 70.0F, 477.0F, 80.0F); };
+        const auto portrait_light = [&] { return screen.light_in(510.0F, 56.0F, 556.0F, 102.0F); };
+        const auto bar_light = [&] { return screen.light_in(325.0F, 70.0F, 477.0F, 80.0F); };
         show();
-        CHECK(light_of_the_bar() == 0);
+        CHECK(bar_light() == 0);
 
         // The goblins at the sewer gate, which attack.
-        const auto at_the_start = play->save();
-        auto before_the_gate = at_the_start;
-        before_the_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
-        before_the_gate.players.front().character->hit_points = 30000;
-        before_the_gate.flags.push_back({0, 7, 1});
-        play->load(before_the_gate);
+        const auto at_start = play->save();
+        auto before_gate = at_start;
+        before_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        before_gate.players.front().character->hit_points = 30000;
+        before_gate.flags.push_back({0, 7, 1});
+        play->load(before_gate);
         const auto& simulation = std::as_const(*play).simulation();
         for (int i = 0; i < 3600 && simulation.target() == nullptr; ++i) {
-            strike_at_the_nearest(*play, 20);
+            strike_at_nearest(*play, 20);
         }
         const auto* target = simulation.target();
         REQUIRE(target != nullptr);
-        CHECK((light_of_the_bar() > 0) == is_steam_version);
+        CHECK((bar_light() > 0) == is_steam_version);
         // The cone in the scene, and the name that only Steam has over the head too.
         const auto scene = [&] {
             return screen.target
@@ -6431,50 +6433,50 @@ RELEASE_TEST_CASE("game data: in the play scene Steam's target frame is of the f
                         play->clear_colour())
                 .rgba;
         };
-        const auto light_of_the_name = [&] { return screen.light_in(320.0F, 140.0F, 960.0F, 850.0F); };
-        const auto without_a_cone = scene();
-        const int without_a_name = light_of_the_name();
+        const auto name_light = [&] { return screen.light_in(320.0F, 140.0F, 960.0F, 850.0F); };
+        const auto without_cone = scene();
+        const int without_name = name_light();
         play->show_target_cone(true);
-        CHECK(scene() != without_a_cone);
-        CHECK((light_of_the_name() > without_a_name) == is_steam_version);
+        CHECK(scene() != without_cone);
+        CHECK((name_light() > without_name) == is_steam_version);
         play->show_target_cone(false);
-        CHECK(scene() == without_a_cone);
-        CHECK(light_of_the_name() == without_a_name);
+        CHECK(scene() == without_cone);
+        CHECK(name_light() == without_name);
 
-        const int without_a_portrait = light_of_the_portrait();
+        const int without_portrait = portrait_light();
         screen.ui.prepare(*play, screen.target.extent());
-        const int of_the_foe = light_of_the_portrait();
-        CHECK((of_the_foe > without_a_portrait + 23 * 23 * 20) == is_steam_version);
+        const int foe_case = portrait_light();
+        CHECK((foe_case > without_portrait + 23 * 23 * 20) == is_steam_version);
         // Loaded skins have the portrait taken again.
         screen.ui.set_skins(screen.game, {.skin = {}, .parts = {{data::UiRole::Vitals, data::UiSkin::Plain}}});
-        CHECK(light_of_the_portrait() == without_a_portrait);
+        CHECK(portrait_light() == without_portrait);
         screen.ui.prepare(*play, screen.target.extent());
-        CHECK(light_of_the_portrait() == of_the_foe);
+        CHECK(portrait_light() == foe_case);
         screen.ui.set_skins(screen.game, {});
         if (is_steam_version) {
             CHECK(play->clear_target());
-            CHECK(light_of_the_bar() == 0);
+            CHECK(bar_light() == 0);
         }
 
-        play->load(at_the_start);
+        play->load(at_start);
         stand_before(*play, 37);
         show();
         // In the Collector's Edition the cone is over an NPC to speak to as well.
-        const auto before_the_npc = scene();
+        const auto before_npc = scene();
         play->show_target_cone(true);
-        CHECK((scene() != before_the_npc) == !is_steam_version);
+        CHECK((scene() != before_npc) == !is_steam_version);
         play->show_target_cone(false);
         play->use_interaction_target();
         show();
         REQUIRE(play->talk() != nullptr);
         show();
-        CHECK((light_of_the_bar() > 0) == is_steam_version);
-        const int of_the_speaker = light_of_the_portrait();
-        CHECK((of_the_speaker > 23 * 23 * 20) == is_steam_version);
-        CHECK((of_the_speaker != of_the_foe) == is_steam_version);
+        CHECK((bar_light() > 0) == is_steam_version);
+        const int speaker_light = portrait_light();
+        CHECK((speaker_light > 23 * 23 * 20) == is_steam_version);
+        CHECK((speaker_light != foe_case) == is_steam_version);
         play->end_talk();
         show();
-        CHECK(light_of_the_bar() == 0);
+        CHECK(bar_light() == 0);
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -6509,16 +6511,16 @@ RELEASE_TEST_CASE("game data: in the play scene the compass of the Collector's E
             CHECK(light() == nothing);
             ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Compass, data::UiSkin::Collectors}}});
         }
-        const auto to_the_north = light_when_facing(0.0F);
-        const auto to_the_east = light_when_facing(256.0F);
-        CHECK(to_the_north.second > 10000);
-        CHECK(to_the_east.second != to_the_north.second);
+        const auto to_north = light_when_facing(0.0F);
+        const auto to_east = light_when_facing(256.0F);
+        CHECK(to_north.second > 10000);
+        CHECK(to_east.second != to_north.second);
         // The dial round the needle stays as it is.
-        CHECK(to_the_east.first - to_the_east.second == to_the_north.first - to_the_north.second);
+        CHECK(to_east.first - to_east.second == to_north.first - to_north.second);
         ui.set_options({.compass = false});
         CHECK(light() == nothing);
         ui.set_options({});
-        CHECK(light() == to_the_east);
+        CHECK(light() == to_east);
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -6556,9 +6558,9 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
             CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
             return sum;
         };
-        const auto takes_the_key = [&](SDL_Scancode scancode) { return press_in(ui, scancode, *play); };
+        const auto takes_key = [&](SDL_Scancode scancode) { return press_in(ui, scancode, *play); };
         // The first lines alone: the status bar moves with the time.
-        const auto lines_of_the_page = [&] {
+        const auto page_lines = [&] {
             const auto shown = show();
             std::vector<std::byte> texels;
             for (std::size_t y = 85; y < 130; ++y) {
@@ -6567,12 +6569,12 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
             }
             return texels;
         };
-        const auto turn_the_wheel = [&](int steps) {
+        const auto scroll_rows = [&](int steps) {
             SDL_Event event{};
             event.type = SDL_EVENT_MOUSE_WHEEL;
             event.wheel.integer_y = steps;
             ui.handle(event, *play);
-            return lines_of_the_page();
+            return page_lines();
         };
         const auto press_at = [&](float x, float y) {
             SDL_Event event{};
@@ -6584,7 +6586,7 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
             return ui.handle(event, *play);
         };
         // The cross is as far down as the page has lines.
-        const auto press_down_the_page = [&](float x) {
+        const auto press_down_page = [&](float x) {
             for (float y = 90.0F; y < 600.0F && ui.is_open(); y += 20.0F) {
                 CHECK(press_at(x, y));
             }
@@ -6596,14 +6598,14 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
         quests[1] = 1;
         play->load(save);
         CHECK(light() == 0);
-        CHECK(takes_the_key(SDL_SCANCODE_L));
+        CHECK(takes_key(SDL_SCANCODE_L));
         CHECK(light() > 0);
-        CHECK(ui.shows_a_page() != game.install.is_steam_version());
-        const auto short_log = lines_of_the_page();
-        CHECK(turn_the_wheel(-1) == short_log);
-        press_down_the_page(600.0F);
+        CHECK(ui.is_page_open() != game.install.is_steam_version());
+        const auto short_log = page_lines();
+        CHECK(scroll_rows(-1) == short_log);
+        press_down_page(600.0F);
         CHECK(ui.is_open());
-        press_down_the_page(640.0F);
+        press_down_page(640.0F);
         CHECK(!ui.is_open());
         CHECK(light() == 0);
 
@@ -6611,12 +6613,12 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
             quests[quest] = 1;
         }
         play->load(save);
-        CHECK(takes_the_key(SDL_SCANCODE_L));
-        const auto upper_end = lines_of_the_page();
-        CHECK(turn_the_wheel(-1) != upper_end);
-        CHECK(turn_the_wheel(1) == upper_end);
-        CHECK(turn_the_wheel(-1000) != upper_end);
-        CHECK(takes_the_key(SDL_SCANCODE_L));
+        CHECK(takes_key(SDL_SCANCODE_L));
+        const auto upper_end = page_lines();
+        CHECK(scroll_rows(-1) != upper_end);
+        CHECK(scroll_rows(1) == upper_end);
+        CHECK(scroll_rows(-1000) != upper_end);
+        CHECK(takes_key(SDL_SCANCODE_L));
         CHECK(light() == 0);
 
         quests = {};
@@ -6626,7 +6628,7 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
         npc->script->shown_quest = 5;
         play->load(save);
         CHECK(light() > 0);
-        CHECK(takes_the_key(SDL_SCANCODE_L));
+        CHECK(takes_key(SDL_SCANCODE_L));
         CHECK(light() == 0);
 
         npc->script->shown_quest.reset();
@@ -6638,9 +6640,9 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
         play->use_interaction_target();
         CHECK(light() > 0);
         CHECK(play->character().carries(summons));
-        CHECK(takes_the_key(SDL_SCANCODE_L));
+        CHECK(takes_key(SDL_SCANCODE_L));
         CHECK(ui.is_open());
-        press_down_the_page(592.0F);
+        press_down_page(592.0F);
         CHECK(!ui.is_open());
         CHECK(graphics->validation_messages() == 0);
         if (!game.install.is_steam_version()) {
@@ -6649,30 +6651,30 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
 
         // Unasked, a game of Steam has its own panel, which leaves the keys and the mouse to the game. Left of the bags.
         ui.set_skins(game, {});
-        const auto light_of_the_panel = [&] { return light_of(show(), 290, 180, 90, 50); };
-        const auto press_the_cross = [&] { return press_at(831.0F * 0.625F, 257.0F * 600.0F / 1024.0F); };
+        const auto panel_light = [&] { return light_of(show(), 290, 180, 90, 50); };
+        const auto press_cross = [&] { return press_at(831.0F * 0.625F, 257.0F * 600.0F / 1024.0F); };
         level.dropped.clear();
         npc->script->shown_quest = 5;
         play->load(save);
-        CHECK(light_of_the_panel() > 0);
+        CHECK(panel_light() > 0);
         CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
         CHECK(!ui.is_open());
-        CHECK(!takes_the_key(SDL_SCANCODE_W));
-        CHECK(!press_the_cross());
-        CHECK(light_of_the_panel() > 0);
-        CHECK(takes_the_key(SDL_SCANCODE_I));
-        CHECK(press_the_cross());
-        CHECK(light_of_the_panel() == 0);
+        CHECK(!takes_key(SDL_SCANCODE_W));
+        CHECK(!press_cross());
+        CHECK(panel_light() > 0);
+        CHECK(takes_key(SDL_SCANCODE_I));
+        CHECK(press_cross());
+        CHECK(panel_light() == 0);
         CHECK(ui.is_open());
-        CHECK(takes_the_key(SDL_SCANCODE_I));
+        CHECK(takes_key(SDL_SCANCODE_I));
 
         play->load(save);
-        CHECK(light_of_the_panel() > 0);
-        CHECK(takes_the_key(SDL_SCANCODE_ESCAPE));
-        CHECK(light_of_the_panel() == 0);
-        CHECK(!takes_the_key(SDL_SCANCODE_ESCAPE));
+        CHECK(panel_light() > 0);
+        CHECK(takes_key(SDL_SCANCODE_ESCAPE));
+        CHECK(panel_light() == 0);
+        CHECK(!takes_key(SDL_SCANCODE_ESCAPE));
 
-        const auto show_a_few = [&] {
+        const auto show_few = [&] {
             for (int i = 0; i < 3; ++i) {
                 show();
             }
@@ -6681,21 +6683,21 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
         npc->script->shown_quest.reset();
         play->load(save);
         stand_before(*play, 37);
-        show_a_few();
+        show_few();
         play->use_interaction_target();
-        show_a_few();
+        show_few();
         REQUIRE(play->talk() != nullptr);
-        CHECK(light_of_the_panel() == 0);
+        CHECK(panel_light() == 0);
         play->ask("Letter");
-        show_a_few();
-        CHECK(light_of_the_panel() > 0);
+        show_few();
+        CHECK(panel_light() > 0);
         play->end_talk();
-        show_a_few();
-        CHECK(light_of_the_panel() == 0);
+        show_few();
+        CHECK(panel_light() == 0);
 
         // Play goes on beside Steam's log.
-        const auto light_of_the_names = [&] { return light_of(show(), 200, 145, 170, 220); };
-        const auto light_of_the_task = [&] { return light_of(show(), 36, 140, 150, 60); };
+        const auto names_light = [&] { return light_of(show(), 200, 145, 170, 220); };
+        const auto task_light = [&] { return light_of(show(), 36, 140, 150, 60); };
         const auto press = [&](float layout_x, float layout_y) {
             CHECK(press_at(layout_x * 0.625F, layout_y * 600.0F / 1024.0F));
         };
@@ -6704,38 +6706,38 @@ RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the l
         }
         play->load(save);
         stand_before(*play, 37);
-        show_a_few();
+        show_few();
         play->use_interaction_target();
-        show_a_few();
+        show_few();
         REQUIRE(play->talk() != nullptr);
         // The bags and the equipment open beside a conversation. Any other window ends it, which closes them all.
-        CHECK(takes_the_key(SDL_SCANCODE_I));
-        CHECK(takes_the_key(SDL_SCANCODE_C));
-        show_a_few();
+        CHECK(takes_key(SDL_SCANCODE_I));
+        CHECK(takes_key(SDL_SCANCODE_C));
+        show_few();
         CHECK(play->talk() != nullptr);
         CHECK(play->bonus_points().has_value());
-        CHECK(takes_the_key(SDL_SCANCODE_L));
-        show_a_few();
+        CHECK(takes_key(SDL_SCANCODE_L));
+        show_few();
         CHECK(play->talk() == nullptr);
         CHECK(!ui.is_open());
-        CHECK(takes_the_key(SDL_SCANCODE_L));
-        const int first_page = light_of_the_names();
+        CHECK(takes_key(SDL_SCANCODE_L));
+        const int first_page = names_light();
         CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
-        CHECK(!ui.shows_a_page());
-        const int no_task = light_of_the_task();
+        CHECK(!ui.is_page_open());
+        const int no_task = task_light();
         press(457.0F, 266.0F);
-        CHECK(light_of_the_task() > no_task);
+        CHECK(task_light() > no_task);
         press(545.0F, 673.0F);
-        const int second_page = light_of_the_names();
+        const int second_page = names_light();
         CHECK(second_page != first_page);
         press(580.0F, 182.0F);
         CHECK(!ui.is_open());
-        CHECK(light_of_the_task() == 0);
-        CHECK(takes_the_key(SDL_SCANCODE_L));
-        CHECK(light_of_the_names() == second_page);
-        CHECK(light_of_the_task() == no_task);
+        CHECK(task_light() == 0);
+        CHECK(takes_key(SDL_SCANCODE_L));
+        CHECK(names_light() == second_page);
+        CHECK(task_light() == no_task);
         press(373.0F, 673.0F);
-        CHECK(light_of_the_names() == first_page);
+        CHECK(names_light() == first_page);
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -6781,7 +6783,7 @@ RELEASE_TEST_CASE("game data: the message box over the play scene closes by its 
             }
             return ImGui::GetIO().MetricsRenderWindows;
         };
-        const auto takes_the_key = [&](SDL_Scancode scancode) { return press_in(ui, scancode, *play); };
+        const auto takes_key = [&](SDL_Scancode scancode) { return press_in(ui, scancode, *play); };
         const auto move_to = [&](At at) {
             SDL_Event event{};
             event.type = SDL_EVENT_MOUSE_MOTION;
@@ -6813,36 +6815,36 @@ RELEASE_TEST_CASE("game data: the message box over the play scene closes by its 
         light();
         plain_windows();
         CHECK(light() == 0);
-        CHECK(!ui.stops_play());
+        CHECK(!ui.is_play_stopped());
 
         // A message has the box of the Collector's Edition in both versions, over a window that waits under it.
         ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::SavedGames, data::UiSkin::Plain}}});
-        ui.choose_a_save();
+        ui.choose_save();
         CHECK(plain_windows() > 0);
         ui.tell_not_loaded("quick.json", data::SaveVersionError("version 9"));
         CHECK(ui.sounds().take() == Sounds{25});
         CHECK(ui.is_open());
-        CHECK(ui.stops_play());
-        CHECK(ui.shows_a_page());
+        CHECK(ui.is_play_stopped());
+        CHECK(ui.is_page_open());
         CHECK(plain_windows() == 0);
         CHECK(light() > 0);
         for (const auto scancode : {SDL_SCANCODE_ESCAPE, SDL_SCANCODE_RETURN, SDL_SCANCODE_I, SDL_SCANCODE_W}) {
             CAPTURE(scancode);
-            CHECK(takes_the_key(scancode));
+            CHECK(takes_key(scancode));
         }
         CHECK(move_to(beside));
         CHECK(press(beside));
         CHECK(press(right_button, SDL_BUTTON_RIGHT));
         ui.advance(1.0F, *play);
-        CHECK(ui.stops_play());
+        CHECK(ui.is_play_stopped());
         CHECK(ui.sounds().take().empty());
         CHECK(press(right_button));
         CHECK(press(right_button));
         CHECK(ui.sounds().take() == Sounds{24});
         ui.advance(0.4F, *play);
-        CHECK(ui.stops_play());
+        CHECK(ui.is_play_stopped());
         ui.advance(0.2F, *play);
-        CHECK(!ui.stops_play());
+        CHECK(!ui.is_play_stopped());
         CHECK(light() == 0);
         CHECK(plain_windows() > 0);
         ui.close_window();
@@ -6857,17 +6859,17 @@ RELEASE_TEST_CASE("game data: the message box over the play scene closes by its 
         ask();
         CHECK(ui.sounds().take().empty());
         CHECK(ui.is_open());
-        CHECK(ui.shows_a_page());
+        CHECK(ui.is_page_open());
         // The scene goes on behind a question of Steam.
-        CHECK(ui.stops_play() != is_steam_version);
+        CHECK(ui.is_play_stopped() != is_steam_version);
         move_to(beside);
         const int unlit = light();
         CHECK(unlit > 0);
         CHECK(press(beside));
-        CHECK(takes_the_key(SDL_SCANCODE_RETURN));
+        CHECK(takes_key(SDL_SCANCODE_RETURN));
         ui.advance(1.0F, *play);
         CHECK(!answer);
-        CHECK(takes_the_key(SDL_SCANCODE_ESCAPE));
+        CHECK(takes_key(SDL_SCANCODE_ESCAPE));
         ui.advance(1.0F, *play);
         if (is_steam_version) {
             CHECK(answer == Answer::No);
@@ -6961,7 +6963,7 @@ TEST_CASE("game data: the menu of the Collector's Edition saves the game in a sl
             event.text.text = text;
             CHECK(ui.handle(event, *play));
         };
-        const auto asks = [&] { return ui.stops_play(); };
+        const auto asks = [&] { return ui.is_play_stopped(); };
         const auto file_of = [&](std::uint32_t slot) {
             return data::save_file(folder.path, {play->character().id, data::SaveSlot::Kind::Numbered, slot});
         };
@@ -6969,34 +6971,34 @@ TEST_CASE("game data: the menu of the Collector's Edition saves the game in a sl
         shown();
 
         ui.open_menu(*play);
-        CHECK(ui.shows_a_page());
-        CHECK(!ui.stops_play());
+        CHECK(ui.is_page_open());
+        CHECK(!ui.is_play_stopped());
         press(third_slot);
         press(save_button);
-        CHECK(ui.types_a_name());
+        CHECK(ui.is_typing_name());
         // A key that opens a window in play is only typed here.
         CHECK(press_key(SDL_SCANCODE_I));
         type("Gates");
         CHECK(press_key(SDL_SCANCODE_BACKSPACE));
         CHECK(press_key(SDL_SCANCODE_RETURN));
-        CHECK(!ui.types_a_name());
+        CHECK(!ui.is_typing_name());
         CHECK(!ui.is_open());
         CHECK(name_in(2) == "Gate");
         CHECK(data::screenshot_of(folder.path, {play->character().id, data::SaveSlot::Kind::Numbered, 2}).has_value());
 
         // The slot is still the chosen one. Enter on nothing keeps the name that it has.
-        const auto save_over_it = [&] {
+        const auto overwrite_save = [&] {
             ui.open_menu(*play);
             press(save_button);
             CHECK(asks());
             press(no);
             CHECK(!asks());
-            CHECK(!ui.types_a_name());
+            CHECK(!ui.is_typing_name());
             press(save_button);
             press(yes);
-            CHECK(ui.types_a_name());
+            CHECK(ui.is_typing_name());
         };
-        save_over_it();
+        overwrite_save();
         CHECK(press_key(SDL_SCANCODE_KP_5));
         CHECK(press_key(SDL_SCANCODE_RETURN));
         CHECK(!ui.is_open());
@@ -7004,7 +7006,7 @@ TEST_CASE("game data: the menu of the Collector's Edition saves the game in a sl
 
         // What cannot be written leaves the old file, and the player is told.
         std::filesystem::create_directory(folder.path / play->character().id / "2.json.new");
-        save_over_it();
+        overwrite_save();
         type("way");
         CHECK(press_key(SDL_SCANCODE_RETURN));
         CHECK(asks());
@@ -7027,10 +7029,10 @@ TEST_CASE("game data: the menu of the Collector's Edition saves the game in a sl
         ui.open_menu(*play);
         press(quit_button);
         press(no);
-        CHECK(!ui.in_the_menu());
+        CHECK(!ui.is_in_menu());
         press(quit_button);
         press(yes);
-        CHECK(ui.in_the_menu());
+        CHECK(ui.is_in_menu());
         CHECK(!ui.quits());
         CHECK(!data::has_save(folder.path, {play->character().id, data::SaveSlot::Kind::Autosave}));
 
@@ -7051,7 +7053,7 @@ TEST_CASE("game data: the menu of the Collector's Edition saves the game in a sl
         constexpr At load_button = save_button;
         constexpr At main_menu_button = resume_button;
         constexpr At second_slot{30.0F, 227.0F};
-        ui.choose_a_save(OpenWindows::list_before_a_game);
+        ui.choose_save(OpenWindows::main_menu_list);
         const auto first_page = shown();
         CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
         CHECK(!ui.cursor_place(*play, {800, 600}));
@@ -7073,7 +7075,7 @@ TEST_CASE("game data: the menu of the Collector's Edition saves the game in a sl
         press(load_button);
         CHECK(!ui.take_chosen_save());
         press(main_menu_button);
-        CHECK(ui.in_the_menu());
+        CHECK(ui.is_in_menu());
         press(second_slot);
         press(second_slot);
         CHECK(!ui.take_chosen_save());
@@ -7083,9 +7085,9 @@ TEST_CASE("game data: the menu of the Collector's Edition saves the game in a sl
         ui.close_window();
         CHECK(play->character().name == "Brom");
         // Over the game, as the key for the quick save opens it.
-        ui.choose_a_save();
-        CHECK(ui.stops_play());
-        CHECK(!ui.in_the_menu());
+        ui.choose_save();
+        CHECK(ui.is_play_stopped());
+        CHECK(!ui.is_in_menu());
         press(main_menu_button);
         CHECK(!ui.is_open());
 
@@ -7148,25 +7150,25 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
         screen.shown();
 
         ui.open_menu(play);
-        CHECK(ui.shows_a_page());
-        CHECK(!ui.stops_play());
+        CHECK(ui.is_page_open());
+        CHECK(!ui.is_play_stopped());
         press(tag_button);
-        CHECK(ui.types_a_name());
+        CHECK(ui.is_typing_name());
         type("a?");
         CHECK(screen.press_key(SDL_SCANCODE_RETURN));
         CHECK(ui.sounds().take() == std::vector<std::int32_t>{22});
         press(tag_button);
         type("gate");
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
-        CHECK(!ui.types_a_name());
+        CHECK(!ui.is_typing_name());
         press(save_button);
         CHECK(!ui.is_open());
         CHECK(data::Save::parse(formats::read_file(data::save_file(folder.path, slot(8)))).name == "gate");
         CHECK(data::screenshot_of(folder.path, slot(8)).has_value());
         CHECK(screen.press_key(SDL_SCANCODE_I));
-        CHECK(!ui.shows_a_page());
+        CHECK(!ui.is_page_open());
         press(menu_button);
-        CHECK(ui.shows_a_page());
+        CHECK(ui.is_page_open());
         press(save_button);
         CHECK(has(9));
 
@@ -7196,7 +7198,7 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
         std::filesystem::create_directory(folder.path / play.character().id / "11.json.new");
         ask_to_overwrite(upper_row);
         press(yes);
-        CHECK(ui.stops_play());
+        CHECK(ui.is_play_stopped());
         CHECK(has(9));
         CHECK(has(10));
         CHECK(!has(11));
@@ -7217,36 +7219,36 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
 
         press(load_button);
         press(no);
-        CHECK(!ui.stops_play());
+        CHECK(!ui.is_play_stopped());
         press(load_button);
         press(yes);
-        CHECK(ui.stops_play());
-        CHECK(ui.in_the_menu());
+        CHECK(ui.is_play_stopped());
+        CHECK(ui.is_in_menu());
         CHECK(!ui.take_chosen_save());
         press(upper_row);
         CHECK(ui.take_chosen_save() == data::save_file(folder.path, left[0].slot));
-        const int light_of_the_list = screen.light_in(0.0F, 0.0F, 1280.0F, 1024.0F);
+        const int list_light = screen.light_in(0.0F, 0.0F, 1280.0F, 1024.0F);
         // MAIN MENU is in its place there.
         press(save_button);
-        CHECK(ui.in_the_menu());
-        CHECK(screen.light_in(0.0F, 0.0F, 1280.0F, 1024.0F) != light_of_the_list);
+        CHECK(ui.is_in_menu());
+        CHECK(screen.light_in(0.0F, 0.0F, 1280.0F, 1024.0F) != list_light);
 
         ui.open_menu(play);
         press(quit_button);
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
         screen.shown();
-        CHECK(!ui.in_the_menu());
+        CHECK(!ui.is_in_menu());
 
         // An autosave that cannot be written holds nothing up.
         int reports = 0;
         ui.keep_saves_in(folder.path, [&](const std::string&) { ++reports; });
         const data::SaveSlot autosave{play.character().id, data::SaveSlot::Kind::Autosave};
-        const auto in_the_way = folder.path / play.character().id / "autosave.json.new";
-        std::filesystem::create_directory(in_the_way);
+        const auto blocker = folder.path / play.character().id / "autosave.json.new";
+        std::filesystem::create_directory(blocker);
         ui.sounds().take();
         press(quit_button);
         press(yes);
-        CHECK(ui.in_the_menu());
+        CHECK(ui.is_in_menu());
         CHECK(!ui.quits());
         CHECK(reports == 1);
         CHECK(!data::has_save(folder.path, autosave));
@@ -7254,21 +7256,21 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
         CHECK(ui.sounds().take() == std::vector<std::int32_t>{25});
         press(ok);
         ui.advance(0.6F, play);
-        std::filesystem::remove(in_the_way);
+        std::filesystem::remove(blocker);
         ui.autosave(play);
         CHECK(data::screenshot_of(folder.path, autosave).has_value());
         data::delete_save(folder.path, left[0].slot);
-        ui.choose_a_save();
+        ui.choose_save();
         press(upper_row);
         CHECK(ui.take_chosen_save() == data::save_file(folder.path, autosave));
         // The screen of the Collector's Edition has pages, so it can show these too. Its first slot is the chosen one.
         ui.set_skins(screen.game, {.skin = data::UiSkin::Collectors, .parts = {}});
-        ui.choose_a_save();
+        ui.choose_save();
         press({48.0F, 282.0F});
         CHECK(ui.take_chosen_save() == data::save_file(folder.path, autosave));
-        CHECK(ui.stops_play());
+        CHECK(ui.is_play_stopped());
         ui.set_skins(screen.game, {});
-        ui.choose_a_save();
+        ui.choose_save();
         press(upper_row, Button::Right);
         press(yes);
         CHECK(!data::has_save(folder.path, autosave));
@@ -7365,7 +7367,7 @@ RELEASE_TEST_CASE("game data: the page of the settings changes an option at once
         ui.open_main_menu();
         ui.open_options();
         CHECK(!pass());
-        CHECK(ui.in_the_menu());
+        CHECK(ui.is_in_menu());
         CHECK(!shows_window(main_menu));
         CHECK(!shows_window(plain_window));
 
@@ -7382,10 +7384,10 @@ RELEASE_TEST_CASE("game data: the page of the settings changes an option at once
         send(SDL_EVENT_MOUSE_MOTION, at({500, 440}, {900, 310}));
         CHECK(pass());
         CHECK(settings.options.sound_volume == 0);
-        CHECK(ui.holds_a_slider());
+        CHECK(ui.is_dragging_slider());
         CHECK(!ui.take_volume_sound());
         send(SDL_EVENT_MOUSE_BUTTON_UP, at({500, 440}, {900, 310}));
-        CHECK(!ui.holds_a_slider());
+        CHECK(!ui.is_dragging_slider());
         const auto heard = ui.take_volume_sound();
         REQUIRE(heard);
         CHECK(heard->number == 431);
@@ -7397,7 +7399,7 @@ RELEASE_TEST_CASE("game data: the page of the settings changes an option at once
         CHECK(!pass());
 
         // The right arrow of the resolution.
-        const auto sizes = sizes_of_the_display(window.get());
+        const auto sizes = display_sizes(window.get());
         const auto larger = sizes.upper_bound({1000, 700});
         click(at({709, 161}, {227, 243}));
         CHECK(pass() == (larger != sizes.end()));
@@ -7423,18 +7425,18 @@ RELEASE_TEST_CASE("game data: the page of the settings changes an option at once
             return is_steam_version ? light_of(drawn, 664, 152, 80, 24) : light_of(drawn, 172, 165, 44, 14);
         };
         // Below the title of Steam, and the last line of 1.5C.
-        const auto light_of_the_note = [&] {
+        const auto note_light = [&] {
             return is_steam_version ? light_of(drawn, 500, 96, 280, 22) : light_of(drawn, 280, 568, 250, 14);
         };
         const auto press = [&](SDL_Scancode scancode, bool repeat = false) {
-            return ui.take_the_key_to_bind(key(scancode, true, repeat));
+            return ui.bind_pressed_key(key(scancode, true, repeat));
         };
         click(keys_button);
         CHECK(!pass());
         CHECK(!press(SDL_SCANCODE_X));
         const int jump_before = light_of_jump();
         const int forward_before = light_of_forward();
-        const int note_before = light_of_the_note();
+        const int note_before = note_light();
         ui.sounds().take();
         for (const auto aborts : {SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_PAUSE}) {
             click(key_of_jump);
@@ -7448,7 +7450,7 @@ RELEASE_TEST_CASE("game data: the page of the settings changes an option at once
         click(key_of_jump);
         CHECK(press(SDL_SCANCODE_PRINTSCREEN));
         CHECK(press(SDL_SCANCODE_W, true));
-        CHECK(!ui.take_the_key_to_bind(key(SDL_SCANCODE_W, false)));
+        CHECK(!ui.bind_pressed_key(key(SDL_SCANCODE_W, false)));
         CHECK(!pass());
         CHECK(press(SDL_SCANCODE_W));
         CHECK(!press(SDL_SCANCODE_W));
@@ -7457,18 +7459,18 @@ RELEASE_TEST_CASE("game data: the page of the settings changes an option at once
         CHECK(settings.keys["forward"] == Keys{"Up"});
         CHECK(light_of_jump() != jump_before);
         CHECK(light_of_forward() != forward_before);
-        CHECK(light_of_the_note() != note_before);
+        CHECK(note_light() != note_before);
         CHECK(!pass());
 
         // The menu keeps its last key.
         click(key_of_jump);
         CHECK(!pass());
-        CHECK(light_of_the_note() == note_before);
+        CHECK(note_light() == note_before);
         CHECK(press(SDL_SCANCODE_ESCAPE));
         CHECK(!press(SDL_SCANCODE_ESCAPE));
         CHECK(!pass());
         CHECK(settings.keys["menu"] == Keys{"Escape"});
-        CHECK(light_of_the_note() != note_before);
+        CHECK(note_light() != note_before);
 
         // With another one it can lose Escape, which leads back all the same.
         click(at({773, 237}, {800, 735}));
@@ -7520,13 +7522,13 @@ RELEASE_TEST_CASE("game data: the page of the settings changes an option at once
         ui.open_options();
         send(SDL_EVENT_MOUSE_BUTTON_DOWN, at({624, 440}, {1206, 310}));
         send(SDL_EVENT_MOUSE_MOTION, at({600, 440}, {1100, 310}));
-        CHECK(ui.holds_a_slider());
+        CHECK(ui.is_dragging_slider());
         escape();
-        CHECK(!ui.holds_a_slider());
+        CHECK(!ui.is_dragging_slider());
         CHECK(pass());
         CHECK(shows_window(main_menu));
         ui.open_options();
-        CHECK(!ui.holds_a_slider());
+        CHECK(!ui.is_dragging_slider());
 
         ui.set_skins(game, {.skin = data::UiSkin::Plain, .parts = {}});
         pass();
@@ -7557,15 +7559,15 @@ RELEASE_TEST_CASE("game data: the program goes from the main menu into a game an
         const TemporaryDirectory folder;
         ui.keep_saves_in(folder.path, [](const std::string& message) { FAIL_CHECK(message); });
         int begun = 0;
-        ui.set_before_a_new_game([&] {
-            CHECK(ui.in_the_menu());
+        ui.set_on_new_game([&] {
+            CHECK(ui.is_in_menu());
             ++begun;
         });
 
         // Like a frame of the program.
         const auto pass = [&] {
-            if (!ui.stops_play()) {
-                play->set_behind_a_page(ui.shows_a_page());
+            if (!ui.is_play_stopped()) {
+                play->set_behind_page(ui.is_page_open());
                 play->advance(frame, {});
             }
             ui.advance(frame, *play);
@@ -7590,9 +7592,9 @@ RELEASE_TEST_CASE("game data: the program goes from the main menu into a game an
         constexpr auto yes_string = ui::SteamMessageBox::yes_string;
         const auto strings = formats::StringTable::parse(game.install.read("D6STRING.DAT"));
         const auto* yes = strings.find(yes_string);
-        const auto quit_to_the_menu = [&] {
+        const auto quit_to_menu = [&] {
             ui.open_menu(*play);
-            CHECK(!ui.in_the_menu());
+            CHECK(!ui.is_in_menu());
             press(saved_games, "Main menu");
             press("###message box", yes != nullptr ? formats::utf8_of(*yes) : "#" + std::to_string(yes_string));
             ui.advance(0.6F, *play);
@@ -7609,14 +7611,14 @@ RELEASE_TEST_CASE("game data: the program goes from the main menu into a game an
         };
 
         ui.open_main_menu();
-        CHECK(ui.in_the_menu());
+        CHECK(ui.is_in_menu());
         CHECK(ui.is_open());
-        CHECK(ui.shows_a_page());
-        CHECK(ui.stops_play());
+        CHECK(ui.is_page_open());
+        CHECK(ui.is_play_stopped());
         CHECK(ui.cursor_place(*play, {1280, 1024}).has_value() == is_steam_version);
         CHECK(escape());
         CHECK(press_in(ui, SDL_SCANCODE_I, *play));
-        CHECK(ui.in_the_menu());
+        CHECK(ui.is_in_menu());
 
         // The films come once nobody has clicked for a while.
         const float patience = is_steam_version ? 60.0F : 52.0F;
@@ -7640,11 +7642,11 @@ RELEASE_TEST_CASE("game data: the program goes from the main menu into a game an
         ImGui::Render();
         CHECK(ImGui::FindWindowByName("Settings (settings.json)")->Active);
         CHECK(escape());
-        CHECK(ui.in_the_menu());
+        CHECK(ui.is_in_menu());
         press(main_menu, "New Game");
         press(new_character, "Main menu");
         press(main_menu, "Load Game");
-        CHECK(ui.in_the_menu());
+        CHECK(ui.is_in_menu());
         CHECK(ImGui::FindWindowByName(saved_games)->Active);
         CHECK(escape());
         CHECK(begun == 0);
@@ -7652,10 +7654,10 @@ RELEASE_TEST_CASE("game data: the program goes from the main menu into a game an
         press(main_menu, "New Game");
         begin();
         CHECK(begun == 1);
-        CHECK(!ui.in_the_menu());
+        CHECK(!ui.is_in_menu());
         CHECK(!ui.is_open());
-        CHECK(!ui.stops_play());
-        const int windows_at_the_start = ImGui::GetIO().MetricsRenderWindows;
+        CHECK(!ui.is_play_stopped());
+        const int windows_at_start = ImGui::GetIO().MetricsRenderWindows;
 
         auto later = play->save();
         later.day = 3;
@@ -7671,8 +7673,8 @@ RELEASE_TEST_CASE("game data: the program goes from the main menu into a game an
             pass();
         }
 
-        quit_to_the_menu();
-        CHECK(ui.in_the_menu());
+        quit_to_menu();
+        CHECK(ui.is_in_menu());
         CHECK(!ui.quits());
         CHECK(data::has_save(folder.path, {slot.character_id, data::SaveSlot::Kind::Autosave}) == is_steam_version);
 
@@ -7682,11 +7684,11 @@ RELEASE_TEST_CASE("game data: the program goes from the main menu into a game an
         CHECK(!ui.is_open());
         CHECK(play->day() == 1);
         CHECK(play->character().id.empty());
-        CHECK(ImGui::GetIO().MetricsRenderWindows == windows_at_the_start);
+        CHECK(ImGui::GetIO().MetricsRenderWindows == windows_at_start);
 
-        quit_to_the_menu();
+        quit_to_menu();
         press(main_menu, "Load Game");
-        CHECK(ui.in_the_menu());
+        CHECK(ui.is_in_menu());
         auto saved = data::Save::parse(formats::read_file(data::save_file(folder.path, slot)));
         play->load(saved);
         ui.close_window();
@@ -7704,11 +7706,11 @@ RELEASE_TEST_CASE("game data: the program goes from the main menu into a game an
             game.levels.load(assets::LevelPlace{last_segment, 1}).navigation.nodes.front().position *
             level::world_units_per_level_unit;
         play->load(saved);
-        for (int i = 0; i < 180 && !ui.in_the_menu(); ++i) {
+        for (int i = 0; i < 180 && !ui.is_in_menu(); ++i) {
             pass();
         }
         CHECK(play->is_over());
-        CHECK(ui.in_the_menu());
+        CHECK(ui.is_in_menu());
         const auto end = ui.take_films();
         CHECK(end.films == std::vector{Film::End, Film::Credits});
         CHECK(!end.escape_ends_all);
@@ -7716,7 +7718,7 @@ RELEASE_TEST_CASE("game data: the program goes from the main menu into a game an
         press(main_menu, "New Game");
         begin();
         CHECK(begun == 3);
-        CHECK(!ui.in_the_menu());
+        CHECK(!ui.is_in_menu());
         CHECK(play->level() == nullptr);
 
         ui.open_main_menu();
@@ -7732,8 +7734,8 @@ RELEASE_TEST_CASE("game data: the main menu of either version leads by clicks to
     struct MenuOf {
         data::UiSkin skin;
         // The middles of the buttons, from the top of a screen of 1280 by 1024.
-        std::vector<float> to_a_new_game;
-        std::vector<float> to_the_saved_games;
+        std::vector<float> to_new_game;
+        std::vector<float> to_saved_games;
         float options;
         float exit;
         float multiplayer;
@@ -7784,7 +7786,7 @@ RELEASE_TEST_CASE("game data: the main menu of either version leads by clicks to
                 pass(frame);
                 ui.sounds().take();
                 wait();
-                CHECK(ui.in_the_menu());
+                CHECK(ui.is_in_menu());
                 CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
                 CHECK(ui.sounds().take() == menu.opening_sounds);
             };
@@ -7803,15 +7805,15 @@ RELEASE_TEST_CASE("game data: the main menu of either version leads by clicks to
                 constexpr float tutorial = 580;
                 click(tutorial);
                 CHECK(ui.take_films().films == std::vector{Film::Tutorial});
-                CHECK(ui.in_the_menu());
+                CHECK(ui.is_in_menu());
             }
             CHECK(film_files(game, {Film::Tutorial}).size() == (game.install.is_steam_version() ? 1 : 0));
             CHECK(film_files(game, {Film::PublisherLogo, Film::DeveloperLogo, Film::Intro}).size() == 3);
 
-            std::ranges::for_each(menu.to_a_new_game, click);
+            std::ranges::for_each(menu.to_new_game, click);
             CHECK(is_open("A new character"));
             come_back();
-            std::ranges::for_each(menu.to_the_saved_games, click);
+            std::ranges::for_each(menu.to_saved_games, click);
             CHECK(is_open("Saved games"));
             come_back();
             click(menu.options);
@@ -7870,8 +7872,8 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
             }
             drawn();
         };
-        const auto light_of_the_hero = [&] { return light_of(drawn(), 215, 60, 158, 300); };
-        const auto light_of_an_arrow = [&] { return light_of(drawn(), 216, 383, 16, 15); };
+        const auto hero_light = [&] { return light_of(drawn(), 215, 60, 158, 300); };
+        const auto arrow_light = [&] { return light_of(drawn(), 216, 383, 16, 15); };
         constexpr At first_button{100.0F, 560.0F};
         constexpr At second_button{300.0F, 560.0F};
         constexpr At third_button{490.0F, 560.0F};
@@ -7883,35 +7885,35 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
         const auto heraldry = [](int place) { return At{236.0F + 31.0F * static_cast<float>(place), 400.0F}; };
         const std::vector<std::int32_t> one_sound{27};
 
-        const auto close_the_help = [&] {
-            CHECK(!ui.in_the_menu());
+        const auto close_help = [&] {
+            CHECK(!ui.is_in_menu());
             CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
         };
 
         ui.create_character();
-        const int without_an_arrow = light_of_an_arrow();
+        const int without_arrow = arrow_light();
         CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
-        CHECK(ui.in_the_menu());
-        CHECK(ui.stops_play());
+        CHECK(ui.is_in_menu());
+        CHECK(ui.is_play_stopped());
         press(next(0));
         CHECK(ui.sounds().take().empty());
         press(first_button);
-        CHECK(light_of_an_arrow() != without_an_arrow);
+        CHECK(arrow_light() != without_arrow);
         press(cross);
-        CHECK(ui.in_the_menu());
+        CHECK(ui.is_in_menu());
         CHECK(ui.sounds().take() == std::vector<std::int32_t>{400});
 
         ui.create_character();
         drawn();
         press(first_button);
-        const int light_of_the_human = light_of_the_hero();
+        const int human_light = hero_light();
         press(next(2));
         CHECK(ui.sounds().take() == one_sound);
         for (int i = 0; i < 4; ++i) {
             press(next(0));
         }
         press(previous(0));
-        CHECK(light_of_the_hero() != light_of_the_human);
+        CHECK(hero_light() != human_light);
         // Another race is left-handed again, so that one press gives the right hand.
         press(next(2));
         press(next(3));
@@ -7931,29 +7933,29 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
         press(strength);
         press(first_skill);
         press(second_button);
-        CHECK(!ui.types_a_name());
+        CHECK(!ui.is_typing_name());
         press(heraldry(3));
-        CHECK(ui.types_a_name());
+        CHECK(ui.is_typing_name());
         // A hero has to have a name.
         press(second_button);
         press(first_button);
         CHECK(press_in(ui, SDL_SCANCODE_RETURN, *play));
-        CHECK(ui.types_a_name());
+        CHECK(ui.is_typing_name());
         SDL_Event typed{};
         typed.type = SDL_EVENT_TEXT_INPUT;
         typed.text.text = "Durin";
         CHECK(ui.handle(typed, *play));
         press(first_button);
-        CHECK(!ui.types_a_name());
+        CHECK(!ui.is_typing_name());
         press(heraldry(2));
-        CHECK(ui.types_a_name());
+        CHECK(ui.is_typing_name());
         CHECK(press_in(ui, SDL_SCANCODE_ESCAPE, *play));
-        CHECK(!ui.types_a_name());
-        CHECK(ui.in_the_menu());
+        CHECK(!ui.is_typing_name());
+        CHECK(ui.is_in_menu());
         press(second_button);
-        close_the_help();
+        close_help();
         CHECK(!ui.is_open());
-        CHECK(!ui.stops_play());
+        CHECK(!ui.is_play_stopped());
 
         const auto made = play->character();
         const auto& rules = game.tables.character_rules;
@@ -7981,16 +7983,16 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
         CHECK(made.carried.size() == expected.carried.size());
 
         // The screen opens with that hero, also after another game.
-        play->begin_a_game(rules::Choice{.name = "Other"});
+        play->begin_game(rules::Choice{.name = "Other"});
         ui.create_character();
         drawn();
         press(third_button);
-        CHECK(ui.in_the_menu());
+        CHECK(ui.is_in_menu());
         ui.create_character();
         drawn();
         CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
         press(first_button);
-        close_the_help();
+        close_help();
         CHECK(!ui.is_open());
         CHECK(play->character().name == "Durin");
         CHECK(play->character().skills == made.skills);
@@ -8016,8 +8018,8 @@ TEST_CASE("game data: in the play scene of Steam the player makes a hero with th
             ui.prepare(*play, screen.target.extent());
             CHECK(screen.shown() == 0);
         };
-        const auto light_of_the_hero = [&] { return screen.light_in(600.0F, 200.0F, 1100.0F, 770.0F); };
-        const auto light_of_the_description = [&] { return screen.light_in(1000.0F, 790.0F, 1250.0F, 910.0F); };
+        const auto hero_light = [&] { return screen.light_in(600.0F, 200.0F, 1100.0F, 770.0F); };
+        const auto description_light = [&] { return screen.light_in(1000.0F, 790.0F, 1250.0F, 910.0F); };
         constexpr At exit{1180.0F, 974.0F};
         constexpr At done{100.0F, 974.0F};
         constexpr At start{990.0F, 974.0F};
@@ -8027,18 +8029,18 @@ TEST_CASE("game data: in the play scene of Steam the player makes a hero with th
         ui.create_character();
         ui.prepare(*play, screen.target.extent());
         CHECK(screen.shown() == 0);
-        CHECK(ui.in_the_menu());
-        CHECK(ui.stops_play());
-        const int without_a_description = light_of_the_description();
+        CHECK(ui.is_in_menu());
+        CHECK(ui.is_play_stopped());
+        const int without_description = description_light();
         press(mage);
-        CHECK(light_of_the_description() != without_a_description);
-        const int light_of_the_human = light_of_the_hero();
+        CHECK(description_light() != without_description);
+        const int human_light = hero_light();
         press(dwarf);
-        CHECK(light_of_the_hero() != light_of_the_human);
+        CHECK(hero_light() != human_light);
 
         press(exit);
-        CHECK(ui.in_the_menu());
-        CHECK(ui.stops_play());
+        CHECK(ui.is_in_menu());
+        CHECK(ui.is_play_stopped());
         ui.create_character();
         CHECK(screen.shown() == 0);
         press(mage);
@@ -8052,23 +8054,23 @@ TEST_CASE("game data: in the play scene of Steam the player makes a hero with th
         press({160.0F + 3.0F * 34.0F + 17.0F, 387.0F});
         press({413.0F, 673.0F});
         press({413.0F, 691.0F});
-        CHECK(!ui.types_a_name());
+        CHECK(!ui.is_typing_name());
         press(done);
-        CHECK(ui.types_a_name());
+        CHECK(ui.is_typing_name());
         // A hero has to have a name.
         CHECK(screen.press_key(SDL_SCANCODE_RETURN));
-        CHECK(ui.types_a_name());
+        CHECK(ui.is_typing_name());
         SDL_Event typed{};
         typed.type = SDL_EVENT_TEXT_INPUT;
         typed.text.text = "Durin";
         CHECK(ui.handle(typed, *play));
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
-        CHECK(!ui.types_a_name());
-        CHECK(ui.in_the_menu());
+        CHECK(!ui.is_typing_name());
+        CHECK(ui.is_in_menu());
         press(mage);
         press(start);
         CHECK(!ui.is_open());
-        CHECK(!ui.stops_play());
+        CHECK(!ui.is_play_stopped());
 
         const auto& hero = play->character();
         const auto& dwarfs = screen.game.tables.character_rules.races[2];

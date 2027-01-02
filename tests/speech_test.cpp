@@ -36,8 +36,8 @@ SpokenLines::Line line(std::size_t speaker, const std::string& file, float secon
     return {speaker, static_cast<std::int32_t>(speaker), "", overhead, SpokenLines::Recording{file, seconds}};
 }
 
-Files started_after(SpokenLines& lines, float seconds, bool in_a_conversation = false) {
-    lines.advance(seconds, in_a_conversation);
+Files started_after(SpokenLines& lines, float seconds, bool in_conversation = false) {
+    lines.advance(seconds, in_conversation);
     Files files;
     std::ranges::transform(lines.started(), std::back_inserter(files), &SpokenLines::Started::file);
     return files;

@@ -173,8 +173,8 @@ IndexedImage read_indexed_bmp(std::span<const std::byte> file) {
     image.height = bmp.height;
     image.indices.reserve(std::size_t{bmp.width} * bmp.height);
     for (std::uint32_t y = 0; y < bmp.height; ++y) {
-        const auto from_the_top = bmp.bottom_up ? bmp.height - 1 - y : y;
-        const auto row = bmp.rows.subspan(std::size_t{from_the_top} * bmp.stride, bmp.width);
+        const auto source_row = bmp.bottom_up ? bmp.height - 1 - y : y;
+        const auto row = bmp.rows.subspan(std::size_t{source_row} * bmp.stride, bmp.width);
         for (const auto index : row) {
             image.indices.push_back(std::to_integer<std::uint8_t>(index));
         }
@@ -216,14 +216,14 @@ Image read_image(std::span<const std::byte> file) {
 std::vector<std::byte> encode_bmp(const Image& image) {
     constexpr std::uint32_t info_header_size = 40;
     constexpr std::uint32_t pixels_at = 14 + info_header_size;
-    constexpr std::uint32_t one_plane_of_24_bits = 24 << 16 | 1;
+    constexpr std::uint32_t planes_and_bit_count = 24 << 16 | 1;
     check_size_of(image, "bmp: an image whose size and pixels do not fit");
     const std::uint32_t stride = (image.width * 3 + 3) / 4 * 4;
     const std::uint32_t size_of_rows = stride * image.height;
     std::vector<std::byte> bmp{std::byte{'B'}, std::byte{'M'}};
     bmp.reserve(pixels_at + size_of_rows);
     for (const auto value : {pixels_at + size_of_rows, 0U, pixels_at, info_header_size, image.width, image.height,
-                             one_plane_of_24_bits, 0U, size_of_rows, 0U, 0U, 0U, 0U}) {
+                             planes_and_bit_count, 0U, size_of_rows, 0U, 0U, 0U, 0U}) {
         for (int shift = 0; shift < 32; shift += 8) {
             bmp.push_back(static_cast<std::byte>((value >> shift) & 0xFF));
         }

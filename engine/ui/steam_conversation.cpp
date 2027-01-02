@@ -96,12 +96,12 @@ void SteamConversation::add(std::vector<Sprite>& sprites, const Conversation& sh
     }
 }
 
-void SteamConversation::add_said(std::vector<Sprite>& sprites, const Conversation& shown, bool with_the_equipment,
+void SteamConversation::add_said(std::vector<Sprite>& sprites, const Conversation& shown, bool has_equipment,
                                  float screen_width, float screen_height) const {
     constexpr float step = 22.0F;
     constexpr float newest = 895.0F;
     constexpr float lower_edge = 909.0F;
-    const float rows = with_the_equipment ? 5.0F : 12.0F;
+    const float rows = has_equipment ? 5.0F : 12.0F;
     const float panel_height = step * rows + 16.0F;
     const SteamLayout layout(screen_width, screen_height);
     const SteamCanvas canvas(sprites, layout);

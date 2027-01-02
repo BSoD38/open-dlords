@@ -65,7 +65,7 @@ public:
         odl::simulation::Steering steering;
         // Camera rotation around the player, 1024 to a full turn.
         float swing = 0;
-        bool holds_the_swing = false;
+        bool is_camera_held = false;
         // In mouse wheel steps. Positive moves the camera closer.
         float zoom = 0;
         odl::camera::Handling handling;
@@ -82,12 +82,12 @@ public:
     void set_options(const odl::formats::GameOptions& options) { options_ = options; }
     void set_fixes(const odl::data::Fixes& fixes) { fixes_ = fixes; }
     // Has the keys, but not the mouse, turn the player as in that version. At first it is the one that is played.
-    void turn_as_in(bool steam_version) { keys_turn_as_in_steam_ = steam_version; }
+    void set_steam_key_turning(bool steam_version) { has_steam_key_turning_ = steam_version; }
     // Releases all held keys, because something else now receives the keyboard.
     void let_go() {
         held_ = {};
-        holds_the_block_button_ = false;
-        holds_after_a_double_click_ = false;
+        is_block_held_ = false;
+        is_double_click_held_ = false;
         last_press_.reset();
     }
 
@@ -104,10 +104,10 @@ private:
     };
     Keys keys_;
     std::array<bool, SDL_SCANCODE_COUNT> held_{};
-    bool holds_the_block_button_ = false;
+    bool is_block_held_ = false;
     // The attack button of the mouse: whether it is held since the second press of a double click, and the SDL
     // timestamp of the press that a second press can follow, in nanoseconds.
-    bool holds_after_a_double_click_ = false;
+    bool is_double_click_held_ = false;
     std::optional<std::uint64_t> pressed_attack_at_;
     // The last key press that had an action, and its SDL timestamp in nanoseconds.
     struct Press {
@@ -119,7 +119,7 @@ private:
     odl::formats::GameOptions options_;
     odl::data::Fixes fixes_;
     bool steam_version_ = false;
-    bool keys_turn_as_in_steam_ = false;
+    bool has_steam_key_turning_ = false;
     // Turn and pitch rates from the keys, in angle units per second.
     float turn_rate_ = 0;
     float pitch_rate_ = 0;

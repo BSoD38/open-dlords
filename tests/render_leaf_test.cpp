@@ -23,8 +23,8 @@ using render::ModelRenderer;
 
 namespace {
 
-constexpr Quarters rolled_to_the_left{green, black, red, white};
-constexpr Quarters rolled_to_the_right{white, red, black, green};
+constexpr Quarters rolled_to_left{green, black, red, white};
+constexpr Quarters rolled_to_right{white, red, black, green};
 
 } // namespace
 
@@ -77,12 +77,12 @@ TEST_CASE("a leaf is a camera-facing quad that shows its texture upright, at its
     }
     SUBCASE("whatever the rotation of its model's world transform, and scaled by that transform") {
         scene.renderer.load(leafy({{-1.0F, 0.0F, 0.0F}}, 1.0F, four_quarters()));
-        const auto half_as_large = glm::scale(glm::mat4(1.0F), glm::vec3(0.5F));
-        check_quarters(draw({{0, half_as_large}}), {-0.5F, 0.0F}, 0.5F, upright_quarters);
+        const auto half_scale = glm::scale(glm::mat4(1.0F), glm::vec3(0.5F));
+        check_quarters(draw({{0, half_scale}}), {-0.5F, 0.0F}, 0.5F, upright_quarters);
         const auto turned_round = glm::rotate(glm::mat4(1.0F), std::numbers::pi_v<float>, glm::vec3(0.0F, 1.0F, 0.0F));
-        check_quarters(draw({{0, turned_round * half_as_large}}), {0.5F, 0.0F}, 0.5F, upright_quarters);
+        check_quarters(draw({{0, turned_round * half_scale}}), {0.5F, 0.0F}, 0.5F, upright_quarters);
         const auto moved = glm::translate(glm::mat4(1.0F), {1.0F, 0.5F, 0.0F});
-        check_quarters(draw({{0, moved * half_as_large}}), {0.5F, 0.5F}, 0.5F, upright_quarters);
+        check_quarters(draw({{0, moved * half_scale}}), {0.5F, 0.5F}, 0.5F, upright_quarters);
     }
     SUBCASE("in the game's axes, where a file's z is up") {
         auto view = flat_view();
@@ -92,10 +92,10 @@ TEST_CASE("a leaf is a camera-facing quad that shows its texture upright, at its
     }
     SUBCASE("from any camera direction that is not nearly straight above or below it") {
         scene.renderer.load(leafy({{0.0F, 0.0F, 0.0F}}, 1.0F, four_quarters()));
-        const glm::vec3 from_the_right{5.0F, 0.0F, 0.0F};
+        const glm::vec3 from_right{5.0F, 0.0F, 0.0F};
         const glm::vec3 from_behind{0.0F, 0.0F, 5.0F};
-        const glm::vec3 from_above_to_the_left{-3.0F, 3.0F, 3.0F};
-        for (const glm::vec3 camera_position : {from_the_right, from_behind, from_above_to_the_left}) {
+        const glm::vec3 from_above_to_left{-3.0F, 3.0F, 3.0F};
+        for (const glm::vec3 camera_position : {from_right, from_behind, from_above_to_left}) {
             CAPTURE(camera_position.x);
             CAPTURE(camera_position.z);
             const auto drawn = scene.draw(flat_view_from(camera_position));
@@ -116,7 +116,7 @@ TEST_CASE("a leaf is a camera-facing quad that shows its texture upright, at its
         check_quarters(scene.draw(from_above(0.0F)), {0.0F, 0.0F}, 1.0F, upright_quarters);
         // The game switches to the other orientation once the square of that component reaches 0.1.
         check_quarters(scene.draw(from_above(0.3F)), {0.0F, 0.0F}, 1.0F, upright_quarters);
-        check_quarters(scene.draw(from_above(0.33F)), {0.0F, 0.0F}, 1.0F, rolled_to_the_right);
+        check_quarters(scene.draw(from_above(0.33F)), {0.0F, 0.0F}, 1.0F, rolled_to_right);
         // From below, the right of the texture is to the left.
         const Quarters upside_down{black, white, green, red};
         check_quarters(scene.draw(flat_view_from({0.0F, -5.0F, 0.0F}, north)), {0.0F, 0.0F}, 1.0F, upside_down);
@@ -139,9 +139,9 @@ TEST_CASE("the wind rolls a leaf about its centre and offsets it along its width
         check_quarters(scene.draw(view), {0.05F, 0.033F}, 1.0F, upright_quarters);
         // With a roll of 90 degrees.
         view.leaves = {256.0F, 256.0F};
-        check_quarters(scene.draw(view), {0.05F, 0.033F}, 1.0F, rolled_to_the_left);
+        check_quarters(scene.draw(view), {0.05F, 0.033F}, 1.0F, rolled_to_left);
         view.leaves = {256.0F, 768.0F};
-        check_quarters(scene.draw(view), {-0.05F, -0.033F}, 1.0F, rolled_to_the_right);
+        check_quarters(scene.draw(view), {-0.05F, -0.033F}, 1.0F, rolled_to_right);
         // Where the sway changes sign, the leaf is as it is in no wind.
         view.leaves = {256.0F, 512.0F};
         check_quarters(scene.draw(view), {0.0F, 0.0F}, 1.0F, upright_quarters);
@@ -182,11 +182,11 @@ TEST_CASE("the wind rolls a leaf about its centre and offsets it along its width
         view.leaves = {256.0F, 0.0F};
         auto drawn = scene.draw(view);
         check_quarters(drawn, {-0.5F, 0.0F}, 0.5F, upright_quarters);
-        check_quarters(drawn, {0.525F, 0.0165F}, 0.5F, rolled_to_the_left);
+        check_quarters(drawn, {0.525F, 0.0165F}, 0.5F, rolled_to_left);
         view.leaves = {256.0F, 512.0F};
         drawn = scene.draw(view);
         check_quarters(drawn, {-0.5F, 0.0F}, 0.5F, upright_quarters);
-        check_quarters(drawn, {0.475F, -0.0165F}, 0.5F, rolled_to_the_right);
+        check_quarters(drawn, {0.475F, -0.0165F}, 0.5F, rolled_to_right);
     }
 }
 
@@ -253,12 +253,12 @@ TEST_CASE("a leaf is lit as a surface whose normal points at the camera") {
             },
             blue);
     };
-    const glm::vec3 from_the_right{1.0F, 0.0F, 0.0F};
+    const glm::vec3 from_right{1.0F, 0.0F, 0.0F};
 
     SUBCASE("by the view's light, whichever side the leaf is seen from") {
-        view.light_direction = straight_at_the_wall;
+        view.light_direction = straight_at_wall;
         check_colour(scene.draw(view), 0.0F, 0.0F, {150, 75, 38});
-        view.light_direction = from_the_right;
+        view.light_direction = from_right;
         check_colour(scene.draw(view), 0.0F, 0.0F, {50, 25, 13});
         view.camera_position = {5.0F, 0.0F, 0.0F};
         view.camera = glm::lookAtLH(view.camera_position, glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F));
@@ -276,8 +276,8 @@ TEST_CASE("a leaf is lit as a surface whose normal points at the camera") {
     SUBCASE("by the sun, from the bounding sphere and the shade of its instance") {
         // The light of a sphere of radius 1 is 2 in front of the leaf's centre with a range of 4. The
         // leaf is lit at its corners, 2.031 from the light and inclined to it accordingly: 0.4847 of it.
-        const glm::vec3 toward_the_camera{0.0F, 0.0F, -1.0F};
-        view.sun = render::Sun{toward_the_camera, toward_the_camera, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F,
+        const glm::vec3 toward_camera{0.0F, 0.0F, -1.0F};
+        view.sun = render::Sun{toward_camera, toward_camera, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F,
                                0.0F};
         ModelRenderer::Instance copy{0, glm::mat4(1.0F)};
         copy.sunlit = {{0.0F, 0.0F, 0.0F}, 1.0F, 1.0F};
@@ -338,9 +338,9 @@ TEST_CASE("the leaves of every instance of a model are drawn, each instance's wi
     auto view = flat_view();
     view.ambient = glm::vec3(0.25F);
     view.light_colour = glm::vec3(0.5F);
-    view.light_direction = straight_at_the_wall;
-    const glm::vec3 toward_the_camera{0.0F, 0.0F, -1.0F};
-    view.sun = render::Sun{toward_the_camera, toward_the_camera, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F, 0.0F};
+    view.light_direction = straight_at_wall;
+    const glm::vec3 toward_camera{0.0F, 0.0F, -1.0F};
+    view.sun = render::Sun{toward_camera, toward_camera, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F, 0.0F};
     const auto at = [&](std::size_t model, float x, float y) {
         return ModelRenderer::Instance{model, glm::translate(glm::mat4(1.0F), {x, y, 0.0F})};
     };
@@ -355,8 +355,8 @@ TEST_CASE("the leaves of every instance of a model are drawn, each instance's wi
     raised.skin_matrices.at(1) = moved_to(0.0F, 0.25F, 0.0F);
     auto posed = at(tree_model, 0.0F, -0.5F);
     posed.pose = &raised;
-    auto posed_in_the_sun = sunlit(tree_model, 0.8125F, 0.0F, 0.375F, 1.0F);
-    posed_in_the_sun.pose = &raised;
+    auto posed_in_sun = sunlit(tree_model, 0.8125F, 0.0F, 0.375F, 1.0F);
+    posed_in_sun.pose = &raised;
 
     const std::vector<ModelRenderer::Instance> copies{
         at(tree_model, -0.5F, 0.5F),
@@ -367,19 +367,19 @@ TEST_CASE("the leaves of every instance of a model are drawn, each instance's wi
         sunlit(tree_model, 0.5F, -0.5F, 0.125F, 0.5F),
         sunlit(bush_model, -0.75F, -0.75F, 0.0F, 1.0F),
         posed,
-        posed_in_the_sun,
+        posed_in_sun,
     };
     const auto drawn = scene.target.render(
         [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, view, copies); },
         blue);
     CHECK(scene.renderer.drawn() == copies.size());
-    const Rgb leaf_in_the_light{150, 75, 38};
-    const Rgb bark_in_the_light{75, 150, 75};
+    const Rgb leaf_in_light{150, 75, 38};
+    const Rgb bark_in_light{75, 150, 75};
     // Two with the view's lighting, which are instanced in one draw call.
-    check_colour(drawn, -0.5F, 0.625F, leaf_in_the_light);
-    check_colour(drawn, -0.5F, 0.375F, bark_in_the_light);
-    check_colour(drawn, 0.5F, 0.625F, leaf_in_the_light);
-    check_colour(drawn, 0.5F, 0.375F, bark_in_the_light);
+    check_colour(drawn, -0.5F, 0.625F, leaf_in_light);
+    check_colour(drawn, -0.5F, 0.375F, bark_in_light);
+    check_colour(drawn, 0.5F, 0.625F, leaf_in_light);
+    check_colour(drawn, 0.5F, 0.375F, bark_in_light);
     check_colour(drawn, -0.75F, 0.0F, {0, 75, 150});
     // One with its own lighting.
     check_colour(drawn, 0.0F, 0.625F, {100, 50, 25});
@@ -391,9 +391,9 @@ TEST_CASE("the leaves of every instance of a model are drawn, each instance's wi
     check_colour(drawn, 0.5F, -0.375F, {50, 25, 12});
     check_colour(drawn, -0.75F, -0.75F, {0, 49, 98});
     // Two in a pose that moves the leaf up by a quarter, which the trunk does not follow.
-    check_colour(drawn, 0.0F, -0.125F, leaf_in_the_light);
+    check_colour(drawn, 0.0F, -0.125F, leaf_in_light);
     check_colour(drawn, 0.0F, -0.375F, background);
-    check_colour(drawn, 0.0F, -0.625F, bark_in_the_light);
+    check_colour(drawn, 0.0F, -0.625F, bark_in_light);
     check_colour(drawn, 0.8125F, 0.375F, {98, 49, 25});
     check_colour(drawn, 0.8125F, 0.125F, background);
 }

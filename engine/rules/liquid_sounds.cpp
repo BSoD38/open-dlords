@@ -8,7 +8,7 @@ LiquidSounds::Heard LiquidSounds::advance(const Player& player) {
     Heard heard;
     switch (player.within) {
     case Within::Nothing: break;
-    case Within::Water: heard.loop = player.in_a_level ? 49 : 683; break;
+    case Within::Water: heard.loop = player.is_in_level ? 49 : 683; break;
     case Within::DeepWater: heard.loop = 684; break;
     case Within::Lava: heard.loop = 685; break;
     }

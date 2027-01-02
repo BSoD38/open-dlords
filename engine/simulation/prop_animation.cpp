@@ -8,8 +8,8 @@ namespace odl::simulation {
 namespace {
 
 // Heads that talk, which the game eases from one animation to the next.
-constexpr std::uint16_t eased_over_a_second[] = {502, 503};
-constexpr std::uint16_t eased_over_half_a_second[] = {122, 460};
+constexpr std::uint16_t one_second_eases[] = {502, 503};
+constexpr std::uint16_t half_second_eases[] = {122, 460};
 constexpr float ease_of_talk = 0.25F;
 
 bool among(std::uint16_t kind, std::span<const std::uint16_t> kinds) {
@@ -47,12 +47,12 @@ PropPlay play_of(PropAction action, std::uint16_t kind) {
         play = {twitch, on, ease_of_talk};
         break;
     }
-    if (among(kind, eased_over_a_second)) {
+    if (among(kind, one_second_eases)) {
         play.ease = 1.0F;
-        play.stops_the_rest = false;
-    } else if (among(kind, eased_over_half_a_second)) {
+        play.stops_current = false;
+    } else if (among(kind, half_second_eases)) {
         play.ease = 0.5F;
-        play.stops_the_rest = false;
+        play.stops_current = false;
     }
     return play;
 }
@@ -60,7 +60,7 @@ PropPlay play_of(PropAction action, std::uint16_t kind) {
 void act(model::Playback& playback, const model::AnimationSet& set, PropAction action, std::uint16_t kind,
          double now) {
     const auto play = play_of(action, kind);
-    if (play.stops_the_rest) {
+    if (play.stops_current) {
         playback.stop();
     }
     playback.play(set, play.animation, now, play.then ? 1 : 0, play.ease);

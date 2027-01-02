@@ -537,10 +537,10 @@ Gr2Array Gr2Object::array(std::string_view name) const {
 }
 
 Gr2Array::Gr2Array(const Gr2File& file, std::shared_ptr<const Gr2Type> type, std::optional<Gr2File::Location> location,
-                   std::size_t size, bool of_references)
-    : file_(&file), type_(std::move(type)), location_(location), size_(size), of_references_(of_references) {
+                   std::size_t size, bool has_references)
+    : file_(&file), type_(std::move(type)), location_(location), size_(size), has_references_(has_references) {
     if (location_) {
-        file.bytes(*location_, size_ * (of_references_ ? pointer_size : std::size_t{type_->size}));
+        file.bytes(*location_, size_ * (has_references_ ? pointer_size : std::size_t{type_->size}));
     }
 }
 
@@ -548,7 +548,7 @@ Gr2Object Gr2Array::operator[](std::size_t index) const {
     if (index >= size_) {
         throw FormatError("gr2: no such element in an array");
     }
-    if (!of_references_) {
+    if (!has_references_) {
         return {*file_, type_, *location_ + index * type_->size};
     }
     const auto to = file_->pointer(*location_ + index * pointer_size);

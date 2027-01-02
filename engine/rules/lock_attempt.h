@@ -18,13 +18,13 @@ namespace odl::rules {
 class LockAttempt {
 public:
     static constexpr std::size_t places = 7;
-    static constexpr std::size_t max_to_find = 5;
+    static constexpr std::size_t max_wanted_symbols = 5;
     static constexpr float countdown_seconds = 3;
 
     // By the numbers that the game gives them. `Missed` and a `BashFailed` at a lock change nothing.
     enum class Outcome : std::uint8_t { Solved, Missed, Failed, BashFailed, Bashed };
 
-    struct ToFind {
+    struct WantedSymbol {
         std::uint8_t symbol = 0;
         bool found = false;
     };
@@ -60,12 +60,12 @@ public:
     // The item that the player chose to help, null for none; it counts until the pointer runs. Under the rules of the
     // Collector's Edition an item that is no lockpick leaves the chance as it is.
     void choose(const data::ItemRecord* item);
-    // A click on the symbol `index` of `to_find`, which counts while the pointer runs and the player plays.
+    // A click on the symbol `index` of `wanted_symbols`, which counts while the pointer runs and the player plays.
     std::optional<Outcome> pick(std::size_t index, std::minstd_rand& random);
     std::optional<Outcome> advance(float seconds, std::minstd_rand& random);
 
     const std::array<std::uint8_t, places>& ring() const { return ring_; }
-    std::span<const ToFind> to_find() const { return std::span(to_find_).first(count_); }
+    std::span<const WantedSymbol> wanted_symbols() const { return std::span(wanted_symbols_).first(count_); }
     // Where the pointer is, in places of the ring from its start.
     float position() const { return position_; }
     float countdown() const { return countdown_; }
@@ -98,12 +98,12 @@ private:
     int bash_chance_ = 0;
     int bash_progress_ = 0;
     std::array<std::uint8_t, places> ring_{};
-    std::array<ToFind, max_to_find> to_find_{};
+    std::array<WantedSymbol, max_wanted_symbols> wanted_symbols_{};
     std::size_t count_ = 0;
     float position_ = 0;
     float countdown_ = 0;
     // How many places of the ring the player has tried by itself.
-    std::size_t places_tried_ = 0;
+    std::size_t tried_places_ = 0;
     bool running_ = false;
     bool automatic_ = false;
     bool ended_ = false;

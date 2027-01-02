@@ -116,9 +116,9 @@ TEST_CASE("an emitter emits a particle for each interval gone by while it lasts,
     auto emitters = emitters_of({steady});
     REQUIRE(emitters.make(0, {}));
     take_steps(emitters, 60);
-    const auto after_a_second = emitters.particle_count();
-    CHECK(after_a_second >= 4);
-    CHECK(after_a_second <= 5);
+    const auto count_after_second = emitters.particle_count();
+    CHECK(count_after_second >= 4);
+    CHECK(count_after_second <= 5);
     take_steps(emitters, 60);
     // A particle lasts a second and a half: six intervals.
     CHECK(emitters.particle_count() >= 6);
@@ -407,7 +407,7 @@ TEST_CASE(
         CHECK(sprite.half_width == particle.size);
         CHECK(sprite.texture == (link % 2 == 0 ? 1 : 2));
         CHECK(sprite.frame == (link % 2 == 0 ? (particle.frame + link) % 5 : 0));
-        CHECK(!sprite.fades_far_away);
+        CHECK(!sprite.has_distance_fade);
     }
     // A quarter of a turn from one sprite to the next.
     const Vec3 across = billboards[0].centre + billboards[2].centre;
@@ -552,7 +552,7 @@ TEST_CASE("an emitter is left out when the box around its sprites is out of view
 
 TEST_CASE("a particle of a kind that ends on a hit ends where something stops it") {
     auto kind = jet();
-    kind.flags |= effects::emitter_flag::ends_on_a_hit;
+    kind.flags |= effects::emitter_flag::ends_on_hit;
     kind.next = 1;
     auto left = jet();
     left.seconds = 5.0F;
@@ -787,7 +787,7 @@ TEST_CASE("the particles are billboards of their size and their texture, the lat
     CHECK(billboards[0].half_width == 40.0F);
     CHECK(billboards[0].half_height == 40.0F);
     CHECK(billboards[0].blend == Blend::Additive);
-    CHECK(billboards[0].fades_far_away);
+    CHECK(billboards[0].has_distance_fade);
     CHECK(billboards[1].opacity == doctest::Approx(127.0F / 255.0F).epsilon(0.02));
     CHECK(billboards[1].frame < 5);
     CHECK(billboards[2].centre.x == 50.0F);

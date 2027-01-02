@@ -22,10 +22,10 @@ using simulation::SceneEvents;
 
 namespace {
 
-constexpr std::int32_t the_shadow_ruins = 45;
+constexpr std::int32_t shadow_ruins = 45;
 constexpr std::int32_t no_more_moves = 48;
-constexpr std::int32_t somebody_is_free = 49;
-constexpr std::int32_t to_the_board = 67;
+constexpr std::int32_t has_free_man = 49;
+constexpr std::int32_t to_board = 67;
 constexpr std::int16_t reset = 66;
 // The flags that have the men 0 to 3 move here.
 constexpr std::int16_t moves = 100;
@@ -39,7 +39,7 @@ struct Board {
     FlaggedEvents logic;
     std::optional<SceneEvents> events;
 
-    void begin(std::int32_t segment = the_shadow_ruins) {
+    void begin(std::int32_t segment = shadow_ruins) {
         for (std::int16_t man = 0; man < 4; ++man) {
             logic.on_change(static_cast<std::int16_t>(moves + man), EventScripts::MoveChessman, {first_man + man, man, 0});
         }
@@ -66,18 +66,18 @@ struct Board {
 };
 
 // Clear of the wall and the pit of `walled_level`.
-constexpr Vec3 beside_the_board{-30000.0F, 0.0F, 0.0F};
+constexpr Vec3 beside_board{-30000.0F, 0.0F, 0.0F};
 
 data::SceneRules board_rules() {
     data::SceneRules rules;
     for (std::size_t man = 0; man < 4; ++man) {
-        const float x = beside_the_board.x + 2560.0F * static_cast<float>(man);
+        const float x = beside_board.x + 2560.0F * static_cast<float>(man);
         rules.chess.men_start[man] = {x, 700.0F, 30000.0F};
         for (std::size_t square = 0; square < 4; ++square) {
             rules.chess.squares[man][square] = {x, 0.0F, 6000.0F + 2560.0F * static_cast<float>(square)};
         }
     }
-    rules.chess.party_start[0] = beside_the_board + Vec3{0.0F, 256.0F, -4000.0F};
+    rules.chess.party_start[0] = beside_board + Vec3{0.0F, 256.0F, -4000.0F};
     return rules;
 }
 
@@ -86,7 +86,7 @@ struct Match {
     data::SceneRules rules = board_rules();
     Board board;
     formats::LevelBsp bsp = walled_level();
-    formats::LevelNavigation waypoints = round_the_wall();
+    formats::LevelNavigation waypoints = round_wall();
     data::ActionTable actions;
     data::ItemTable items;
     data::Character character;
@@ -100,7 +100,7 @@ struct Match {
         simulation.emplace(bsp, waypoints, level::MovingDoors(), 1, board.flags, &*board.events);
         simulation->set_combat_rules(rules::CombatRules(false), items);
         simulation->set_scene_rules(rules);
-        simulation->set_player({30, beside_the_board, 0.0F, actions});
+        simulation->set_player({30, beside_board, 0.0F, actions});
         simulation->player()->character = &character;
         for (std::uint32_t man = 0; man < 4; ++man) {
             add({.monster = monster, .position = rules.chess.men_start[man], .angles = {0.0F, 512.0F, 0.0F},
@@ -166,7 +166,7 @@ TEST_CASE("a chessman goes to and fro over the four squares of his row, one at e
     CHECK(board.square_after_move(0) == 0);
 
     const auto state = board.events->state();
-    board.events.emplace(the_shadow_ruins, board.logic.tables, board.logic.scripts, board.flags, &state);
+    board.events.emplace(shadow_ruins, board.logic.tables, board.logic.scripts, board.flags, &state);
     CHECK(board.square_after_move(1) == 3);
     CHECK(board.square_after_move(0) == 1);
 }
@@ -189,7 +189,7 @@ TEST_CASE("a chessman is set free by a player before him or beside him, and then
         CAPTURE(square);
         Board board;
         board.begin();
-        board.set(to_the_board);
+        board.set(to_board);
         CHECK(board.square_after_move(man) == 0);
         board.set(taken(row, square));
         const auto move = board.move(man);
@@ -197,8 +197,8 @@ TEST_CASE("a chessman is set free by a player before him or beside him, and then
         CHECK(move->set_free == set_free);
         CHECK(move->square == to);
         CHECK(board.flag(44 + man) == (set_free ? 1 : 0));
-        CHECK(board.flag(somebody_is_free) == (set_free ? 1 : 0));
-        CHECK(board.flag(to_the_board) == (set_free ? 0 : 1));
+        CHECK(board.flag(has_free_man) == (set_free ? 1 : 0));
+        CHECK(board.flag(to_board) == (set_free ? 0 : 1));
         CHECK(board.move(man).has_value() != set_free);
     }
 }
@@ -210,9 +210,9 @@ TEST_CASE("the chessmen begin again after a reset, and only move in their own se
     board.square_after_move(2);
     const auto men = board.after_change_of(reset).chess_reset;
     REQUIRE(men);
-    CHECK(men->at(3) == formats::SceneObjectId::in_segment(the_shadow_ruins, first_man + 3));
+    CHECK(men->at(3) == formats::SceneObjectId::in_segment(shadow_ruins, first_man + 3));
     CHECK(board.flag(42) == 0);
-    CHECK(board.flag(to_the_board) == 1);
+    CHECK(board.flag(to_board) == 1);
     CHECK(!board.after_change_of(200).chess_reset);
     CHECK(board.square_after_move(2) == 0);
     board.set(no_more_moves);
@@ -222,7 +222,7 @@ TEST_CASE("the chessmen begin again after a reset, and only move in their own se
     elsewhere.begin(7);
     CHECK(!elsewhere.move(2));
     CHECK(!elsewhere.after_change_of(reset).chess_reset);
-    CHECK(elsewhere.flag(to_the_board) == 0);
+    CHECK(elsewhere.flag(to_board) == 0);
 }
 
 TEST_CASE("a chessman walks to his square and minds nobody until he is set free") {
@@ -288,12 +288,13 @@ TEST_CASE("a reset takes the men and the player back, and respawns a man who can
     const auto saved = simulation.state();
     CHECK(saved.creatures.size() == 4);
     CHECK(saved.spawned.empty());
-    CHECK(std::ranges::none_of(saved.creatures, [](const auto& creature) { return creature.lies_for.has_value(); }));
+    CHECK(std::ranges::none_of(saved.creatures,
+                               [](const auto& creature) { return creature.corpse_seconds.has_value(); }));
 
     const auto moved = match.board.events->take_player_teleport();
     REQUIRE(moved);
     CHECK(!moved->creature);
-    CHECK(moved->position.x == beside_the_board.x);
+    CHECK(moved->position.x == beside_board.x);
     CHECK(moved->position.y < 10.0F);
     CHECK(moved->position.z == -4000.0F);
     CHECK(came_to == moved->position);

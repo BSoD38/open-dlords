@@ -77,21 +77,21 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
         std::size_t in_no_light = 0;
         std::size_t in_more_than_two_lights = 0;
         std::size_t max_lights = 0;
-        std::size_t lit_at_their_edge_alone = 0;
+        std::size_t lit_at_edge_alone = 0;
         std::size_t lit_fire_logs = 0;
         std::size_t carried = 0;
         std::size_t emitters = 0;
         std::size_t emitters_left_out = 0;
         std::size_t left_out = 0;
-        std::size_t lights_at_a_bone = 0;
-        std::size_t bones_outside_their_prop = 0;
-        std::size_t lit_by_a_prop = 0;
+        std::size_t lights_at_bone = 0;
+        std::size_t bones_outside_prop = 0;
+        std::size_t lit_by_prop = 0;
         std::size_t painted = 0;
-        std::size_t painted_to_no_effect = 0;
+        std::size_t unused_paint_count = 0;
         std::size_t samples_raised = 0;
         std::size_t samples_of_water_changed = 0;
         std::size_t levels_painted = 0;
-        std::size_t lit_by_their_models = 0;
+        std::size_t model_lit_count = 0;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
             CAPTURE(path.string());
             const auto objects = find_file_ignoring_case(root, path.stem().string() + ".bol");
@@ -106,7 +106,7 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
             };
             auto lights =
                 odl::level::point_lights(LevelLights::parse(companion(".lgt"), companion(".rgb"), companion(".int")));
-            const auto lights_of_the_level = lights.size();
+            const auto level_lights = lights.size();
             const auto placed =
                 odl::level::placed_props(LevelObjects::parse(read_file(*objects)), kinds, table, bsp);
             std::vector<odl::level::WallLight> on_walls;
@@ -117,19 +117,19 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
                     return shape ? odl::level::bone_world_position(shape->drawable, shape->pose, prop.transform, bone)
                                  : std::nullopt;
                 };
-                const auto its_lights = odl::level::carried_lights(prop_lights, prop, kind, bone_position);
-                const auto its_emitter = odl::level::carried_emitter(prop_lights, prop, kind, bone_position);
-                emitters += its_emitter.has_value();
-                emitters_left_out += kind.emitter > 0 && !its_emitter;
-                const auto its_wall_lights = odl::level::wall_lights(prop_lights, prop, kind, bone_position);
-                on_walls.insert(on_walls.end(), its_wall_lights.begin(), its_wall_lights.end());
-                const auto of_its_kind = prop_lights.of(prop.kind, kind.emitter > 0);
+                const auto prop_light_list = odl::level::carried_lights(prop_lights, prop, kind, bone_position);
+                const auto prop_emitter = odl::level::carried_emitter(prop_lights, prop, kind, bone_position);
+                emitters += prop_emitter.has_value();
+                emitters_left_out += kind.emitter > 0 && !prop_emitter;
+                const auto prop_wall_lights = odl::level::wall_lights(prop_lights, prop, kind, bone_position);
+                on_walls.insert(on_walls.end(), prop_wall_lights.begin(), prop_wall_lights.end());
+                const auto kind_lights = prop_lights.of(prop.kind, kind.emitter > 0);
                 left_out += static_cast<std::size_t>(std::ranges::count_if(
-                                of_its_kind, [](const auto& light) { return !light.on_walls; })) -
-                            its_lights.size();
-                lights.insert(lights.end(), its_lights.begin(), its_lights.end());
-                for (const auto& light : of_its_kind) {
-                    if (!shape || light.on_walls || light.of_bone != 1.0F || light.offset != odl::formats::Vec3{}) {
+                                kind_lights, [](const auto& light) { return !light.on_walls; })) -
+                            prop_light_list.size();
+                lights.insert(lights.end(), prop_light_list.begin(), prop_light_list.end());
+                for (const auto& light : kind_lights) {
+                    if (!shape || light.on_walls || light.bone_share != 1.0F || light.offset != odl::formats::Vec3{}) {
                         continue;
                     }
                     const auto bone =
@@ -137,13 +137,13 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
                     const auto sphere = odl::level::bounding_sphere_of(shape->drawable, shape->pose, prop.transform);
                     REQUIRE(bone);
                     REQUIRE(sphere);
-                    ++lights_at_a_bone;
+                    ++lights_at_bone;
                     const auto away = std::hypot(bone->x / 16.0F - sphere->centre.x, bone->y / 16.0F - sphere->centre.y,
                                                  bone->z / 16.0F - sphere->centre.z);
-                    bones_outside_their_prop += away > sphere->radius;
+                    bones_outside_prop += away > sphere->radius;
                 }
             }
-            carried += lights.size() - lights_of_the_level;
+            carried += lights.size() - level_lights;
 
             std::vector<std::uint32_t> sizes;
             for (const auto& texture : LevelTextures::parse(read_companion(path, "twd")).textures) {
@@ -155,15 +155,15 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
             // The BSP tree that the game paints by, from node 0, is that of the level's first model.
             REQUIRE(!bsp.models.empty());
             CHECK(bsp.models.front().head_nodes[0] == 0);
-            std::size_t raised_here = 0;
+            std::size_t raised_count = 0;
             for (const auto& light : on_walls) {
                 const auto raised = odl::level::paint(mesh, bsp, light);
-                painted_to_no_effect += raised == 0;
-                raised_here += raised;
+                unused_paint_count += raised == 0;
+                raised_count += raised;
             }
             painted += on_walls.size();
-            samples_raised += raised_here;
-            levels_painted += raised_here != 0;
+            samples_raised += raised_count;
+            levels_painted += raised_count != 0;
             for (const auto& patch : mesh.patches) {
                 const auto& info = bsp.texture_infos[bsp.faces[patch.face].texture_info];
                 if ((info.texture_flags() & odl::level::water_flag) == 0) {
@@ -180,7 +180,7 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
                 }
             }
             // Painting never darkens a sample, and samples change only where a light raised them.
-            CHECK((raised_here != 0) == (mesh.lightmap.rgba != unpainted));
+            CHECK((raised_count != 0) == (mesh.lightmap.rgba != unpainted));
             CHECK(std::ranges::equal(unpainted, mesh.lightmap.rgba,
                                      [](std::byte before, std::byte after) { return before <= after; }));
             for (const auto& prop : placed.props) {
@@ -191,23 +191,23 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
                 const auto sphere = odl::level::bounding_sphere_of(shape->drawable, shape->pose, prop.transform);
                 REQUIRE(sphere);
                 const auto factors = prop_lights.factors_of(prop.kind, table.models[prop.model]);
-                lit_by_their_models += std::ranges::binary_search(prop_lights.lit_by_their_models, prop.kind);
+                model_lit_count += std::ranges::binary_search(prop_lights.model_lit_kinds, prop.kind);
                 const auto lighting = odl::level::lighting_of(lights, bsp, sphere->centre, sphere->radius, factors);
                 in_no_light += lighting.lights.empty();
                 in_more_than_two_lights += lighting.lights.size() > 2;
                 max_lights = std::max(max_lights, lighting.lights.size());
-                bool by_a_prop = false;
+                bool by_prop = false;
                 for (const auto& light : lighting.lights) {
                     REQUIRE(light.source < lights.size());
-                    if (light.source < lights_of_the_level) {
+                    if (light.source < level_lights) {
                         CHECK(odl::level::has_line_of_sight(bsp, lights[light.source].position, sphere->centre));
                     } else {
-                        by_a_prop = true;
+                        by_prop = true;
                     }
                 }
-                lit_by_a_prop += by_a_prop;
+                lit_by_prop += by_prop;
                 const bool has_ambient = lighting.ambient != odl::level::Colour{};
-                lit_at_their_edge_alone += !lighting.lights.empty() && !has_ambient;
+                lit_at_edge_alone += !lighting.lights.empty() && !has_ambient;
                 CHECK((!has_ambient || !lighting.lights.empty()));
                 // The logs in the two fireplaces of the inn, in the light of their own fire.
                 if (path.stem() == "Inn21" && table.models[prop.model].file == "firelogsA.grn") {
@@ -232,19 +232,19 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
         CHECK(emitters == (steam ? 428 : 417));
         CHECK(emitters_left_out == 0);
         CHECK(left_out == 0);
-        CHECK(lights_at_a_bone == (steam ? 278 : 268));
-        CHECK(bones_outside_their_prop == 0);
-        CHECK(lit_by_a_prop == (steam ? 1107 : 1072));
+        CHECK(lights_at_bone == (steam ? 278 : 268));
+        CHECK(bones_outside_prop == 0);
+        CHECK(lit_by_prop == (steam ? 1107 : 1072));
         CHECK(in_no_light == (steam ? 299 : 298));
         CHECK(in_more_than_two_lights == (steam ? 1567 : 1504));
         CHECK(max_lights == 30);
-        CHECK(lit_at_their_edge_alone == 235);
+        CHECK(lit_at_edge_alone == 235);
         CHECK(painted == (steam ? 325 : 314));
-        CHECK(painted_to_no_effect == (steam ? 21 : 16));
+        CHECK(unused_paint_count == (steam ? 21 : 16));
         CHECK(samples_raised == (steam ? 187825 : 187522));
         CHECK(samples_of_water_changed == 13);
         CHECK(levels_painted == (steam ? 34 : 33));
-        CHECK(lit_by_their_models == 493);
+        CHECK(model_lit_count == 493);
     }
 }
 
@@ -263,15 +263,15 @@ RELEASE_TEST_CASE("game data: the imported prop lights are of kinds the game has
 
         CHECK(table.lights.size() == (steam ? 106 : 104));
         std::set<std::uint16_t> kinds_with_lights;
-        std::set<std::uint16_t> kinds_that_paint;
+        std::set<std::uint16_t> painting_kinds;
         std::set<std::string> bones;
         std::size_t with_emitter = 0;
-        std::size_t at_a_bone = 0;
-        std::size_t without_their_bone = 0;
+        std::size_t at_bone = 0;
+        std::size_t without_bone = 0;
         std::size_t painted = 0;
         std::size_t painted_with_emitter = 0;
-        std::size_t painted_at_a_bone = 0;
-        std::size_t painted_in_the_colour_carried = 0;
+        std::size_t painted_at_bone = 0;
+        std::size_t painted_in_colour_carried = 0;
         for (std::size_t i = 0; i < table.lights.size(); ++i) {
             const auto& light = table.lights[i];
             CAPTURE(light.kind);
@@ -279,14 +279,14 @@ RELEASE_TEST_CASE("game data: the imported prop lights are of kinds the game has
                 // A light is painted where the kind has just been given one to carry, with that one's range.
                 REQUIRE(i > 0);
                 auto carried = table.lights[i - 1];
-                painted_in_the_colour_carried += carried.colour == light.colour;
+                painted_in_colour_carried += carried.colour == light.colour;
                 carried.colour = light.colour;
                 carried.on_walls = true;
                 CHECK(carried == light);
                 ++painted;
                 painted_with_emitter += light.with_emitter;
-                painted_at_a_bone += !light.bone.empty();
-                kinds_that_paint.insert(light.kind);
+                painted_at_bone += !light.bone.empty();
+                painting_kinds.insert(light.kind);
                 continue;
             }
             kinds_with_lights.insert(light.kind);
@@ -301,23 +301,23 @@ RELEASE_TEST_CASE("game data: the imported prop lights are of kinds the game has
             if (light.bone.empty()) {
                 continue;
             }
-            ++at_a_bone;
+            ++at_bone;
             bones.insert(light.bone);
             const auto name = ModelTable::opened_file(models.models[static_cast<std::size_t>(kind.model)].file);
             const auto file = find_file_ignoring_case(*folder, name);
             REQUIRE(file);
             const auto drawable = untextured_drawable(*file);
-            without_their_bone += !drawable.bone_position(drawable.initial_pose(), light.bone);
+            without_bone += !drawable.bone_position(drawable.initial_pose(), light.bone);
         }
         CHECK(kinds_with_lights.size() == (steam ? 65 : 64));
         CHECK(with_emitter == (steam ? 34 : 33));
-        CHECK(at_a_bone == (steam ? 32 : 31));
-        CHECK(without_their_bone == 0);
+        CHECK(at_bone == (steam ? 32 : 31));
+        CHECK(without_bone == 0);
         CHECK(painted == (steam ? 37 : 36));
-        CHECK(kinds_that_paint.size() == painted);
+        CHECK(painting_kinds.size() == painted);
         CHECK(painted_with_emitter == (steam ? 31 : 30));
-        CHECK(painted_at_a_bone == (steam ? 28 : 27));
-        CHECK(painted_in_the_colour_carried == 10);
+        CHECK(painted_at_bone == (steam ? 28 : 27));
+        CHECK(painted_in_colour_carried == 10);
         CHECK(bones == (steam ? std::set<std::string>{"EmitBase", "EmitBase00", "EmitBaseA"}
                               : std::set<std::string>{"EmitBase", "EmitBaseA"}));
         // A camp fire, which the Steam release alone makes with a light, carried and painted.
@@ -325,10 +325,10 @@ RELEASE_TEST_CASE("game data: the imported prop lights are of kinds the game has
 
         // The Steam release has everything take more of the ambient light.
         CHECK(table.usual == odl::data::LightFactors{1.33F, 0.5F, steam ? 0.65F : 0.5F});
-        CHECK(table.lit_by_their_models.size() == 46);
+        CHECK(table.model_lit_kinds.size() == 46);
         CHECK(table.without_specular.size() == 11);
         std::size_t kinds_of_bush = 0;
-        for (const auto listed : table.lit_by_their_models) {
+        for (const auto listed : table.model_lit_kinds) {
             CAPTURE(listed);
             REQUIRE(listed <= kinds.count());
             const auto kind = PropRecord::parse(kinds.record(listed));
@@ -341,8 +341,8 @@ RELEASE_TEST_CASE("game data: the imported prop lights are of kinds the game has
         CHECK(kinds_of_bush == 15);
 
         // Where there is terrain, the pieces of one town's wall and gates are lit by their models.
-        CHECK(table.outdoors_lit_by_their_models.size() == 9);
-        for (const auto listed : table.outdoors_lit_by_their_models) {
+        CHECK(table.outdoor_model_lit_kinds.size() == 9);
+        for (const auto listed : table.outdoor_model_lit_kinds) {
             CAPTURE(listed);
             REQUIRE(listed <= kinds.count());
             const auto kind = PropRecord::parse(kinds.record(listed));
@@ -356,34 +356,35 @@ RELEASE_TEST_CASE("game data: the imported prop lights are of kinds the game has
         std::size_t props_with_lights = 0;
         std::size_t lights = 0;
         std::size_t hidden_with_lights = 0;
-        std::size_t props_that_paint = 0;
-        std::size_t props_lit_by_their_models = 0;
+        std::size_t painting_prop_count = 0;
+        std::size_t props_lit_by_models = 0;
         std::size_t bushes = 0;
         for (const auto& path : files_matching(root, R"(.*\.bol)")) {
             CAPTURE(path.string());
             const auto placed =
                 odl::level::placed_props(LevelObjects::parse(read_file(path)), kinds, models, LevelBsp{});
             for (const auto& prop : placed.props) {
-                const auto its_lights = table.of(prop.kind, PropRecord::parse(kinds.record(prop.kind)).emitter > 0);
-                const auto its_painted = static_cast<std::size_t>(
-                    std::ranges::count_if(its_lights, [](const auto& light) { return light.on_walls; }));
-                props_with_lights += !its_lights.empty();
-                hidden_with_lights += prop.hidden && !its_lights.empty();
-                lights += its_lights.size() - its_painted;
-                REQUIRE(its_painted <= 1);
-                props_that_paint += its_painted;
-                if (std::ranges::binary_search(table.lit_by_their_models, prop.kind)) {
-                    ++props_lit_by_their_models;
+                const auto prop_light_list =
+                    table.of(prop.kind, PropRecord::parse(kinds.record(prop.kind)).emitter > 0);
+                const auto painted_count = static_cast<std::size_t>(
+                    std::ranges::count_if(prop_light_list, [](const auto& light) { return light.on_walls; }));
+                props_with_lights += !prop_light_list.empty();
+                hidden_with_lights += prop.hidden && !prop_light_list.empty();
+                lights += prop_light_list.size() - painted_count;
+                REQUIRE(painted_count <= 1);
+                painting_prop_count += painted_count;
+                if (std::ranges::binary_search(table.model_lit_kinds, prop.kind)) {
+                    ++props_lit_by_models;
                     bushes += models.model(prop.model).light == odl::data::LightFactors{0.6F, 0.0F, 1.9F};
                 }
             }
         }
-        CHECK(props_lit_by_their_models == 665);
+        CHECK(props_lit_by_models == 665);
         CHECK(bushes == 429);
         CHECK(props_with_lights == (steam ? 637 : 623));
         CHECK(lights == (steam ? 770 : 756));
         CHECK(hidden_with_lights == 0);
-        CHECK(props_that_paint == (steam ? 338 : 327));
+        CHECK(painting_prop_count == (steam ? 338 : 327));
     }
 }
 
@@ -422,8 +423,8 @@ RELEASE_TEST_CASE("game data: every kind of prop that names an emitter has one o
 
         std::set<std::int16_t> named;
         std::size_t kinds_with_one = 0;
-        std::size_t at_a_bone = 0;
-        std::size_t without_their_bone = 0;
+        std::size_t at_bone = 0;
+        std::size_t without_bone = 0;
         for (std::uint16_t number = 1; number < kinds.count(); ++number) {
             CAPTURE(number);
             const auto kind = PropRecord::parse(kinds.record(number));
@@ -437,19 +438,19 @@ RELEASE_TEST_CASE("game data: every kind of prop that names an emitter has one o
             if (anchor.bone.empty()) {
                 continue;
             }
-            ++at_a_bone;
+            ++at_bone;
             REQUIRE(kind.model > 0);
             REQUIRE(static_cast<std::size_t>(kind.model) < models.models.size());
             const auto name = ModelTable::opened_file(models.models[static_cast<std::size_t>(kind.model)].file);
             const auto file = find_file_ignoring_case(*folder, name);
             REQUIRE(file);
             const auto drawable = untextured_drawable(*file);
-            without_their_bone += !drawable.bone_position(drawable.initial_pose(), anchor.bone);
+            without_bone += !drawable.bone_position(drawable.initial_pose(), anchor.bone);
         }
         CHECK(kinds_with_one == 49);
         CHECK(named.size() == 14);
-        CHECK(at_a_bone == (steam ? 33 : 32));
-        CHECK(without_their_bone == 0);
+        CHECK(at_bone == (steam ? 33 : 32));
+        CHECK(without_bone == 0);
     }
 }
 
@@ -549,13 +550,13 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
         CHECK(followed == 4);
 
         // An emitter of every kind, run for two seconds and drawn.
-        std::vector<odl::effects::Billboard> of_every_kind;
+        std::vector<odl::effects::Billboard> all_kinds;
         for (int step = 0; step < 120; ++step) {
             emitters.step({});
         }
-        emitters.billboards(of_every_kind, {0.0F, 500.0F, -4000.0F});
-        CHECK(of_every_kind.size() > 1000);
-        for (const auto& billboard : of_every_kind) {
+        emitters.billboards(all_kinds, {0.0F, 500.0F, -4000.0F});
+        CHECK(all_kinds.size() > 1000);
+        for (const auto& billboard : all_kinds) {
             REQUIRE(billboard.texture < frames_of_texture.size());
             REQUIRE(billboard.frame < frames_of_texture[billboard.texture]);
             REQUIRE(std::isfinite(billboard.centre.x + billboard.centre.y + billboard.centre.z));
@@ -579,8 +580,8 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
              {LitKind::FireMissile, LitKind::Bolt, LitKind::ShadowMissile, LitKind::Orb, LitKind::Swirl}) {
             effects.launch(kind, {0.0F, 500.0F, 0.0F}, {0.0F, 500.0F, 3000.0F});
         }
-        const auto anything_left = [&]() { return !effects.alive().empty() || !effects.emitters().alive().empty(); };
-        for (int frame = 0; frame < 60 * 12 && anything_left(); ++frame) {
+        const auto has_effects_left = [&]() { return !effects.alive().empty() || !effects.emitters().alive().empty(); };
+        for (int frame = 0; frame < 60 * 12 && has_effects_left(); ++frame) {
             effects.advance(1.0F / 60.0F, wall, {0.0F, 500.0F, 0.0F});
             billboards.clear();
             effects.billboards(billboards, {0.0F, 500.0F, 0.0F});
@@ -609,7 +610,7 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
         EffectSystem every(table, frames_of_texture);
         constexpr std::uint32_t creature = 9;
         constexpr std::uint8_t shield_socket = 3;
-        constexpr std::array<float, 16> on_the_shield{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 100, -2900, 1300, 1};
+        constexpr std::array<float, 16> on_shield{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 100, -2900, 1300, 1};
         odl::effects::Surroundings around;
         around.body_of = [](std::uint32_t number) {
             return number == creature
@@ -617,7 +618,7 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
                        : std::nullopt;
         };
         around.socket_of = [&](std::uint32_t, std::uint8_t socket) {
-            return socket == shield_socket ? std::optional(on_the_shield) : std::nullopt;
+            return socket == shield_socket ? std::optional(on_shield) : std::nullopt;
         };
         around.water_over = [](const Vec3&) { return std::optional(9000.0F); };
         std::size_t launched = 0;
@@ -663,7 +664,7 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
         // All models except the pointer and the two that no kind of effect shows.
         CHECK(models_drawn.size() == 27);
         // The four shields by their socket, and the vines turned on.
-        CHECK(std::ranges::any_of(models, [&](const auto& model) { return model.transform == on_the_shield; }));
+        CHECK(std::ranges::any_of(models, [&](const auto& model) { return model.transform == on_shield; }));
         CHECK(std::ranges::any_of(models, [](const auto& model) { return model.turned && model.turned->on; }));
         // None of the textures and of the kinds of emitter that the code names is missing.
         CHECK(kinds_made.size() == 32);
@@ -687,16 +688,16 @@ TEST_CASE("game data: the two releases have the same kinds of particle emitter, 
         EffectTable::parse(read_file(imported_from(installs[steam_first ? 1 : 0]) / EffectTable::file_name));
     auto steam = EffectTable::parse(read_file(imported_from(installs[steam_first ? 0 : 1]) / EffectTable::file_name));
     REQUIRE(steam.emitters.size() == collectors.emitters.size());
-    std::size_t lit_only_there = 0;
+    std::size_t uniquely_lit = 0;
     for (std::size_t kind = 0; kind < steam.emitters.size(); ++kind) {
         constexpr std::uint32_t lit = 0x200000;
         if (steam.emitters[kind].flags == (collectors.emitters[kind].flags | lit) &&
             (collectors.emitters[kind].flags & lit) == 0) {
-            ++lit_only_there;
+            ++uniquely_lit;
             steam.emitters[kind].flags &= ~lit;
         }
     }
-    CHECK(lit_only_there == 2);
+    CHECK(uniquely_lit == 2);
     CHECK(steam.emitters == collectors.emitters);
     // The Steam release has one more texture, after all those of the Collector's Edition.
     REQUIRE(steam.textures.size() == collectors.textures.size() + 1);

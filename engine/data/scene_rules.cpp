@@ -44,7 +44,7 @@ void append_place(std::vector<std::byte>& file, const Vec3& place) {
     append_float(file, place.z);
 }
 
-bool makes_sense(const std::vector<Hazard>& hazards, std::uint8_t kinds) {
+bool is_plausible(const std::vector<Hazard>& hazards, std::uint8_t kinds) {
     return std::all_of(hazards.begin(), hazards.end(), [&](const Hazard& hazard) {
         return hazard.kind < kinds && hazard.interval > 0 && hazard.damage.count <= Dice::max_value &&
                hazard.damage.sides <= Dice::max_value && hazard.damage.base <= Dice::max_value;
@@ -87,12 +87,12 @@ void append_hazards(std::vector<std::byte>& file, const std::vector<Hazard>& haz
 
 } // namespace
 
-bool Ladder::makes_sense() const {
-    return !props.empty() && is_finite(bottom) && is_finite(top) && is_finite(beside_the_top) && bottom.x == top.x &&
+bool Ladder::is_plausible() const {
+    return !props.empty() && is_finite(bottom) && is_finite(top) && is_finite(top_exit) && bottom.x == top.x &&
            bottom.z == top.z && bottom.y < top.y;
 }
 
-bool Passage::makes_sense() const {
+bool Passage::is_plausible() const {
     return string != 0 && prop.record() != 0 && (prop.level() == 0) == (segment == 0) &&
            prop.level() <= static_cast<std::uint32_t>(formats::scene_max_level);
 }
@@ -102,7 +102,7 @@ void SceneRules::require_sense() const {
         max_rows) {
         throw FormatError("scene rules: a table with too many rows");
     }
-    if (!makes_sense(pools, pool_kinds) || !makes_sense(fires, fire_kinds)) {
+    if (!is_plausible(pools, pool_kinds) || !is_plausible(fires, fire_kinds)) {
         throw FormatError("scene rules: a pool or a fire that makes no sense");
     }
     if (trap_symbols[0] != 0 || !std::all_of(trap_symbols.begin() + 1, trap_symbols.end(), [](std::uint16_t set) {
@@ -125,10 +125,10 @@ void SceneRules::require_sense() const {
             throw FormatError("scene rules: a place of the chessmen that makes no sense");
         }
     });
-    if (!std::all_of(ladders.begin(), ladders.end(), [](const Ladder& ladder) { return ladder.makes_sense(); })) {
+    if (!std::all_of(ladders.begin(), ladders.end(), [](const Ladder& ladder) { return ladder.is_plausible(); })) {
         throw FormatError("scene rules: a ladder that makes no sense");
     }
-    if (!std::all_of(passages.begin(), passages.end(), [](const Passage& passage) { return passage.makes_sense(); }) ||
+    if (!std::all_of(passages.begin(), passages.end(), [](const Passage& passage) { return passage.is_plausible(); }) ||
         std::ranges::count(other_strings_of_passages, 0) != 0) {
         throw FormatError("scene rules: a passage that makes no sense");
     }
@@ -164,7 +164,7 @@ SceneRules SceneRules::parse(std::span<const std::byte> file) {
         for (auto& prop : ladder.props) {
             prop.value = reader.read<std::uint32_t>();
         }
-        for (auto* place : {&ladder.bottom, &ladder.top, &ladder.beside_the_top}) {
+        for (auto* place : {&ladder.bottom, &ladder.top, &ladder.top_exit}) {
             read_place(reader, *place);
         }
     }
@@ -213,7 +213,7 @@ std::vector<std::byte> SceneRules::serialize() const {
         for (const auto prop : ladder.props) {
             append(file, prop.value, 4);
         }
-        for (const auto& place : {ladder.bottom, ladder.top, ladder.beside_the_top}) {
+        for (const auto& place : {ladder.bottom, ladder.top, ladder.top_exit}) {
             append_place(file, place);
         }
     }

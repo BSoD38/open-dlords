@@ -27,7 +27,7 @@ struct PackScroll {
     // `count` is that of the icons in the list.
     void up(std::size_t count);
     void down(std::size_t count);
-    void turn_the_wheel(int steps, std::size_t count);
+    void scroll_rows(int steps, std::size_t count);
     // The skull goes to the pointer, `y` pixels of the layout from the upper edge of the screen.
     void drag(float y, std::size_t count);
     // For a list that has become shorter.
@@ -40,7 +40,7 @@ struct PackScroll {
 struct PackPage {
     static constexpr std::size_t tab_count = 12;
     static constexpr std::size_t shown_at_once = 15;
-    static constexpr std::size_t icons_in_a_row = 3;
+    static constexpr std::size_t icons_per_row = 3;
     // From the folder of the game. The pixels of pure green show nothing.
     static constexpr const char* page_file = "interface/inventorypage2H.bmp";
     static constexpr const char* tab_file = "interface/InventoryTabButtonSilver.bmp";
@@ -64,7 +64,7 @@ struct PackPage {
         std::span<const PackIcon> icons{};
         PackScroll scroll{};
         // The player chooses an item for a lock: no tab can be opened.
-        bool for_a_lock = false;
+        bool is_for_lock = false;
         // The quantity box is open: nothing on the page can be pressed.
         bool is_covered = false;
     };

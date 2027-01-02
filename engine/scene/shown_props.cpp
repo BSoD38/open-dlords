@@ -15,7 +15,7 @@ std::vector<std::size_t> ShownProps::update(std::span<const simulation::ActivePr
     for (std::size_t i = 0; i < std::min(props.size(), instances_.size()); ++i) {
         const auto& prop = props[i];
         const auto& [first, second] = models_[i];
-        const auto model = prop.shows_second_model() && second ? *second : first;
+        const auto model = prop.has_second_model() && second ? *second : first;
         const auto& shown = prop.shown();
         const auto* pose =
             prop.playing() != nullptr ? poses_.at(*shown.drawable, *shown.animations, *prop.playing(), now) : nullptr;

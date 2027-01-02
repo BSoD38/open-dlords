@@ -29,7 +29,7 @@ void Ui::load_target_frame(const Game& game) {
 }
 
 // Steam `0044ca60`, `00453d80`.
-const simulation::Actor* Ui::in_the_target_frame(const Play& play) const {
+const simulation::Actor* Ui::target_frame_actor(const Play& play) const {
     if (!steam_target_frame_) {
         return nullptr;
     }
@@ -38,8 +38,8 @@ const simulation::Actor* Ui::in_the_target_frame(const Play& play) const {
 }
 
 // Steam `0044b950`.
-void Ui::take_portrait_of_the_target(Play& play) {
-    const auto* actor = in_the_target_frame(play);
+void Ui::take_target_portrait(Play& play) {
+    const auto* actor = target_frame_actor(play);
     if (actor == nullptr) {
         target_portrait_.reset();
         return;
@@ -62,7 +62,7 @@ void Ui::take_portrait_of_the_target(Play& play) {
 }
 
 void Ui::add_target_frame(const Play& play, float width, float height) {
-    const auto* actor = in_the_target_frame(play);
+    const auto* actor = target_frame_actor(play);
     if (actor == nullptr) {
         return;
     }
@@ -71,9 +71,9 @@ void Ui::add_target_frame(const Play& play, float width, float height) {
     const auto& creature = actor->creature;
     const auto& life = actor->life;
     const auto name = name_of_creature(creature.kind);
-    if (play.shows_target_cone()) {
+    if (play.is_target_cone_shown()) {
         const auto over =
-            creature.position + formats::Vec3{0.0F, life.body_height() + ui::SteamTargetName::above_the_head, 0.0F};
+            creature.position + formats::Vec3{0.0F, life.body_height() + ui::SteamTargetName::height_above_head, 0.0F};
         if (const auto at = play.on_screen(over, width / height)) {
             target_name_.add(sprites_, name, life.behaviour().provoked,
                              {at->x * width, at->y * height, length(over - play.camera().position())}, width, height);
@@ -82,7 +82,7 @@ void Ui::add_target_frame(const Play& play, float width, float height) {
     steam_target_frame_->add(sprites_,
                              {.name = name,
                               .level = actor->level(),
-                              .level_of_the_player = play.character().level,
+                              .player_level = play.character().level,
                               .is_npc = life.script() != nullptr,
                               .is_hostile = life.behaviour().provoked,
                               .hit_points = actor->hit_points(),

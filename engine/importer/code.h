@@ -27,7 +27,7 @@ public:
     std::map<std::uint32_t, std::size_t> callers_of(std::uint32_t target);
     std::vector<std::uint32_t> routines_called_by(std::uint32_t entry);
     // The routines that push the address of `text` just before a call.
-    std::vector<std::uint32_t> routines_saying(std::string_view text);
+    std::vector<std::uint32_t> find_text_routines(std::string_view text);
     // 0 for a routine that cannot be read.
     std::uint32_t stack_release_of(std::uint32_t target);
 

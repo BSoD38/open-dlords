@@ -62,7 +62,7 @@ public:
     // Where the script puts its NPC at once.
     struct Place {
         Destination at;
-        bool onto_the_ground = false;
+        bool snaps_to_ground = false;
     };
     // An effect that the script shows on its NPC, and the sound effect that goes with it. None for 0 and below.
     struct ShownEffect {
@@ -125,17 +125,17 @@ public:
     // What that goes by: whether it listens at all, how near the player has to be, in world units, and whether it
     // hears one that it does not see.
     bool listens() const;
-    float hears_within() const;
-    bool hears_unseen() const;
+    float hearing_range() const;
+    bool can_hear_unseen() const;
     // How far the player can go from it before a conversation ends by the rules of Steam, in world units.
-    float talks_within() const;
+    float conversation_range() const;
     // Whether attacks can hit it. The script of one that cannot be hit is still told of each attack (1.5C `00418600`).
     bool can_be_struck() const;
     void be_attacked() { state_.attacked = true; }
     // Overrides what the script last said about it, until the script says it again.
     void set_can_be_hurt(bool can) { state_.orders.cannot_be_hurt = !can; }
     // The player has read its last message, and the script continues. A question waits for `answer`.
-    void read_on() { state_.read = waits_to_be_read() && state_.replies.empty(); }
+    void read_on() { state_.read = needs_reading() && state_.replies.empty(); }
     // The player picks one of `replies`, by its index.
     void answer(std::size_t reply) {
         if (reply < state_.replies.size()) {
@@ -149,19 +149,19 @@ public:
     }
     // The player ends the conversation, having read what was said. Leaving a question picks its last reply (1.5C
     // `0043e300`), or by the rules of Steam its first (`0044c820`).
-    void leave(bool by_steam) {
+    void leave(bool is_steam_version) {
         read_on();
         if (!state_.replies.empty()) {
-            answer(by_steam ? 0 : state_.replies.size() - 1);
+            answer(is_steam_version ? 0 : state_.replies.size() - 1);
         }
         state_.done = true;
     }
 
     // Whether it is in a conversation with the player, and whether it waits for them to read before it continues.
     bool talks() const { return state_.talks; }
-    bool waits_to_be_read() const { return state_.awaits.has_value(); }
+    bool needs_reading() const { return state_.awaits.has_value(); }
     // Whether the player has its window open: in a conversation, or at a question outside one.
-    bool in_a_talk() const { return state_.talks || !state_.replies.empty(); }
+    bool is_in_conversation() const { return state_.talks || !state_.replies.empty(); }
     // The replies to the question that it waits for an answer to. Empty when what it said last is no question.
     std::span<const std::string> replies() const { return state_.replies; }
     // The topics that the player can ask about now, in the order of `Topic::Kind`: the offered ones as the script has
@@ -170,9 +170,9 @@ public:
     // The lines that were said since the last call, oldest first, and the quest that it has shown.
     std::vector<Line> take_lines() { return std::exchange(state_.lines, {}); }
     // The number of lines over its head that are not over yet. The script continues after a line only once it is over.
-    std::size_t overhead_lines() const { return state_.overhead.size() - overhead_over_; }
+    std::size_t overhead_lines() const { return state_.overhead.size() - expired_overhead_count_; }
     // Ends the oldest of them. Lines that nobody takes with `take_lines` end with the next update.
-    void end_overhead_line() { overhead_over_ += overhead_lines() > 0 ? 1U : 0U; }
+    void end_overhead_line() { expired_overhead_count_ += overhead_lines() > 0 ? 1U : 0U; }
     std::optional<std::int32_t> take_shown_quest() { return std::exchange(state_.shown_quest, std::nullopt); }
 
     const Orders& orders() const { return state_.orders; }
@@ -180,9 +180,9 @@ public:
     // Whether the player character is linked to the NPC and has not walked away since.
     bool is_with_player() const { return state_.linked && !state_.left; }
     // Whether its bit 1 is set, which has the NPC go about while a player talks with somebody.
-    bool goes_about_during_a_talk() const { return (state_.bits & 2U) != 0; }
+    bool can_wander_in_conversation() const { return (state_.bits & 2U) != 0; }
     // Whether the NPC stands still then: one that a player is linked to, without that bit (1.5C `00497230`).
-    bool stands_during_a_talk() const { return state_.linked && !goes_about_during_a_talk(); }
+    bool must_stand_in_conversation() const { return state_.linked && !can_wander_in_conversation(); }
     // The action that the script last asked for. Returned once.
     std::optional<std::size_t> take_action() { return std::exchange(state_.action, std::nullopt); }
     // Whether it has its NPC fly or come down from now on. Returned once.
@@ -250,7 +250,7 @@ private:
     std::int32_t experience_ = 0;
     std::vector<Command> commands_;
     // How many of the oldest `ScriptState::overhead` are over.
-    std::size_t overhead_over_ = 0;
+    std::size_t expired_overhead_count_ = 0;
     data::ScriptState state_;
 };
 

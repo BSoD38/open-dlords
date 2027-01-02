@@ -316,7 +316,7 @@ TEST_CASE("the weapons of a player in the Steam release") {
         CHECK(rules.put_on(character, 1, Hand::Second));
         CHECK(worn_by(character) == Numbers{dagger});
         CHECK(in_hand() == 0);
-        CHECK(odl::rules::carried_in_second_hand(character, items)->item == dagger);
+        CHECK(odl::rules::second_hand_item(character, items)->item == dagger);
         CHECK(odl::rules::weapon_stance(character, items, kung_fu) == 3);
         character.skills[49] = 1;
         put_on(rules, character, {sword});
@@ -531,13 +531,13 @@ TEST_CASE("a player of the Steam version moves an item to another slot") {
         CHECK(rules.move(character, 1, PackSlot::SecondHand));
         CHECK(in(PackSlot::SecondHand) == dagger);
         CHECK(odl::rules::carried_in_hand(character, items)->item == sword);
-        CHECK(odl::rules::carried_in_second_hand(character, items)->item == dagger);
+        CHECK(odl::rules::second_hand_item(character, items)->item == dagger);
         // The sword cannot be in the second hand.
         CHECK(stays(PackSlot::SecondHand, PackSlot::MainHand));
         CHECK(stays(PackSlot::MainHand, PackSlot::SecondHand));
         CHECK(rules.move(character, PackSlot::MainHand, 0));
         CHECK(odl::rules::carried_in_hand(character, items) == nullptr);
-        CHECK(odl::rules::carried_in_second_hand(character, items)->item == dagger);
+        CHECK(odl::rules::second_hand_item(character, items)->item == dagger);
         CHECK(rules.move(character, PackSlot::SecondHand, PackSlot::MainHand));
         CHECK(in(PackSlot::MainHand) == dagger);
         CHECK(in(PackSlot::SecondHand) == 0);
@@ -576,8 +576,8 @@ TEST_CASE("a player of the Steam version moves an item to another slot") {
         character.skills[2] = 1;
         CHECK(rules.move(character, 1, PackSlot::MainHand));
         CHECK(in(1) == sword);
-        const auto in_the_way = static_cast<std::ptrdiff_t>(character.place_in(50).value());
-        character.carried.erase(character.carried.begin() + in_the_way);
+        const auto blocker = static_cast<std::ptrdiff_t>(character.place_in(50).value());
+        character.carried.erase(character.carried.begin() + blocker);
         CHECK(rules.take_off(character, character.place_in(PackSlot::SecondHand).value()));
         CHECK(in(50) == buckler);
     }
@@ -585,16 +585,16 @@ TEST_CASE("a player of the Steam version moves an item to another slot") {
 
 TEST_CASE("what flies from a player's hand is the arrow that its bow names, or the weapon that it throws") {
     auto items = table();
-    auto& arrow_of_the_bow = items.items[bow - 1].projectile_item;
-    arrow_of_the_bow = letter;
+    auto& bow_arrow = items.items[bow - 1].projectile_item;
+    bow_arrow = letter;
     Character character;
     character.carried = {{sword, 1, true}, {bow, 1, true}};
     CHECK(odl::rules::missile_in_hand(character, items) == 0);
     character.ranged_in_hand = true;
     CHECK(odl::rules::missile_in_hand(character, items) == letter);
-    arrow_of_the_bow = letter + 1;
+    bow_arrow = letter + 1;
     CHECK(odl::rules::missile_in_hand(character, items) == 0);
-    arrow_of_the_bow = 0;
+    bow_arrow = 0;
     CHECK(odl::rules::missile_in_hand(character, items) == 0);
     character.carried[1].item = knives;
     CHECK(odl::rules::missile_in_hand(character, items) == knives);
@@ -682,16 +682,16 @@ TEST_CASE("a potion gives health back, by its record or by a part of the most th
     }
     // An alchemist gets a tenth more, and sometimes one point besides.
     const Inventory rules(false, items);
-    bool with_a_point_more = false;
+    bool with_point_more = false;
     for (int i = 0; i < 50; ++i) {
         auto character = character_with({potion});
         character.attributes[Attribute::Vitality] = 60;
         character.heraldries = 1U << 10U;
         rules.use(character, 0, random);
         CHECK((character.hit_points == 45 || character.hit_points == 46));
-        with_a_point_more = with_a_point_more || character.hit_points == 46;
+        with_point_more = with_point_more || character.hit_points == 46;
     }
-    CHECK(with_a_point_more);
+    CHECK(with_point_more);
 }
 
 TEST_CASE("a crystal of the Collector's Edition takes its charges and fills every other crystal") {
@@ -907,13 +907,13 @@ TEST_CASE("a player keeps eighteen items that it set aside, and loses the cheape
     for (int i = 0; i < 18; ++i) {
         character.carried.push_back({.item = i == 5 || i == 7 ? jacket : sword, .duplicate = true});
     }
-    CHECK(!rules.discard_a_duplicate(character));
+    CHECK(!rules.discard_duplicate(character));
     character.carried.push_back({.item = sword, .duplicate = true});
-    CHECK(rules.discard_a_duplicate(character) == Carried{.item = jacket, .duplicate = true});
+    CHECK(rules.discard_duplicate(character) == Carried{.item = jacket, .duplicate = true});
     CHECK(character.carried.size() == 21);
     CHECK(character.carried[8].item == sword);
     CHECK(character.carried[9].item == jacket);
-    CHECK(!rules.discard_a_duplicate(character));
+    CHECK(!rules.discard_duplicate(character));
 }
 
 TEST_CASE("the price of an item goes by its condition, and that of a stack by how much of it is meant") {
@@ -1047,7 +1047,7 @@ TEST_CASE("a player of the Collector's Edition mends ten points for each level o
     character.carried[0].condition = 100;
     CHECK(rules.worn_off(character, 0) == 100);
     CHECK(rules.mendable(character, 0) == 0);
-    CHECK(!rules.asks_for_mending(character, 0));
+    CHECK(!rules.can_be_mended(character, 0));
     CHECK(rules.percent_once_mended(character, 0) == 50);
     CHECK(!rules.mend(character, 0));
 
@@ -1059,7 +1059,7 @@ TEST_CASE("a player of the Collector's Edition mends ten points for each level o
     CHECK(character.carried[0].condition == 125);
     CHECK(character.repair_fatigue == Character::Fatigue{30});
     CHECK(rules.mendable(character, 0) == 0);
-    CHECK(rules.asks_for_mending(character, 0));
+    CHECK(rules.can_be_mended(character, 0));
     CHECK(!rules.mend(character, 0));
 
     // No more than has worn off, and nothing of what is whole or does not wear.
@@ -1074,7 +1074,7 @@ TEST_CASE("a player of the Collector's Edition mends ten points for each level o
         CAPTURE(place);
         CHECK(rules.worn_off(character, place) == 0);
         CHECK(rules.percent_once_mended(character, place) == 100);
-        CHECK(!rules.asks_for_mending(character, place));
+        CHECK(!rules.can_be_mended(character, place));
         CHECK(!rules.mend(character, place));
     }
 
@@ -1101,17 +1101,17 @@ TEST_CASE("a repair kit of the Steam release mends by its level and the skill, a
     const odl::rules::Growth growth(true, character_rules);
     const Inventory rules(true, items);
     std::minstd_rand random(1);
-    auto worn_down = character_with({letter, sword});
-    worn_down.level = 5;
-    worn_down.carried[kit].amount = 2;
-    worn_down.carried[blade].condition = 100;
+    auto worn_character = character_with({letter, sword});
+    worn_character.level = 5;
+    worn_character.carried[kit].amount = 2;
+    worn_character.carried[blade].condition = 100;
     using KitMend = Inventory::KitMend;
     const auto mend = [&](Character& character) {
         return rules.mend_with_kit(character, kit, blade, growth, random) != KitMend::Failed;
     };
 
     SUBCASE("without the skill, and with a kit that mends all that it can, which is always used up") {
-        auto character = worn_down;
+        auto character = worn_character;
         CHECK(mend(character));
         CHECK(character.carried == std::vector<Carried>{{letter, 1}, {.item = sword, .condition = 150}});
         CHECK(character.skill_experience.empty());
@@ -1120,7 +1120,7 @@ TEST_CASE("a repair kit of the Steam release mends by its level and the skill, a
         CHECK(character.repair_fatigue == Character::Fatigue{});
     }
     SUBCASE("with the skill, which gains from it") {
-        auto character = worn_down;
+        auto character = worn_character;
         character.skills[35] = 3;
         CHECK(mend(character));
         CHECK(character.carried[blade].condition == 165);
@@ -1130,7 +1130,7 @@ TEST_CASE("a repair kit of the Steam release mends by its level and the skill, a
     SUBCASE("the less it mends, the more often the kit stays") {
         int used_up = 0;
         for (int i = 0; i < 1000; ++i) {
-            auto character = worn_down;
+            auto character = worn_character;
             character.carried[blade].condition = 190;
             const auto result = rules.mend_with_kit(character, kit, blade, growth, random);
             CHECK(!character.carried.back().condition);
@@ -1140,7 +1140,7 @@ TEST_CASE("a repair kit of the Steam release mends by its level and the skill, a
         CHECK(used_up == doctest::Approx(200).epsilon(0.2));
     }
     SUBCASE("only weapons, armour and shields that have worn, and only with a repair kit") {
-        auto character = worn_down;
+        auto character = worn_character;
         const auto refuses = [&](const Inventory& by) {
             const auto before = character;
             return by.mend_with_kit(character, kit, blade, growth, random) == KitMend::Failed && character == before;
@@ -1150,13 +1150,13 @@ TEST_CASE("a repair kit of the Steam release mends by its level and the skill, a
                                              {ItemRecord::Shield, true}}) {
             CAPTURE(category);
             items.items[sword - 1].category = category;
-            character = worn_down;
+            character = worn_character;
             CHECK(refuses(rules) == !mends);
         }
-        character = worn_down;
+        character = worn_character;
         character.carried[blade].condition.reset();
         CHECK(refuses(rules));
-        character = worn_down;
+        character = worn_character;
         tool.kind = 0;
         CHECK(refuses(rules));
         character.carried.pop_back();

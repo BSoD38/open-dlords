@@ -590,7 +590,7 @@ int cmd_scene_rules(std::span<const std::string> args) {
         for (const auto prop : ladder.props) {
             std::cout << ' ' << prop.value;
         }
-        print_places(": bottom, top and beside the top", std::array{ladder.bottom, ladder.top, ladder.beside_the_top});
+        print_places(": bottom, top and beside the top", std::array{ladder.bottom, ladder.top, ladder.top_exit});
     }
     std::cout << "passages, by segment, prop and string:\n";
     for (const auto& passage : rules.passages) {
@@ -661,7 +661,7 @@ int cmd_character_rules(std::span<const std::string> args) {
     for (const auto number : rules.skill_order) {
         const auto& skill = rules.skills[number];
         std::cout << "  " << name(skill_names, number) << '\t' << groups[static_cast<std::size_t>(skill.group)]
-                  << "\tprice x " << skill.price_factor << (skill.of_classes ? "\tof its classes" : "");
+                  << "\tprice x " << skill.price_factor << (skill.is_class_only ? "\tof its classes" : "");
         if (skill.required_level != 0) {
             std::cout << "\tasks for " << name(skill_names, skill.required_skill) << " at " << int{skill.required_level};
         }
@@ -685,7 +685,7 @@ int cmd_character_rules(std::span<const std::string> args) {
         }
         std::cout << '\n';
         if (!each.kit.empty()) {
-            print_numbers("starts without the items", each.takes_off);
+            print_numbers("starts without the items", each.removed_items);
             print_kit("\tand with", each.kit);
         }
     }
@@ -719,7 +719,7 @@ int cmd_spells(std::span<const std::string> args) {
     for (const auto& spell : table.spells) {
         std::cout << name(spell_names, spell.number) << '\t' << schools[static_cast<std::size_t>(spell.school)] << ' '
                   << int{spell.level} << '.' << int{spell.place} << '\t' << purpose(spell.purpose)
-                  << (spell.aims_at_an_enemy ? ", at an enemy" : "") << (spell.needs_clear_line ? ", clear line" : "")
+                  << (spell.targets_enemy ? ", at an enemy" : "") << (spell.needs_clear_line ? ", clear line" : "")
                   << "\t" << spell.cast_time_ms << " ms\taction " << spell.caster_action;
         if (spell.learned_at_level != 0) {
             std::cout << "\tlearned at " << int{spell.learned_at_level};
@@ -1068,7 +1068,7 @@ int cmd_attachments(std::span<const std::string> args) {
         for (const auto item : rules.hair) {
             std::cout << ' ' << item;
         }
-        std::cout << (rules.mirrored_when_odd ? "\tmirrored when odd" : "") << '\n';
+        std::cout << (rules.is_odd_mirrored ? "\tmirrored when odd" : "") << '\n';
     };
     for (std::size_t number = 0; number < table.body_types.size(); ++number) {
         std::cout << "body type " << number;
@@ -1078,7 +1078,7 @@ int cmd_attachments(std::span<const std::string> args) {
     print(table.other_body_types);
     for (const auto& replacement : table.replacements) {
         std::cout << "body type " << replacement.body_type << "\tmodel " << replacement.model << "\tshown as "
-                  << replacement.shown_as << '\n';
+                  << replacement.shown_model << '\n';
     }
     for (const auto& pair : table.shoulder_pairs) {
         std::cout << "body type " << pair.body_type << "\tpair " << pair.model << "\tright " << pair.right << "\tleft "
@@ -1086,15 +1086,15 @@ int cmd_attachments(std::span<const std::string> args) {
     }
     // The hair of each look, except where it equals the previous hair style's for the same skin and colour.
     for (const auto& picked : table.picked_hair) {
-        for (std::size_t number = 0; number < picked.of_a_look.size(); ++number) {
+        for (std::size_t number = 0; number < picked.hair_by_look.size(); ++number) {
             const auto look = odl::data::Look::numbered(number);
             if (look.hair_style > 0 &&
-                picked.of_a_look[number] == picked.of_a_look[number - odl::data::Look::hair_colours]) {
+                picked.hair_by_look[number] == picked.hair_by_look[number - odl::data::Look::hair_colours]) {
                 continue;
             }
             std::cout << "body type " << picked.body_type << "\tskin " << int{look.skin} << "\thair style "
                       << int{look.hair_style} << "\thair colour " << int{look.hair_colour} << "\thair";
-            for (const auto item : picked.of_a_look[number]) {
+            for (const auto item : picked.hair_by_look[number]) {
                 std::cout << ' ' << item;
             }
             std::cout << '\n';
@@ -1102,9 +1102,9 @@ int cmd_attachments(std::span<const std::string> args) {
     }
     // For each model, what the male and female players of each race show in its place.
     const auto list = [](const char* what, const std::vector<odl::data::AttachmentTable::PlayerItemModel>& models) {
-        for (const auto& of_a_model : models) {
-            std::cout << "player's " << what << ' ' << of_a_model.model << "\tshown as";
-            for (const auto& [male, female] : of_a_model.shown_as) {
+        for (const auto& item_model : models) {
+            std::cout << "player's " << what << ' ' << item_model.model << "\tshown as";
+            for (const auto& [male, female] : item_model.shown_model) {
                 std::cout << ' ' << male << '/' << female;
             }
             std::cout << '\n';
@@ -1186,9 +1186,9 @@ int cmd_proplights(std::span<const std::string> args) {
     const auto print_place = [](const odl::data::PropAnchor& anchor) {
         std::cout << "\tat";
         if (!anchor.bone.empty()) {
-            std::cout << ' ' << anchor.of_bone << " x bone " << anchor.bone << " +";
+            std::cout << ' ' << anchor.bone_share << " x bone " << anchor.bone << " +";
         }
-        std::cout << ' ' << anchor.of_prop << " x prop + (" << anchor.offset.x << ", " << anchor.offset.y << ", "
+        std::cout << ' ' << anchor.prop_share << " x prop + (" << anchor.offset.x << ", " << anchor.offset.y << ", "
                   << anchor.offset.z << ")";
         if (anchor.rise_by_height != 0.0F) {
             std::cout << " + " << anchor.rise_by_height << " x height up";
@@ -1228,9 +1228,9 @@ int cmd_proplights(std::span<const std::string> args) {
         }
         std::cout << '\n';
     };
-    list("lit by their models\t", table.lit_by_their_models);
+    list("lit by their models\t", table.model_lit_kinds);
     list("without highlight\t", table.without_specular);
-    list("outdoors, lit by their models\t", table.outdoors_lit_by_their_models);
+    list("outdoors, lit by their models\t", table.outdoor_model_lit_kinds);
     list("outdoors, without highlight\t", table.outdoors_without_highlight);
     return 0;
 }

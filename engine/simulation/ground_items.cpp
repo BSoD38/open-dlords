@@ -81,7 +81,7 @@ void GroundItems::pass_time(float seconds, const std::optional<formats::Vec3>& p
         *item.seconds_left = std::max(*item.seconds_left - seconds, 0.0F);
         const float apart = player ? length(item.ground_item.position - *player) : far_away;
         const bool waits =
-            apart <= nearby && !item.flew && !items.item(item.ground_item.item).has(data::ItemRecord::CannotBePickedUp);
+            apart <= nearby && !item.flew && !items.item(item.ground_item.item).has(data::ItemRecord::NotPickable);
         return apart >= far_away || (*item.seconds_left <= 0.0F && !waits);
     });
     changes_ += gone > 0 ? 1 : 0;

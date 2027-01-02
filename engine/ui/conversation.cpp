@@ -90,11 +90,11 @@ std::vector<SaidRow> said_rows(const Font& font, std::span<const SaidLine> lines
         if (line.text.empty()) {
             continue;
         }
-        const bool of_the_game = line.kind == SaidLine::Kind::Game;
-        const bool of_the_player = line.kind == SaidLine::Kind::Player;
-        is_old = is_old || of_the_player;
-        const std::string before = of_the_game ? "^ " : line.name + ": ";
-        const std::string text = before + line.text + (of_the_game ? " ^" : "");
+        const bool is_game_line = line.kind == SaidLine::Kind::Game;
+        const bool is_player_line = line.kind == SaidLine::Kind::Player;
+        is_old = is_old || is_player_line;
+        const std::string before = is_game_line ? "^ " : line.name + ": ";
+        const std::string text = before + line.text + (is_game_line ? " ^" : "");
         const std::size_t after = before.size() + line.text.size();
         y -= place.gap;
         for (const auto shown : wrapped(font, text, place.width) | std::views::reverse) {
@@ -107,7 +107,7 @@ std::vector<SaidRow> said_rows(const Font& font, std::span<const SaidLine> lines
                 from = std::max(from, start);
                 to = std::min(to, start + shown.size());
                 if (from < to) {
-                    row.parts.push_back({of_the_player ? Kind::Player : kind, text.substr(from, to - from)});
+                    row.parts.push_back({is_player_line ? Kind::Player : kind, text.substr(from, to - from)});
                 }
             };
             add(0, before.size(), Kind::Name);

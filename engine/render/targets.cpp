@@ -23,10 +23,10 @@ Image depth_buffer(const Device& device, VkExtent2D extent) {
     return Image(device, extent, format, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, depth_aspects(format));
 }
 
-// The render passes of two targets differ in `shown_as` alone, and in nothing else if they have the same colour
+// The render passes of two targets differ in `final_layout` alone, and in nothing else if they have the same colour
 // format: a pipeline that is made for one of them can then draw into the other. So each has the dependency for
 // copying the colour attachment out once the pass has ended, whether its target does that or not.
-VkRenderPass make_render_pass(const Device& device, VkFormat colour_format, VkImageLayout shown_as) {
+VkRenderPass make_render_pass(const Device& device, VkFormat colour_format, VkImageLayout final_layout) {
     std::array<VkAttachmentDescription, 2> attachments{};
     attachments[0].format = colour_format;
     attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
@@ -35,7 +35,7 @@ VkRenderPass make_render_pass(const Device& device, VkFormat colour_format, VkIm
     attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
     attachments[0].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    attachments[0].finalLayout = shown_as;
+    attachments[0].finalLayout = final_layout;
     attachments[1].format = device.depth_format();
     attachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
     attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;

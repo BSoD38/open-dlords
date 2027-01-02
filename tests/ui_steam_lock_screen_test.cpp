@@ -108,7 +108,7 @@ bool has(const std::vector<Sprite>& sprites, const Sprite& wanted) {
     return std::ranges::find(sprites, wanted) != sprites.end();
 }
 
-constexpr std::array<ui::LockScreen::ToFind, 3> three_to_find{{{4, false}, {7, true}, {0, false}}};
+constexpr std::array<ui::LockScreen::WantedSymbol, 3> three_to_find{{{4, false}, {7, true}, {0, false}}};
 
 } // namespace
 
@@ -132,7 +132,7 @@ TEST_CASE("Steam's screen of a lock names the lock or the trap, its level, how h
           "each word with a capital first") {
     const auto made = screen();
     SUBCASE("a lock") {
-        const auto lock = sprites_of({.level = 4, .chance = 30, .to_find = three_to_find, .bash_chance = 55});
+        const auto lock = sprites_of({.level = 4, .chance = 30, .wanted_symbols = three_to_find, .bash_chance = 55});
         CHECK(shows_centred(lock, made.title_font, "Open Lock", 184, 46));
         CHECK(shows(lock, made.label_font, "Bolt", 66, 90));
         CHECK(shows(lock, made.label_font, "Rank", 66, 108));
@@ -150,9 +150,9 @@ TEST_CASE("Steam's screen of a lock names the lock or the trap, its level, how h
         CHECK(shows(trap, made.value_font, "Loud Wind", 159, 90));
     }
     SUBCASE("the difficulty is worded by the chance, and one symbol to find makes it 40 easier") {
-        const auto difficulty = [&](int chance, std::size_t to_find, bool automatic = false) {
+        const auto difficulty = [&](int chance, std::size_t wanted_symbols, bool automatic = false) {
             const auto sprites = sprites_of({.chance = chance,
-                                             .to_find = std::span(three_to_find).first(to_find),
+                                             .wanted_symbols = std::span(three_to_find).first(wanted_symbols),
                                              .automatic = automatic,
                                              .bash_chance = 5});
             for (const std::string word : {"Very Heavy", "Heavy", "Middling", "Light"}) {
@@ -298,7 +298,7 @@ TEST_CASE("Steam's screen of a lock has each symbol to find coloured in a frame,
           "square around the one that the pointer is over") {
     const Rect frame{411, 226, 56, 56};
     const auto symbol = [](std::uint8_t number, float row) { return Rect{406.0F + 40.0F * number, row, 38, 38}; };
-    const auto waiting = sprites_of({.to_find = three_to_find});
+    const auto waiting = sprites_of({.wanted_symbols = three_to_find});
     for (const float x : {52.0F, 106.0F, 160.0F}) {
         CHECK(has(waiting, piece(art, frame, x, 259)));
     }
@@ -306,13 +306,13 @@ TEST_CASE("Steam's screen of a lock has each symbol to find coloured in a frame,
     // What is found is golden only while the pointer runs.
     CHECK(has(waiting, piece(art, symbol(7, 56), 114, 267)));
     CHECK(has(waiting, piece(art, symbol(0, 56), 168, 267)));
-    const auto running = sprites_of({.to_find = three_to_find, .running = true});
+    const auto running = sprites_of({.wanted_symbols = three_to_find, .running = true});
     CHECK(has(running, piece(art, symbol(4, 56), 60, 267)));
     CHECK(has(running, piece(art, symbol(7, 96), 114, 267)));
     CHECK(with_texture(running, highlight).empty());
 
     // The square is drawn over the frame and under the symbol.
-    const auto lit = sprites_of({.to_find = three_to_find, .running = true}, Press{Action::Pick, 2});
+    const auto lit = sprites_of({.wanted_symbols = three_to_find, .running = true}, Press{Action::Pick, 2});
     const std::vector<Sprite> third{piece(art, frame, 160, 259), piece(highlight, lit_square, 161, 260),
                                     piece(art, symbol(0, 56), 168, 267)};
     CHECK(!std::ranges::search(lit, third).empty());
@@ -320,11 +320,11 @@ TEST_CASE("Steam's screen of a lock has each symbol to find coloured in a frame,
 
     SUBCASE("one symbol to find has two lines of a hint beside it") {
         const auto made = screen();
-        const auto hinted = sprites_of({.to_find = std::span(three_to_find).first(1)});
+        const auto hinted = sprites_of({.wanted_symbols = std::span(three_to_find).first(1)});
         CHECK(shows(hinted, made.value_font, "^ Above", 126, 275));
         CHECK(shows(hinted, made.value_font, "< Here", 126, 300));
         CHECK(!shows(waiting, made.value_font, "^ Above", 126, 275));
-        const auto by_itself = sprites_of({.to_find = std::span(three_to_find).first(1), .automatic = true});
+        const auto by_itself = sprites_of({.wanted_symbols = std::span(three_to_find).first(1), .automatic = true});
         CHECK(!shows(by_itself, made.value_font, "^ Above", 126, 275));
     }
 }
@@ -343,9 +343,9 @@ TEST_CASE("Steam's screen of a lock shows each of its three lockpicks that the p
 
     attempt.chosen_lockpick = 2;
     const auto chosen = sprites_of(attempt);
-    const std::vector<Sprite> with_its_square{piece(icons + 1, third.source, 152, 352),
-                                              piece(highlight, lit_square, 153, 353)};
-    CHECK(!std::ranges::search(chosen, with_its_square).empty());
+    const std::vector<Sprite> with_square{piece(icons + 1, third.source, 152, 352),
+                                          piece(highlight, lit_square, 153, 353)};
+    CHECK(!std::ranges::search(chosen, with_square).empty());
     CHECK(with_texture(chosen, highlight).size() == 1);
     // The pointer over a lockpick lights it too.
     const auto lit = sprites_of(attempt, Press{Action::Choose, 0});
@@ -360,7 +360,7 @@ TEST_CASE("a press on Steam's screen of a lock is on a button that answers, on t
     const auto pressed = [&](const Attempt& attempt, float x, float y) {
         return made.pressed(attempt, left + x, top + y, 1280.0F, 1024.0F);
     };
-    Attempt waiting{.to_find = three_to_find};
+    Attempt waiting{.wanted_symbols = three_to_find};
     waiting.lockpicks = {ui::Region{icons, {2, 2, 52, 52}}, std::nullopt, ui::Region{icons, {56, 2, 52, 52}}};
 
     // The buttons are 112 by 27, at 225 across and every 26 down from 335.

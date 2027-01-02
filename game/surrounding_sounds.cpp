@@ -23,7 +23,7 @@ std::uint64_t key_of(LoopOf what, std::uint32_t number, std::uint8_t part = 0, s
            std::uint64_t{kind} << 32 | number;
 }
 
-audio::Place at_an_object(const Vec3& position) { return {position, 5120, 98304}; }
+audio::Place object_sound_place(const Vec3& position) { return {position, 5120, 98304}; }
 
 std::optional<Vec3> position_of(std::uint32_t creature, const simulation::Simulation& simulation) {
     if (creature == level::player_number) {
@@ -57,7 +57,7 @@ rules::LiquidSounds::Within liquid_of(const Play& play) {
 
 } // namespace
 
-std::vector<StatedLoop> loops_around_the_player(const Play& play) {
+std::vector<StatedLoop> nearby_loops(const Play& play) {
     std::vector<StatedLoop> loops;
     const auto& simulation = play.simulation();
     const auto& player = play.player().movement.feet();
@@ -70,17 +70,18 @@ std::vector<StatedLoop> loops_around_the_player(const Play& play) {
     for (const auto& glow : simulation.hand_emitters()) {
         if (const auto position = glow.silent ? std::nullopt : position_of(glow.creature, simulation)) {
             loops.push_back(
-                {key_of(LoopOf::Hand, glow.creature, glow.socket, glow.emitter), glow_loop, at_an_object(*position)});
+                {key_of(LoopOf::Hand, glow.creature, glow.socket, glow.emitter), glow_loop,
+                 object_sound_place(*position)});
         }
     }
     if (play.character().status_effects.enchantment.spell != 0) {
-        loops.push_back({key_of(LoopOf::Weapon, 0), glow_loop, at_an_object(player)});
+        loops.push_back({key_of(LoopOf::Weapon, 0), glow_loop, object_sound_place(player)});
     }
     if (play.effects() != nullptr) {
         for (const auto& effect : play.effects()->launched()) {
             if (effect.kind.number == 32 || effect.kind.number == 42) {
                 loops.push_back(
-                    {key_of(LoopOf::Effect, effect.id), flying_emitter_loop, at_an_object(effect.position)});
+                    {key_of(LoopOf::Effect, effect.id), flying_emitter_loop, object_sound_place(effect.position)});
             }
         }
     }
@@ -90,12 +91,12 @@ std::vector<StatedLoop> loops_around_the_player(const Play& play) {
 // shortcut: the time spell's loop, cue 15, and the slower rate of every other sound under it are left out; add both
 // once the engine has that spell.
 void SurroundingSounds::advance(float seconds, const Play& play, const FindSound& find, audio::Mixer& mixer) {
-    auto stated = loops_around_the_player(play);
+    auto stated = nearby_loops(play);
     const auto& movement = play.player().movement;
-    const auto place = at_an_object(movement.feet());
+    const auto place = object_sound_place(movement.feet());
     const bool levitates = play.character().status_effects.has(data::Status::Levitates);
     const auto heard = liquid_sounds_.advance({liquid_of(play), play.level() != nullptr, play.character().is_female,
-                                               movement.fell_into_a_liquid() && !levitates});
+                                               movement.landed_in_liquid() && !levitates});
     if (heard.loop) {
         stated.push_back({key_of(LoopOf::Liquid, 0), *heard.loop, place});
     }

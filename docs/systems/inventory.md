@@ -260,7 +260,7 @@ pages](ui/pages.md#what-this-engine-does) call.
 
 `Carried::duplicate` marks the duplicates of a player of the Collector's Edition. `Simulation` has
 `Inventory::set_duplicates_aside` mark them at the end of every update and when the player picks something up.
-`discard_a_duplicate` throws an item away only when the player picks something up, so an older saved game loses nothing.
+`discard_duplicate` throws an item away only when the player picks something up, so an older saved game loses nothing.
 `keep_duplicate` takes the mark off.
 
 `listed_in` (`engine/rules/pack_list.h`) gives what [a tab of the pack](ui/pages-collectors.md#the-pack) of the

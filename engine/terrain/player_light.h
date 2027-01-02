@@ -17,7 +17,7 @@ struct PlayerLight {
     float object_range = 0;
     // Whether `light_source_tint` is blended into the colour by the hour, more strongly the closer
     // to midnight. The objects then receive half of the colour.
-    bool by_the_hour = false;
+    bool is_hour_tinted = false;
 
     // The light's colour at an hour of the day, from 0 to 24.
     std::array<float, 3> colour_at(float hour) const;

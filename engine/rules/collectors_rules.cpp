@@ -36,7 +36,7 @@ int level_of(int experience) {
     return level;
 }
 
-int bonus_points_for_reaching(int level) {
+int level_bonus_points(int level) {
     return 2500 * (level - 1);
 }
 
@@ -56,8 +56,8 @@ int skill_price(const data::CharacterRules& rules, std::span<const std::uint8_t>
     }
     float first_price = 1000.0F;
     double growth = 2.0;
-    for (const auto of_class : classes) {
-        for (const auto& favoured : rules.classes.at(of_class).favoured_skills) {
+    for (const auto class_number : classes) {
+        for (const auto& favoured : rules.classes.at(class_number).favoured_skills) {
             if (favoured.skill == skill) {
                 first_price *= favoured.price_factor;
                 growth *= 0.9;

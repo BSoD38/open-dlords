@@ -157,7 +157,7 @@ struct SceneTraps {
         std::int16_t state = 0;    // above 0: the state flag set once the trap is dealt with
         std::int8_t level = 0;
         // True: the trap counts as dealt with after going off more than twice its level.
-        bool wears_out = false;
+        bool has_wear = false;
         std::int8_t harmless_chance = 0; // percent
         std::int8_t ambush_chance = 0;   // percent, rolled only when the trap is harmless
         std::int16_t ambush_monster = 0;

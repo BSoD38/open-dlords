@@ -16,7 +16,7 @@ namespace {
 
 // Lengths are in pixels of a screen that is 600 high, as those of the Collector's Edition's interface.
 constexpr float layout_height = 600.0F;
-constexpr float seconds_of_a_bubble = 0.5F;
+constexpr float bubble_seconds = 0.5F;
 // The two ends of the plate need this many between them.
 constexpr std::size_t min_bubbles = 10;
 // How much longer each bubble makes the plate. The bubbles are larger than that, so they crowd.
@@ -41,15 +41,15 @@ constexpr float max_bubble_size = 8.6F;
 // The radius of the ring in a bubble's texture, as a share of the width of the texture.
 constexpr float ring = 0.32F;
 
-constexpr float seconds_to_come = 0.2F;
+constexpr float fade_in_seconds = 0.2F;
 constexpr float seconds_to_leave = 0.6F;
 constexpr float seconds_to_refill = 0.35F;
 constexpr float seconds_to_grow = 0.25F;
 constexpr float seconds_to_burst = 0.35F;
 // The meter warns from this much breath on, or from half of the breath of a player that has less than twice that.
 constexpr float low_seconds = 10.0F;
-constexpr float pulses_a_second_when_low = 1.5F;
-constexpr float pulses_a_second_when_spent = 3.0F;
+constexpr float low_pulse_rate = 1.5F;
+constexpr float spent_pulse_rate = 3.0F;
 
 // Of the bubbles: a pale blue, and what it turns to at the height of a pulse.
 constexpr Colour calm{0.62F, 0.84F, 1.0F, 0.95F};
@@ -112,11 +112,11 @@ BreathMeter BreathMeter::loaded(std::span<const std::byte> plate_bitmap, std::sp
 }
 
 std::size_t BreathMeter::bubble_count(float max_seconds) {
-    const float count = std::ceil(std::max(max_seconds, 0.0F) / seconds_of_a_bubble);
+    const float count = std::ceil(std::max(max_seconds, 0.0F) / bubble_seconds);
     return static_cast<std::size_t>(std::clamp(count, float{min_bubbles}, float{max_bubbles}));
 }
 
-std::size_t BreathMeter::bubbles_left(float share, std::size_t count) {
+std::size_t BreathMeter::intact_bubbles(float share, std::size_t count) {
     const float level = share * static_cast<float>(count);
     return static_cast<std::size_t>(std::ranges::count_if(std::views::iota(std::size_t{0}, count), [&](auto number) {
         return level > (number == 0 ? 0.0F : static_cast<float>(number) + own(number, Moment));
@@ -139,7 +139,7 @@ void BreathMeter::advance(float seconds, float left, float max_seconds, bool und
     const float share = max_seconds > 0.0F ? std::clamp(left / max_seconds, 0.0F, 1.0F) : 0.0F;
     // The bubbles go with the breath and come back in their own time.
     level_ = share < level_ ? share : std::min(share, level_ + seconds / seconds_to_refill);
-    shown_ = under_water ? std::min(shown_ + seconds / seconds_to_come, 1.0F)
+    shown_ = under_water ? std::min(shown_ + seconds / fade_in_seconds, 1.0F)
                          : std::max(shown_ - seconds / seconds_to_leave, 0.0F);
     low_ = under_water && left <= std::min(low_seconds, max_seconds / 2.0F);
     spent_ = left <= 0.0F;
@@ -157,7 +157,7 @@ void BreathMeter::advance(float seconds, float left, float max_seconds, bool und
         }
     }
     auto intact = static_cast<std::size_t>(std::ranges::count(bubbles, true, &Bubble::intact));
-    const auto wanted = bubbles_left(level_, bubbles_);
+    const auto wanted = intact_bubbles(level_, bubbles_);
     // The bubble that bursts is the one farthest to the right now, wherever it rests.
     for (; intact > wanted; --intact) {
         std::size_t last = 0;
@@ -190,7 +190,7 @@ void BreathMeter::add(std::vector<Sprite>& sprites, float screen_width, float sc
     const float left = std::floor((screen_width / scale - length) / 2.0F);
     const float y = top - std::round((1.0F - shown_) * slide);
     const float hollow_left = left + rim;
-    const float pulses = spent_ ? pulses_a_second_when_spent : pulses_a_second_when_low;
+    const float pulses = spent_ ? spent_pulse_rate : low_pulse_rate;
     const float pulse = low_ ? 0.5F - 0.5F * std::cos(clock_ * pulses * 2.0F * std::numbers::pi_v<float>) : 0.0F;
 
     const auto put = [&](const Texture& texture, const Rect& source, const Rect& target, Filter filter,

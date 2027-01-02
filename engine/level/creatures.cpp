@@ -72,8 +72,8 @@ std::optional<Creature> spawned(const Spawn& spawn, const formats::RecordTable& 
     }
     creature.transform = transform_of(creature, bodies);
     creature.hides = (spawn.flags & Hides) != 0 && ((spawn.flags & HidesIndoors) != 0 || with_terrain) &&
-                     (kind.flags & MonsterRecord::HidesInTheGround) != 0;
-    creature.comes_out_by_itself = creature.hides && (spawn.flags & HidesUntilWoken) == 0;
+                     (kind.flags & MonsterRecord::HidesUnderground) != 0;
+    creature.wakes_on_approach = creature.hides && (spawn.flags & HidesUntilWoken) == 0;
     creature.unseen = (kind.flags & MonsterRecord::Hidden) != 0;
     creature.dead = (spawn.flags & Dead) != 0;
     creature.dormant = creature.hides || (spawn.flags & Dormant) != 0;

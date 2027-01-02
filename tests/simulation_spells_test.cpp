@@ -49,7 +49,7 @@ constexpr std::uint16_t charge = 142;
 constexpr std::uint32_t third = second + 1;
 constexpr std::uint16_t blessed_spirit = 736;
 constexpr Vec3 ahead{0.0F, 0.0F, 4000.0F};
-constexpr std::initializer_list<std::int32_t> hit_by_a_spell{478, 479};
+constexpr std::initializer_list<std::int32_t> hit_by_spell{478, 479};
 
 // A field where people cast. Every spell is of level 1, takes half a second and needs the action 30.
 struct Battle : Field {
@@ -98,7 +98,7 @@ struct Battle : Field {
     }
     // Whether `happens` within so many seconds.
     template <typename Happens>
-    bool comes_true(float seconds, Happens happens) {
+    bool happens_within(float seconds, Happens happens) {
         for (float left = seconds; left > 0.0F; left -= frame) {
             live(frame);
             if (happens()) {
@@ -121,11 +121,11 @@ TEST_CASE("a creature casts a missile that flies to the player and damages it, a
         battle.simulation->set_voices(rules::CreatureVoices(sounds));
         battle.add(start + ahead, first, monster, {.speed = 0, .spell = spell::magic_missile, .strike = 0, .sounds = 1});
         const auto before = battle.hit_points_of(first);
-        REQUIRE(battle.comes_true(5.0F, [&] { return !battle.simulation->spell_flights().empty(); }));
+        REQUIRE(battle.happens_within(5.0F, [&] { return !battle.simulation->spell_flights().empty(); }));
         CHECK(battle.heard({chant}).size() == 1);
         CHECK(battle.character.hit_points == 100000);
         CHECK(battle.actor(first).pool[0] < 1000);
-        CHECK(battle.comes_true(3.0F, [&] { return battle.character.hit_points < 100000; }));
+        CHECK(battle.happens_within(3.0F, [&] { return battle.character.hit_points < 100000; }));
         CHECK(battle.hit_points_of(first) == before);
     }
 }
@@ -147,7 +147,7 @@ TEST_CASE("a missile of a summoned creature flies at its foe, and not at the pla
     const auto foe = battle.add(start + ahead, first, monster, {.speed = 0, .strike = 0});
     const auto ally = battle.summon_one(beast, {.body_type = 2, .speed = 0, .spell = spell::magic_missile, .strike = 0});
     battle.actor(ally).life.set_position(start + Vec3{2500.0F, 0.0F, 0.0F});
-    CHECK(battle.comes_true(10.0F, [&] { return battle.hit_points_of(foe) < 1000; }));
+    CHECK(battle.happens_within(10.0F, [&] { return battle.hit_points_of(foe) < 1000; }));
     CHECK(battle.target_of(ally) == foe);
     CHECK(battle.character.hit_points == 100000);
 }
@@ -159,14 +159,14 @@ TEST_CASE("a staggered caster loses its spell in the Collector's Edition, and de
         battle.add(start + ahead, first, monster,
                    {.hit_points = 1000, .speed = 0, .spell = spell::fireball, .strike = 0});
         auto& caster = battle.actor(first);
-        REQUIRE(battle.comes_true(5.0F, [&] { return caster.life.casting().under_way(); }));
+        REQUIRE(battle.happens_within(5.0F, [&] { return caster.life.casting().under_way(); }));
         for (int tries = 0; tries < 20 && caster.life.casting().under_way() && !steam; ++tries) {
             caster.be_hurt(40, false, true);
         }
         caster.be_hurt(40, false, true);
         CHECK(caster.life.casting().under_way() == steam);
         if (steam) {
-            CHECK(battle.comes_true(3.0F, [&] { return !battle.simulation->spell_flights().empty(); }));
+            CHECK(battle.happens_within(3.0F, [&] { return !battle.simulation->spell_flights().empty(); }));
         }
     }
 }
@@ -178,13 +178,13 @@ TEST_CASE("a hold and death end a cast in both versions") {
         battle.add(start + ahead, first, monster, {.speed = 0, .spell = spell::fireball, .strike = 0});
         auto& caster = battle.actor(first);
         const auto casts = [&] { return caster.life.casting().under_way(); };
-        REQUIRE(battle.comes_true(5.0F, casts));
+        REQUIRE(battle.happens_within(5.0F, casts));
         while (!battle.on(first).has(Condition::Frozen)) {
             battle.apply_spell(spell::freeze, me, first);
         }
         battle.live(2.0F * frame);
         CHECK(!casts());
-        REQUIRE(battle.comes_true(60.0F, casts));
+        REQUIRE(battle.happens_within(60.0F, casts));
         caster.be_hurt(100000, false);
         battle.live(2.0F * frame);
         CHECK(!casts());
@@ -202,8 +202,8 @@ TEST_CASE("fire burns on for some time, and frost puts it out") {
     REQUIRE(battle.on(first).burn.left > 0.0F);
     const auto before = battle.hit_points_of(first);
     battle.heard({});
-    CHECK(battle.comes_true(battle.on(first).burn.left, [&] { return battle.hit_points_of(first) < before; }));
-    CHECK(battle.heard(hit_by_a_spell).size() == 1);
+    CHECK(battle.happens_within(battle.on(first).burn.left, [&] { return battle.hit_points_of(first) < before; }));
+    CHECK(battle.heard(hit_by_spell).size() == 1);
     while (battle.on(first).burn.left <= 0.0F) {
         battle.apply_spell(spell::fireball, me, first);
     }
@@ -224,7 +224,7 @@ TEST_CASE("vines hold a creature, a charmed one lets the player be, and a silenc
     CHECK(battle.actor(first).creature.position == at);
 
     battle.add(start - ahead, second, monster, {}, 0.0F);
-    REQUIRE(battle.comes_true(3.0F, [&] { return battle.target_of(second) == me; }));
+    REQUIRE(battle.happens_within(3.0F, [&] { return battle.target_of(second) == me; }));
     battle.apply_spell(spell::charm, me, second);
     REQUIRE(battle.on(second).has(Condition::Charmed));
     battle.live(1.0F);
@@ -236,8 +236,8 @@ TEST_CASE("vines hold a creature, a charmed one lets the player be, and a silenc
     battle.add(start + Vec3{4000.0F, 0.0F, 0.0F}, third, monster,
                {.hit_points = 100000, .speed = 0, .spell = spell::magic_missile, .strike = 0}, 768.0F);
     battle.on(third).conditions[static_cast<std::size_t>(Condition::Silenced)] = 5.0F;
-    CHECK(!battle.comes_true(4.5F, [&] { return !battle.simulation->spell_flights().empty(); }));
-    CHECK(battle.comes_true(5.0F, [&] { return !battle.simulation->spell_flights().empty(); }));
+    CHECK(!battle.happens_within(4.5F, [&] { return !battle.simulation->spell_flights().empty(); }));
+    CHECK(battle.happens_within(5.0F, [&] { return !battle.simulation->spell_flights().empty(); }));
 }
 
 TEST_CASE("a trap that goes off sends the missile of its effect from above its prop at the player") {
@@ -288,7 +288,7 @@ TEST_CASE("a trap that goes off sends the missile of its effect from above its p
         CHECK(heard[0].from == effects[0].from);
         REQUIRE(effects[0].flight);
         CHECK(battle.simulation->spell_flights().flight(*effects[0].flight) != nullptr);
-        CHECK(battle.comes_true(5.0F, [&] { return battle.character.hit_points < 100000; }));
+        CHECK(battle.happens_within(5.0F, [&] { return battle.character.hit_points < 100000; }));
     }
 }
 
@@ -358,7 +358,7 @@ TEST_CASE("a trap that is disarmed gives experience in Disarm Trap and Inspect, 
         battle.character_rules.skills.resize(data::CharacterRules::max_skills);
         auto& character = battle.character;
         character.skills = {{disarm_trap, 1}, {inspect, 4}, {pick_locks, 1}, {bash, 1}};
-        const auto comes_to = [&](std::uint32_t chest, Result result) {
+        const auto check_result = [&](std::uint32_t chest, Result result) {
             character.skill_experience.clear();
             battle.simulation->use(chest, battle.now);
             const auto attempt = battle.simulation->take_attempt();
@@ -367,20 +367,20 @@ TEST_CASE("a trap that is disarmed gives experience in Disarm Trap and Inspect, 
             battle.simulation->conclude(*attempt, result);
         };
 
-        comes_to(1, Result::Missed);
+        check_result(1, Result::Missed);
         CHECK(character.skill_experience.empty());
         // 7 to 13 points for a trap of level 2, and none for a skill that is two levels above it.
-        comes_to(1, Result::Solved);
+        check_result(1, Result::Solved);
         CHECK(character.skill_experience[disarm_trap] >= 7);
         CHECK(character.skill_experience[disarm_trap] <= 13);
         CHECK(character.skill_experience.size() == 1);
 
-        comes_to(2, Result::Bashed);
+        check_result(2, Result::Bashed);
         CHECK(character.skill_experience[bash] >= (steam ? 4 : 0));
         CHECK(character.skill_experience[bash] <= (steam ? 7 : 0));
         CHECK(character.skill_experience.size() == 1);
 
-        comes_to(4, Result::Solved);
+        check_result(4, Result::Solved);
         CHECK(character.skill_experience.empty());
     }
 }
@@ -435,7 +435,7 @@ TEST_CASE("a stream does damage for as long as it touches, and one that drains h
     };
     spit(spell::fire_breath, 25);
     battle.live(4.0F);
-    const auto hits = battle.heard(hit_by_a_spell);
+    const auto hits = battle.heard(hit_by_spell);
     CHECK(std::ranges::any_of(hits, [](const auto& hit) { return hit.creature == first; }));
     CHECK(std::ranges::any_of(hits, [](const auto& hit) { return !hit.creature; }));
     const auto burnt = battle.hit_points_of(first);
@@ -460,7 +460,7 @@ TEST_CASE("the player casts from a scroll, which is used up, and heals itself") 
         REQUIRE(battle.simulation->cast(0) == Refusal::None);
         CHECK(battle.character.carried.front().amount == 1);
         CHECK(battle.simulation->cast(0) == Refusal::Busy);
-        CHECK(battle.comes_true(4.0F, [&] { return battle.hit_points_of(first) < before; }));
+        CHECK(battle.happens_within(4.0F, [&] { return battle.hit_points_of(first) < before; }));
         battle.actor(first).be_hurt(100000, true);
         battle.live(0.5F);
         CHECK(battle.character.experience > 0);
@@ -471,10 +471,10 @@ TEST_CASE("the player casts from a scroll, which is used up, and heals itself") 
         CHECK(battle.character.hit_points <= rules::CombatRules(steam).max_hit_points(battle.character));
         battle.character.status_effects.conditions[static_cast<std::size_t>(Condition::Paralysed)] = 2.0F;
         battle.character.status_effects.held = 2.0F;
-        CHECK(battle.simulation->state_of_the_caster().held);
+        CHECK(battle.simulation->caster_state().held);
         CHECK(battle.simulation->cast(0) == Refusal::Held);
         battle.live(2.5F);
-        CHECK(!battle.simulation->state_of_the_caster().held);
+        CHECK(!battle.simulation->caster_state().held);
     }
 }
 
@@ -489,7 +489,7 @@ TEST_CASE("a cast is heard as the hand lights up, as the missile leaves and as i
         battle.live(0.5F);
         const auto before = battle.hit_points_of(first);
         REQUIRE(battle.simulation->cast(0) == Refusal::None);
-        REQUIRE(battle.comes_true(4.0F, [&] { return battle.hit_points_of(first) < before; }));
+        REQUIRE(battle.happens_within(4.0F, [&] { return battle.hit_points_of(first) < before; }));
         const auto heard = battle.heard({lights_up, magic_missile_leaves, 478, 479});
         REQUIRE(heard.size() == 3);
         CHECK(heard[0].number == lights_up);
@@ -508,11 +508,11 @@ TEST_CASE("whoever resists a spell is heard if the spell is for one alone") {
         race.resistances.fill(100);
     }
     battle.apply_spell(spell::pain_sting, first, me);
-    const auto heard = battle.heard(hit_by_a_spell);
+    const auto heard = battle.heard(hit_by_spell);
     REQUIRE(heard.size() == 1);
     CHECK(heard[0].creature == me);
     battle.apply_spell(spell::magic_missile, first, me);
-    CHECK(battle.heard(hit_by_a_spell).empty());
+    CHECK(battle.heard(hit_by_spell).empty());
     CHECK(battle.character.hit_points == 100000);
 }
 
@@ -546,11 +546,11 @@ TEST_CASE("an attack and a cast stop the natural healing of the Steam version fo
     }
     SUBCASE("an attack on the player") {
         battle.add(start + Vec3{0.0F, 0.0F, 1000.0F}, first);
-        CHECK(battle.comes_true(5.0F, [&] { return battle.simulation->player()->in_combat(); }));
+        CHECK(battle.happens_within(5.0F, [&] { return battle.simulation->player()->in_combat(); }));
     }
     SUBCASE("a spell at the player") {
         battle.add(start + ahead, first, monster, {.speed = 0, .spell = spell::magic_missile, .strike = 0});
-        CHECK(battle.comes_true(5.0F, [&] { return battle.simulation->player()->in_combat(); }));
+        CHECK(battle.happens_within(5.0F, [&] { return battle.simulation->player()->in_combat(); }));
     }
 }
 
@@ -582,7 +582,7 @@ TEST_CASE("the natural healing of the Steam version goes on through drowning and
         field.character.attributes[data::Vitality] = 40;
         const auto most = rules::CombatRules(true).max_hit_points(field.character);
         // Whether the player regains any hit points in the seconds after its first loss.
-        const auto heals_when_hurt = [&](float seconds) {
+        const auto heals_wounded = [&](float seconds) {
             field.character.hit_points = most;
             bool hurt = false;
             bool healed = false;
@@ -597,18 +597,18 @@ TEST_CASE("the natural healing of the Steam version goes on through drowning and
         };
 
         field.character.status_effects.burn = {.left = 4.0F, .strength = 3, .place = {}, .size = 512.0F};
-        CHECK(heals_when_hurt(4.0F) == !damage_stops_healing);
+        CHECK(heals_wounded(4.0F) == !damage_stops_healing);
         CHECK(!field.simulation->player()->in_combat());
 
         field.live(6.0F);
         under_water = true;
         field.character.under_water_for = 1000.0F;
-        CHECK(heals_when_hurt(8.5F) == !damage_stops_healing);
+        CHECK(heals_wounded(8.5F) == !damage_stops_healing);
 
         under_water = false;
         field.live(6.0F);
         field.character.status_effects.poison = 5;
-        CHECK(!heals_when_hurt(10.0F));
+        CHECK(!heals_wounded(10.0F));
     }
 }
 
@@ -618,34 +618,34 @@ TEST_CASE("a magic weapon shoots its spell in the hand of the player and of a cr
     battle.character.carried = {{.item = Battle::wand, .worn = true}};
     battle.character.ranged_in_hand = true;
     battle.simulation->set_steering({.strikes = true});
-    CHECK(battle.comes_true(3.0F, [&] { return battle.hit_points_of(first) < 1000; }));
+    CHECK(battle.happens_within(3.0F, [&] { return battle.hit_points_of(first) < 1000; }));
 
     Battle other;
     other.add(start + ahead, first, monster, {.speed = 0, .bow = Battle::wand});
-    CHECK(other.comes_true(8.0F, [&] { return !other.simulation->spell_flights().empty(); }));
+    CHECK(other.happens_within(8.0F, [&] { return !other.simulation->spell_flights().empty(); }));
     CHECK(other.simulation->missiles().empty());
-    CHECK(other.comes_true(3.0F, [&] { return other.character.hit_points < 100000; }));
+    CHECK(other.happens_within(3.0F, [&] { return other.character.hit_points < 100000; }));
 }
 
 TEST_CASE("a magic weapon of the Steam version shoots at the target only, and that of the Collector's Edition at the foe "
           "ahead") {
     for (const bool steam : {false, true}) {
-        for (const bool has_a_target : {false, true}) {
+        for (const bool has_any_target : {false, true}) {
             CAPTURE(steam);
-            CAPTURE(has_a_target);
+            CAPTURE(has_any_target);
             Battle battle(steam);
             battle.add(start + Vec3{3000.0F, 0.0F, 4000.0F}, first, monster, {.speed = 0, .strike = 0});
             battle.character.carried = {{.item = Battle::wand, .worn = true}};
             battle.character.ranged_in_hand = true;
             battle.live(frame);
             REQUIRE(battle.simulation->player()->foe() == first);
-            if (has_a_target) {
+            if (has_any_target) {
                 battle.simulation->player()->target = first;
             }
             const auto before = battle.hit_points_of(first);
             battle.simulation->set_steering({.strikes = true});
-            CHECK(battle.comes_true(3.0F, [&] { return battle.hit_points_of(first) < before; }) ==
-                  (!steam || has_a_target));
+            CHECK(battle.happens_within(3.0F, [&] { return battle.hit_points_of(first) < before; }) ==
+                  (!steam || has_any_target));
         }
     }
 }
@@ -668,8 +668,8 @@ TEST_CASE("a spell that the player casts at the foe ahead makes it the target of
 
 TEST_CASE("the player of the Steam version loses its target when it kills another creature, and not when somebody else "
           "does") {
-    for (const bool by_the_player : {false, true}) {
-        CAPTURE(by_the_player);
+    for (const bool is_by_player : {false, true}) {
+        CAPTURE(is_by_player);
         Battle battle(true);
         battle.add(start + ahead, first, monster, {.hit_points = 1, .speed = 0, .strike = 0});
         battle.add(start - ahead, second, monster, {.speed = 0, .strike = 0});
@@ -677,9 +677,9 @@ TEST_CASE("the player of the Steam version loses its target when it kills anothe
         battle.simulation->player()->target = second;
         battle.live(frame);
         REQUIRE(battle.simulation->target() != nullptr);
-        battle.apply_spell(spell::magic_missile, by_the_player ? me : third, first);
+        battle.apply_spell(spell::magic_missile, is_by_player ? me : third, first);
         REQUIRE(battle.actor(first).life.dead());
-        CHECK((battle.simulation->target() == nullptr) == by_the_player);
+        CHECK((battle.simulation->target() == nullptr) == is_by_player);
     }
 }
 
@@ -691,9 +691,9 @@ TEST_CASE("a magic weapon shoots at the foe of a creature that has just healed a
         battle.add(start + ahead, first, monster, {.speed = 0, .bow = Battle::wand});
         battle.actor(first).casts_on = first;
         const auto& casting = battle.actor(first).life.casting();
-        REQUIRE(battle.comes_true(8.0F, [&] { return casting.under_way(); }));
+        REQUIRE(battle.happens_within(8.0F, [&] { return casting.under_way(); }));
         CHECK(casting.is_steady() == steam);
-        CHECK(battle.comes_true(4.0F, [&] { return battle.character.hit_points < 100000; }));
+        CHECK(battle.happens_within(4.0F, [&] { return battle.character.hit_points < 100000; }));
         CHECK(battle.hit_points_of(first) >= 1000);
     }
 }
@@ -719,8 +719,8 @@ TEST_CASE("no creature begins a cast while an NPC talks with the player") {
     REQUIRE(battle.actor(second).life.script()->talks());
     auto& caster = battle.actor(first);
     caster.pool.fill(1000);
-    CHECK(!battle.comes_true(6.0F, [&] { return caster.pool[0] < 1000; }));
-    CHECK(battle.comes_true(20.0F, [&] { return caster.pool[0] < 1000; }));
+    CHECK(!battle.happens_within(6.0F, [&] { return caster.pool[0] < 1000; }));
+    CHECK(battle.happens_within(20.0F, [&] { return caster.pool[0] < 1000; }));
 }
 
 TEST_CASE("a spell that is being cast leaves and flies while the creatures are held, and none begins another cast") {
@@ -729,13 +729,13 @@ TEST_CASE("a spell that is being cast leaves and flies while the creatures are h
         Battle battle(steam);
         battle.add(start + ahead, first, monster, {.speed = 0, .spell = spell::magic_missile, .strike = 0});
         const auto& caster = battle.actor(first);
-        REQUIRE(battle.comes_true(20.0F, [&] { return caster.life.casting().under_way(); }));
+        REQUIRE(battle.happens_within(20.0F, [&] { return caster.life.casting().under_way(); }));
         battle.simulation->hold_creatures(true);
         battle.live(5.0F);
         CHECK(battle.character.hit_points < 100000);
-        CHECK(!battle.comes_true(10.0F, [&] { return caster.life.casting().under_way(); }));
+        CHECK(!battle.happens_within(10.0F, [&] { return caster.life.casting().under_way(); }));
         battle.simulation->hold_creatures(false);
-        CHECK(battle.comes_true(20.0F, [&] { return caster.life.casting().under_way(); }));
+        CHECK(battle.happens_within(20.0F, [&] { return caster.life.casting().under_way(); }));
     }
 }
 
@@ -790,14 +790,14 @@ TEST_CASE("the player drinks nothing while damage delays its cast, and within a 
     REQUIRE(player.can_use_items());
     REQUIRE(player.casting().is_held());
     CHECK(!battle.simulation->use_item(0));
-    CHECK(battle.comes_true(1.0F, [&] { return battle.simulation->use_item(0); }));
+    CHECK(battle.happens_within(1.0F, [&] { return battle.simulation->use_item(0); }));
     CHECK(!player.casting().is_held());
 
     battle.character.carried = {{.item = number, .amount = 1}};
-    battle.simulation->player()->cast({.steady_for = 1.0F});
-    CHECK(battle.simulation->state_of_the_caster().on_cooldown);
+    battle.simulation->player()->cast({.steady_seconds = 1.0F});
+    CHECK(battle.simulation->caster_state().on_cooldown);
     CHECK(!battle.simulation->use_item(0));
-    CHECK(battle.comes_true(1.5F, [&] { return battle.simulation->use_item(0); }));
+    CHECK(battle.happens_within(1.5F, [&] { return battle.simulation->use_item(0); }));
 }
 
 TEST_CASE("a player that goes to another level leaves its casts, its charge and the flying spells behind") {
@@ -811,7 +811,7 @@ TEST_CASE("a player that goes to another level leaves its casts, its charge and 
     CHECK(battle.hit_points_of(foe) >= 1000);
 
     REQUIRE(battle.simulation->cast(0) == Refusal::None);
-    REQUIRE(battle.comes_true(2.0F, [&] { return !battle.simulation->spell_flights().empty(); }));
+    REQUIRE(battle.happens_within(2.0F, [&] { return !battle.simulation->spell_flights().empty(); }));
     battle.simulation->apply_spell(spell::charge, me, battle.actor(foe).creature.position, foe);
     battle.simulation->end_casts();
     CHECK(battle.simulation->spell_flights().empty());
@@ -828,7 +828,7 @@ TEST_CASE("a creature with the Anti-Magic Shield sends a missile back while its 
                {.hit_points = 100000, .speed = 0, .spell = spell::magic_missile, .strike = 0});
     battle.character.carried = {{.item = Battle::shield, .worn = true}};
     battle.simulation->set_steering({.blocks = true});
-    CHECK(battle.comes_true(8.0F, [&] { return battle.hit_points_of(first) < 100000; }));
+    CHECK(battle.happens_within(8.0F, [&] { return battle.hit_points_of(first) < 100000; }));
     CHECK(battle.character.hit_points == 100000);
 }
 
@@ -839,11 +839,11 @@ TEST_CASE("vengeance reflects a part of the damage of a spell and of an attack")
     REQUIRE(battle.character.status_effects.has(Status::Vengeance));
     battle.apply_spell(spell::magic_missile, first, me);
     CHECK(battle.character.hit_points < 100000);
-    const auto after_a_spell = battle.hit_points_of(first);
-    CHECK(after_a_spell < 100000);
+    const auto after_spell = battle.hit_points_of(first);
+    CHECK(after_spell < 100000);
 
     battle.add(start - Vec3{0.0F, 0.0F, 1200.0F}, second, monster, {.hit_points = 100000}, 0.0F);
-    CHECK(battle.comes_true(10.0F, [&] { return battle.hit_points_of(second) < 100000; }));
+    CHECK(battle.happens_within(10.0F, [&] { return battle.hit_points_of(second) < 100000; }));
 }
 
 namespace {
@@ -871,7 +871,7 @@ std::vector<HitReport> shown_hits(Battle& battle, float seconds, std::uint32_t h
     return shown;
 }
 
-std::ptrdiff_t of_kind(const std::vector<HitReport>& reports, HitReport::Kind kind) {
+std::ptrdiff_t count_reports(const std::vector<HitReport>& reports, HitReport::Kind kind) {
     return std::ranges::count(reports, kind, &HitReport::kind);
 }
 
@@ -891,8 +891,8 @@ TEST_CASE("the game shows the damage of the player's attacks, and the Steam vers
             const auto now = shown_hits(battle, 0.25F, first);
             shown.insert(shown.end(), now.begin(), now.end());
         }
-        CHECK(of_kind(shown, Kind::Damage) > 10);
-        CHECK((of_kind(shown, Kind::Missed) > 0) == steam);
+        CHECK(count_reports(shown, Kind::Damage) > 10);
+        CHECK((count_reports(shown, Kind::Missed) > 0) == steam);
         CHECK(std::ranges::any_of(shown, &HitReport::critical) == steam);
         const auto max = battle.actor(first).max_hit_points();
         CHECK(std::ranges::all_of(shown, [&](const HitReport& report) {
@@ -913,7 +913,7 @@ TEST_CASE("a killing blow shows as critical, with the damage of the attack and n
         club.hit_effects[0] = {killing_blow, 100, 0};
         battle.add(start + Vec3{0.0F, 0.0F, 1200.0F}, first, monster, {.hit_points = 100, .speed = 0, .strike = 0});
         std::vector<HitReport> shown;
-        REQUIRE(battle.comes_true(60.0F, [&] {
+        REQUIRE(battle.happens_within(60.0F, [&] {
             battle.actor(first).life.set_position(start + Vec3{0.0F, 0.0F, 1200.0F});
             battle.simulation->set_steering({.strikes = true});
             shown = battle.simulation->take_hit_reports();
@@ -936,18 +936,18 @@ TEST_CASE("the Steam version shows the damage that creatures do to the player, a
         battle.character.status_effects.aura = 5;
         battle.add(start + Vec3{0.0F, 0.0F, 1200.0F}, first, monster, {.speed = 0});
         if (steam) {
-            CHECK(of_kind(shown_hits(battle, 20.0F, me), Kind::Damage) > 0);
+            CHECK(count_reports(shown_hits(battle, 20.0F, me), Kind::Damage) > 0);
         }
         battle.live(10.0F);
         CHECK(battle.character.hit_points < 100000);
         battle.simulation->take_hit_reports();
-        battle.send_the_player_away();
+        battle.send_player_away();
         const auto ally = battle.summon_one(beast, {.body_type = 2, .hit_points = 30000});
         battle.actor(ally).life.set_position(battle.actor(first).creature.position + Vec3{0.0F, 0.0F, 1200.0F});
         battle.live(0.1F);
         battle.simulation->take_hit_reports();
         const auto before = battle.hit_points_of(ally);
-        CHECK(battle.comes_true(20.0F, [&] { return battle.hit_points_of(ally) < before; }));
+        CHECK(battle.happens_within(20.0F, [&] { return battle.hit_points_of(ally) < before; }));
         CHECK(battle.simulation->take_hit_reports().empty());
     }
 }
@@ -1014,7 +1014,7 @@ TEST_CASE("a shield that spits shows the damage that it does to whom it blocks")
     battle.simulation->set_steering({.blocks = true});
     battle.live(1.0F);
     battle.simulation->take_hit_reports();
-    CHECK(of_kind(shown_hits(battle, 20.0F, first), Kind::Damage) > 0);
+    CHECK(count_reports(shown_hits(battle, 20.0F, first), Kind::Damage) > 0);
     CHECK(battle.character.hit_points == 100000);
 }
 
@@ -1042,10 +1042,10 @@ TEST_CASE("a player that charges runs at its target until the two touch, and no 
     const auto& player = battle.simulation->player()->movement;
     battle.simulation->apply_spell(spell::charge, me, battle.actor(foe).creature.position, foe);
     battle.live(0.2F);
-    CHECK(battle.from_the_player(foe) == doctest::Approx(9899.0F - 0.2F * 24576.0F).epsilon(0.05));
+    CHECK(battle.from_player(foe) == doctest::Approx(9899.0F - 0.2F * 24576.0F).epsilon(0.05));
     CHECK(player.heading() == doctest::Approx(128.0F));
     battle.live(0.5F);
-    const float apart = battle.from_the_player(foe) - player.body().radius - battle.actor(foe).life.record_radius();
+    const float apart = battle.from_player(foe) - player.body().radius - battle.actor(foe).life.record_radius();
     CHECK(apart >= -1.0F);
     CHECK(apart < 256.0F);
     const auto at = player.feet();
@@ -1076,7 +1076,7 @@ TEST_CASE("the Blessed Spirit heals the player, and the pool of a creature fills
     kind.chances.cast = 100;
     REQUIRE(battle.simulation->add_creature(creature, kind, std::nullopt, battle.actions));
     battle.actor(first).life.side_with_player(true);
-    CHECK(battle.comes_true(5.0F, [&] { return battle.character.hit_points > 1; }));
+    CHECK(battle.happens_within(5.0F, [&] { return battle.character.hit_points > 1; }));
     const auto left = battle.actor(first).pool;
     CHECK(std::ranges::count(left, 0) == 1);
     battle.character.hit_points = rules::CombatRules(false).max_hit_points(battle.character);
@@ -1085,8 +1085,8 @@ TEST_CASE("the Blessed Spirit heals the player, and the pool of a creature fills
 }
 
 TEST_CASE("an NPC casts the spell that its script says at its target") {
-    constexpr std::uint8_t casts_a_spell = 0x2A;
-    constexpr std::uint8_t fights_the_foe = 0x2B;
+    constexpr std::uint8_t casts_spell = 0x2A;
+    constexpr std::uint8_t fights_foe = 0x2B;
     Battle battle;
     level::Creature creature;
     creature.body_type = 1;
@@ -1096,14 +1096,14 @@ TEST_CASE("an NPC casts the spell that its script says at its target") {
     formats::MonsterRecord kind;
     kind.hit_points = {0, 0, 100};
     kind.magic.fill(1);
-    const auto script = ScriptBuilder().then(fights_the_foe).then(casts_a_spell, {spell::magic_missile});
+    const auto script = ScriptBuilder().then(fights_foe).then(casts_spell, {spell::magic_missile});
     REQUIRE(battle.simulation->add_creature(creature, kind, simulation::NpcScript(script.code, 0, 0), battle.actions));
     const auto held = [&](float seconds) {
         auto& on = battle.on(first);
         on.conditions[static_cast<std::size_t>(Condition::Paralysed)] = on.held = seconds;
     };
     SUBCASE("at once") {
-        CHECK(battle.comes_true(3.0F, [&] { return battle.character.hit_points < 100000; }));
+        CHECK(battle.happens_within(3.0F, [&] { return battle.character.hit_points < 100000; }));
         CHECK(std::ranges::count(battle.actor(first).pool, 0) == 1);
     }
     SUBCASE("but not while it is held") {
@@ -1154,27 +1154,27 @@ TEST_CASE("the lit claws of a creature show on its hands until its attack is ove
         CAPTURE(steam);
         Battle battle(steam);
         battle.items.items[Battle::club - 1U].attack_flags = ItemRecord::Claw;
-        const Vec3 beside_the_player{0.0F, 0.0F, 1000.0F};
+        const Vec3 beside_player{0.0F, 0.0F, 1000.0F};
         const auto shown = [&] { return battle.simulation->hand_emitters(); };
         const auto lit = [&] { return !shown().empty(); };
-        const auto times_it_lights_up = [&] { return battle.heard({17}).size(); };
+        const auto light_up_count = [&] { return battle.heard({17}).size(); };
         const auto dark = [&] { return shown().empty(); };
 
-        battle.add(start + beside_the_player, first, monster, {.body_type = 12});
-        REQUIRE(battle.comes_true(10.0F, lit));
+        battle.add(start + beside_player, first, monster, {.body_type = 12});
+        REQUIRE(battle.happens_within(10.0F, lit));
         CHECK(shown() == std::vector<simulation::HandEmitter>{{first, level::RightHand, 50, {95}}});
-        CHECK(battle.comes_true(10.0F, dark));
-        CHECK(times_it_lights_up() == 1);
-        REQUIRE(battle.comes_true(10.0F, lit));
+        CHECK(battle.happens_within(10.0F, dark));
+        CHECK(light_up_count() == 1);
+        REQUIRE(battle.happens_within(10.0F, lit));
         battle.actor(first).be_hurt(100000, false);
         CHECK(shown().empty());
-        CHECK(times_it_lights_up() == 1);
+        CHECK(light_up_count() == 1);
 
-        battle.add(start - beside_the_player, second, monster, {.body_type = 85}, 0.0F);
-        REQUIRE(battle.comes_true(10.0F, lit));
+        battle.add(start - beside_player, second, monster, {.body_type = 85}, 0.0F);
+        REQUIRE(battle.happens_within(10.0F, lit));
         CHECK(shown() == std::vector<simulation::HandEmitter>{{second, level::RightHand, 74, {9, 10, 11}},
                                                               {second, level::LeftHand, 74, {9, 10, 11}}});
-        CHECK(times_it_lights_up() == 2);
+        CHECK(light_up_count() == 2);
     }
 }
 
@@ -1202,13 +1202,13 @@ TEST_CASE("a creature casts nothing in a leap, and casts again once it has lande
                {.spell = spell::magic_missile, .strike = 1, .leap = 100});
     auto& leaper = battle.actor(first);
     leaper.pool.fill(0);
-    REQUIRE(battle.comes_true(10.0F, [&] { return leaper.life.leaps(); }));
+    REQUIRE(battle.happens_within(10.0F, [&] { return leaper.life.leaps(); }));
     leaper.pool.fill(1000);
-    int frames_in_the_air = 0;
-    for (; leaper.life.leaps(); ++frames_in_the_air) {
+    int frames_in_air = 0;
+    for (; leaper.life.leaps(); ++frames_in_air) {
         CHECK(leaper.pool[0] == 1000);
         battle.live(frame);
     }
-    CHECK(frames_in_the_air > 5);
-    CHECK(battle.comes_true(5.0F, [&] { return leaper.pool[0] < 1000; }));
+    CHECK(frames_in_air > 5);
+    CHECK(battle.happens_within(5.0F, [&] { return leaper.pool[0] < 1000; }));
 }

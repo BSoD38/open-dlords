@@ -108,7 +108,7 @@ public:
         const Lighting* beside = nullptr;
         // If true, the first light of `beside` is the instance's main light, with its specular
         // highlight, and the sun is summed with the other lights.
-        bool beside_is_main = false;
+        bool has_main_extra_light = false;
     };
 
     // An instance of a loaded model: `transform` is its model-to-world matrix, applied before
@@ -244,7 +244,7 @@ private:
         // Index of the instance's lighting or, for a sunlit instance, of its `Sunlit::beside`.
         // `no_lighting` if it has neither.
         std::uint32_t index = 0;
-        bool by_the_sun = false;
+        bool is_sunlit = false;
     };
     // Uploads their lighting for the shaders and returns how each is lit.
     std::vector<InstanceLighting> write_lighting(const View& view, std::span<const Instance> instances,

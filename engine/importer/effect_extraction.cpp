@@ -31,7 +31,7 @@ constexpr std::uint32_t text_at = 0x7E000000;
 constexpr std::uint32_t text_room = 0x200;
 // How many numbers are tried to recognise the routine that names the textures, and how many of them it must
 // name.
-constexpr std::uint32_t numbers_tried = 16;
+constexpr std::uint32_t max_number_tried = 16;
 constexpr std::uint32_t numbers_to_name = 8;
 
 // A kind's record in the game's memory.
@@ -58,7 +58,7 @@ constexpr std::array<std::array<X86Machine::Register, 2>, 6> argument_registers{
 }};
 
 // The path the routine writes for a number, with forward slashes.
-std::optional<std::string> named_by(const PeImage& image, const Naming& naming, std::uint32_t number) {
+std::optional<std::string> read_texture_name(const PeImage& image, const Naming& naming, std::uint32_t number) {
     try {
         X86Machine machine(image);
         machine.map(text_at, text_room);
@@ -81,8 +81,8 @@ std::optional<Naming> naming_at(const PeImage& image, std::uint32_t entry) {
     for (const auto& registers : argument_registers) {
         const Naming naming{entry, registers[0], registers[1]};
         std::uint32_t named = 0;
-        for (std::uint32_t number = 1; number <= numbers_tried; ++number) {
-            named += named_by(image, naming, number) ? 1 : 0;
+        for (std::uint32_t number = 1; number <= max_number_tried; ++number) {
+            named += read_texture_name(image, naming, number) ? 1 : 0;
         }
         if (named >= numbers_to_name) {
             return naming;
@@ -92,7 +92,7 @@ std::optional<Naming> naming_at(const PeImage& image, std::uint32_t entry) {
 }
 
 std::optional<Naming> naming_routine(const PeImage& image) {
-    for (const auto& mention : routines_mentioning(image, find_text(image, unloaded_message), max_mention_from_entry)) {
+    for (const auto& mention : find_mentions(image, find_text(image, unloaded_message), max_mention_from_entry)) {
         const auto keeper = x86_follow_routine(image, mention.entry);
         for (const auto called : keeper.call_targets) {
             if (const auto naming = naming_at(image, called)) {
@@ -103,11 +103,11 @@ std::optional<Naming> naming_routine(const PeImage& image) {
     return std::nullopt;
 }
 
-std::vector<std::string> textures_named_by(const PeImage& image, const Naming& routine) {
+std::vector<std::string> find_texture_names(const PeImage& image, const Naming& routine) {
     std::vector<std::string> textures(EffectTable::max_textures);
     std::size_t count = 0;
     for (std::uint32_t number = 0; number < textures.size(); ++number) {
-        if (auto path = named_by(image, routine, number)) {
+        if (auto path = read_texture_name(image, routine, number)) {
             textures[number] = std::move(*path);
             count = number + 1;
         }
@@ -164,7 +164,7 @@ EmitterKind kind_at(const X86Machine& memory, std::uint32_t record) {
 
 // The kinds that the routine at `entry` sets up: records whose first number is their index in the table.
 // Empty if it sets up no such table.
-std::vector<EmitterKind> kinds_set_up_by(const PeImage& image, std::uint32_t entry) {
+std::vector<EmitterKind> find_emitter_kinds(const PeImage& image, std::uint32_t entry) {
     try {
         X86Machine machine(image);
         std::map<std::uint32_t, std::uint32_t> stored;
@@ -210,7 +210,7 @@ std::vector<EmitterKind> emitter_kinds(const PeImage& image) {
                 flow.instructions < min_instructions) {
                 continue;
             }
-            if (auto kinds = kinds_set_up_by(image, entry); kinds.size() > longest.size()) {
+            if (auto kinds = find_emitter_kinds(image, entry); kinds.size() > longest.size()) {
                 longest = std::move(kinds);
             }
         }
@@ -226,7 +226,7 @@ EffectTable extract_effects(const PeImage& image) {
     if (!naming) {
         throw FormatError("effects: no routine in the executable names the file of an effect texture");
     }
-    table.textures = textures_named_by(image, *naming);
+    table.textures = find_texture_names(image, *naming);
     table.emitters = emitter_kinds(image);
     if (table.emitters.empty()) {
         throw FormatError("effects: no routine in the executable sets up the kinds of particle emitter");

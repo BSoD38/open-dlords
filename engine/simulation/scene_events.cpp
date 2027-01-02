@@ -30,7 +30,7 @@ namespace {
 constexpr int max_steps = 4096;
 
 // A level operand of a prop walk: the target is relative to where the prop is.
-constexpr std::int32_t from_where_it_is = -2;
+constexpr std::int32_t relative_to_prop = -2;
 
 // In units of angle.
 constexpr float full_turn = 1024.0F;
@@ -44,11 +44,11 @@ constexpr std::int32_t squares = static_cast<std::int32_t>(data::ChessPuzzle::sq
 constexpr std::int32_t has_moved = 40;
 constexpr std::int32_t is_free = 44;
 constexpr std::int32_t no_more_moves = 48;
-constexpr std::int32_t somebody_is_free = 49;
+constexpr std::int32_t has_free_man = 49;
 // One for each square, row by row: a player stands on it.
 constexpr std::int32_t is_taken = 50;
 // Has the scripts of the men put them on the board.
-constexpr std::int32_t to_the_board = 67;
+constexpr std::int32_t are_men_placed = 67;
 } // namespace chess
 
 constexpr std::int32_t action_of(PropAction action) { return static_cast<std::int32_t>(action); }
@@ -92,17 +92,17 @@ std::int32_t operand_of(SceneTriggers::Trigger& trigger, const EventScripts::Ins
     return value != nullptr ? *value : 0;
 }
 
-bool moves_two_doors(std::uint16_t opcode) {
+bool is_double_door_opcode(std::uint16_t opcode) {
     return opcode == EventScripts::OpenDoors || opcode == EventScripts::ShutDoors;
 }
 
-void ask_for_creatures(std::vector<SceneEvents::SpawnRequest>& asked_for, SceneTriggers::Trigger& trigger,
+void ask_for_creatures(std::vector<SceneEvents::SpawnRequest>& requests, SceneTriggers::Trigger& trigger,
                        const EventScripts::Instruction& instruction) {
     const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
     const Vec3 position{static_cast<float>(operand(1)), static_cast<float>(operand(2)),
                         static_cast<float>(operand(3))};
-    asked_for.push_back({operand(0), operand(4), position, static_cast<std::uint32_t>(operand(5)), operand(6),
-                         operand(7), operand(8) == 0});
+    requests.push_back({operand(0), operand(4), position, static_cast<std::uint32_t>(operand(5)), operand(6),
+                        operand(7), operand(8) == 0});
 }
 
 // Opcode 104 (1.5C `00463310`). Its operands: 1 to turn the random encounters of the segment on, 0 off; a table; the
@@ -110,16 +110,16 @@ void ask_for_creatures(std::vector<SceneEvents::SpawnRequest>& asked_for, SceneT
 // stands for every record of the segment.
 void change_encounters(std::optional<bool>& on, std::vector<data::GivenEncounterTable>& given,
                        SceneTriggers::Trigger& trigger, const EventScripts::Instruction& instruction) {
-    constexpr std::int32_t as_it_is = -1;
+    constexpr std::int32_t unchanged = -1;
     constexpr std::int32_t every_record = -1;
     const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
-    if (operand(0) != as_it_is) {
+    if (operand(0) != unchanged) {
         on = operand(0) != 0;
     }
     const auto table = operand(1);
     const auto level = operand(2);
     // No record has a level below 1.
-    if (table == as_it_is || (level != every_record && (level < 1 || level > 255))) {
+    if (table == unchanged || (level != every_record && (level < 1 || level > 255))) {
         return;
     }
     const data::GivenEncounterTable to{
@@ -142,7 +142,7 @@ std::vector<Entry> on_level(std::vector<Entry>& all, std::uint32_t level, Object
 
 // The same for what an event spawns or launches, whose `level` is a number of the scene tables.
 template <typename Request>
-std::vector<Request> asked_for_on(std::vector<Request>& all, std::uint32_t level) {
+std::vector<Request> take_level_requests(std::vector<Request>& all, std::uint32_t level) {
     return on_level(all, level, [](const Request& request) {
         return SceneObjectId{static_cast<std::uint32_t>(std::max(request.level, 0)) * SceneObjectId::ids_per_level};
     });
@@ -152,7 +152,7 @@ std::vector<Request> asked_for_on(std::vector<Request>& all, std::uint32_t level
 
 SceneEvents::SceneEvents(std::int32_t segment, SceneTables tables, const EventScripts& scripts, WorldFlags& flags,
                          const data::SegmentState* state)
-    : segment_(segment), as_made_(tables), tables_(std::move(tables)), scripts_(&scripts), flags_(&flags),
+    : segment_(segment), initial_playback_(tables), tables_(std::move(tables)), scripts_(&scripts), flags_(&flags),
       last_seen_(tables_.triggers.triggers.size()), was_inside_(tables_.bounds.areas.size()),
       rolls_(tables_.traps.traps.size()) {
     if (state != nullptr) {
@@ -172,7 +172,7 @@ data::SegmentState SceneEvents::state() const {
     const auto& triggers = tables_.triggers.triggers;
     for (std::size_t i = 0; i < triggers.size(); ++i) {
         const auto& now = triggers[i];
-        const auto& made = as_made_.triggers.triggers[i];
+        const auto& made = initial_playback_.triggers.triggers[i];
         const bool same = now.arguments == made.arguments;
         if (now.active != made.active || last_seen_[i] != 0 || !same) {
             state.triggers.push_back({number_of(i), now.active, last_seen_[i], {}});
@@ -183,24 +183,24 @@ data::SegmentState SceneEvents::state() const {
     }
     for (std::size_t i = 0; i < tables_.bounds.areas.size(); ++i) {
         const bool active = tables_.bounds.areas[i].active;
-        if (active != as_made_.bounds.areas[i].active || was_inside_[i]) {
+        if (active != initial_playback_.bounds.areas[i].active || was_inside_[i]) {
             state.areas.push_back({number_of(i), active, was_inside_[i]});
         }
     }
     for (std::size_t i = 0; i < tables_.switches.switches.size(); ++i) {
         const auto& now = tables_.switches.switches[i];
-        const auto& made = as_made_.switches.switches[i];
+        const auto& made = initial_playback_.switches.switches[i];
         if (now.on != made.on || now.enabled != made.enabled || now.unlocked) {
             state.switches.push_back({number_of(i), now.on, now.enabled, now.unlocked});
         }
     }
     for (std::size_t i = 0; i < tables_.specials.specials.size(); ++i) {
-        if (tables_.specials.specials[i].active != as_made_.specials.specials[i].active) {
+        if (tables_.specials.specials[i].active != initial_playback_.specials.specials[i].active) {
             state.specials.push_back(number_of(i));
         }
     }
     for (std::size_t i = 0; i < tables_.traps.traps.size(); ++i) {
-        if (tables_.traps.traps[i].armed != as_made_.traps.traps[i].armed) {
+        if (tables_.traps.traps[i].armed != initial_playback_.traps.traps[i].armed) {
             state.traps.push_back(i);
         }
         if (const auto& rolled = rolls_[i]; rolled && tables_.traps.traps[i].armed) {
@@ -288,7 +288,7 @@ void SceneEvents::resume(const data::SegmentState& state) {
     std::ranges::copy_if(state.waiting, std::back_inserter(waiting_), [&](const Waiting& waiting) {
         const auto& triggers = tables_.triggers.triggers;
         const auto* event = waiting.trigger < triggers.size() ? scripts_->find(triggers[waiting.trigger].event) : nullptr;
-        return event != nullptr && waiting.at < event->instructions.size() && (waiting.door || !waiting.while_set);
+        return event != nullptr && waiting.at < event->instructions.size() && (waiting.door || !waiting.awaited_flag);
     });
     outcome_.woken = state.woken;
     outcome_.vulnerabilities = state.vulnerabilities;
@@ -406,13 +406,13 @@ void SceneEvents::pass_time(float seconds) {
         waiting.seconds_left -= waiting.door ? 0.0F : seconds;
     }
     const auto is_due = [&](const Waiting& waiting) {
-        return waiting.while_set ? flag(*waiting.while_set) == 0 : !waiting.door && waiting.seconds_left <= 0.0F;
+        return waiting.awaited_flag ? flag(*waiting.awaited_flag) == 0 : !waiting.door && waiting.seconds_left <= 0.0F;
     };
     std::vector<Waiting> due;
     std::ranges::copy_if(waiting_, std::back_inserter(due), is_due);
     std::erase_if(waiting_, is_due);
     for (const auto& waited : due) {
-        if (waited.while_set) {
+        if (waited.awaited_flag) {
             outcome_.stopped.push_back(*waited.door);
         }
         run(tables_.triggers.triggers[waited.trigger], waited.actor, waited.at + 1);
@@ -432,10 +432,10 @@ void SceneEvents::walk_props(float seconds) {
         if (prop.speed <= 0.0F) {
             continue;
         }
-        const auto left = prop.walks_to - prop.offset;
+        const auto left = prop.target_offset - prop.offset;
         const float step = prop.speed * seconds;
         if (length(left) - step < near_enough) {
-            prop.offset = prop.walks_to;
+            prop.offset = prop.target_offset;
             prop.speed = 0.0F;
         } else {
             prop.offset = prop.offset + left * (step / length(left));
@@ -489,7 +489,7 @@ const data::SegmentState::AddedLight* SceneEvents::light_of(SceneObjectId prop) 
     return found != props_.end() && found->second.now.light ? &*found->second.now.light : nullptr;
 }
 
-std::set<std::uint32_t> SceneEvents::objects_that_move() const {
+std::set<std::uint32_t> SceneEvents::moving_objects() const {
     std::set<std::uint32_t> objects;
     for (auto trigger : tables_.triggers.triggers) {
         const auto* event = scripts_->find(trigger.event);
@@ -507,7 +507,7 @@ std::set<std::uint32_t> SceneEvents::objects_that_move() const {
     return objects;
 }
 
-void SceneEvents::door_arrived(SceneObjectId door, bool open, bool at_the_end, data::Character* character) {
+void SceneEvents::door_arrived(SceneObjectId door, bool open, bool is_at_end, data::Character* character) {
     const auto found = std::ranges::find(waiting_, std::optional(door), &Waiting::door);
     if (found == waiting_.end()) {
         return;
@@ -516,13 +516,13 @@ void SceneEvents::door_arrived(SceneObjectId door, bool open, bool at_the_end, d
     waiting_.erase(found);
     auto& trigger = tables_.triggers.triggers[waited.trigger];
     const auto& instruction = scripts_->find(trigger.event)->instructions[waited.at];
-    const auto* waypoint = argument(trigger, instruction, moves_two_doors(instruction.opcode) ? 3 : 2);
-    if (at_the_end && waypoint != nullptr && *waypoint > 0) {
+    const auto* waypoint = argument(trigger, instruction, is_double_door_opcode(instruction.opcode) ? 3 : 2);
+    if (is_at_end && waypoint != nullptr && *waypoint > 0) {
         outcome_.waypoints.push_back({door, static_cast<std::uint16_t>(*waypoint), !open});
     }
     if (auto* direction = instruction.opcode == EventScripts::MoveDoor ? argument(trigger, instruction, 5) : nullptr) {
         // A door that has reached an end moves the other way next time.
-        *direction = open == at_the_end ? 1 : 0;
+        *direction = open == is_at_end ? 1 : 0;
     }
     begin(character);
     run(trigger, waited.actor, waited.at + 1);
@@ -550,11 +550,11 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             on_level(outcome_.teleports, level, [](const Teleport& teleport) { return *teleport.creature; }),
             on_level(outcome_.shown, level, &ShownProp::prop),
             on_level(outcome_.walked, level, std::identity{}),
-            asked_for_on(outcome_.spawn_requests, level),
-            asked_for_on(outcome_.new_creatures, level),
+            take_level_requests(outcome_.spawn_requests, level),
+            take_level_requests(outcome_.new_creatures, level),
             on_level(outcome_.attached, level, &AttachedItem::prop),
-            asked_for_on(launched, level),
-            asked_for_on(blasts, level),
+            take_level_requests(launched, level),
+            take_level_requests(blasts, level),
             on_level(outcome_.chess_moves, level, &ChessMove::creature),
             chess_reset,
             std::move(sounds)};
@@ -578,7 +578,7 @@ void SceneEvents::roll(std::size_t trap) {
     }
 }
 
-void SceneEvents::deal_with(formats::SceneTraps::Trap& trap) {
+void SceneEvents::resolve_trap(formats::SceneTraps::Trap& trap) {
     trap.armed = false;
     if (trap.state > 0) {
         set_flag(trap.state, 1);
@@ -608,10 +608,10 @@ bool SceneEvents::operate_switch(SceneObjectId prop, bool forced) {
         return true;
     }
     if (asks_for_key && character_ != nullptr) {
-        const auto kind = carries_key(*found) ? Notice::Kind::KeyUsed : Notice::Kind::KeyMissing;
+        const auto kind = has_matching_key(*found) ? Notice::Kind::KeyUsed : Notice::Kind::KeyMissing;
         notices_.push_back({.kind = kind, .item = {.item = found->key}});
     }
-    if (asks_for_key && !carries_key(*found)) {
+    if (asks_for_key && !has_matching_key(*found)) {
         return true;
     }
     turn(static_cast<std::int32_t>(found - tables_.switches.switches.begin()) + 1, !found->on, false);
@@ -645,7 +645,7 @@ bool SceneEvents::operate(SceneObjectId prop, data::Character* character) {
     const auto trap = std::ranges::find(tables_.traps.traps, prop, &formats::SceneTraps::Trap::object);
     const bool armed = trap != tables_.traps.traps.end() && trap->armed;
     const auto behind = switch_on(prop);
-    const bool has_key = behind != tables_.switches.switches.end() && carries_key(*behind);
+    const bool has_key = behind != tables_.switches.switches.end() && has_matching_key(*behind);
     if (armed) {
         const auto index = static_cast<std::size_t>(trap - tables_.traps.traps.begin());
         if (!rolls_[index]) {
@@ -656,7 +656,7 @@ bool SceneEvents::operate(SceneObjectId prop, data::Character* character) {
             attempt_ = Attempt{prop, rolled->effect, trap->level, rolled->jammed};
             return true;
         }
-        deal_with(*trap);
+        resolve_trap(*trap);
     }
     return operate_switch(prop, armed && !has_key) || armed;
 }
@@ -682,13 +682,13 @@ bool SceneEvents::conclude(SceneObjectId prop, rules::LockAttempt::Outcome outco
         if (wears || outcome == Result::BashFailed || (!steam_version && outcome == Result::Bashed)) {
             outcome_.sprung.push_back({prop, rolled->effect, trap->level});
         }
-        if (wears && trap->wears_out) {
+        if (wears && trap->has_wear) {
             done = rolled->times_sprung > 2 * trap->level;
             rolled->times_sprung += done ? 0 : 1;
         }
     }
     if (done) {
-        deal_with(*trap);
+        resolve_trap(*trap);
         operate_switch(prop, true);
     }
     return true;
@@ -713,7 +713,7 @@ bool SceneEvents::has_turned_on(SceneObjectId prop, bool is_container) const {
     }
     const auto& traps = tables_.traps.traps;
     for (std::size_t i = 0; is_container && i < traps.size(); ++i) {
-        if (traps[i].object == prop && !traps[i].armed && as_made_.traps.traps[i].armed) {
+        if (traps[i].object == prop && !traps[i].armed && initial_playback_.traps.traps[i].armed) {
             return true;
         }
     }
@@ -796,7 +796,7 @@ std::vector<SceneEvents::SentDoor> SceneEvents::take_doors_under_way(std::uint32
 SceneEvents::SentDoor SceneEvents::order_of(Trigger& trigger, const EventScripts::Instruction& instruction) {
     const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
     const auto opcode = instruction.opcode;
-    const bool two = moves_two_doors(opcode);
+    const bool two = is_double_door_opcode(opcode);
     const SceneObjectId door{static_cast<std::uint32_t>(operand(0))};
     SentDoor sent{door, std::nullopt, opcode == EventScripts::OpenDoor || opcode == EventScripts::OpenDoors,
                   static_cast<float>(operand(two ? 2 : 1)), std::nullopt};
@@ -824,17 +824,17 @@ bool SceneEvents::send_door(Trigger& trigger, const EventScripts::Instruction& i
                             const Actor& actor) {
     const auto sent = order_of(trigger, instruction);
     std::erase_if(waiting_, [&](const Waiting& waiting) { return waiting.door == sent.door; });
-    std::optional<std::int32_t> while_set;
+    std::optional<std::int32_t> awaited_flag;
     if (sent.loops) {
-        const auto* flag_of_it = argument(trigger, instruction, 2);
-        while_set = flag_of_it != nullptr ? *flag_of_it : 0;
-        if (flag(*while_set) == 0) {
+        const auto* flag_operand = argument(trigger, instruction, 2);
+        awaited_flag = flag_operand != nullptr ? *flag_operand : 0;
+        if (flag(*awaited_flag) == 0) {
             outcome_.stopped.push_back(sent.door);
             return false;
         }
     }
     waiting_.push_back({static_cast<std::size_t>(&trigger - tables_.triggers.triggers.data()), at, actor, 0.0F,
-                        sent.door, while_set});
+                        sent.door, awaited_flag});
     outcome_.doors.push_back(sent);
     return true;
 }
@@ -845,7 +845,7 @@ data::Character* SceneEvents::character_of(const Actor& actor) const {
 
 std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) const {
     auto* character = character_of(actor);
-    return character != nullptr && data::Character::is_a_quest(number)
+    return character != nullptr && data::Character::is_valid_quest(number)
                ? &character->quests[static_cast<std::size_t>(number)]
                : nullptr;
 }
@@ -889,7 +889,7 @@ void SceneEvents::swap_props(SceneObjectId first, SceneObjectId second) {
         const auto place = from.in_place_of == SceneObjectId{} ? from.prop : from.in_place_of;
         prop.in_place_of = place == prop.prop ? SceneObjectId{} : place;
         prop.offset = from.offset;
-        prop.walks_to = from.walks_to;
+        prop.target_offset = from.target_offset;
         prop.speed = from.speed;
     };
     const auto was = one;
@@ -925,14 +925,14 @@ void SceneEvents::push_out(Trigger& trigger, const EventScripts::Instruction& in
     };
     const auto axis = operand(3) == 0 ? &Vec3::z : &Vec3::x;
     const float half = (area->max.*axis - area->min.*axis) / 2.0F;
-    const float from_the_middle = actor->position.*axis - (area->min.*axis + half);
-    const float away = std::abs(from_the_middle);
+    const float middle_offset = actor->position.*axis - (area->min.*axis + half);
+    const float away = std::abs(middle_offset);
     if (!is_within(&Vec3::x) || !is_within(&Vec3::z) || away <= 0.0F) {
         return;
     }
     const float step = static_cast<float>(operand(2)) * (half / away - 0.5F) * seconds_;
     Push push{actor->creature, {}};
-    push.by.*axis = std::copysign(std::min(step, half - away), from_the_middle);
+    push.by.*axis = std::copysign(std::min(step, half - away), middle_offset);
     pushes_.push_back(push);
 }
 
@@ -954,16 +954,16 @@ void SceneEvents::launch(Trigger& trigger, const EventScripts::Instruction& inst
     if (instruction.opcode == EventScripts::LaunchFromPlace) {
         launched.level = operand(9);
         launched.from = place(3);
-        launched.onto_the_ground = launched.level == SceneBounds::terrain;
-        launched.direction = launched.onto_the_ground ? place(6) : place(6) - launched.from;
+        launched.snaps_to_ground = launched.level == SceneBounds::terrain;
+        launched.direction = launched.snaps_to_ground ? place(6) : place(6) - launched.from;
     } else if (operand(3) > 0) {
         launched.prop = object_of(operand(3));
         launched.level = static_cast<std::int32_t>(launched.prop->level());
-        launched.from_its_bone = instruction.opcode == EventScripts::LaunchFromProp;
+        launched.is_from_bone = instruction.opcode == EventScripts::LaunchFromProp;
         const auto last = static_cast<float>(operand(4));
         const float angle = last * (2.0F * std::numbers::pi_v<float> / full_turn);
         launched.direction =
-            launched.from_its_bone ? Vec3{std::sin(angle), 0.0F, std::cos(angle)} * reach : Vec3{0.0F, last, 0.0F};
+            launched.is_from_bone ? Vec3{std::sin(angle), 0.0F, std::cos(angle)} * reach : Vec3{0.0F, last, 0.0F};
     } else {
         return;
     }
@@ -985,9 +985,9 @@ void SceneEvents::add_light(Trigger& trigger, const EventScripts::Instruction& i
 // Opcode 103 (1.5C `0045a438`, Steam `00472526`).
 void SceneEvents::join_with_beam(Trigger& trigger, const EventScripts::Instruction& instruction) {
     constexpr std::size_t max_beams = 32;
-    constexpr std::int32_t ends_one = -1;
+    constexpr std::int32_t removes_beam = -1;
     const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
-    if (operand(0) == ends_one) {
+    if (operand(0) == removes_beam) {
         const auto found = std::ranges::find(beams_, operand(1), &data::SegmentState::Beam::number);
         if (found != beams_.end()) {
             beams_.erase(found);
@@ -1044,7 +1044,7 @@ void SceneEvents::set_game_status(Trigger& trigger, const EventScripts::Instruct
     enum Status : std::int32_t { StopsHealing = 1, Over = 2, OverWithoutFilm = 3 };
     switch (operand_of(trigger, instruction, 0)) {
     case StopsHealing: stops_healing_ = operand_of(trigger, instruction, 1) != 0; break;
-    case Over: game_is_over_ = ends_with_films_ = true; break;
+    case Over: game_is_over_ = has_ending_films_ = true; break;
     case OverWithoutFilm: game_is_over_ = true; break;
     default: break;
     }
@@ -1098,8 +1098,8 @@ void SceneEvents::move_chessman(Trigger& trigger, const EventScripts::Instructio
     if (move.set_free) {
         set_flag(chess::is_free + man, 1);
         set_flag(chess::no_more_moves, 1);
-        set_flag(chess::somebody_is_free, 1);
-        set_flag(chess::to_the_board, 0);
+        set_flag(chess::has_free_man, 1);
+        set_flag(chess::are_men_placed, 0);
     }
     outcome_.chess_moves.push_back(move);
 }
@@ -1110,7 +1110,7 @@ void SceneEvents::reset_chess(Trigger& trigger, const EventScripts::Instruction&
     if (segment_ != chess::segment) {
         return;
     }
-    set_flag(chess::to_the_board, 1);
+    set_flag(chess::are_men_placed, 1);
     auto& men = outcome_.chess_reset.emplace();
     for (std::int32_t man = 0; man < chess::men; ++man) {
         set_flag(chess::has_moved + man, 0);
@@ -1422,14 +1422,15 @@ SceneEvents::Trigger* SceneEvents::run_until_call(Trigger& trigger, const Actor&
             break;
         case EventScripts::GiveToPlayer: give(trigger, instruction, actor); break;
         case EventScripts::SetGameStatus: set_game_status(trigger, instruction); break;
-        case EventScripts::EndGame: game_is_over_ = ends_with_films_ = true; break;
+        case EventScripts::EndGame: game_is_over_ = has_ending_films_ = true; break;
         case EventScripts::WalkProp:
             if (operand(0) > 0) {
                 auto& prop = prop_with(object_of(operand(0)));
-                if (operand(4) == from_where_it_is) {
-                    prop.now.walks_to = (prop.now.speed > 0.0F ? prop.now.walks_to : prop.now.offset) + place(1);
+                if (operand(4) == relative_to_prop) {
+                    prop.now.target_offset =
+                        (prop.now.speed > 0.0F ? prop.now.target_offset : prop.now.offset) + place(1);
                 } else if (const auto from = place_of(prop)) {
-                    prop.now.walks_to = place(1) - *from;
+                    prop.now.target_offset = place(1) - *from;
                 } else {
                     break;
                 }

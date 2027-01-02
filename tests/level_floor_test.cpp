@@ -14,7 +14,7 @@ using ClipNode = formats::LevelBsp::ClipNode;
 
 namespace {
 
-constexpr float rest = level::rest_before_a_plane;
+constexpr float rest = level::plane_rest_distance;
 
 std::int32_t add_plane(LevelBsp& bsp, formats::Vec3 normal, float distance) {
     bsp.planes.push_back({normal, distance, 0});
@@ -91,11 +91,11 @@ TEST_CASE("an object that is set down rests a thirty-second of a level unit shor
 namespace {
 
 // A slab from 60 to 70 over a floor at 10, and from x = 100 on a ledge at 40.
-LevelBsp level_with_a_slab_and_a_ledge() {
+LevelBsp level_with_slab_and_ledge() {
     LevelBsp bsp;
     const auto ground = floor_at(bsp, 10.0F);
-    const auto under_the_slab = add_node(bsp, add_plane(bsp, {0.0F, 1.0F, 0.0F}, 60.0F), ClipNode::solid, ground);
-    const auto slab = add_node(bsp, add_plane(bsp, {0.0F, 1.0F, 0.0F}, 70.0F), ClipNode::empty, under_the_slab);
+    const auto under_slab = add_node(bsp, add_plane(bsp, {0.0F, 1.0F, 0.0F}, 60.0F), ClipNode::solid, ground);
+    const auto slab = add_node(bsp, add_plane(bsp, {0.0F, 1.0F, 0.0F}, 70.0F), ClipNode::empty, under_slab);
     const auto ledge = floor_at(bsp, 40.0F);
     add_model(bsp, add_node(bsp, add_plane(bsp, {1.0F, 0.0F, 0.0F}, 100.0F), ledge, slab));
     return bsp;
@@ -104,7 +104,7 @@ LevelBsp level_with_a_slab_and_a_ledge() {
 } // namespace
 
 TEST_CASE("an object comes to rest on the first solid below it") {
-    const auto bsp = level_with_a_slab_and_a_ledge();
+    const auto bsp = level_with_slab_and_ledge();
     CHECK(rests(bsp, {0.0F, 90.0F, 0.0F}, {0.0F, 70.0F + rest, 0.0F}));
     CHECK(rests(bsp, {150.0F, 90.0F, 0.0F}, {150.0F, 40.0F + rest, 0.0F}));
 
@@ -115,7 +115,7 @@ TEST_CASE("an object comes to rest on the first solid below it") {
 }
 
 TEST_CASE("an object stored in the solid is moved out of it before it is set down") {
-    const auto bsp = level_with_a_slab_and_a_ledge();
+    const auto bsp = level_with_slab_and_ledge();
 
     SUBCASE("up before down, by the first step that is long enough: a tenth of a unit, doubled each time") {
         // 3.2 does not reach out of the ground, 6.4 does.
@@ -166,11 +166,11 @@ TEST_CASE("an object stored in the solid is moved out of it before it is set dow
 
 TEST_CASE("an object is set down in the collision hull of an object as wide as a person") {
     LevelBsp bsp;
-    const auto for_what_moves = floor_at(bsp, 12.0F);
-    const auto for_a_point = floor_at(bsp, 10.0F);
-    const auto for_something_small = floor_at(bsp, 16.0F);
-    add_model(bsp, for_what_moves);
-    bsp.models[0].head_nodes = {for_a_point, for_what_moves, for_something_small, for_something_small};
+    const auto floor_for_moving = floor_at(bsp, 12.0F);
+    const auto floor_for_point = floor_at(bsp, 10.0F);
+    const auto floor_for_small = floor_at(bsp, 16.0F);
+    add_model(bsp, floor_for_moving);
+    bsp.models[0].head_nodes = {floor_for_point, floor_for_moving, floor_for_small, floor_for_small};
     CHECK(rests(bsp, {0.0F, 50.0F, 0.0F}, {0.0F, 12.0F + rest, 0.0F}));
     CHECK(rests(bsp, {0.0F, 14.0F, 0.0F}, {0.0F, 12.0F + rest, 0.0F}));
 }
@@ -229,8 +229,8 @@ TEST_CASE("there is no resting position where nothing is under an object, and no
         LevelBsp bsp;
         add_model(bsp, 7);
         CHECK(level::resting_position(bsp, {0.0F, 50.0F, 0.0F}) == std::nullopt);
-        LevelBsp without_the_plane;
-        add_model(without_the_plane, add_node(without_the_plane, 3, ClipNode::empty, ClipNode::solid));
-        CHECK(level::resting_position(without_the_plane, {0.0F, 50.0F, 0.0F}) == std::nullopt);
+        LevelBsp without_plane;
+        add_model(without_plane, add_node(without_plane, 3, ClipNode::empty, ClipNode::solid));
+        CHECK(level::resting_position(without_plane, {0.0F, 50.0F, 0.0F}) == std::nullopt);
     }
 }

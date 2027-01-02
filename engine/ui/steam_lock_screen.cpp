@@ -28,8 +28,8 @@ constexpr float button_step = 26.0F;
 constexpr std::size_t button_count = 3;
 constexpr Rect lit_cross{411.0F, 189.0F, 17.0F, 17.0F};
 constexpr Rect cross{324.0F, 32.0F, 17.0F, 17.0F};
-constexpr Rect to_find_frame{411.0F, 226.0F, 56.0F, 56.0F};
-constexpr Rect first_to_find{52.0F, 259.0F, 56.0F, 56.0F};
+constexpr Rect wanted_frame{411.0F, 226.0F, 56.0F, 56.0F};
+constexpr Rect first_wanted{52.0F, 259.0F, 56.0F, 56.0F};
 constexpr Rect first_lockpick{44.0F, 352.0F, 56.0F, 56.0F};
 constexpr float square_step = 54.0F;
 constexpr float symbol_inset = 8.0F;
@@ -64,7 +64,7 @@ std::string in_capitals(std::string_view text) {
 
 // The chance that the screen words as a difficulty, in percent.
 int ease_of(const LockScreen::Attempt& attempt) {
-    const bool one_to_find = attempt.to_find.size() == 1 && !attempt.automatic;
+    const bool one_to_find = attempt.wanted_symbols.size() == 1 && !attempt.automatic;
     return std::clamp(attempt.chance + (one_to_find ? 40 : 0), 1, 99);
 }
 
@@ -172,16 +172,17 @@ void SteamLockScreen::add(std::vector<Sprite>& sprites, const Attempt& attempt, 
         fill({ring_area.x, ring_area.y, std::clamp(std::trunc(pointer), 1.0F, ring_area.width), ring_area.height},
              LockScreen::pointer_colour);
     }
-    for (std::size_t i = 0; i < attempt.to_find.size(); ++i) {
-        const float x = first_to_find.x + square_step * static_cast<float>(i);
-        put(texture, to_find_frame, x, first_to_find.y);
+    for (std::size_t i = 0; i < attempt.wanted_symbols.size(); ++i) {
+        const float x = first_wanted.x + square_step * static_cast<float>(i);
+        put(texture, wanted_frame, x, first_wanted.y);
         if (is_lit(Action::Pick, i)) {
-            put(highlight, lit_square, x + 1.0F, first_to_find.y + 1.0F);
+            put(highlight, lit_square, x + 1.0F, first_wanted.y + 1.0F);
         }
-        if (attempt.to_find[i].symbol < LockScreen::symbol_count) {
-            const bool found = attempt.running && attempt.to_find[i].found;
-            put(texture, symbol_source(attempt.to_find[i].symbol, found ? SymbolSet::Golden : SymbolSet::Coloured),
-                x + symbol_inset, first_to_find.y + symbol_inset);
+        if (attempt.wanted_symbols[i].symbol < LockScreen::symbol_count) {
+            const auto& wanted = attempt.wanted_symbols[i];
+            const bool found = attempt.running && wanted.found;
+            put(texture, symbol_source(wanted.symbol, found ? SymbolSet::Golden : SymbolSet::Coloured),
+                x + symbol_inset, first_wanted.y + symbol_inset);
         }
     }
     for (std::size_t i = 0; i < attempt.lockpicks.size(); ++i) {
@@ -199,7 +200,7 @@ void SteamLockScreen::add(std::vector<Sprite>& sprites, const Attempt& attempt, 
             put(highlight, lit_square, x + 1.0F, first_lockpick.y + 1.0F);
         }
     }
-    if (attempt.to_find.size() == 1 && !attempt.automatic) {
+    if (attempt.wanted_symbols.size() == 1 && !attempt.automatic) {
         write(value_font, worded(words[HintAbove]), hint_x, 275.0F);
         write(value_font, worded(words[HintBeside]), hint_x, 300.0F);
     }
@@ -229,8 +230,8 @@ std::optional<SteamLockScreen::Press> SteamLockScreen::pressed(const Attempt& at
         return std::nullopt;
     }
     if (attempt.running) {
-        for (std::size_t i = 0; i < attempt.to_find.size(); ++i) {
-            if (!attempt.to_find[i].found && on(first_to_find, square_step, 0.0F, i)) {
+        for (std::size_t i = 0; i < attempt.wanted_symbols.size(); ++i) {
+            if (!attempt.wanted_symbols[i].found && on(first_wanted, square_step, 0.0F, i)) {
                 return Press{Action::Pick, i};
             }
         }

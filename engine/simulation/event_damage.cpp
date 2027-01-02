@@ -19,25 +19,25 @@ constexpr std::int32_t heals = 10;
 
 } // namespace
 
-void Simulation::apply_events_to_the_player(float seconds) {
+void Simulation::apply_events_to_player(float seconds) {
     if (events_->take_healing()) {
-        fully_heal_the_player();
+        fully_heal_player();
     }
     const auto exposures = events_->take_exposures();
-    const auto restart_outside = [&](bool to_fire, float& left, float first) {
-        if (std::ranges::find(exposures, to_fire, &SceneEvents::Exposure::to_fire) == exposures.end()) {
+    const auto restart_outside = [&](bool is_fire, float& left, float first) {
+        if (std::ranges::find(exposures, is_fire, &SceneEvents::Exposure::is_fire) == exposures.end()) {
             left = first;
         }
     };
-    restart_outside(false, until_pool_tick_, first_pool_tick_delay);
-    restart_outside(true, until_fire_tick_, 0.0F);
+    restart_outside(false, pool_tick_timer_, first_pool_tick_delay);
+    restart_outside(true, fire_tick_timer_, 0.0F);
     for (const auto& exposure : exposures) {
-        apply_hazard_to_the_player(exposure, seconds);
+        apply_hazard_to_player(exposure, seconds);
     }
 }
 
 // 1.5C `00457816`, Steam `0046f660`.
-void Simulation::fully_heal_the_player() {
+void Simulation::fully_heal_player() {
     using rules::Cure;
     if (!player_ || player_->character == nullptr || player_->dead() || !combat_rules_) {
         return;
@@ -55,27 +55,27 @@ void Simulation::fully_heal_the_player() {
 }
 
 // 1.5C `00456200` and `004564c0`, Steam `0046a830` and `0046ef20`.
-void Simulation::apply_hazard_to_the_player(const SceneEvents::Exposure& exposure, float seconds) {
+void Simulation::apply_hazard_to_player(const SceneEvents::Exposure& exposure, float seconds) {
     if (scene_rules_ == nullptr || !status_rules_ || !player_ || player_->character == nullptr || player_->dead()) {
         return;
     }
-    const auto& rows = exposure.to_fire ? scene_rules_->fires : scene_rules_->pools;
+    const auto& rows = exposure.is_fire ? scene_rules_->fires : scene_rules_->pools;
     if (exposure.row < 0 || static_cast<std::size_t>(exposure.row) >= rows.size()) {
         return;
     }
     const auto& hazard = rows[static_cast<std::size_t>(exposure.row)];
     auto& on = player_->character->status_effects;
     // shortcut: a pool that heals does not bring back the dead; have it do so once anything can.
-    const bool restores = !exposure.to_fire && hazard.kind == data::PoolHeals;
+    const bool restores = !exposure.is_fire && hazard.kind == data::PoolHeals;
     if (on.stone && !restores) {
         return;
     }
-    auto& until_tick = exposure.to_fire ? until_fire_tick_ : until_pool_tick_;
-    if (until_tick > seconds) {
-        until_tick -= seconds;
+    auto& tick_timer = exposure.is_fire ? fire_tick_timer_ : pool_tick_timer_;
+    if (tick_timer > seconds) {
+        tick_timer -= seconds;
         return;
     }
-    until_tick = static_cast<float>(hazard.interval) / 1000.0F;
+    tick_timer = static_cast<float>(hazard.interval) / 1000.0F;
     const float strength =
         exposure.radius > 0.0F
             ? std::min(2.0F - length(player_->movement.feet() - exposure.centre) / exposure.radius, 1.0F)
@@ -86,7 +86,7 @@ void Simulation::apply_hazard_to_the_player(const SceneEvents::Exposure& exposur
     const int rolled = rules::roll(hazard.damage, random_);
     const auto scaled = [&](int amount) { return static_cast<int>(static_cast<float>(amount) * strength); };
     const auto poison = [&] { status_rules_->poison(on, being_of({}), scaled(hazard.level), nullptr, false, random_); };
-    if (!exposure.to_fire) {
+    if (!exposure.is_fire) {
         switch (hazard.kind) {
         case data::PoolHeals:
             player_->character->hit_points = max_hit_points_of({});
@@ -101,29 +101,29 @@ void Simulation::apply_hazard_to_the_player(const SceneEvents::Exposure& exposur
             break;
         case data::PoolPoisons:
             poison();
-            damage_the_player(scaled(rolled), DamageType::Poison);
+            damage_player(scaled(rolled), DamageType::Poison);
             break;
         default: break;
         }
         return;
     }
     switch (hazard.kind) {
-    case data::FireBurns: burn_the_player(scaled(rolled)); break;
-    case data::FireBurnsAtAnyDistance: burn_the_player(rolled); break;
+    case data::FireBurns: burn_player(scaled(rolled)); break;
+    case data::UnlimitedFireRange: burn_player(rolled); break;
     case data::FireHeals:
         heal({}, rolled);
         start_sound_of({}, heals);
         break;
     case data::FirePoisons:
         poison();
-        damage_the_player(scaled(rolled), DamageType::Gas);
+        damage_player(scaled(rolled), DamageType::Gas);
         break;
-    case data::FireKills: incinerate_the_player(); break;
+    case data::FireKills: incinerate_player(); break;
     default: break;
     }
 }
 
-int Simulation::damage_the_player(int amount, DamageType type) {
+int Simulation::damage_player(int amount, DamageType type) {
     if (player_->dead()) {
         return 0;
     }
@@ -136,7 +136,7 @@ int Simulation::damage_the_player(int amount, DamageType type) {
     return left;
 }
 
-void Simulation::burn_the_player(int amount) {
+void Simulation::burn_player(int amount) {
     constexpr std::int32_t flares_up = 11;
     if (amount > 0) {
         start_sound(flares_up, player_->movement.feet());
@@ -145,7 +145,7 @@ void Simulation::burn_the_player(int amount) {
     if (on.has(data::Status::FireProof)) {
         return;
     }
-    const int taken = damage_the_player(amount, DamageType::Fire);
+    const int taken = damage_player(amount, DamageType::Fire);
     if (taken > 0 && !player_->dead()) {
         const int strength = std::max(taken / 2, 1);
         status_rules_->burn(on, being_of({}),
@@ -159,7 +159,7 @@ void Simulation::burn_the_player(int amount) {
     }
 }
 
-void Simulation::incinerate_the_player() {
+void Simulation::incinerate_player() {
     constexpr int damage = 32;
     hurt({}, damage, std::nullopt, false, false);
     if (!player_->dead()) {

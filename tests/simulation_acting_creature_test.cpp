@@ -30,7 +30,7 @@ constexpr float units = formats::world_units_per_level_unit;
 constexpr float frame = 1.0F / 30.0F;
 constexpr std::int32_t this_level = 2;
 // Slightly more than the sum of the radii of two bodies of the usual size.
-constexpr float beside_it = 781.0F;
+constexpr float beside_target = 781.0F;
 
 constexpr std::uint8_t delay = 0x21;
 constexpr std::uint8_t go_to_waypoint = 0x25;
@@ -39,7 +39,7 @@ constexpr std::uint8_t go_to_position = 0x6E;
 
 level::Creature creature_at(float x, float z) {
     level::Creature creature;
-    creature.position = {x * units, level::rest_before_a_plane * units, z * units};
+    creature.position = {x * units, level::plane_rest_distance * units, z * units};
     return creature;
 }
 
@@ -66,11 +66,11 @@ struct Living {
     // When each of its hits landed, and how many of them were those of a sweep.
     std::vector<float> hits;
     int sweeps = 0;
-    int with_the_second_weapon = 0;
+    int with_second_weapon = 0;
     float now = 0.0F;
 
     Living(const level::Creature& made, const MonsterRecord& kind, std::optional<ScriptBuilder> script = std::nullopt,
-           const formats::LevelNavigation& waypoints = round_the_wall(), formats::LevelBsp level = walled_level(),
+           const formats::LevelNavigation& waypoints = round_wall(), formats::LevelBsp level = walled_level(),
            std::int32_t script_number = 0)
         : bsp(std::move(level)), paths(bsp, waypoints),
           creature(made, kind, 300.0F,
@@ -86,7 +86,7 @@ struct Living {
             while (const auto landing = creature.take_hit()) {
                 hits.push_back(now);
                 sweeps += landing->sweeps ? 1 : 0;
-                with_the_second_weapon += landing->second_weapon ? 1 : 0;
+                with_second_weapon += landing->second_weapon ? 1 : 0;
             }
         }
     }
@@ -130,13 +130,13 @@ TEST_CASE("a creature with nothing to do wanders from waypoint to waypoint witho
 
     // A slow creature turns back before it fully reaches the waypoint.
     Living slow(creature_at(-200, 0), kind_of(16));
-    float nearest_to_the_end = 1000 * units;
+    float nearest_to_end = 1000 * units;
     while (slow.now < 60.0F) {
         slow.live(frame);
-        nearest_to_the_end = std::min(nearest_to_the_end, slow.from(slow.paths.position(3)));
+        nearest_to_end = std::min(nearest_to_end, slow.from(slow.paths.position(3)));
     }
-    CHECK(nearest_to_the_end < 1024.0F);
-    CHECK(nearest_to_the_end > 500.0F);
+    CHECK(nearest_to_end < 1024.0F);
+    CHECK(nearest_to_end > 500.0F);
 }
 
 TEST_CASE("a creature stays where it is when it has no speed, or no path") {
@@ -167,7 +167,7 @@ TEST_CASE("a creature uses the waypoints of what it lives in") {
     under_water.leaves[1].contents = -3;
     for (const auto& [flags, moves] : {std::pair{0U, false}, {0x800U, true}, {0x2000U, true}, {0x2800U, true}}) {
         CAPTURE(flags);
-        Living living(creature_at(-200, 0), kind_of(64, flags), std::nullopt, round_the_wall(), under_water);
+        Living living(creature_at(-200, 0), kind_of(64, flags), std::nullopt, round_wall(), under_water);
         living.live(5.0F);
         CHECK(living.actions.empty() != moves);
     }
@@ -198,12 +198,12 @@ TEST_CASE("an NPC turns back or stops at once when its script changes its mind")
 
 TEST_CASE("an NPC goes round the waypoints by its radius") {
     Living living(creature_at(-200, 0), kind_of(64), ScriptBuilder().then(go_to_waypoint, {this_level, 103}));
-    float nearest_to_the_corner = 1000 * units;
+    float nearest_to_corner = 1000 * units;
     while (living.now < 20.0F) {
         living.live(frame);
-        nearest_to_the_corner = std::min(nearest_to_the_corner, living.from(living.paths.position(1)));
+        nearest_to_corner = std::min(nearest_to_corner, living.from(living.paths.position(1)));
     }
-    CHECK(nearest_to_the_corner > 700.0F);
+    CHECK(nearest_to_corner > 700.0F);
 }
 
 TEST_CASE("an NPC does an action of its script once it stands") {
@@ -262,15 +262,15 @@ TEST_CASE("an NPC is at its destination only in the level that it is in") {
     script.then(set_mode, {-1}).then(go_to_waypoint, {this_level, 103}).then(delay, {100});
     script.when(ScriptBuilder::call(0x13, {32000}), 0, 1).go_to(6);
     script.then(0x5E, {77});
-    const auto does_it = [&](std::int32_t sent_to) {
+    const auto runs_action = [&](std::int32_t sent_to) {
         auto sent = script;
         sent.code[1].operands[0].value = sent_to;
         Living living(creature_at(-200, 0), kind_of(0), sent);
         living.live(1.0F);
         return living.started() == Started{77};
     };
-    CHECK(does_it(this_level));
-    CHECK(!does_it(this_level + 1));
+    CHECK(runs_action(this_level));
+    CHECK(!runs_action(this_level + 1));
     // With no destination, the creature counts as already there.
     auto nowhere = script;
     nowhere.code[1].operands[1].value = 0;
@@ -326,8 +326,8 @@ TEST_CASE("a creature goes up a step within a moment, not at once") {
         last = height;
         lowest = std::min(lowest, height);
     }
-    CHECK(lowest == doctest::Approx((-16.0F + level::rest_before_a_plane) * units));
-    CHECK(last == doctest::Approx(level::rest_before_a_plane * units));
+    CHECK(lowest == doctest::Approx((-16.0F + level::plane_rest_distance) * units));
+    CHECK(last == doctest::Approx(level::plane_rest_distance * units));
     CHECK(living.from(living.paths.position(1)) <= simulation::Walk::arrival);
 }
 
@@ -387,7 +387,7 @@ TEST_CASE("a monster goes after whom it has seen, runs the most of the distance 
     living.live(30.0F);
     CHECK(living.creature.behaviour().has_target);
     const float left = living.from(living.target->feet);
-    CHECK(left < beside_it);
+    CHECK(left < beside_target);
     CHECK(left > 716.8F);
     CHECK(living.started() == Started{action::run, action::combat_walk, action::stand});
     CHECK(is_near(simulation::heading_towards(living.creature.position(), living.target->feet),
@@ -400,7 +400,7 @@ TEST_CASE("a monster goes after whom it has seen, runs the most of the distance 
         CHECK(living.actions.empty());
         living.target = target_at(200, 100);
         living.live(5.0F);
-        CHECK(living.from(living.target->feet) < beside_it);
+        CHECK(living.from(living.target->feet) < beside_target);
         CHECK(living.started() == Started{action::combat_walk, action::stand});
     }
     SUBCASE("and wanders once there is nobody") {
@@ -413,7 +413,7 @@ TEST_CASE("a monster goes after whom it has seen, runs the most of the distance 
 }
 
 TEST_CASE("how far a monster's weapon reaches decides how near it goes") {
-    const auto goes_as_near_as = [](float reach) {
+    const auto nearest_approach = [](float reach) {
         auto made = creature_at(-1000, 300);
         made.heading = 256.0F;
         made.reach = reach;
@@ -422,8 +422,8 @@ TEST_CASE("how far a monster's weapon reaches decides how near it goes") {
         living.live(20.0F);
         return living.from(living.target->feet);
     };
-    CHECK(is_near(goes_as_near_as(1536.0F), 1536.0F, 60.0F));
-    CHECK(is_near(goes_as_near_as(8192.0F), 8192.0F, 120.0F));
+    CHECK(is_near(nearest_approach(1536.0F), 1536.0F, 60.0F));
+    CHECK(is_near(nearest_approach(8192.0F), 8192.0F, 120.0F));
 }
 
 TEST_CASE("a monster strikes at whom it fights once it stands in reach, and again after its wait") {
@@ -491,7 +491,7 @@ TEST_CASE("a creature lights its claws up at a first try, and strikes at the nex
 }
 
 TEST_CASE("a creature strikes with its second weapon one time in three, when it reaches with that") {
-    const auto share_of_hits_with_it = [](float reach) {
+    const auto hit_share = [](float reach) {
         auto made = creature_at(-1000, 300);
         made.heading = 256.0F;
         made.reach = 1536.0F;
@@ -502,50 +502,50 @@ TEST_CASE("a creature strikes with its second weapon one time in three, when it 
             {{.has_second_weapon = true}, 0.5F, simulation::MeleeAttack::Second{.weapon = 7, .reach = reach}});
         living.live(60.0F);
         REQUIRE(living.hits.size() > 100);
-        return static_cast<float>(living.with_the_second_weapon) / static_cast<float>(living.hits.size());
+        return static_cast<float>(living.with_second_weapon) / static_cast<float>(living.hits.size());
     };
-    CHECK(is_near(share_of_hits_with_it(1536.0F), 1.0F / 3.0F, 0.08F));
-    CHECK(share_of_hits_with_it(100.0F) == 0.0F);
+    CHECK(is_near(hit_share(1536.0F), 1.0F / 3.0F, 0.08F));
+    CHECK(hit_share(100.0F) == 0.0F);
 }
 
 TEST_CASE("a creature leaps at a target that it runs up to, and strikes in the air once it reaches it") {
-    constexpr std::size_t with_a_leap_attack = 16;
+    constexpr std::size_t with_leap_attack = 16;
     constexpr std::size_t leap_attack = 70;
     auto made = creature_at(-1000, 300);
     made.reach = 1536.0F;
     Living living(made, kind_of(64));
-    living.creature.set_melee_attack({{.body_type = with_a_leap_attack, .claws = true}, 1.5F});
-    living.creature.set_leap(100, rules::leap_of(with_a_leap_attack, false));
+    living.creature.set_melee_attack({{.body_type = with_leap_attack, .claws = true}, 1.5F});
+    living.creature.set_leap(100, rules::leap_of(with_leap_attack, false));
     living.target = target_at(-200, 300);
     const float floor = living.creature.position().y;
     int leaps = 0;
     float highest = 0.0F;
-    float in_the_air = 0.0F;
+    float airborne_seconds = 0.0F;
     float fastest = 0.0F;
-    float nearest_take_off = 100000.0F;
-    float farthest_take_off = 0.0F;
+    float min_take_off_distance = 100000.0F;
+    float max_take_off_distance = 0.0F;
     while (living.now < 12.0F) {
-        const bool was_in_the_air = living.creature.leaps();
+        const bool was_in_air = living.creature.leaps();
         const auto from = living.creature.position();
         const float away = living.from(living.target->feet);
         living.live(frame / 2.0F);
         if (!living.creature.leaps()) {
             continue;
         }
-        if (!was_in_the_air) {
+        if (!was_in_air) {
             ++leaps;
-            nearest_take_off = std::min(nearest_take_off, away);
-            farthest_take_off = std::max(farthest_take_off, away);
+            min_take_off_distance = std::min(min_take_off_distance, away);
+            max_take_off_distance = std::max(max_take_off_distance, away);
         }
-        in_the_air += frame;
+        airborne_seconds += frame;
         highest = std::max(highest, living.creature.position().y - floor);
         fastest = std::max(fastest, living.from(from) / frame);
     }
     REQUIRE(leaps >= 1);
-    CHECK(farthest_take_off < 6000.0F);
-    CHECK(nearest_take_off > 2048.0F);
+    CHECK(max_take_off_distance < 6000.0F);
+    CHECK(min_take_off_distance > 2048.0F);
     CHECK(is_near(highest, 667.0F, 15.0F));
-    CHECK(is_near(in_the_air / static_cast<float>(leaps), 0.55F, 0.04F));
+    CHECK(is_near(airborne_seconds / static_cast<float>(leaps), 0.55F, 0.04F));
     CHECK(is_near(fastest, 64 * 28 * 4.0F, 150.0F));
     CHECK(living.creature.position().y == doctest::Approx(floor));
     const auto started = living.started();
@@ -752,7 +752,7 @@ TEST_CASE("a monster holds its shield up by its chance and by what its target do
 TEST_CASE("a monster loses its guard when it staggers, dies or counters an attack, which it does at once") {
     namespace action = level::creature_action;
     constexpr std::size_t result = 10;
-    const auto with_its_shield_up = [&](auto&& then) {
+    const auto with_shield_up = [&](auto&& then) {
         auto made = creature_at(-1000, 300);
         made.heading = 256.0F;
         made.reach = 1536.0F;
@@ -770,23 +770,23 @@ TEST_CASE("a monster loses its guard when it staggers, dies or counters an attac
         then(living);
         CHECK(!living.creature.guards());
     };
-    with_its_shield_up([&](Living& living) {
+    with_shield_up([&](Living& living) {
         living.creature.stagger(0.3F);
         living.live(frame);
         CHECK(living.started() == Started{action::stagger_medium});
     });
     // A raised shield comes down while the creature is held, and is not raised again.
-    with_its_shield_up([&](Living& living) {
+    with_shield_up([&](Living& living) {
         living.held = true;
         living.live(5.0F);
         CHECK(living.started() == Started{action::stand});
     });
-    with_its_shield_up([&](Living& living) {
+    with_shield_up([&](Living& living) {
         living.creature.die();
         living.live(frame);
         CHECK(living.started() == Started{action::die});
     });
-    with_its_shield_up([&](Living& living) {
+    with_shield_up([&](Living& living) {
         living.creature.counter();
         living.live(2.0F * frame);
         CHECK(living.started() == Started{result});
@@ -850,7 +850,7 @@ TEST_CASE("a monster that waits to strike again holds back, and steps aside or b
     constexpr float wait = 30.0F;
     struct Waiting {
         Living living;
-        float struck_from = 0;
+        float hit_origin = 0;
 
         Waiting(int aside, int back) : living(facing_east(), kind_of(64)) {
             living.target = target_at(-200, 300);
@@ -861,7 +861,7 @@ TEST_CASE("a monster that waits to strike again holds back, and steps aside or b
                 REQUIRE(living.now < 30.0F);
             }
             living.actions.clear();
-            struck_from = living.from(living.target->feet);
+            hit_origin = living.from(living.target->feet);
         }
         static level::Creature facing_east() {
             auto made = creature_at(-1000, 300);
@@ -894,7 +894,7 @@ TEST_CASE("a monster that waits to strike again holds back, and steps aside or b
         // Once it can strike again it goes after its target.
         still.farthest_in(6.0F);
         CHECK(moves_on(still));
-        CHECK(still.living.from(still.living.target->feet) < still.struck_from + 100.0F);
+        CHECK(still.living.from(still.living.target->feet) < still.hit_origin + 100.0F);
     }
     SUBCASE("it closes in again on a target that has gone far away") {
         Waiting left_behind(0, 0);
@@ -904,7 +904,7 @@ TEST_CASE("a monster that waits to strike again holds back, and steps aside or b
     }
     SUBCASE("one that steps aside goes a step to its left or right, with its face to its target") {
         Waiting aside(100, 0);
-        CHECK(aside.farthest_in(wait - 2.0F) > aside.struck_from + 200.0F);
+        CHECK(aside.farthest_in(wait - 2.0F) > aside.hit_origin + 200.0F);
         CHECK((aside.started(action::step_right) || aside.started(action::step_left)));
         CHECK(!aside.started(action::step_back));
         CHECK(!moves_on(aside));
@@ -914,14 +914,14 @@ TEST_CASE("a monster that waits to strike again holds back, and steps aside or b
     }
     SUBCASE("one that steps back goes a step away, and one that slight damage makes step back does too") {
         Waiting back(0, 100);
-        CHECK(back.farthest_in(wait - 2.0F) > back.struck_from + 900.0F);
+        CHECK(back.farthest_in(wait - 2.0F) > back.hit_origin + 900.0F);
         CHECK(back.started(action::step_back));
         CHECK(!back.started(action::step_right));
         CHECK(!back.started(action::step_left));
 
         Waiting hurt(0, 0);
         hurt.living.creature.step_back();
-        CHECK(is_near(hurt.farthest_in(5.0F), hurt.struck_from + 1024.0F, 80.0F));
+        CHECK(is_near(hurt.farthest_in(5.0F), hurt.hit_origin + 1024.0F, 80.0F));
         CHECK(hurt.living.started() == Started{action::step_back, action::stand});
     }
 }
@@ -940,7 +940,7 @@ TEST_CASE("a sweep of a monster meets somebody beside it, where its plain attack
 }
 
 TEST_CASE("an NPC that its script has sent somewhere does not run because its target is far away") {
-    constexpr std::uint8_t has_player_in_mind = 0x2B;
+    constexpr std::uint8_t has_target_opcode = 0x2B;
     constexpr std::uint8_t attack = 0x14;
     const auto starts_with = [](ScriptBuilder script) {
         Living living(creature_at(-200, 0), kind_of(64), script.then(delay, {30000}));
@@ -948,7 +948,7 @@ TEST_CASE("an NPC that its script has sent somewhere does not run because its ta
         living.live(1.0F);
         return living.started();
     };
-    CHECK(starts_with(ScriptBuilder().then(has_player_in_mind).then(go_to_waypoint, {this_level, 103})) ==
+    CHECK(starts_with(ScriptBuilder().then(has_target_opcode).then(go_to_waypoint, {this_level, 103})) ==
           Started{action::walk});
     SUBCASE("not even when it goes after them") {
         CHECK(starts_with(ScriptBuilder().then(attack)) == Started{action::run});
@@ -978,8 +978,8 @@ TEST_CASE("a player's attack hits a creature that is in front of it, in reach, a
     CHECK(!away(1500.0F, 4000.0F, 256.0F, 1536.0F));
     CHECK(!away(1500.0F, -4000.0F, 256.0F, 1536.0F));
 
-    Living behind_the_wall(creature_at(200, 0), kind_of(64));
-    CHECK(!behind_the_wall.creature.hit_score_from(target_at(-200, 0), 256.0F, 8192.0F, behind_the_wall.paths));
+    Living behind_wall(creature_at(200, 0), kind_of(64));
+    CHECK(!behind_wall.creature.hit_score_from(target_at(-200, 0), 256.0F, 8192.0F, behind_wall.paths));
 
     living.creature.die();
     CHECK(!away(1500.0F, 0.0F, 256.0F, 1536.0F));
@@ -990,7 +990,7 @@ TEST_CASE("a hit wakes a creature and provokes an NPC") {
     made.dormant = true;
     Living asleep(made, kind_of(64));
     CHECK(asleep.creature.be_struck());
-    CHECK(asleep.creature.behaviour().mode == simulation::Behaviour::goes_about);
+    CHECK(asleep.creature.behaviour().mode == simulation::Behaviour::roaming);
     CHECK(asleep.creature.fights());
 
     Living held(creature_at(-1000, 300), kind_of(64), ScriptBuilder().then(set_mode, {-1}));
@@ -1035,19 +1035,19 @@ TEST_CASE("a long weapon does not reach somebody out of sight or high above") {
     below.target = target_at(-200, 300);
     below.target->feet.y += 3500.0F;
     below.live(20.0F);
-    CHECK(below.from(below.target->feet) < beside_it);
+    CHECK(below.from(below.target->feet) < beside_target);
 
     made = creature_at(-200, 0);
     made.heading = 256.0F;
     made.reach = 8192.0F;
-    Living behind_the_wall(made, kind_of(64, MonsterRecord::Hunts));
-    behind_the_wall.target = target_at(200, 0);
-    behind_the_wall.live(2.0F);
-    CHECK(behind_the_wall.from(made.position) > 1000.0F);
+    Living behind_wall(made, kind_of(64, MonsterRecord::Hunts));
+    behind_wall.target = target_at(200, 0);
+    behind_wall.live(2.0F);
+    CHECK(behind_wall.from(made.position) > 1000.0F);
 }
 
 TEST_CASE("a borloth runs at three times its walk, and any other creature at one and three quarters") {
-    const auto speed_of_a_run = [](std::size_t body_type) {
+    const auto run_speed = [](std::size_t body_type) {
         auto made = creature_at(-1000, 300);
         made.body_type = body_type;
         Living living(made, kind_of(64));
@@ -1060,8 +1060,8 @@ TEST_CASE("a borloth runs at three times its walk, and any other creature at one
         return living.from(from) / (living.now - since);
     };
     constexpr std::size_t borloth = 73;
-    CHECK(speed_of_a_run(0) == doctest::Approx(64 * 28 * 1.75F).epsilon(0.02));
-    CHECK(speed_of_a_run(borloth) == doctest::Approx(64 * 28 * 3.0F).epsilon(0.02));
+    CHECK(run_speed(0) == doctest::Approx(64 * 28 * 1.75F).epsilon(0.02));
+    CHECK(run_speed(borloth) == doctest::Approx(64 * 28 * 3.0F).epsilon(0.02));
 }
 
 TEST_CASE("a creature without a target stays with the one that it follows, and runs after it from afar") {
@@ -1192,17 +1192,17 @@ TEST_CASE("a push throws a creature back, dead or alive, but through no wall, an
     CHECK(pushed({-1000, 0, 0}, {3360, 0, 0}).x == doctest::Approx(distance).epsilon(0.03));
     CHECK(pushed({-1000, 0, 0}, {0, 0, 3360}, true).z == doctest::Approx(distance).epsilon(0.03));
     // The wall is 90 level units away, and so is the edge of the pit.
-    const auto to_the_wall = pushed({-100, 0, 0}, {8192, 0, 0});
-    CHECK(to_the_wall.x >= 0.0F);
-    CHECK(to_the_wall.x <= 90.0F * units);
+    const auto to_wall = pushed({-100, 0, 0}, {8192, 0, 0});
+    CHECK(to_wall.x >= 0.0F);
+    CHECK(to_wall.x <= 90.0F * units);
     for (const bool dead : {false, true}) {
-        const auto into_the_pit = pushed({310, 0, 0}, {8192, 0, 0}, dead);
-        CHECK(into_the_pit.x > 90.0F * units);
-        CHECK(into_the_pit.y == doctest::Approx(-500.0F * units));
+        const auto into_pit = pushed({310, 0, 0}, {8192, 0, 0}, dead);
+        CHECK(into_pit.x > 90.0F * units);
+        CHECK(into_pit.y == doctest::Approx(-500.0F * units));
     }
-    const auto to_the_abyss = pushed({310, 0, 0}, {8192, 0, 0}, false, true);
-    CHECK(to_the_abyss.x <= 90.0F * units);
-    CHECK(to_the_abyss.y == 0.0F);
+    const auto to_abyss = pushed({310, 0, 0}, {8192, 0, 0}, false, true);
+    CHECK(to_abyss.x <= 90.0F * units);
+    CHECK(to_abyss.y == 0.0F);
 }
 
 TEST_CASE("a creature that is made in the air falls to the floor, dormant or not") {
@@ -1241,7 +1241,7 @@ TEST_CASE("a creature that is saved in the air falls to the floor") {
 
 TEST_CASE("a leap goes on down to a lower floor") {
     auto made = creature_at(-1000, 300);
-    Living living(made, kind_of(64), std::nullopt, round_the_wall());
+    Living living(made, kind_of(64), std::nullopt, round_wall());
     // The bottom of the pit is a step down.
     living.bsp.planes[4].distance = -600.0F;
     living.bsp.planes[6].distance = -40.0F;
@@ -1249,20 +1249,20 @@ TEST_CASE("a leap goes on down to a lower floor") {
     living.target = target_at(-420, 300);
     living.target->feet.y -= 40.0F * units;
     const float floor = living.creature.position().y;
-    float in_the_air = 0.0F;
+    float airborne_seconds = 0.0F;
     while (living.now < 6.0F) {
         living.live(frame / 2.0F);
-        in_the_air += living.creature.leaps() ? frame : 0.0F;
+        airborne_seconds += living.creature.leaps() ? frame : 0.0F;
     }
     CHECK(std::ranges::count(living.started(), action::jump) == 1);
     CHECK(std::ranges::count(living.started(), action::land) == 1);
-    CHECK(is_near(in_the_air, 0.64F, 0.07F));
+    CHECK(is_near(airborne_seconds, 0.64F, 0.07F));
     CHECK(living.creature.position().y == doctest::Approx(floor - 40.0F * units));
 }
 
 TEST_CASE("a flyer keeps its height over the ground, goes where no floor is, and drops when it dies or is held") {
     constexpr float flying_height = 1900.0F;
-    auto kind = kind_of(180, MonsterRecord::StartsInTheAir | MonsterRecord::StaysHigh);
+    auto kind = kind_of(180, MonsterRecord::StartsAirborne | MonsterRecord::StaysHigh);
     kind.radius = 285;
     kind.height = 256;
     kind.flying_height = static_cast<std::int16_t>(flying_height);
@@ -1284,7 +1284,7 @@ TEST_CASE("a flyer keeps its height over the ground, goes where no floor is, and
         lowest = std::min(lowest, living.creature.position().y);
     }
     CHECK(lowest > 1000.0F);
-    CHECK(living.from(living.target->feet) < beside_it);
+    CHECK(living.from(living.target->feet) < beside_target);
     CHECK(living.creature.position().y == doctest::Approx(floor + flying_height));
     CHECK(std::ranges::count(living.started(), action::fly) == 0);
 
@@ -1302,13 +1302,13 @@ TEST_CASE("a flyer keeps its height over the ground, goes where no floor is, and
 }
 
 TEST_CASE("a flyer goes round a wall by the waypoints") {
-    auto kind = kind_of(64, MonsterRecord::StartsInTheAir | MonsterRecord::StaysHigh);
+    auto kind = kind_of(64, MonsterRecord::StartsAirborne | MonsterRecord::StaysHigh);
     kind.flying_height = 1000;
     Living living(creature_at(-200, 0), kind);
     living.target = target_at(200, 0);
     living.creature.notice();
     living.live(15.0F);
-    CHECK(living.from(living.target->feet) < beside_it);
+    CHECK(living.from(living.target->feet) < beside_target);
     CHECK(living.creature.position().y == doctest::Approx(living.target->feet.y + 1000.0F));
 }
 
@@ -1427,8 +1427,8 @@ TEST_CASE("an amphibious creature swims to the shore and goes on on foot") {
     living.target = target_at(700, 0);
     living.creature.notice();
     living.live(12.0F);
-    CHECK(living.from(living.target->feet) < beside_it);
-    CHECK(living.creature.position().y == doctest::Approx(level::rest_before_a_plane * units));
+    CHECK(living.from(living.target->feet) < beside_target);
+    CHECK(living.creature.position().y == doctest::Approx(level::plane_rest_distance * units));
 }
 
 TEST_CASE("a slime stays on top of the water") {
@@ -1441,7 +1441,7 @@ TEST_CASE("a slime stays on top of the water") {
     living.target = target_at(700, 0);
     living.creature.notice();
     living.live(12.0F);
-    CHECK(living.from(living.target->feet) < beside_it);
+    CHECK(living.from(living.target->feet) < beside_target);
 }
 
 TEST_CASE("a dormant creature does nothing until something wakes it") {
@@ -1458,8 +1458,8 @@ TEST_CASE("a dormant creature does nothing until something wakes it") {
     living.creature.wake();
     CHECK(living.creature.behaviour().has_target);
     living.live(5.0F);
-    CHECK(living.creature.behaviour().mode == simulation::Behaviour::goes_about);
-    CHECK(living.from(living.target->feet) < beside_it);
+    CHECK(living.creature.behaviour().mode == simulation::Behaviour::roaming);
+    CHECK(living.from(living.target->feet) < beside_target);
     // Only a dormant creature wakes.
     Living awake(creature_at(-200, 0), kind_of(64));
     awake.creature.wake();
@@ -1470,7 +1470,7 @@ TEST_CASE("a creature that hides comes out of the ground when somebody is near")
     auto made = creature_at(-1000, 300);
     made.dormant = true;
     made.hides = true;
-    made.comes_out_by_itself = true;
+    made.wakes_on_approach = true;
     auto kind = kind_of(64);
     kind.radius = 500;
     kind.height = 1000;
@@ -1491,11 +1491,11 @@ TEST_CASE("a creature that hides comes out of the ground when somebody is near")
     CHECK(living.creature.position().x == made.position.x);
     living.live(1.1F);
     CHECK(living.creature.position().y == floor);
-    CHECK(living.creature.behaviour().mode == simulation::Behaviour::goes_about);
+    CHECK(living.creature.behaviour().mode == simulation::Behaviour::roaming);
     CHECK(living.creature.behaviour().has_target);
 
     SUBCASE("or only when an event wakes it") {
-        made.comes_out_by_itself = false;
+        made.wakes_on_approach = false;
         Living waiting(made, kind);
         waiting.target = target_at(-1000, 320);
         waiting.live(5.0F);
@@ -1503,7 +1503,7 @@ TEST_CASE("a creature that hides comes out of the ground when somebody is near")
         waiting.creature.wake();
         waiting.live(2.5F);
         CHECK(waiting.creature.position().y == floor);
-        CHECK(waiting.creature.behaviour().mode == simulation::Behaviour::goes_about);
+        CHECK(waiting.creature.behaviour().mode == simulation::Behaviour::roaming);
     }
     SUBCASE("and from further away on the overworld") {
         const simulation::Paths paths([](const Vec3&, const auto&) { return 0.0F; });
@@ -1524,8 +1524,8 @@ TEST_CASE("an NPC wakes when it has got up") {
     // The creature gets up once a player is within 4 cells, seen or not.
     ScriptBuilder script;
     script.then(delay, {500}).then(0x2C, {0, 4}).when(ScriptBuilder::call(0x16), 1, -1).go_to(0).then(0x5E, {78});
-    const auto awake_as = [&](std::int32_t number, const ScriptBuilder& code) {
-        Living living(made, kind_of(64), code, round_the_wall(), walled_level(), number);
+    const auto awake_mode = [&](std::int32_t number, const ScriptBuilder& code) {
+        Living living(made, kind_of(64), code, round_wall(), walled_level(), number);
         living.live(2.0F);
         CHECK(living.actions.empty());
         living.target = target_at(-200, 100);
@@ -1539,14 +1539,14 @@ TEST_CASE("an NPC wakes when it has got up") {
         return std::pair(at_once, living.creature.behaviour().mode);
     };
     using simulation::Behaviour;
-    CHECK(awake_as(23, script) == std::pair(Behaviour::waking, Behaviour::goes_about));
-    CHECK(awake_as(139, script) == std::pair(Behaviour::goes_about, Behaviour::goes_about));
-    CHECK(awake_as(93, script) == std::pair(Behaviour::stays, Behaviour::stays));
+    CHECK(awake_mode(23, script) == std::pair(Behaviour::waking, Behaviour::roaming));
+    CHECK(awake_mode(139, script) == std::pair(Behaviour::roaming, Behaviour::roaming));
+    CHECK(awake_mode(93, script) == std::pair(Behaviour::stays, Behaviour::stays));
     // It has been told to stay where it is.
     auto staying = script;
     staying.then(set_mode, {-1});
-    CHECK(awake_as(23, staying) == std::pair(Behaviour::waking, Behaviour::stays));
-    CHECK(awake_as(139, staying) == std::pair(Behaviour::goes_about, Behaviour::goes_about));
+    CHECK(awake_mode(23, staying) == std::pair(Behaviour::waking, Behaviour::stays));
+    CHECK(awake_mode(139, staying) == std::pair(Behaviour::roaming, Behaviour::roaming));
 }
 
 TEST_CASE("an NPC asleep gets up when it is spoken to, and one asleep without a script hears nobody") {
@@ -1572,7 +1572,7 @@ TEST_CASE("an NPC asleep gets up when it is spoken to, and one asleep without a 
     living.creature.finish(action::get_up);
     living.live(5.0F);
     CHECK(living.creature.fights());
-    CHECK(living.from(living.target->feet) < beside_it);
+    CHECK(living.from(living.target->feet) < beside_target);
 
     Living mute(made, kind_of(64));
     mute.target = living.target;
@@ -1621,7 +1621,7 @@ TEST_CASE("an NPC minds nobody until its script sets it on them") {
     CHECK(!attacking.creature.fights());
     attacking.live(10.0F);
     CHECK(attacking.creature.fights());
-    CHECK(attacking.from(attacking.target->feet) < beside_it);
+    CHECK(attacking.from(attacking.target->feet) < beside_target);
 
     // A creature in stay mode only turns to the player.
     Living staying(creature_at(-200, 0), kind_of(64), ScriptBuilder().then(set_mode, {-1}).then(0x14));
@@ -1737,16 +1737,16 @@ TEST_CASE("a monster with nothing but a weapon to throw has it in its hand from 
     CHECK(living.creature.holds_ranged());
     CHECK(living.creature.holds_missile());
     int thrown = 0;
-    float empty_for = 0.0F;
+    float empty_seconds = 0.0F;
     for (int i = 0; i < 300; ++i) {
         living.live(frame);
         thrown += living.creature.take_shot() ? 1 : 0;
-        empty_for += thrown == 1 && !living.creature.holds_missile() ? frame : 0.0F;
+        empty_seconds += thrown == 1 && !living.creature.holds_missile() ? frame : 0.0F;
     }
     // The next one comes to its hand 2.75 seconds into the throw, 1.02 seconds after the first left.
     CHECK(thrown == 2);
     CHECK(living.started().front() == 60);
-    CHECK(is_near(empty_for, 2.75F - 1.73F, 2.0F * frame));
+    CHECK(is_near(empty_seconds, 2.75F - 1.73F, 2.0F * frame));
     // It keeps the weapon when its target is out of range again.
     living.target = target_at(-200, 300);
     living.live(1.0F);
@@ -1767,15 +1767,15 @@ TEST_CASE("while an NPC talks with the player the creatures stand, but an NPC th
     CHECK(living.creature.position() != start);
 
     // The script greets the player, who is linked to the NPC from then on. Bit 1 has the NPC go on.
-    for (const bool goes_on : {false, true}) {
-        CAPTURE(goes_on);
+    for (const bool keeps_going : {false, true}) {
+        CAPTURE(keeps_going);
         ScriptBuilder script;
-        script.then(set_bit, {1, goes_on ? 1 : 0}).then(go_to_waypoint, {this_level, 103});
+        script.then(set_bit, {1, keeps_going ? 1 : 0}).then(go_to_waypoint, {this_level, 103});
         Living greeted(creature_at(-200, 0), kind_of(64), script);
         greeted.target = target_at(-200, 200);
         greeted.target->talks = true;
         greeted.live(5.0F);
-        CHECK((greeted.creature.position() != start) == goes_on);
+        CHECK((greeted.creature.position() != start) == keeps_going);
     }
     // The player is too far to be greeted, and the talk is with somebody else.
     ScriptBuilder script;

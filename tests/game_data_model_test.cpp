@@ -167,7 +167,7 @@ RELEASE_TEST_CASE("game data: the imported body types name files of the game and
     using odl::data::BodyTable;
     using odl::data::ModelTable;
     // Earlier records do not belong to this game, and their body types index another table.
-    constexpr std::size_t first_monster_of_the_game = 385;
+    constexpr std::size_t first_game_monster = 385;
     for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto& imported = imported_from(root);
@@ -197,8 +197,8 @@ RELEASE_TEST_CASE("game data: the imported body types name files of the game and
         };
         std::vector<std::size_t> without_model;
         std::vector<std::size_t> without_file;
-        std::vector<std::size_t> without_an_animation;
-        std::size_t set_up_in_a_style = 0;
+        std::vector<std::size_t> without_animation;
+        std::size_t set_up_in_style = 0;
         for (std::size_t number = 0; number < table.body_types.size(); ++number) {
             const auto& body_type = table.body_types[number];
             CAPTURE(number);
@@ -215,15 +215,15 @@ RELEASE_TEST_CASE("game data: the imported body types name files of the game and
             CHECK(animations.front().number == 0);
             if (!std::all_of(animations.begin(), animations.end(),
                              [&](const auto& animation) { return shipped(animation.file); })) {
-                without_an_animation.push_back(number);
+                without_animation.push_back(number);
             }
-            set_up_in_a_style += body_type.style.has_value();
+            set_up_in_style += body_type.style.has_value();
         }
         // No monster of the game has one of these body types.
         CHECK(without_model == std::vector<std::size_t>{2, 12, 13, 127});
         CHECK(without_file == std::vector<std::size_t>{3, 4, 5});
-        CHECK(without_an_animation == std::vector<std::size_t>{3, 4, 5, 6});
-        CHECK(set_up_in_a_style == 42);
+        CHECK(without_animation == std::vector<std::size_t>{3, 4, 5, 6});
+        CHECK(set_up_in_style == 42);
 
         for (const auto& set : table.style_sets) {
             for (const auto& style : set) {
@@ -236,7 +236,7 @@ RELEASE_TEST_CASE("game data: the imported body types name files of the game and
 
         const auto monsters = load_table(root, R"(d6mons\.dat)", MonsterRecord::size);
         std::set<std::int16_t> body_types_of_monsters;
-        for (std::size_t number = first_monster_of_the_game; number <= monsters.count(); ++number) {
+        for (std::size_t number = first_game_monster; number <= monsters.count(); ++number) {
             CAPTURE(number);
             const auto body_type = MonsterRecord::parse(monsters.record(number)).body_type;
             REQUIRE(body_type > 0);
@@ -361,12 +361,12 @@ RELEASE_TEST_CASE("game data: the characters have other footsteps on terrain, an
 
         constexpr std::size_t character = 30;
         constexpr std::size_t run = 1;
-        const auto& in_a_dungeon = table.track(character, run, false);
+        const auto& in_dungeon = table.track(character, run, false);
         const auto& on_terrain = table.track(character, run, true);
-        REQUIRE(in_a_dungeon.size() == AnimationSoundTable::max_cues);
+        REQUIRE(in_dungeon.size() == AnimationSoundTable::max_cues);
         REQUIRE(on_terrain.size() == AnimationSoundTable::max_cues);
-        for (std::size_t i = 0; i < in_a_dungeon.size(); ++i) {
-            CHECK(in_a_dungeon[i].sound == (i % 2 == 0 ? 608 : 609));
+        for (std::size_t i = 0; i < in_dungeon.size(); ++i) {
+            CHECK(in_dungeon[i].sound == (i % 2 == 0 ? 608 : 609));
             CHECK(on_terrain[i].sound == (i % 2 == 0 ? 370 : 371));
             CHECK(int{on_terrain[i].dust} == 1);
         }
@@ -431,7 +431,7 @@ RELEASE_TEST_CASE("game data: a creature goes from one action into the next with
         CHECK(eased < jump / 3.0F);
         REQUIRE(playback.layers.size() == 1);
         CHECK(int{playback.layers[0].number} == 55);
-        CHECK(playback.holds_still(set));
+        CHECK(playback.is_pose_constant(set));
     }
 }
 
@@ -448,16 +448,16 @@ RELEASE_TEST_CASE("game data: the Granny files decompress to meshes, skeletons a
         float largest_coordinate = 0;
         float longest_normal = 0;
         bool numbers_are_finite = true;
-        bool curves_fit_their_knots = true;
+        bool curves_fit_knots = true;
         const auto measure = [&](float value) {
             numbers_are_finite &= std::isfinite(value);
             return std::abs(value);
         };
         const auto check_curve = [&](const Gr2Scene::Curve& curve, std::size_t dimensions) {
             ++curves;
-            curves_fit_their_knots &= curve.control_points.size() == curve.knots.size() * dimensions &&
-                                      std::is_sorted(curve.knots.begin(), curve.knots.end()) &&
-                                      curve.degree >= 0 && curve.degree <= 3;
+            curves_fit_knots &= curve.control_points.size() == curve.knots.size() * dimensions &&
+                                std::is_sorted(curve.knots.begin(), curve.knots.end()) &&
+                                curve.degree >= 0 && curve.degree <= 3;
             for (const float number : curve.control_points) {
                 measure(number);
             }
@@ -511,7 +511,7 @@ RELEASE_TEST_CASE("game data: the Granny files decompress to meshes, skeletons a
         CHECK(meshes > 500);
         CHECK(curves > 40000);
         CHECK(numbers_are_finite);
-        CHECK(curves_fit_their_knots);
+        CHECK(curves_fit_knots);
         CHECK(largest_coordinate < 5000.0F);
         CHECK(longest_normal < 1.001F);
     }
@@ -565,7 +565,7 @@ RELEASE_TEST_CASE("game data: the textures of the Granny files decompress to ima
         std::sort(files.begin(), files.end());
         std::map<std::int32_t, std::size_t> images;
         std::size_t named_only = 0;
-        bool opaque_where_without_alpha = true;
+        bool is_opaque_without_alpha = true;
         constexpr std::size_t every = 16;
         for (std::size_t i = 0; i < files.size(); i += every) {
             CAPTURE(files[i].string());
@@ -580,14 +580,14 @@ RELEASE_TEST_CASE("game data: the textures of the Granny files decompress to ima
                 ++images[texture.encoding];
                 if (!texture.has_alpha()) {
                     for (std::size_t at = 3; at < pixels.size(); at += 4) {
-                        opaque_where_without_alpha &= pixels[at] == std::byte{0xFF};
+                        is_opaque_without_alpha &= pixels[at] == std::byte{0xFF};
                     }
                 }
             }
         }
         CHECK(images[Gr2Scene::Texture::bink_encoding] > 250);
         CHECK(named_only > 50);
-        CHECK(opaque_where_without_alpha);
+        CHECK(is_opaque_without_alpha);
 
         // The only textures that are not compressed.
         const auto shack = find_file_ignoring_case(root / "grn_model", "ShackA.GR2");
@@ -706,7 +706,7 @@ RELEASE_TEST_CASE("game data: the animations that the model table lists play on 
         };
 
         std::size_t with_animations = 0;
-        std::size_t without_a_file = 0;
+        std::size_t missing_files = 0;
         std::size_t listed = 0;
         std::size_t played = 0;
         std::size_t moving_at_first = 0;
@@ -720,7 +720,7 @@ RELEASE_TEST_CASE("game data: the animations that the model table lists play on 
             }
             const auto& model = meet(number);
             if (!model) {
-                ++without_a_file;
+                ++missing_files;
                 continue;
             }
             ++with_animations;
@@ -745,7 +745,7 @@ RELEASE_TEST_CASE("game data: the animations that the model table lists play on 
             }
         }
         CHECK(with_animations == 68);
-        CHECK(without_a_file == 0);
+        CHECK(missing_files == 0);
         CHECK(listed == 252);
         CHECK(played == listed);
         CHECK(numbers_listed == std::set<std::uint8_t>{90, 91, 92, 93, 100, 101, 102, 103});
@@ -753,7 +753,7 @@ RELEASE_TEST_CASE("game data: the animations that the model table lists play on 
         // Models with no animations in the table that their own file animates: traps, wheels, wards.
         CHECK(moving_at_first == (steam ? 26 : 24));
 
-        std::size_t kinds_with_a_second = 0;
+        std::size_t kinds_with_second = 0;
         std::size_t falling_apart = 0;
         std::size_t breakable = 0;
         std::size_t kinds_turned_on = 0;
@@ -770,7 +770,7 @@ RELEASE_TEST_CASE("game data: the animations that the model table lists play on 
             moves[number] = meet(first)->moves;
             const auto* shown_on = &meet(first)->animations;
             if (second != 0 && second < table.models.size() && meet(second)) {
-                ++kinds_with_a_second;
+                ++kinds_with_second;
                 CHECK(table.models[second].scale == table.models[first].scale);
                 shown_on = &meet(second)->animations;
                 CHECK(meet(first)->animations.animations.empty());
@@ -792,13 +792,13 @@ RELEASE_TEST_CASE("game data: the animations that the model table lists play on 
             }
             kinds_turned_on += can_be_turned_on[number];
         }
-        CHECK(kinds_with_a_second == (steam ? 7 : 9));
+        CHECK(kinds_with_second == (steam ? 7 : 9));
         CHECK(falling_apart == 5);
         CHECK(breakable == 4);
         CHECK(kinds_turned_on == (steam ? 69 : 71));
 
         std::size_t props_turned_on = 0;
-        std::size_t props_with_a_second = 0;
+        std::size_t props_with_second = 0;
         std::size_t props_moving = 0;
         for (const auto& path : files_matching(root, R"(.*\.bol)")) {
             if (path.stem() == "BSP_BLANK") {
@@ -808,13 +808,13 @@ RELEASE_TEST_CASE("game data: the animations that the model table lists play on 
             const auto placed = odl::level::placed_props(objects, kinds, table, LevelBsp{});
             for (const auto& prop : placed.props) {
                 props_turned_on += can_be_turned_on[prop.kind];
-                props_with_a_second += prop.second_model.has_value();
+                props_with_second += prop.second_model.has_value();
                 props_moving += moves[prop.kind];
             }
         }
         CHECK(props_turned_on == (steam ? 1180 : 1178));
         // Crates and barrels, all of which break.
-        CHECK(props_with_a_second == 655);
+        CHECK(props_with_second == 655);
         CHECK(props_moving == (steam ? 241 : 240));
     }
 }

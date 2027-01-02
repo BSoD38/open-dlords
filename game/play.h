@@ -65,8 +65,8 @@ struct Game {
 
     // Reads a file of the version in play, or of the other one when only that has it.
     std::vector<std::byte> read(std::string_view path) const {
-        const bool is_of_the_other = other_version && !install.find(path) && other_version->install.find(path);
-        return (is_of_the_other ? other_version->install : install).read(path);
+        const bool is_from_other_version = other_version && !install.find(path) && other_version->install.find(path);
+        return (is_from_other_version ? other_version->install : install).read(path);
     }
 
     odl::data::GameVersion version() const {
@@ -121,16 +121,16 @@ public:
 
     // Applies at once. A player who is at a lock leaves it when the rules of the locks change.
     void set_rules(odl::data::RuleChoice rules);
-    bool goes_by_steam(odl::data::RuleGroup group) const;
+    bool is_steam_ruled(odl::data::RuleGroup group) const;
     // Whether the player is in a conversation that goes by the rules of Steam. A question outside one does not count.
-    bool talks_by_steam() const;
+    bool is_steam_conversation() const;
 
     void advance(float seconds, const Controls::Input& input);
     // `advance` calls `does` when the player is about to leave a segment, with the player and the scene still there.
-    void set_on_leaving_a_segment(std::function<void()> does) { on_leaving_a_segment_ = std::move(does); }
+    void set_on_segment_exit(std::function<void()> does) { on_segment_exit_ = std::move(does); }
     // Whether a full page lies over the game. Creatures and random encounters stand still behind it. What stops in a
     // conversation or at a lock needs no call.
-    void set_behind_a_page(bool behind) { behind_a_page_ = behind; }
+    void set_behind_page(bool behind) { is_behind_page_ = behind; }
     // What the use key takes now. Ask again after each `advance`.
     odl::simulation::Simulation::Interactable interaction_target() const;
     // What is drawn at `place` of the screen, which is as for `on_screen`: see `Simulation::mouse_pick`.
@@ -145,7 +145,7 @@ public:
     // The option `target_cone` of the settings: a cone over the head of the target, and in Steam its name too. In the
     // Collector's Edition the cone is also over an NPC that the use key would speak to.
     void show_target_cone(bool shown) { target_cone_shown_ = shown; }
-    bool shows_target_cone() const { return target_cone_shown_; }
+    bool is_target_cone_shown() const { return target_cone_shown_; }
     // An NPC that the game neither names nor marks until an event sets a flag for it.
     bool is_kept_secret(const odl::simulation::NpcScript& script) const;
     // Opens or closes every door of the level.
@@ -164,8 +164,8 @@ public:
     // The corpse that the player is searching. Null when there is none.
     const odl::simulation::Actor* searched() const;
     // `which` is an index into `Actor::holds`.
-    void take_from_the_body(std::size_t which);
-    void take_all_from_the_body();
+    void take_from_corpse(std::size_t which);
+    void take_all_from_corpse();
     void end_search() { searched_.reset(); }
     // The lock or the trap that the player is at since it used its prop, and the attempt that it makes there.
     struct Lock {
@@ -177,7 +177,7 @@ public:
     // Null when the player is at none.
     const Lock* lock() const { return lock_ ? &*lock_ : nullptr; }
     // What the player does there. `start_lock` begins the countdown to the run of the pointer, `bash_lock` is the
-    // button BASH, `pick_symbol` a click on one of `LockAttempt::to_find`, and `leave_lock` gives up.
+    // button BASH, `pick_symbol` a click on one of `LockAttempt::wanted_symbols`, and `leave_lock` gives up.
     // `choose_for_lock` takes the lockpick at `place` of `Character::carried` to help, or none, until the pointer runs.
     void choose_for_lock(std::optional<std::size_t> place);
     void start_lock();
@@ -212,13 +212,13 @@ public:
     void load(const odl::data::Save& save);
     // Begins a new game on the overworld, with nothing of the one before. Throws std::out_of_range for a race that
     // does not exist.
-    void begin_a_game(const odl::rules::Choice& choice);
+    void begin_game(const odl::rules::Choice& choice);
     // As in `Start`. They hold from the next game that is begun or loaded.
     void set_encounters(int random_encounters, int monster_difficulty) {
         random_encounters_ = random_encounters;
         monster_difficulty_ = monster_difficulty;
     }
-    // How many times `load`, `begin_a_game` or `play_as` has succeeded.
+    // How many times `load`, `begin_game` or `play_as` has succeeded.
     std::uint32_t loads() const { return loads_; }
     // The player character, and its maximum hit points and mana.
     const odl::data::Character& character() const { return character_; }
@@ -230,7 +230,7 @@ public:
     // An event has ended the game.
     bool is_over() { return events() != nullptr && events()->game_is_over(); }
     // Whether it ends with the film of the end and the credits.
-    bool ends_with_films() { return events() != nullptr && events()->ends_with_films(); }
+    bool has_ending_films() { return events() != nullptr && events()->has_ending_films(); }
     // What the player can put on and use. A dead player does nothing of what follows. `place` is an index into
     // `Character::carried`.
     const odl::rules::Inventory& inventory() const { return inventory_; }
@@ -251,16 +251,16 @@ public:
     // without one.
     const odl::rules::SpellBook& spell_book() const { return spell_book_; }
     std::vector<odl::rules::SpellBook::Entry> spells() const {
-        return spell_book_.entries(character_, simulation().state_of_the_caster());
+        return spell_book_.entries(character_, simulation().caster_state());
     }
     odl::rules::Refusal cast(std::size_t place);
     odl::rules::Refusal cast_again();
     // Casts the spell of an item, or uses an item without one. In the Collector's Edition a spell that attacks becomes
     // ready instead, and the strikes of the player cast it until `toggle_ready_spell` or `swap_weapons` puts it away.
     odl::rules::Refusal use_or_cast(std::size_t place);
-    bool has_a_ready_spell() const { return character_.spell_is_ready; }
+    bool has_ready_spell() const { return character_.spell_is_ready; }
     // The place in `Character::carried` of the spell that is ready or was ready last.
-    std::optional<std::size_t> place_of_ready_spell() const;
+    std::optional<std::size_t> ready_spell_index() const;
     // Puts the spell that is ready away, or makes one ready: the last one, or else the first on a quick slot.
     // Does nothing in the Steam version.
     void toggle_ready_spell();
@@ -369,9 +369,9 @@ private:
     std::vector<odl::data::SegmentState> segments_now() const;
     // Enters a level that the player has not visited since it came to the segment.
     void enter(odl::assets::Level level);
-    void enter_the_overworld();
+    void enter_overworld();
     // Places the player at `spot` in the current level or on the overworld.
-    void stand(Spot spot, bool onto_the_ground);
+    void stand(Spot spot, bool snaps_to_ground);
     // In the Collector's Edition the statuses of a player end when it changes level (`004922f0`), and its conditions do
     // not. The Steam version keeps both.
     void leave_statuses_behind();
@@ -384,24 +384,24 @@ private:
     void change_segment(std::optional<odl::assets::Level> level);
     // Starts the level or the overworld that the player is in again, from `segments_`.
     void restart();
-    void follow(float seconds, bool holds_the_swing);
+    void follow(float seconds, bool is_camera_held);
     // Turns the player to face away from a camera that orbits it. Does nothing with the game's own camera.
-    void face_the_view();
+    void face_view();
     // The heading that this gives the player.
-    std::optional<float> heading_of_the_view() const;
+    std::optional<float> view_heading() const;
     // Takes what the characters have said since the last update.
     void listen(float seconds);
     // Null when the player is not in a conversation.
     odl::simulation::NpcScript* talking();
     void use(std::uint32_t prop);
     // Does to the lock or the trap what an outcome of the attempt says, and closes an attempt that is over.
-    // `by_the_player` is false for what a Bash or the attempt that the player makes by itself comes to.
-    void conclude_lock(std::optional<odl::rules::LockAttempt::Outcome> outcome, bool by_the_player);
+    // `is_by_player` is false for what a Bash or the attempt that the player makes by itself comes to.
+    void conclude_lock(std::optional<odl::rules::LockAttempt::Outcome> outcome, bool is_by_player);
     // The factor from world units to the units of the current scene.
     float scene_units() const;
     glm::dvec3 camera_position() const;
     // Null for nobody.
-    const odl::simulation::Actor* under_the_cone() const;
+    const odl::simulation::Actor* target_cone_actor() const;
     odl::scene::Camera view(float aspect) const;
 
     const odl::render::Device& device_;
@@ -424,12 +424,12 @@ private:
     odl::simulation::Simulation::EncounterClock encounter_clock_;
     // Gives the simulation of a scene what the player has set, and the clock of the encounters.
     void set_up(odl::simulation::Simulation& simulation);
-    bool swaps_weapons_ = false;
+    bool is_swapping_weapons_ = false;
     odl::rules::Refusal make_ready(std::size_t place);
     // The number of the item that the pressed quick slot holds, 0 for none.
     std::int32_t pressed_item_ = 0;
-    bool casts_ready_spell_ = false;
-    bool behind_a_page_ = false;
+    bool is_casting_ready_spell_ = false;
+    bool is_behind_page_ = false;
     bool target_cone_shown_ = false;
     // The item whose spell was cast last. 0 for none.
     std::int32_t last_cast_ = 0;
@@ -462,5 +462,5 @@ private:
     std::optional<std::uint32_t> shown_text_;
     std::vector<odl::simulation::Simulation::SoundStart> sounds_;
     std::uint32_t loads_ = 0;
-    std::function<void()> on_leaving_a_segment_;
+    std::function<void()> on_segment_exit_;
 };

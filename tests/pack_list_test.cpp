@@ -136,7 +136,7 @@ TEST_CASE("each piece of gear that a player wears has its place on the page, and
         pack.add(category, kind, flags).worn = true;
         return pack.character.carried.size() - 1;
     };
-    const auto shown = [&] { return odl::rules::worn_on_the_page(pack.character, pack.items); };
+    const auto shown = [&] { return odl::rules::worn_page_items(pack.character, pack.items); };
     constexpr std::uint16_t trinket = 0;
     constexpr std::uint16_t ring = 1;
     constexpr std::uint16_t belt = 2;
@@ -167,10 +167,10 @@ TEST_CASE("each piece of gear that a player wears has its place on the page, and
         const auto first_ring = wear(ItemRecord::Jewellery, ring);
         const auto second = wear(ItemRecord::Jewellery, trinket);
         const auto second_ring = wear(ItemRecord::Jewellery, ring);
-        const auto of_belt = wear(ItemRecord::Jewellery, belt);
+        const auto belt_jewellery = wear(ItemRecord::Jewellery, belt);
         CHECK(shown()[0] == first);
         CHECK(shown()[1] == second);
-        CHECK(shown()[2] == of_belt);
+        CHECK(shown()[2] == belt_jewellery);
         CHECK(shown()[4] == first_ring);
         CHECK(shown()[5] == second_ring);
         CHECK(!shown()[6]);

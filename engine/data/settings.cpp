@@ -70,11 +70,11 @@ std::vector<DefaultKeys> make_default_keys() {
         {"quick_load", {"Home"}},
     };
     // 1.5C `004376d0`, Steam `00443c30`.
-    constexpr std::array<const char*, Character::quick_slot_count> of_the_slots{
+    constexpr std::array<const char*, Character::quick_slot_count> slot_keys{
         "1",  "2",  "3",  "4",  "5",  "6",  "7",  "8",  "9",  "0",   "-",   "=",
         "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"};
-    for (std::size_t slot = 0; slot < of_the_slots.size(); ++slot) {
-        keys.push_back({Settings::quick_slot_action(slot), {of_the_slots[slot]}});
+    for (std::size_t slot = 0; slot < slot_keys.size(); ++slot) {
+        keys.push_back({Settings::quick_slot_action(slot), {slot_keys[slot]}});
     }
     return keys;
 }
@@ -113,7 +113,7 @@ std::string_view name_of(UiRole role) { return role_names[static_cast<std::size_
 std::span<const std::string_view> Settings::actions() {
     static const auto names = [] {
         std::vector<std::string_view> all;
-        for (const auto& [action, its_keys] : default_keys()) {
+        for (const auto& [action, bound_keys] : default_keys()) {
             all.emplace_back(action);
         }
         return all;
@@ -122,8 +122,8 @@ std::span<const std::string_view> Settings::actions() {
 }
 
 Settings::Settings() {
-    for (const auto& [action, its_keys] : default_keys()) {
-        keys.emplace(action, its_keys);
+    for (const auto& [action, bound_keys] : default_keys()) {
+        keys.emplace(action, bound_keys);
     }
 }
 
@@ -133,17 +133,17 @@ std::vector<std::string> Settings::bind(std::string_view action, std::size_t pla
         return (action == "mouse_page" && other == "classes_and_skills") ||
                (action == "classes_and_skills" && other == "mouse_page");
     };
-    const auto is_the_key = [&](const std::string& each) { return formats::same_ignoring_case(each, key); };
+    const auto is_same_key = [&](const std::string& each) { return formats::same_ignoring_case(each, key); };
     std::vector<std::string> losers;
-    for (auto& [other, its_keys] : keys) {
-        if (other != action && !can_share(other) && std::erase_if(its_keys, is_the_key) > 0) {
+    for (auto& [other, bound_keys] : keys) {
+        if (other != action && !can_share(other) && std::erase_if(bound_keys, is_same_key) > 0) {
             losers.push_back(other);
         }
     }
     auto& own = keys[std::string(action)];
     own.resize(std::max(own.size(), place + 1));
     own[place].clear();
-    std::erase_if(own, is_the_key);
+    std::erase_if(own, is_same_key);
     *std::ranges::find(own, std::string()) = key;
     std::erase(own, std::string());
     return losers;
@@ -186,26 +186,26 @@ Settings Settings::parse(std::span<const std::byte> json) {
             settings.ui.parts[named<UiRole>(role_names, role, "part of the UI")] =
                 named<UiSkin>(skin_names, skin.get<std::string>(), "skin");
         }
-        const auto keys_of_the_file = file.value("keys", Json::object());
-        if (!keys_of_the_file.is_object()) {
+        const auto file_keys = file.value("keys", Json::object());
+        if (!file_keys.is_object()) {
             throw formats::FormatError("settings: the keys are not listed by action");
         }
-        bool names_a_quick_slot = false;
-        for (const auto& [action, its_keys] : keys_of_the_file.items()) {
+        bool has_quick_slot_key = false;
+        for (const auto& [action, bound_keys] : file_keys.items()) {
             const auto known = settings.keys.find(action);
             if (known == settings.keys.end()) {
                 throw formats::FormatError("settings: no action is called " + action);
             }
-            known->second = its_keys.get<std::vector<std::string>>();
-            names_a_quick_slot = names_a_quick_slot || action.starts_with("quick_slot_");
+            known->second = bound_keys.get<std::vector<std::string>>();
+            has_quick_slot_key = has_quick_slot_key || action.starts_with("quick_slot_");
         }
         // A file that names no quick slot may have F5 and F9 as the defaults of these two, which the slots have now.
-        if (!names_a_quick_slot) {
+        if (!has_quick_slot_key) {
             const Settings defaults;
             for (const auto& [action, old_key] : {std::pair{"quick_save", "F5"}, std::pair{"quick_load", "F9"}}) {
-                auto& its_keys = settings.keys.find(action)->second;
-                if (its_keys == std::vector<std::string>{old_key}) {
-                    its_keys = defaults.keys.find(action)->second;
+                auto& bound_keys = settings.keys.find(action)->second;
+                if (bound_keys == std::vector<std::string>{old_key}) {
+                    bound_keys = defaults.keys.find(action)->second;
                 }
             }
         }

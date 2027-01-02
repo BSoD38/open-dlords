@@ -686,23 +686,23 @@ TEST_CASE("several models are drawn, each once per instance with that instance's
             CAPTURE(skinned);
             const auto model = scene.renderer.add(square(255, 255, skinned));
             const Rgb yellow{255, 255, 0};
-            auto to_the_right = scene.renderer.drawable(model).initial_pose();
-            to_the_right.skin_matrices.at(1) = shifted(0.5F);
-            auto to_the_left = to_the_right;
-            to_the_left.skin_matrices.at(1) = shifted(-0.5F);
+            auto to_right = scene.renderer.drawable(model).initial_pose();
+            to_right.skin_matrices.at(1) = shifted(0.5F);
+            auto left_offset = to_right;
+            left_offset.skin_matrices.at(1) = shifted(-0.5F);
             auto first = at(model, 0.0F, 0.5F);
-            first.pose = &to_the_right;
+            first.pose = &to_right;
             auto second = at(model, 0.0F, 0.0F);
             auto third = at(model, 0.0F, -0.5F);
-            third.pose = &to_the_left;
-            const auto drawn_so = draw({at(0, -0.6F, 0.5F), first, second, third});
-            check_colour(drawn_so, -0.6F, 0.5F, red);
-            check_colour(drawn_so, 0.5F, 0.5F, yellow);
-            check_colour(drawn_so, 0.0F, 0.5F, background);
-            check_colour(drawn_so, 0.0F, 0.0F, yellow);
-            check_colour(drawn_so, 0.5F, 0.0F, background);
-            check_colour(drawn_so, -0.5F, -0.5F, yellow);
-            check_colour(drawn_so, 0.0F, -0.5F, background);
+            third.pose = &left_offset;
+            const auto image_so = draw({at(0, -0.6F, 0.5F), first, second, third});
+            check_colour(image_so, -0.6F, 0.5F, red);
+            check_colour(image_so, 0.5F, 0.5F, yellow);
+            check_colour(image_so, 0.0F, 0.5F, background);
+            check_colour(image_so, 0.0F, 0.0F, yellow);
+            check_colour(image_so, 0.5F, 0.0F, background);
+            check_colour(image_so, -0.5F, -0.5F, yellow);
+            check_colour(image_so, 0.0F, -0.5F, background);
         }
     }
     SUBCASE("an instance is culled when its model's bounding sphere is outside the view frustum") {
@@ -747,13 +747,13 @@ TEST_CASE("several models are drawn, each once per instance with that instance's
             check_colour(moved, -0.97F, -0.5F, green);
         }
         SUBCASE("but not an instance with its own pose, which is never culled") {
-            auto to_the_left = scene.renderer.drawable(1).initial_pose();
-            to_the_left.skin_matrices.at(1) = shifted(-2.0F);
+            auto left_offset = scene.renderer.drawable(1).initial_pose();
+            left_offset.skin_matrices.at(1) = shifted(-2.0F);
             auto own = at(1, 2.5F, 0.0F);
-            own.pose = &to_the_left;
-            const std::vector<ModelRenderer::Instance> with_its_own{own, at(1, 2.5F, 0.5F)};
-            CHECK(scene.renderer.visible(flat_view(), with_its_own) == std::vector<bool>{true, false});
-            const auto shown = draw(with_its_own);
+            own.pose = &left_offset;
+            const std::vector<ModelRenderer::Instance> with_own{own, at(1, 2.5F, 0.5F)};
+            CHECK(scene.renderer.visible(flat_view(), with_own) == std::vector<bool>{true, false});
+            const auto shown = draw(with_own);
             CHECK(scene.renderer.drawn() == 1);
             check_colour(shown, 0.5F, 0.0F, green);
             check_colour(shown, 0.5F, 0.5F, background);
@@ -795,8 +795,8 @@ TEST_CASE("several models are drawn, each once per instance with that instance's
                 }
             }
             check_grid(draw(grid), [&](int row, int column) {
-                const bool in_its_own = (row * side + column) % 3 != 0;
-                const int lit = in_its_own ? static_cast<int>(std::lround(255.0F * shade(row, column))) : 255;
+                const bool own_width = (row * side + column) % 3 != 0;
+                const int lit = own_width ? static_cast<int>(std::lround(255.0F * shade(row, column))) : 255;
                 return is_red(row, column) ? Rgb{lit, 0, 0} : Rgb{0, lit, 0};
             });
         }
@@ -812,9 +812,9 @@ TEST_CASE("several models are drawn, each once per instance with that instance's
                     const auto i = static_cast<std::size_t>(row * side + column);
                     poses[i] = scene.renderer.drawable(grid[i].model).initial_pose();
                     if (const int up = rows_up(row, column); up != 0) {
-                        const float in_the_model = static_cast<float>(up) * 2.0F / side / 0.4F;
+                        const float in_model = static_cast<float>(up) * 2.0F / side / 0.4F;
                         poses[i].skin_matrices.at(1) =
-                            model::Matrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, in_the_model, -0.25F, 1};
+                            model::Matrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, in_model, -0.25F, 1};
                         grid[i].pose = &poses[i];
                     }
                 }
@@ -831,24 +831,24 @@ TEST_CASE("several models are drawn, each once per instance with that instance's
     SUBCASE("instances with their own poses, more than fit in one draw call, before instances of a smaller model") {
         const auto small = scene.renderer.add(square(255, 255, false, 0.1F));
         const Rgb yellow{255, 255, 0};
-        constexpr int in_a_row = 6;
-        const auto x_of = [](int column) { return (static_cast<float>(column) + 0.5F) / in_a_row * 2.0F - 1.0F; };
+        constexpr int images_per_row = 6;
+        const auto x_of = [](int column) { return (static_cast<float>(column) + 0.5F) / images_per_row * 2.0F - 1.0F; };
         std::vector<ModelRenderer::Instance> instances;
         std::vector<model::Pose> poses(11, scene.renderer.drawable(0).initial_pose());
         for (int i = 0; i < 11; ++i) {
-            instances.push_back(at(0, x_of(i % in_a_row), i < in_a_row ? 0.75F : 0.25F, 0.4F));
+            instances.push_back(at(0, x_of(i % images_per_row), i < images_per_row ? 0.75F : 0.25F, 0.4F));
             instances.back().pose = &poses[static_cast<std::size_t>(i)];
         }
-        for (int i = 0; i < 2 * in_a_row; ++i) {
-            instances.push_back(at(small, x_of(i % in_a_row), i < in_a_row ? -0.25F : -0.75F));
+        for (int i = 0; i < 2 * images_per_row; ++i) {
+            instances.push_back(at(small, x_of(i % images_per_row), i < images_per_row ? -0.25F : -0.75F));
         }
         const auto seen = draw(instances);
-        for (int i = 0; i < 2 * in_a_row; ++i) {
+        for (int i = 0; i < 2 * images_per_row; ++i) {
             CAPTURE(i);
-            check_colour(seen, x_of(i % in_a_row), i < in_a_row ? 0.75F : 0.25F, i < 11 ? red : background);
-            check_colour(seen, x_of(i % in_a_row), i < in_a_row ? -0.25F : -0.75F, yellow);
+            check_colour(seen, x_of(i % images_per_row), i < images_per_row ? 0.75F : 0.25F, i < 11 ? red : background);
+            check_colour(seen, x_of(i % images_per_row), i < images_per_row ? -0.25F : -0.75F, yellow);
             // Beside a small instance, where the larger model would reach.
-            check_colour(seen, x_of(i % in_a_row) + 0.13F, i < in_a_row ? -0.25F : -0.75F, background);
+            check_colour(seen, x_of(i % images_per_row) + 0.13F, i < images_per_row ? -0.25F : -0.75F, background);
         }
     }
     SUBCASE("nearer instances occlude farther ones, whatever their order in the list") {
@@ -874,10 +874,10 @@ TEST_CASE("several models are drawn, each once per instance with that instance's
         }
     }
     SUBCASE("a pose of another model is rejected before anything is drawn") {
-        model::Pose of_another = scene.renderer.drawable(0).initial_pose();
-        of_another.skin_matrices.push_back(model::identity);
+        model::Pose other_pose = scene.renderer.drawable(0).initial_pose();
+        other_pose.skin_matrices.push_back(model::identity);
         auto wrong = at(0, 0.0F, 0.0F);
-        wrong.pose = &of_another;
+        wrong.pose = &other_pose;
         const std::vector<ModelRenderer::Instance> instances{at(1, 0.0F, 0.0F), wrong};
         CHECK_THROWS_AS(scene.renderer.draw(VK_NULL_HANDLE, frame_size, flat_view(), instances), render::RenderError);
     }
@@ -900,7 +900,7 @@ TEST_CASE("an instance whose world transform mirrors its model shows the same fr
         return;
     }
     const std::array<float, 2> in_red{0.25F, 0.5F};
-    const Rgb glass_over_the_background{128, 0, 127};
+    const Rgb blended_glass{128, 0, 127};
     for (const bool skinned : {false, true}) {
         CAPTURE(skinned);
         // From the top down: a front-facing quad, a back-facing one, and the same two alpha-blended.
@@ -925,7 +925,7 @@ TEST_CASE("an instance whose world transform mirrors its model shows the same fr
         const auto check_side = [&](const formats::Image& drawn, float x, bool there) {
             check_colour(drawn, x, 0.7F, there ? red : background);
             check_colour(drawn, x, 0.22F, background);
-            check_colour(drawn, x, -0.22F, there ? glass_over_the_background : background);
+            check_colour(drawn, x, -0.22F, there ? blended_glass : background);
             check_colour(drawn, x, -0.7F, background);
         };
         const ModelRenderer::Instance as_stored{0, glm::mat4(1.0F)};
@@ -1153,7 +1153,7 @@ TEST_CASE("the lights on a model are summed as the game sums them") {
         return;
     }
     Scene scene(*graphics);
-    const auto directional_light = [](float brightness, const glm::vec3& towards = straight_at_the_wall) {
+    const auto directional_light = [](float brightness, const glm::vec3& towards = straight_at_wall) {
         return render::Light{towards, 0.0F, glm::vec3(brightness)};
     };
     const glm::vec3 slanted{0.0F, 0.6F, -0.8F};
@@ -1199,7 +1199,7 @@ TEST_CASE("the main light of a model adds a specular highlight where the surface
         return;
     }
     Scene scene(*graphics);
-    const auto shine_of = [&](const glm::vec3& towards_main, const glm::vec3& towards_second = straight_at_the_wall) {
+    const auto shine_of = [&](const glm::vec3& towards_main, const glm::vec3& towards_second = straight_at_wall) {
         const std::vector<render::Light> lights{{towards_main, 0.0F, glm::vec3(0.0F)},
                                                 {towards_second, 0.0F, glm::vec3(0.0F)}};
         return colour_at(draw_lit(scene, {lights, {}, {1.0F, 0.5F, 0.25F}}), 0.0F, 0.0F);
@@ -1211,14 +1211,14 @@ TEST_CASE("the main light of a model adds a specular highlight where the surface
         }
     };
     // The camera looks straight at the wall, so a light straight in front is reflected into it.
-    check(shine_of(straight_at_the_wall), {255, 128, 64});
+    check(shine_of(straight_at_wall), {255, 128, 64});
     // The normal's dot product with the vector halfway between this light and the camera is 0.9;
     // that is sharpened to 0.72, then to 0.3168, and squared.
     check(shine_of({0.0F, 0.6F, -0.8F}), {26, 13, 6});
     check(shine_of({0.0F, 0.8F, -0.6F}), {0, 0, 0});
     // Only the main light has a highlight.
-    check(shine_of({0.0F, 0.8F, -0.6F}, straight_at_the_wall), {0, 0, 0});
-    check(shine_of(straight_at_the_wall, {0.0F, 0.8F, -0.6F}), {255, 128, 64});
+    check(shine_of({0.0F, 0.8F, -0.6F}, straight_at_wall), {0, 0, 0});
+    check(shine_of(straight_at_wall, {0.0F, 0.8F, -0.6F}), {255, 128, 64});
 }
 
 TEST_CASE("each instance is drawn with its own lighting, and one without any with the view's lighting") {
@@ -1233,12 +1233,12 @@ TEST_CASE("each instance is drawn with its own lighting, and one without any wit
     const auto at = [](float x, float y, std::optional<render::Lighting> lighting) {
         return ModelRenderer::Instance{0, glm::translate(glm::mat4(1.0F), {x, y, 0.0F}), lighting};
     };
-    const std::vector<render::Light> dim{{straight_at_the_wall, 0.0F, glm::vec3(0.5F)}};
-    const std::vector<render::Light> red_light{{straight_at_the_wall, 0.0F, {1.0F, 0.0F, 0.0F}}};
+    const std::vector<render::Light> dim{{straight_at_wall, 0.0F, glm::vec3(0.5F)}};
+    const std::vector<render::Light> red_light{{straight_at_wall, 0.0F, {1.0F, 0.0F, 0.0F}}};
     auto view = flat_view();
     view.ambient = glm::vec3(0.25F);
     view.light_colour = glm::vec3(0.5F);
-    view.light_direction = straight_at_the_wall;
+    view.light_direction = straight_at_wall;
     const auto draw = [&](const std::vector<ModelRenderer::Instance>& instances) {
         return scene.target.render(
             [&](VkCommandBuffer commands, VkExtent2D extent) {
@@ -1257,7 +1257,7 @@ TEST_CASE("each instance is drawn with its own lighting, and one without any wit
 
     SUBCASE("many more instances and lights than before are accepted in the next frame") {
         std::vector<ModelRenderer::Instance> crowd;
-        const std::vector<render::Light> three(3, render::Light{straight_at_the_wall, 0.0F, glm::vec3(0.125F)});
+        const std::vector<render::Light> three(3, render::Light{straight_at_wall, 0.0F, glm::vec3(0.125F)});
         for (int i = 0; i < 500; ++i) {
             crowd.push_back(at(-0.5F, 0.5F, render::Lighting{three, {}, {}}));
         }
@@ -1282,11 +1282,11 @@ TEST_CASE("instances in sunlight each get their own light from the sun, by their
     auto view = flat_view();
     view.ambient = glm::vec3(0.25F);
     view.light_colour = glm::vec3(0.5F);
-    view.light_direction = straight_at_the_wall;
+    view.light_direction = straight_at_wall;
     // An instance's light is in front of the centre of its bounding sphere, one unit plus the
     // sphere's radius away, with a range of four radii.
-    const glm::vec3 toward_the_camera{0.0F, 0.0F, -1.0F};
-    view.sun = render::Sun{toward_the_camera, toward_the_camera, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F, 0.0F};
+    const glm::vec3 toward_camera{0.0F, 0.0F, -1.0F};
+    view.sun = render::Sun{toward_camera, toward_camera, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F, 0.0F};
     const auto draw = [&](const std::vector<ModelRenderer::Instance>& instances) {
         return scene.target.render(
             [&](VkCommandBuffer commands, VkExtent2D extent) {
@@ -1358,11 +1358,11 @@ TEST_CASE("instances in sunlight each get their own light from the sun, by their
         }
     }
     SUBCASE("an instance with its own lighting keeps it, and one not in sunlight gets the view's lighting") {
-        const std::vector<render::Light> red_light{{straight_at_the_wall, 0.0F, {1.0F, 0.0F, 0.0F}}};
-        auto with_its_own = at(0.5F, 0.5F, 1.0F, 1.0F);
-        with_its_own.lighting = render::Lighting{red_light, {}, {}};
-        const ModelRenderer::Instance in_the_view{0, glm::translate(glm::mat4(1.0F), {0.5F, -0.5F, 0.0F})};
-        drawn = draw({at(-0.5F, 0.5F, 1.0F, 1.0F), with_its_own, in_the_view, at(-0.5F, -0.5F, 1.0F, 0.5F)});
+        const std::vector<render::Light> red_light{{straight_at_wall, 0.0F, {1.0F, 0.0F, 0.0F}}};
+        auto with_own = at(0.5F, 0.5F, 1.0F, 1.0F);
+        with_own.lighting = render::Lighting{red_light, {}, {}};
+        const ModelRenderer::Instance in_view{0, glm::translate(glm::mat4(1.0F), {0.5F, -0.5F, 0.0F})};
+        drawn = draw({at(-0.5F, 0.5F, 1.0F, 1.0F), with_own, in_view, at(-0.5F, -0.5F, 1.0F, 0.5F)});
         check_colour(drawn, -0.5F, 0.5F, {100, 50, 25});
         check_colour(drawn, 0.5F, 0.5F, {200, 0, 0});
         check_colour(drawn, 0.5F, -0.5F, {150, 75, 38});
@@ -1417,11 +1417,11 @@ TEST_CASE("instances in sunlight each get their own light from the sun, by their
         posed.transform = glm::translate(glm::mat4(1.0F), {-1.5F, -0.5F, 0.0F});
         posed.pose = &rigid_pose;
         // One more instance in that pose, which is not in sunlight.
-        ModelRenderer::Instance out_of_the_sun{rigid_model, glm::translate(glm::mat4(1.0F), {-1.0F, 0.75F, 0.0F})};
-        out_of_the_sun.pose = &rigid_pose;
+        ModelRenderer::Instance shaded{rigid_model, glm::translate(glm::mat4(1.0F), {-1.0F, 0.75F, 0.0F})};
+        shaded.pose = &rigid_pose;
         drawn = draw({of(skinned_model, -0.5F, 0.5F, 1.0F, 1.0F), of(skinned_model, 0.5F, 0.5F, 2.0F, 0.5F),
                       posed, of(glass_model, 0.5F, -0.5F, 2.0F, 0.5F), of(glass_model, 0.0F, 0.0F, 1.0F, 1.0F),
-                      out_of_the_sun});
+                      shaded});
         check_colour(drawn, 0.0F, 0.75F, {150, 75, 38});
         check_colour(drawn, -0.5F, 0.5F, {100, 50, 25});
         check_colour(drawn, 0.5F, 0.5F, {63, 31, 16});
@@ -1442,8 +1442,8 @@ TEST_CASE("an instance in sunlight is lit by what lights it besides the sun as w
     Scene scene(*graphics);
     scene.renderer.add(one_mesh({painted}, mesh));
     auto view = flat_view();
-    const glm::vec3 toward_the_camera{0.0F, 0.0F, -1.0F};
-    view.sun = render::Sun{toward_the_camera, toward_the_camera, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F, 0.0F};
+    const glm::vec3 toward_camera{0.0F, 0.0F, -1.0F};
+    view.sun = render::Sun{toward_camera, toward_camera, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F, 0.0F};
     const auto draw = [&](const std::vector<ModelRenderer::Instance>& instances) {
         return scene.target.render(
             [&](VkCommandBuffer commands, VkExtent2D extent) {
@@ -1458,8 +1458,8 @@ TEST_CASE("an instance in sunlight is lit by what lights it besides the sun as w
         return copy;
     };
 
-    const std::vector<render::Light> a_light{{straight_at_the_wall, 0.0F, {0.3F, 0.3F, 0.1F}}};
-    const render::Lighting beside{a_light, {0.1F, 0.0F, 0.0F}, {1.0F, 1.0F, 1.0F}};
+    const std::vector<render::Light> white_lights{{straight_at_wall, 0.0F, {0.3F, 0.3F, 0.1F}}};
+    const render::Lighting beside{white_lights, {0.1F, 0.0F, 0.0F}, {1.0F, 1.0F, 1.0F}};
     auto lit = at(-0.5F, 0.5F);
     lit.sunlit->beside = &beside;
     // The light and the ambient light are added to the sun's, and there is no specular highlight.
@@ -1468,26 +1468,26 @@ TEST_CASE("an instance in sunlight is lit by what lights it besides the sun as w
     check_colour(drawn, -0.5F, 0.5F, {180, 80, 30});
     check_colour(drawn, 0.5F, 0.5F, {100, 50, 25});
 
-    // Draws one instance lit by the sun with its additions, and again with `all_of_it` as its own lighting. Both must
-    // look the same.
-    const auto check_same = [&](const ModelRenderer::Instance& in_the_sun, const render::Lighting& all_of_it) {
-        auto with_its_own = in_the_sun;
-        with_its_own.sunlit.reset();
-        with_its_own.lighting = all_of_it;
-        const auto by_the_sun = draw({in_the_sun});
-        const auto by_its_own = draw({with_its_own});
-        const glm::vec2 centre(in_the_sun.transform[3]);
+    // Draws one instance lit by the sun with its additions, and again with `all_lighting` as its own lighting. Both
+    // must look the same.
+    const auto check_same = [&](const ModelRenderer::Instance& in_sun, const render::Lighting& all_lighting) {
+        auto with_own = in_sun;
+        with_own.sunlit.reset();
+        with_own.lighting = all_lighting;
+        const auto sunlit_image = draw({in_sun});
+        const auto own_light_image = draw({with_own});
+        const glm::vec2 centre(in_sun.transform[3]);
         for (const auto& [x, y] : {std::pair{0.0F, 0.0F}, std::pair{-0.2F, 0.2F}, std::pair{0.2F, -0.2F}}) {
-            const auto colour = colour_at(by_the_sun, centre.x + x, centre.y + y);
+            const auto colour = colour_at(sunlit_image, centre.x + x, centre.y + y);
             CHECK(colour != background);
-            check_colour(by_its_own, centre.x + x, centre.y + y, colour);
+            check_colour(own_light_image, centre.x + x, centre.y + y, colour);
         }
-        return colour_at(by_the_sun, centre.x, centre.y);
+        return colour_at(sunlit_image, centre.x, centre.y);
     };
     // The light that the sun makes for an instance, and its ambient light.
     const auto sun_of = [&](const ModelRenderer::Instance& instance) {
         const auto& sunlit = *instance.sunlit;
-        return render::Light{sunlit.centre + toward_the_camera * (sunlit.radius + 1.0F), 4.0F * sunlit.radius,
+        return render::Light{sunlit.centre + toward_camera * (sunlit.radius + 1.0F), 4.0F * sunlit.radius,
                              view.sun->colour * sunlit.shade};
     };
     const auto ambient_of = [&](const ModelRenderer::Instance& instance) {
@@ -1514,7 +1514,7 @@ TEST_CASE("an instance in sunlight is lit by what lights it besides the sun as w
     }
     SUBCASE("or the first of them is the main light, with its specular highlight, and the sun is summed with the "
             "rest") {
-        among.sunlit->beside_is_main = true;
+        among.sunlit->has_main_extra_light = true;
         const std::vector<render::Light> all{two[0], sun_of(among), two[1]};
         const auto with_highlight = check_same(among, {all, ambient_of(among) + both.ambient, both.specular});
 
@@ -1525,7 +1525,7 @@ TEST_CASE("an instance in sunlight is lit by what lights it besides the sun as w
         CHECK(with_highlight[0] > without[0] + 10);
     }
     SUBCASE("the sum of what is not the main light is limited to full intensity, and so is the whole") {
-        const std::vector<render::Light> glaring{{straight_at_the_wall, 0.0F, {3.0F, 0.75F, 0.25F}}};
+        const std::vector<render::Light> glaring{{straight_at_wall, 0.0F, {3.0F, 0.75F, 0.25F}}};
         const render::Lighting much{glaring, {}, {}};
         lit.sunlit->beside = &much;
         // Of blue, a quarter from the sun, a sixteenth of ambient light and a quarter from the light.
@@ -1541,23 +1541,23 @@ TEST_CASE("an instance in sunlight is lit by what lights it besides the sun as w
         const auto rigid_model = scene.renderer.add(rigid);
         const auto glass_model = scene.renderer.add(one_mesh({pane}, mesh));
         const auto own_pose = rigid.initial_pose();
-        among.sunlit->beside_is_main = true;
+        among.sunlit->has_main_extra_light = true;
         const std::vector<render::Light> all{two[0], sun_of(among), two[1]};
-        const render::Lighting all_of_it{all, ambient_of(among) + both.ambient, both.specular};
-        const auto usual = check_same(among, all_of_it);
+        const render::Lighting all_lighting{all, ambient_of(among) + both.ambient, both.specular};
+        const auto usual = check_same(among, all_lighting);
         for (const auto model : {skinned_model, rigid_model, glass_model}) {
             CAPTURE(model);
             among.model = model;
             among.pose = model == rigid_model ? &own_pose : nullptr;
-            CHECK(check_same(among, all_of_it) == usual);
+            CHECK(check_same(among, all_lighting) == usual);
         }
     }
     SUBCASE("among many instances in sunlight each has the lights that are beside it, and the others none") {
         view.sun->colour = glm::vec3(1.0F);
         view.sun->ambient = glm::vec3(0.0F);
         view.sun->ambient_boost_in_shade = 0.0F;
-        const std::vector<render::Light> a_red_light{{straight_at_the_wall, 0.0F, {0.5F, 0.0F, 0.0F}}};
-        const render::Lighting red_beside{a_red_light, {}, {}};
+        const std::vector<render::Light> dim_red_light{{straight_at_wall, 0.0F, {0.5F, 0.0F, 0.0F}}};
+        const render::Lighting red_beside{dim_red_light, {}, {}};
         std::vector<ModelRenderer::Instance> crowd;
         for (int i = 0; i < 500; ++i) {
             crowd.push_back(at(0.5F, 0.5F));

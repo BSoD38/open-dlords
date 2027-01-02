@@ -46,7 +46,7 @@
 namespace odl::simulation {
 
 // The radius that the game tests the place of a spawned creature with, and the least width of a cell for one.
-inline constexpr float room_of_a_creature = 544.0F;
+inline constexpr float creature_room = 544.0F;
 inline constexpr float min_cell_width = 1280.0F;
 
 struct Side;
@@ -62,7 +62,7 @@ public:
         struct Shield {
             std::uint32_t creature = 0;
             std::uint8_t socket = 0;
-            formats::Vec3 struck_from;
+            formats::Vec3 hit_origin;
         };
 
         std::uint8_t kind = 0;
@@ -82,9 +82,9 @@ public:
     // A sound effect that starts.
     struct SoundStart {
         // Of those near a prop, in world units.
-        static constexpr float full_near_a_prop = 1024.0F;
-        static constexpr float silent_far_from_a_prop = 49152.0F;
-        static constexpr float full_near_a_door = 2048.0F;
+        static constexpr float prop_full_distance = 1024.0F;
+        static constexpr float prop_silent_distance = 49152.0F;
+        static constexpr float door_full_distance = 2048.0F;
 
         // In MONSOUND.DAT, above 0.
         std::int32_t number = 0;
@@ -97,7 +97,7 @@ public:
         std::optional<std::uint32_t> creature{};
         // The id of the door that makes it, and whether it ends the sound of the door's movement.
         std::optional<std::uint32_t> door{};
-        bool ends_the_movement = false;
+        bool ends_movement = false;
     };
 
     // A beam of light between two props, in world units.
@@ -317,7 +317,7 @@ public:
     // The player uses one of an item that it carries, by its index in `Character::carried`. False when it cannot now.
     bool use_item(std::size_t place);
     // What bears on a cast of the player besides its sheet.
-    rules::CasterState state_of_the_caster() const;
+    rules::CasterState caster_state() const;
     // The player casts the spell of an item that it carries. When the result is not `None`, no cast begins: see
     // `rules::SpellBook::cast`.
     rules::Refusal cast(std::size_t place);
@@ -326,7 +326,7 @@ public:
     // Collector's Edition it is the foe ahead.
     const Actor* target() const;
     // The index in `actors()` of the creature that an attack of the player would meet now with this reach, foe or not.
-    std::optional<std::size_t> met_within(float reach) const;
+    std::optional<std::size_t> nearest_creature_within(float reach) const;
     // Steam version only. Returns whether there was a target.
     bool clear_target();
     // Steam version only. Makes the next of the foes ahead of a player who faces `heading` the target. Does nothing
@@ -388,7 +388,7 @@ public:
     // What happened in the last update.
     struct Fighting {
         // A creature chose what to do to the player.
-        bool at_the_player = false;
+        bool is_player_targeted = false;
         // A creature died.
         bool death = false;
     };
@@ -415,7 +415,7 @@ public:
     std::span<ActiveProp> props() { return props_; }
     std::span<const ActiveProp> props() const { return props_; }
     const level::MovingDoors& doors() const { return doors_; }
-    bool doors_moved() const { return doors_moved_; }
+    bool has_moved_doors() const { return has_moved_doors_; }
     // What creatures collide with. The props of the overworld blocks are added and removed here.
     Obstacles& obstacles() { return obstacles_; }
     const Obstacles& obstacles() const { return obstacles_; }
@@ -453,15 +453,15 @@ private:
     std::int32_t max_hit_points_of(Combatant who) const;
     Side side(Combatant who) const;
     rules::Being being_of(Combatant who) const;
-    // As a target, with its guard if that faces `struck_from`.
-    rules::Fighter fighter_of(Combatant who, const formats::Vec3& struck_from, float half_the_arc = 128.0F) const;
+    // As a target, with its guard if that faces `hit_origin`.
+    rules::Fighter fighter_of(Combatant who, const formats::Vec3& hit_origin, float half_arc = 128.0F) const;
     // The attack as the status effects of both change it.
     Attack adjusted_by_statuses(Attack attack);
     // On a creature: `Actor::be_struck`, and what it lost by that.
     std::optional<rules::AttackResult> resolve(const Attack& attack, const std::optional<float>& beyond = std::nullopt);
     // What an attack does besides its damage and its push, and its visual effects.
     void apply_side_effects(const Attack& attack, const rules::AttackResult& result);
-    void spit_at(const Attack& attack);
+    void spit_acid_at(const Attack& attack);
     void report(Combatant by, Combatant on, HitReport::Kind kind, std::int32_t amount = 0, bool critical = false);
     void report(const Attack& attack, const rules::AttackResult& result, bool killed);
     rules::Touch touch_of(Combatant who);
@@ -475,19 +475,19 @@ private:
     void stop_hiding(Combatant who);
     void update_statuses(Combatant who, float seconds);
     void update_all_statuses(float seconds);
-    void heal_the_player_naturally(float seconds);
+    void regenerate_player(float seconds);
 
     // The player gains experience in the skill of a spell that it casts.
     void add_skill_experience(const data::Spell& spell, const rules::Cast& cast);
     rules::SpellCaster spell_caster(std::optional<Combatant> who, const rules::SpellEffect& effect);
     rules::SpellTarget spell_target(Combatant who, const formats::Vec3& from);
     // Has a creature that is ready for it cast a spell.
-    void choose_a_spell(Actor& actor, const std::optional<Target>& target);
+    void choose_spell(Actor& actor, const std::optional<Target>& target);
     // It casts the spell with this number on its target, or on the creature or player that it heals.
-    void start_cast(Actor& actor, std::uint16_t number, std::optional<std::uint32_t> on_who_is_hurt = std::nullopt);
+    void start_cast(Actor& actor, std::uint16_t number, std::optional<std::uint32_t> ally_target = std::nullopt);
     bool has_clear_line(const Actor& actor, const Target& target) const;
     // The number of the one on its side that most needs healing.
-    std::optional<std::uint32_t> who_is_hurt(const Actor& healer) const;
+    std::optional<std::uint32_t> wounded_ally(const Actor& healer) const;
     // The spells of a cast that leave in this update.
     void launch_spells(Combatant by);
     void launch_spell(Combatant by, const rules::Launch& launch);
@@ -520,35 +520,35 @@ private:
     // for that. `player` is the player as a target.
     std::optional<Target> target_or_candidate(Actor& actor, float seconds, const std::optional<Target>& player);
     // Returns whether it chose as one on the side of the player, which never targets a player.
-    bool look_for_a_target(Actor& actor, const std::optional<Target>& player);
-    bool may_go_for(const Actor& actor, const Actor& other, bool on_player_side);
+    bool find_target(Actor& actor, const std::optional<Target>& player);
+    bool can_target(const Actor& actor, const Actor& other, bool on_player_side);
     // Whether any creature may have another one for its target.
-    bool sides_matter() const;
+    bool can_creatures_fight() const;
     // Whether an attack of `attacker` that reaches `other` lands on it.
     static bool lands_on(const Actor& attacker, const Actor& other, bool sweeps);
     // In the Steam version no attack or missile of an ally hurts a player (`0042b0d0`, `0042d9b0`).
-    bool can_hurt_the_player(const Actor& actor) const;
-    std::optional<std::uint32_t> target_hit_by(const Actor& attacker, float more_reach, bool second) const;
+    bool can_hurt_player(const Actor& actor) const;
+    std::optional<std::uint32_t> find_hit_target(const Actor& attacker, float more_reach, bool second) const;
     // A creature without a target takes for it the one that has struck it, if that is of another side.
     static void retaliate(Actor& struck, const Actor& attacker);
     // Null when no active creature has this number.
     Actor* actor_with(std::uint32_t number);
     // Resolves an attack that lands: of a creature, and of the player.
     void strike(Actor& actor, const Landing& landing);
-    void strike_the_player(Actor& actor, const Landing& landing);
+    void strike_player(Actor& actor, const Landing& landing);
     void strike_another(Actor& actor, Actor& struck, const Landing& landing);
     // Returns the rating of the armour that was hit: see `rules::CombatRules::wear_armour`.
     int wear_player_equipment(const rules::AttackResult& result);
     // A creature's hand gets to the gold of the player (1.5C `0042ad90`, Steam `00436b90`).
     void rob(Actor& actor);
-    void strike_with_the_player(std::uint8_t held_combo_state);
+    void strike_as_player(std::uint8_t held_combo_state);
     // Whether an attack of this NPC shoots with a magic weapon, and otherwise whether it strikes.
     bool shoots_magic(const data::Character& character) const;
     bool attacks_in_melee(const data::Character& character) const;
-    void shoot_magic_with_the_player();
+    void shoot_player_magic();
     float player_attack_delay(float seconds, bool melee) const;
-    // The player's view direction, a unit vector, raised by `above_it` units of angle.
-    formats::Vec3 look_direction(float above_it = 0) const;
+    // The player's view direction, a unit vector, raised by `pitch_offset` units of angle.
+    formats::Vec3 look_direction(float pitch_offset = 0) const;
     void land(const PlayerLanding& landing, double now);
     // The number of the breakable prop that an attack of the player would hit now with this reach.
     std::optional<std::uint32_t> breakable_within(float reach) const;
@@ -558,11 +558,11 @@ private:
     void give_experience(data::Character& character, std::int32_t worth);
     // Whoever killed it.
     void update_kill_quests(const Actor& dead);
-    data::Character* character_of_the_player() const { return player_ ? player_->character : nullptr; }
+    data::Character* player_character() const { return player_ ? player_->character : nullptr; }
     // The number of the creature that the player faces as its foe, among those within `reach` world units. In the Steam
     // version the target goes first, whatever its angle.
     std::optional<std::uint32_t> foe_ahead(float reach) const;
-    void clear_target_after_a_kill(Combatant by, const Actor& struck);
+    void clear_target_after_kill(Combatant by, const Actor& struck);
     // The missile of a creature leaves its hand, towards `target` (1.5C `0044ae80`, Steam `0045d0a0`).
     void fire_missile(std::size_t shooter, const std::optional<Target>& target);
     // The same for the player: at its target or the foe ahead, or without one where the player looks.
@@ -577,10 +577,10 @@ private:
     // The missile meets the creature with this number, or the player. False when it flies on (1.5C `00428ba0`,
     // Steam `0042d9b0`).
     bool land(const Missile& missile, std::uint32_t on);
-    bool land_on_the_player(const Missile& missile);
+    bool land_on_player(const Missile& missile);
     bool land_on(Actor& target, const Missile& missile);
     // Nobody is hurt that levitates, or that falls into water, however shallow.
-    void hurt_by_a_fall();
+    void apply_fall_damage();
     // The player holds its breath while its head is under water, and drowns when the breath runs out.
     void update_breath(float seconds);
     // 1.5C `004187f0`, Steam `004269e0`.
@@ -593,8 +593,8 @@ private:
               std::optional<data::Character::Carried> carried = std::nullopt);
     // Rolls the quality of a found item. Empty in the Collector's Edition, where every item is made as its record
     // says.
-    std::optional<data::ItemMake> make_of_a_find(std::uint16_t item, int level);
-    void drop_from_a_broken_prop(const ActiveProp& prop);
+    std::optional<data::ItemMake> found_item_make(std::uint16_t item, int level);
+    void drop_broken_prop_treasure(const ActiveProp& prop);
     // Puts an item at the bone of a prop, or takes away what the prop holds.
     void attach(const SceneEvents::AttachedItem& wanted);
     // Has the items that events have placed in this level lie there.
@@ -606,9 +606,9 @@ private:
     void respawn(Actor& actor, const formats::Vec3& place, float heading);
     // Null when no creature placed in this level has the id.
     Actor* creature_with(formats::SceneObjectId id);
-    void teleport_creature(Actor& actor, std::int32_t level, const formats::Vec3& place, bool onto_the_ground);
+    void teleport_creature(Actor& actor, std::int32_t level, const formats::Vec3& place, bool snaps_to_ground);
     void run_script_commands(Actor& actor, const std::vector<NpcScript::Command>& commands);
-    void drop_from_a_container(const SceneEvents::Treasure& treasure);
+    void drop_container_treasure(const SceneEvents::Treasure& treasure);
     // A trap sends the missile of its effect at the player (1.5C `0053bd30`, Steam `0056ef70`).
     void spring(const SceneEvents::Sprung& sprung);
     // A trap without an effect spawns its monster exactly at its prop.
@@ -631,7 +631,7 @@ private:
         // The world transform of its bone for items, if it has that bone.
         std::optional<model::Matrix> gem_base{};
         bool usable = true;
-        bool used_from_the_front = false;
+        bool is_front_only = false;
         bool used_unseen = false;
         // The place of its bone for effects, if it has that bone.
         std::optional<formats::Vec3> emit_base{};
@@ -651,13 +651,13 @@ private:
                      std::optional<data::Character::Carried> carried = std::nullopt);
     // An item as the player gets it that nobody has carried yet.
     data::Character::Carried find(std::uint16_t item, std::optional<data::ItemMake> make);
-    void give_to_the_player(data::Character::Carried given);
+    void give_player(data::Character::Carried given);
     // Steam version: whatever the player got since the last call goes to its book, to its slot, or to the ground when
     // the pack is full.
     void store_new_items();
     formats::Vec3 random_offset(float min, float max);
     void move_doors(float seconds);
-    level::Clearance clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,
+    level::Clearance clear_doorway(const level::Door& door, const std::vector<level::ModelPlacement>& next,
                                    const formats::Vec3& by);
     void run_events(float seconds, const std::optional<Target>& player);
     void apply_event_outcome(double now);
@@ -667,48 +667,48 @@ private:
     // stays with.
     void start_sound(std::int32_t number, const formats::Vec3& from, std::optional<std::uint32_t> creature = {});
     // What the animations of a creature or the player play in a step of `seconds` up to `now`.
-    void sound_the_animations(const Actor& actor, float seconds, double now);
-    void sound_the_animations(const PlayerCharacter& player, float seconds, double now);
+    void play_animation_sounds(const Actor& actor, float seconds, double now);
+    void play_animation_sounds(const PlayerCharacter& player, float seconds, double now);
     void play_cues(const AnimationSounds::Creature& creature, const formats::Vec3& feet, float seconds, double now);
     // A sound of a group of the creature's voice (`rules::CreatureVoices::Group`), whatever its cooldown.
     void play_voice(const Actor& actor, std::size_t group);
     void update_voice(Actor& actor, float seconds, const std::optional<Target>& target, bool held);
-    void update_voice_of_the_player(float seconds);
+    void update_player_voice(float seconds);
     void start_sound_of(Combatant who, std::int32_t number);
     // The number of the sound of whoever a spell damages.
     std::int32_t spell_hit_sound();
     // An emitter on a hand is heard as it appears.
-    void start_sounds_of_hand_emitters();
+    void start_hand_emitter_sounds();
     // What is heard as something to pick up appears.
     static constexpr std::int32_t find_sound = 64;
-    void start_sound_of_a_find(const formats::Vec3& from);
+    void start_find_sound(const formats::Vec3& from);
     // The swings, shots and throws that are due, and the falls of giants.
     void play_attack_sounds(Combatant by);
     // `by_magic`: the attack does more than its damage.
     void play_impact(const Attack& attack, const rules::AttackResult& result, bool by_magic);
     // Damage that no attack deals.
     void play_wound(Combatant on, int damage);
-    std::uint16_t sound_class_of_the_weapon_of(Combatant who) const;
+    std::uint16_t weapon_sound_class(Combatant who) const;
     // What it wears. Null for none.
     const data::ItemRecord* shield_item_of(Combatant who) const;
     void start_event_sound(const SceneEvents::Sound& sound);
     void start_door_sound(const level::MovingDoors::Leg& leg);
     // What the events did to the player in this update.
-    void apply_events_to_the_player(float seconds);
-    void fully_heal_the_player();
-    void apply_hazard_to_the_player(const SceneEvents::Exposure& exposure, float seconds);
+    void apply_events_to_player(float seconds);
+    void fully_heal_player();
+    void apply_hazard_to_player(const SceneEvents::Exposure& exposure, float seconds);
     // Damage at the feet of the player: no guard blocks it, and it pushes nobody. Returns what the resistance has left.
-    int damage_the_player(int amount, data::DamageType type);
-    void burn_the_player(int amount);
-    void incinerate_the_player();
+    int damage_player(int amount, data::DamageType type);
+    void burn_player(int amount);
+    void incinerate_player();
     void push_away(const SceneEvents::Blast& blast);
     // Moves a prop or an item to where the events have it.
     void sync_with_events(formats::SceneObjectId object, double now);
-    bool player_stands_on(const SolidProp& prop) const;
+    bool is_player_standing_on(const SolidProp& prop) const;
     void push(const SceneEvents::Push& push);
     void move_solids(float seconds, double now);
     formats::SceneObjectId id_of(std::uint32_t object) const;
-    ActiveProp* prop_that_turns(formats::SceneObjectId id);
+    ActiveProp* find_turning_prop(formats::SceneObjectId id);
 
     // A request for creatures around the player (1.5C `00464540`).
     struct EncounterRequest {
@@ -716,7 +716,7 @@ private:
         std::optional<std::uint16_t> monster;
         // The spot that an event gives. A random encounter finds its own.
         std::optional<formats::Vec3> at;
-        bool onto_the_ground = true;
+        bool snaps_to_ground = true;
         // See `level::SpawnFlag`.
         std::uint32_t flags = 0;
         // The most cells around the spot that are tried, and the creatures asked for. 0 stands for 25 cells, and for
@@ -747,27 +747,27 @@ private:
     bool is_alive(std::uint32_t spawned_creature) const;
     // The place of a cell of the square around `spot`, by its place in the order of the cells. Nothing when no
     // creature can be put there.
-    std::optional<formats::Vec3> place_in_a_cell(const formats::Vec3& spot, int tried, float width,
-                                                 bool onto_the_ground) const;
+    std::optional<formats::Vec3> cell_position(const formats::Vec3& spot, int tried, float width,
+                                               bool snaps_to_ground) const;
     int summoned_by_players() const;
     // What a summoned creature does first.
     static void start_summoned(Actor& actor, const data::LevelState::Summoned& summoned);
     void update_summoned(float seconds);
     SpawnCounts count_spawned() const;
     // Whether an NPC talks with the player.
-    bool in_a_talk() const;
+    bool is_in_conversation() const;
     bool is_held(const Actor& actor) const;
     rules::Players players() const;
     // Empty on the overworld.
-    std::optional<std::uint8_t> level_of_the_place() const;
-    std::optional<formats::Vec3> on_the_ground(const formats::Vec3& place) const;
+    std::optional<std::uint8_t> current_level() const;
+    std::optional<formats::Vec3> place_on_ground(const formats::Vec3& place) const;
     // Whether a creature of this radius can be put at `feet` (1.5C `00463bb0`).
     bool is_free(const formats::Vec3& feet, float radius) const;
     // A free spot of the overworld `away` from the player, with the heading from the player to it (1.5C `004641f0`).
-    std::optional<std::pair<formats::Vec3, float>> spot_on_the_overworld(float away) const;
+    std::optional<std::pair<formats::Vec3, float>> overworld_spot(float away) const;
     // The same in a level (1.5C `004d5b60`): at a waypoint that no creature stands at and the player does not see from
     // within 28,672 units.
-    std::optional<std::pair<formats::Vec3, float>> spot_by_the_waypoints();
+    std::optional<std::pair<formats::Vec3, float>> waypoint_spot();
     // Whether a creature spawned in mid-play is so far from the player that the game removes it (1.5C `00497340`).
     bool is_left_behind(const Actor& actor) const;
 
@@ -783,8 +783,8 @@ private:
     std::size_t segment_ = 0;
     static constexpr float first_pool_tick_delay = 2.0F;
     // In seconds, for a player who stands in one.
-    float until_pool_tick_ = first_pool_tick_delay;
-    float until_fire_tick_ = 0;
+    float pool_tick_timer_ = first_pool_tick_delay;
+    float fire_tick_timer_ = 0;
     std::optional<rules::SpellBook> spell_book_;
     std::optional<rules::Spells> spell_rules_;
     std::optional<rules::StatusRules> status_rules_;
@@ -792,7 +792,7 @@ private:
     std::map<std::tuple<std::optional<std::uint32_t>, std::uint32_t, std::uint16_t>, rules::StreamDamageTicker>
         stream_tickers_;
     // In seconds. The pools of all creatures fill at once.
-    float until_pools_fill_ = rules::seconds_to_give_back;
+    float regeneration_timer_ = rules::give_back_interval;
     std::optional<rules::TreasureTables> treasures_;
     const data::ItemModelTable* item_models_ = nullptr;
     std::minstd_rand random_{std::random_device{}()};
@@ -805,7 +805,7 @@ private:
     // `overworld_level` for the overworld.
     std::int32_t level_ = overworld_level;
     level::MovingDoors doors_;
-    bool doors_moved_ = false;
+    bool has_moved_doors_ = false;
     // All doors have been told to move at once, and their waypoints are not yet updated.
     bool all_doors_sent_ = false;
     Obstacles obstacles_;
@@ -817,12 +817,12 @@ private:
     std::vector<std::uint32_t> walked_props_;
     std::vector<EffectLaunch> effect_launches_;
     // For the next update.
-    std::vector<EffectLaunch> effects_to_come_;
+    std::vector<EffectLaunch> pending_effects_;
     std::vector<SoundStart> sounds_;
     std::optional<AnimationSounds> animation_sounds_;
     std::vector<Dust> dust_;
     std::optional<rules::CreatureVoices> voices_;
-    float until_cough_ = 0;
+    float cough_timer_ = 0;
     // The creatures and the sockets that had an emitter at the last update.
     std::vector<std::pair<std::uint32_t, std::uint8_t>> lit_hands_;
     // The row of `data::SceneRules::door_sounds` for each door that an event has sent, by the door's id.
@@ -830,13 +830,13 @@ private:
     Fighting fighting_;
     std::vector<Notice> notices_;
     std::vector<HitReport> hit_reports_;
-    float until_props_move_ = 0;
+    float prop_move_timer_ = 0;
     // The time of the last `update`.
     double now_ = 0;
     std::vector<Actor> actors_;
     // The creatures as they were when the update began.
     std::vector<Fellow> fellows_;
-    bool sides_matter_ = false;
+    bool can_creatures_fight_ = false;
     std::vector<data::CreatureState> remembered_;
     // What `sync_placed_items` has put into `ground_items_`.
     std::vector<data::SegmentState::PlacedItem> placed_items_;
@@ -853,7 +853,7 @@ private:
     std::optional<Spawning> spawning_;
     bool encounters_paused_ = true;
     bool creatures_held_ = false;
-    bool in_a_conversation_ = false;
+    bool is_in_conversation_ = false;
     bool damage_stops_healing_ = false;
     bool goblin_mage_footsteps_ = false;
     bool attacks_break_props_ = false;
@@ -861,7 +861,7 @@ private:
     EncounterClock* encounter_clock_ = &own_encounter_clock_;
     std::vector<level::Spawn> spawns_;
     // What the events have asked for and could not be spawned without a player.
-    std::vector<SceneEvents::SpawnRequest> asked_for_;
+    std::vector<SceneEvents::SpawnRequest> pending_spawns_;
     struct Spawned {
         std::uint32_t spawn_flags = 0;
         // What the encounter added to the strength of the creature, in tenths: see `Actor::arm`.

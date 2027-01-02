@@ -31,10 +31,10 @@ inline int bonus_of(const std::optional<data::ItemMake>& make, int kind) { retur
 std::optional<data::ItemMake> rolled_make(const data::ItemRecord& item, int level, float difficulty,
                                           std::minstd_rand& random);
 // The `level` for rolling the items that a dead creature leaves (Steam `00571230` and `004c9300`).
-int loot_level(int level_of_the_creature, std::minstd_rand& random);
+int loot_level(int creature_level, std::minstd_rand& random);
 // The quality of an item in a new character's starting kit, which is not random. Empty when the item's record has a
 // fixed quality (Steam `0052cf40`).
-std::optional<data::ItemMake> make_in_a_kit(const data::ItemRecord& item);
+std::optional<data::ItemMake> kit_item_make(const data::ItemRecord& item);
 // The item's grade for combat in the Steam release, at least 1.
 int grade_of(const data::ItemRecord& item, const std::optional<data::ItemMake>& make);
 

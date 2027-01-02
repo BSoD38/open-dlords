@@ -7,18 +7,18 @@ namespace odl::simulation {
 void Casting::begin(const rules::Cast& cast) {
     coming_.insert(coming_.end(), cast.launches.begin(), cast.launches.end());
     emitters_.insert(emitters_.end(), cast.emitters.begin(), cast.emitters.end());
-    steady_for_ = cast.steady_for;
+    steady_seconds_ = cast.steady_seconds;
     // The shot of a magic weapon leaves an earlier cast held.
     if (cast.held_for > 0.0F) {
         held_for_ = duration_ = cast.held_for;
-        times_put_off_ = 0;
+        delay_count_ = 0;
         // No spell that damage can delay launches another one.
         held_spell_ = cast.launches.front().spell;
     }
 }
 
 void Casting::update(float seconds) {
-    steady_for_ -= seconds;
+    steady_seconds_ -= seconds;
     held_for_ -= seconds;
     std::erase_if(emitters_, [&](rules::HandEmitter& emitter) { return (emitter.until -= seconds) <= 0.0F; });
     std::erase_if(coming_, [&](rules::Launch& launch) {
@@ -43,7 +43,7 @@ std::optional<Casting::Progress> Casting::progress() const {
 
 bool Casting::bears(int damage, int max_hit_points) {
     if (held_for_ > 0.0F) {
-        held_for_ += rules::put_off(duration_, damage, max_hit_points, times_put_off_++);
+        held_for_ += rules::put_off(duration_, damage, max_hit_points, delay_count_++);
         return true;
     }
     return is_steady();

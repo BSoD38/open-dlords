@@ -233,29 +233,29 @@ RELEASE_TEST_CASE("game data: a level scene stops the emitters of nine gates of 
         scene::LevelScene scene(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
         scene::SegmentLogic logic(game.install, segment);
         scene.load(game.levels.load(assets::LevelPlace{segment, 1}), 0.0F, &logic);
-        const auto emitting_after_a_frame = [&](const std::optional<simulation::Target>& player) {
+        const auto emitting_after_frame = [&](const std::optional<simulation::Target>& player) {
             scene.advance(1.0F / 30.0F, {}, player);
             return scene.effects()->emitting();
         };
-        const auto at_first = emitting_after_a_frame(std::nullopt);
+        const auto at_first = emitting_after_frame(std::nullopt);
         const auto drawn = scene.prop_count();
         const auto items_at_first = scene.simulation().items().all().size();
         // An area about where the player arrives sets the state that stops them. The gates are emitters without a
         // model: none is drawn before or after. The same state has three stones appear at the bones of props, two of
         // them with an emitter.
         const auto arrived = simulation::target_at({5120.0F, 0.0F, 0.0F});
-        CHECK(emitting_after_a_frame(arrived) == at_first - 9 + 2);
+        CHECK(emitting_after_frame(arrived) == at_first - 9 + 2);
         std::set<std::uint16_t> stones;
         for (const auto& item : scene.simulation().items().all() | std::views::drop(items_at_first)) {
             stones.insert(item.ground_item.item);
         }
         CHECK(stones == std::set<std::uint16_t>{205, 212, 213});
         logic.flags().set(segment, 6, 1);
-        CHECK(emitting_after_a_frame(arrived) == at_first - 8 + 2);
+        CHECK(emitting_after_frame(arrived) == at_first - 8 + 2);
         CHECK(scene.prop_count() == drawn);
         // The plume of protection is not drawn either, and stands in the way: a cylinder of 0.7 of its 2,048.
         const formats::Vec3 plume{143360.0F, 1000.0F, -1855.0F};
-        const auto met = scene.simulation().obstacles().meets_a_prop({plume.x - 4096.0F, plume.y, plume.z}, plume);
+        const auto met = scene.simulation().obstacles().find_prop_hit({plume.x - 4096.0F, plume.y, plume.z}, plume);
         REQUIRE(met);
         CHECK(plume.x - met->x == doctest::Approx(0.7F * 2048.0F).epsilon(0.01));
         CHECK(graphics->validation_messages() == 0);
@@ -297,23 +297,23 @@ RELEASE_TEST_CASE(
         };
         const auto crystal_was = place_of(crystal);
         pass(2);
-        const auto from_the_middle = place_of(isle) - centre;
-        CHECK(std::hypot(from_the_middle.x, from_the_middle.z) == doctest::Approx(6400.0F).epsilon(0.001));
+        const auto from_middle = place_of(isle) - centre;
+        CHECK(std::hypot(from_middle.x, from_middle.z) == doctest::Approx(6400.0F).epsilon(0.001));
         CHECK(place_of(crystal) != crystal_was);
 
         const auto top = simulation.obstacles().surface_at(place_of(isle).x, place_of(isle).z, 4096.0F);
         REQUIRE(top);
-        const formats::Vec3 on_it{place_of(isle).x, *top, place_of(isle).z};
-        simulation.set_player({30, on_it, 0.0F, game.tables.actions});
+        const formats::Vec3 on_isle{place_of(isle).x, *top, place_of(isle).z};
+        simulation.set_player({30, on_isle, 0.0F, game.tables.actions});
         const auto isle_was = place_of(isle);
         pass(60);
         CHECK(length(place_of(isle) - isle_was) > 4000.0F);
         const auto stands = simulation.player()->movement.feet() - place_of(isle);
         CHECK(std::hypot(stands.x, stands.z) < 16.0F);
-        CHECK(stands.y == doctest::Approx(on_it.y - isle_was.y).epsilon(0.05));
+        CHECK(stands.y == doctest::Approx(on_isle.y - isle_was.y).epsilon(0.05));
 
-        const auto over_it = place_of(crystal) * (1.0F / level::world_units_per_level_unit);
-        const auto camera = from_above({over_it.x, over_it.y + 100.0F, over_it.z}, 200.0F);
+        const auto above_crystal = place_of(crystal) * (1.0F / level::world_units_per_level_unit);
+        const auto camera = from_above({above_crystal.x, above_crystal.y + 100.0F, above_crystal.z}, 200.0F);
         target.render([&](VkCommandBuffer commands, VkExtent2D extent) {
             scene.draw(commands, extent, camera, std::nullopt);
         }, blue);
@@ -345,15 +345,15 @@ RELEASE_TEST_CASE("game data: the fire of three devices reaches a player who sta
             const auto level = game.levels.load(assets::LevelPlace{segment, 1});
             const auto placed = std::ranges::find(level.props.props, prop, &level::PlacedProp::object);
             REQUIRE(placed != level.props.props.end());
-            const auto before_it = placed->position + way * 1200.0F;
+            const auto point_in_front = placed->position + way * 1200.0F;
             scene.load(level, 0.0F, &logic);
             data::Character character;
             character.hit_points = 100000;
-            simulation::PlayerCharacter player(30, before_it, 0.0F, game.tables.actions);
+            simulation::PlayerCharacter player(30, point_in_front, 0.0F, game.tables.actions);
             player.character = &character;
             scene.simulation().set_player(std::move(player));
             for (int i = 0; i < 180 && character.hit_points == 100000; ++i) {
-                scene.advance(1.0F / 30.0F, {}, simulation::target_at(before_it));
+                scene.advance(1.0F / 30.0F, {}, simulation::target_at(point_in_front));
             }
             CHECK(character.hit_points < 100000);
         }
@@ -494,7 +494,7 @@ RELEASE_TEST_CASE("game data: the chessmen of the shadow ruins come to the board
             visit.movement().set_position(moved ? moved->position : chess.party_start.front());
             visit.pass_time(0.2F);
         };
-        const auto are_on_the_board = [&] {
+        const auto are_on_board = [&] {
             for (std::uint32_t number = 0; number < 4; ++number) {
                 CAPTURE(number);
                 CHECK(away(number, 0) < 3000.0F);
@@ -507,7 +507,7 @@ RELEASE_TEST_CASE("game data: the chessmen of the shadow ruins come to the board
         CHECK(away(0, 0) > 30000.0F);
         visit.logic.flags().set(segment, reset, 1);
         visit.pass_time(1.5F);
-        are_on_the_board();
+        are_on_board();
         step_aside();
 
         // This square is that of man 2.
@@ -530,7 +530,7 @@ RELEASE_TEST_CASE("game data: the chessmen of the shadow ruins come to the board
         CHECK(man(2).life.dead());
         visit.logic.flags().set(segment, reset, 1);
         visit.pass_time(2.0F);
-        are_on_the_board();
+        are_on_board();
         step_aside();
         stand_on(1, 1);
         visit.pass_time(6.0F);
@@ -689,10 +689,10 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene the effects 
             const auto feet = actor.creature.position;
             REQUIRE(effects.launched().size() == 4);
             CHECK(effects.launched()[0].position == feet);
-            const auto over_its_head = effects.launched()[1].position;
-            CHECK(over_its_head.y > feet.y + 256.0F);
-            CHECK(over_its_head.y < feet.y + 2.0F * actor.life.body_height() + 256.0F);
-            CHECK(std::hypot(over_its_head.x - feet.x, over_its_head.z - feet.z) < actor.life.body_height());
+            const auto over_head = effects.launched()[1].position;
+            CHECK(over_head.y > feet.y + 256.0F);
+            CHECK(over_head.y < feet.y + 2.0F * actor.life.body_height() + 256.0F);
+            CHECK(std::hypot(over_head.x - feet.x, over_head.z - feet.z) < actor.life.body_height());
             CHECK(effects.launched()[2].position.y == feet.y);
             draw();
             actor.life.die();
@@ -704,22 +704,22 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene the effects 
             CHECK(effects.launched().empty());
         };
 
-        scene::LevelScene in_a_level(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
-        in_a_level.load(level_with_everything(game));
-        const auto actors = in_a_level.simulation().actors();
+        scene::LevelScene level_scene(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
+        level_scene.load(level_with_everything(game));
+        const auto actors = level_scene.simulation().actors();
         const auto walker = std::ranges::find_if(actors, alive_and_seen);
         REQUIRE(walker != actors.end());
         const auto close_to = [](const formats::Vec3& position, double unit) {
             return from_above({position.x / unit, position.y / unit + 100.0, position.z / unit}, 200.0F);
         };
         check_goes_with(
-            *in_a_level.effects(), *walker, [&](float seconds) { in_a_level.advance(seconds, {}, std::nullopt); },
+            *level_scene.effects(), *walker, [&](float seconds) { level_scene.advance(seconds, {}, std::nullopt); },
             [&] {
                 target.render(
                     [&](VkCommandBuffer commands, VkExtent2D extent) {
-                        in_a_level.draw(commands, extent,
-                                        close_to(walker->creature.position, level::world_units_per_level_unit),
-                                        std::nullopt);
+                        level_scene.draw(commands, extent,
+                                         close_to(walker->creature.position, level::world_units_per_level_unit),
+                                         std::nullopt);
                     },
                     blue);
             });
@@ -802,31 +802,32 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creat
             return got;
         };
 
-        scene::LevelScene in_a_level(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
-        in_a_level.load(level_with_everything(game));
-        const auto actors = in_a_level.simulation().actors();
+        scene::LevelScene level_scene(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
+        level_scene.load(level_with_everything(game));
+        const auto actors = level_scene.simulation().actors();
         const auto walker = std::ranges::find_if(actors, can_leave_gear);
         REQUIRE(walker != actors.end());
         const auto there = walker->creature.position;
-        in_a_level.set_player(30, there, 0.0F, 0, {});
-        const auto items = in_a_level.item_count();
+        level_scene.set_player(30, there, 0.0F, 0, {});
+        const auto items = level_scene.item_count();
         std::size_t max_items = 0;
         CHECK(takes_all(
-                  in_a_level.simulation(), static_cast<std::size_t>(walker - actors.begin()),
-                  [&](float seconds) { in_a_level.advance(seconds, {}, std::nullopt); },
+                  level_scene.simulation(), static_cast<std::size_t>(walker - actors.begin()),
+                  [&](float seconds) { level_scene.advance(seconds, {}, std::nullopt); },
                   [&] {
                       constexpr double unit = level::world_units_per_level_unit;
-                      max_items = std::max(max_items, in_a_level.item_count());
+                      max_items = std::max(max_items, level_scene.item_count());
                       target.render(
                           [&](VkCommandBuffer commands, VkExtent2D extent) {
-                              in_a_level.draw(commands, extent,
-                                              from_above({there.x / unit, there.y / unit + 100.0, there.z / unit}, 200.0F),
-                                              std::nullopt);
+                              level_scene.draw(
+                                  commands, extent,
+                                  from_above({there.x / unit, there.y / unit + 100.0, there.z / unit}, 200.0F),
+                                  std::nullopt);
                           },
                           blue);
                   }) != 0);
         CHECK((max_items == items) == game.install.is_steam_version());
-        CHECK(in_a_level.item_count() == items);
+        CHECK(level_scene.item_count() == items);
 
         scene::OverworldScene outside(*graphics, target.render_pass(), game.install, game.tables, &game.models);
         outside.view_distance = 16.0 * formats::Terrain::cell_size;
@@ -892,7 +893,7 @@ RELEASE_TEST_CASE("game data: the player is dressed again in a level and on the 
                 return target.render(draw, blue).rgba;
             };
             // Another thread loads what it wears for the first time, and it keeps its look and its stance until then.
-            const auto drawn_the_first_time = [&](std::uint8_t style, const level::PlayerOutfit& dress) {
+            const auto drawn_first_time = [&](std::uint8_t style, const level::PlayerOutfit& dress) {
                 const auto before = *scene.player_outfit();
                 scene.dress_player(style, dress);
                 CHECK(is_shown(before));
@@ -900,42 +901,43 @@ RELEASE_TEST_CASE("game data: the player is dressed again in a level and on the 
             };
             const auto bare = drawn(0, {});
             CHECK(drawn(0, {}) == bare);
-            const auto with_a_shield = drawn_the_first_time(0, wearing({shield}));
-            CHECK(with_a_shield != bare);
-            const auto with_a_jacket = drawn_the_first_time(0, wearing({jacket}));
-            CHECK(with_a_jacket != bare);
-            CHECK(with_a_jacket != with_a_shield);
-            const auto with_a_sword = drawn_the_first_time(1, wearing({sword}));
-            CHECK(with_a_sword != bare);
+            const auto with_shield = drawn_first_time(0, wearing({shield}));
+            CHECK(with_shield != bare);
+            const auto with_jacket = drawn_first_time(0, wearing({jacket}));
+            CHECK(with_jacket != bare);
+            CHECK(with_jacket != with_shield);
+            const auto with_sword = drawn_first_time(1, wearing({sword}));
+            CHECK(with_sword != bare);
             auto other = wearing({shield});
             other.is_right_handed = true;
-            CHECK(drawn(0, other) != with_a_shield);
+            CHECK(drawn(0, other) != with_shield);
             other = {};
             other.look = {1, 3, 2};
-            CHECK(drawn_the_first_time(0, other) != bare);
-            CHECK(drawn(0, wearing({shield})) == with_a_shield);
-            CHECK(drawn(0, wearing({jacket})) == with_a_jacket);
-            CHECK(drawn(1, wearing({sword})) == with_a_sword);
+            CHECK(drawn_first_time(0, other) != bare);
+            CHECK(drawn(0, wearing({shield})) == with_shield);
+            CHECK(drawn(0, wearing({jacket})) == with_jacket);
+            CHECK(drawn(1, wearing({sword})) == with_sword);
             CHECK(drawn(0, {}) == bare);
         };
 
-        scene::LevelScene in_a_level(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
-        in_a_level.load(level_with_everything(game));
-        const auto actors = in_a_level.simulation().actors();
+        scene::LevelScene level_scene(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
+        level_scene.load(level_with_everything(game));
+        const auto actors = level_scene.simulation().actors();
         REQUIRE(!actors.empty());
         // Beside the first creature, which hides whoever stands in it.
         constexpr double unit = level::world_units_per_level_unit;
         auto there = actors.front().creature.position;
         there.x += static_cast<float>(40.0 * unit);
-        in_a_level.set_player(30, there, 0.0F, 0);
-        const auto items = in_a_level.item_count();
+        level_scene.set_player(30, there, 0.0F, 0);
+        const auto items = level_scene.item_count();
         check(
-            in_a_level, [&] { in_a_level.advance(0.0F, {}, std::nullopt); },
+            level_scene, [&] { level_scene.advance(0.0F, {}, std::nullopt); },
             [&](VkCommandBuffer commands, VkExtent2D extent) {
-                in_a_level.draw(commands, extent,
-                                from_above({there.x / unit, there.y / unit + 90.0, there.z / unit}, 120.0F), std::nullopt);
+                level_scene.draw(commands, extent,
+                                 from_above({there.x / unit, there.y / unit + 90.0, there.z / unit}, 120.0F),
+                                 std::nullopt);
             });
-        CHECK(in_a_level.item_count() == items);
+        CHECK(level_scene.item_count() == items);
 
         scene::OverworldScene outside(*graphics, target.render_pass(), game.install, game.tables, &game.models);
         outside.view_distance = 8.0 * formats::Terrain::cell_size;

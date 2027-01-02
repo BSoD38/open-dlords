@@ -310,7 +310,7 @@ the emitters again one by one: the gates are the way the level opens up.
   an emitter, change 1 stops and starts the emitter; for any other it shows and hides the
   prop. A prop that its record hides starts with its emitter stopped, and an event can start
   it.
-- An item in a level's object file is placed with no flags. So nothing here calls `level::set_down_in_a_level`, the rule
+- An item in a level's object file is placed with no flags. So nothing here calls `level::level_item_position`, the rule
   of the item maker's flags, for a level.
 
 A prop that is not drawn turns, moves and stands in the way as the game's does.

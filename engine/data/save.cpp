@@ -64,30 +64,30 @@ constexpr std::int64_t max_saved_at = 9'000'000'000;
 
 const char* release_name(bool steam) { return steam ? "steam" : "collectors"; }
 
-bool is_a_place(const formats::Vec3& position, float heading) {
+bool is_valid_position(const formats::Vec3& position, float heading) {
     const auto near_enough = [](float value) { return std::abs(value) <= max_coordinate; };
     return near_enough(position.x) && near_enough(position.y) && near_enough(position.z) && near_enough(heading);
 }
 
-bool is_somewhere(const Save::Player& player) { return is_a_place(player.position, player.heading); }
+bool is_somewhere(const Save::Player& player) { return is_valid_position(player.position, player.heading); }
 
 bool are_somewhere(const SegmentState& segment) {
     return std::ranges::all_of(segment.spawners, [](const SegmentState::Spawner& spawner) {
-        return is_a_place(spawner.next.position, spawner.next.heading);
+        return is_valid_position(spawner.next.position, spawner.next.heading);
     }) && std::ranges::all_of(segment.levels, [](const LevelState& level) {
         return std::ranges::all_of(level.creatures, [](const CreatureState& creature) {
-            return is_a_place(creature.position, creature.heading);
+            return is_valid_position(creature.position, creature.heading);
         }) && std::ranges::all_of(level.spawned, [](const LevelState::Spawned& creature) {
-            return is_a_place(creature.state.position, creature.state.heading);
+            return is_valid_position(creature.state.position, creature.state.heading);
         }) && std::ranges::all_of(level.dropped, [](const LevelState::Dropped& item) {
-            return is_a_place(item.position, item.angles.y) && std::isfinite(item.angles.x) &&
+            return is_valid_position(item.position, item.angles.y) && std::isfinite(item.angles.x) &&
                    std::isfinite(item.angles.z);
         });
     });
 }
 
 // Reads an index into a list of `count` elements.
-std::size_t one_of(const Json& number, std::size_t count, const char* what) {
+std::size_t checked_index(const Json& number, std::size_t count, const char* what) {
     const auto value = number.get<std::size_t>();
     if (value >= count) {
         throw formats::FormatError(std::string("saved game: no ") + what + " has the number " + std::to_string(value));
@@ -95,11 +95,11 @@ std::size_t one_of(const Json& number, std::size_t count, const char* what) {
     return value;
 }
 
-float time_in(const Json& json, const char* key) {
+float read_time(const Json& json, const char* key) {
     return static_cast<float>(std::clamp(json.value(key, 0.0), 0.0, max_time));
 }
 
-std::int32_t number_in(const Json& json, const char* key, std::int32_t max_value = max_number) {
+std::int32_t read_number(const Json& json, const char* key, std::int32_t max_value = max_number) {
     return static_cast<std::int32_t>(std::clamp<std::int64_t>(json.value(key, std::int64_t{0}), 0, max_value));
 }
 
@@ -159,9 +159,9 @@ void from_json(const Json& json, Character::Carried& carried) {
     json.at("worn").get_to(carried.worn);
     read_if_any(json, "condition", carried.condition);
     read_if_any(json, "make", carried.make);
-    carried.cooldown = time_in(json, "cooldown");
-    carried.spent = number_in(json, "spent", std::numeric_limits<std::int32_t>::max());
-    carried.recharging = time_in(json, "recharging");
+    carried.cooldown = read_time(json, "cooldown");
+    carried.spent = read_number(json, "spent", std::numeric_limits<std::int32_t>::max());
+    carried.recharging = read_time(json, "recharging");
     carried.learned = json.value("learned", false);
     read_if_any(json, "slot", carried.slot);
     carried.identified = json.value("identified", true);
@@ -174,7 +174,7 @@ void to_json(Json& json, const Character::Fatigue& fatigue) {
 }
 
 void from_json(const Json& json, Character::Fatigue& fatigue) {
-    fatigue = {number_in(json, "points"), time_in(json, "clock")};
+    fatigue = {read_number(json, "points"), read_time(json, "clock")};
 }
 
 void to_json(Json& json, const StatusEffects::Given& given) {
@@ -183,39 +183,39 @@ void to_json(Json& json, const StatusEffects::Given& given) {
 }
 
 void from_json(const Json& json, StatusEffects::Given& given) {
-    given.status = static_cast<Status>(one_of(json.at("status"), status_count, "status"));
-    given.left = time_in(json, "left");
+    given.status = static_cast<Status>(checked_index(json.at("status"), status_count, "status"));
+    given.left = read_time(json, "left");
 }
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(StatusEffects::Burn, left, total_seconds, next, strength, sprite,
                                                   place, size, growth)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(StatusEffects::Enchantment, spell, left)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(StatusEffects::Repeated, count, forgotten_in)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(StatusEffects::Repeated, count, forget_seconds)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(StatusEffects, statuses, conditions, held, rooted, hold_action,
-                                                  poison, next_poison, poison_wanes, diseased, stone, owner, owned_for,
-                                                  flees, aura, burn, enchantment, holds, frosts)
+                                                  poison, next_poison, poison_wanes, diseased, stone, owner,
+                                                  owned_seconds, flees, aura, burn, enchantment, holds, frosts)
 
 void from_json(const Json& json, StatusEffects::Burn& burn) {
-    burn = {.left = time_in(json, "left"),
-            .total_seconds = time_in(json, "total_seconds"),
-            .next = time_in(json, "next"),
-            .strength = number_in(json, "strength"),
+    burn = {.left = read_time(json, "left"),
+            .total_seconds = read_time(json, "total_seconds"),
+            .next = read_time(json, "next"),
+            .strength = read_number(json, "strength"),
             .sprite = json.at("sprite").get<std::uint8_t>(),
             .place = json.at("place").get<formats::Vec3>(),
             .size = json.at("size").get<float>(),
             .growth = json.at("growth").get<float>()};
-    if (!is_a_place(burn.place, burn.size) || !is_a_place({}, burn.growth)) {
+    if (!is_valid_position(burn.place, burn.size) || !is_valid_position({}, burn.growth)) {
         throw formats::FormatError("saved game: a fire that is nowhere");
     }
 }
 
 void from_json(const Json& json, StatusEffects::Enchantment& enchantment) {
-    enchantment = {.spell = json.at("spell").get<std::uint8_t>(), .left = time_in(json, "left")};
+    enchantment = {.spell = json.at("spell").get<std::uint8_t>(), .left = read_time(json, "left")};
 }
 
 void from_json(const Json& json, StatusEffects::Repeated& repeated) {
     constexpr std::int32_t max_times = 3;
-    repeated = {.count = number_in(json, "count", max_times), .forgotten_in = time_in(json, "forgotten_in")};
+    repeated = {.count = read_number(json, "count", max_times), .forget_seconds = read_time(json, "forget_seconds")};
 }
 
 void from_json(const Json& json, StatusEffects& on) {
@@ -225,18 +225,18 @@ void from_json(const Json& json, StatusEffects& on) {
     const auto conditions = json.value("conditions", std::array<double, condition_count>{});
     std::ranges::transform(conditions, on.conditions.begin(),
                            [](double left) { return static_cast<float>(std::clamp(left, 0.0, max_time)); });
-    on.held = time_in(json, "held");
-    on.rooted = time_in(json, "rooted");
+    on.held = read_time(json, "held");
+    on.rooted = read_time(json, "rooted");
     on.hold_action = json.value("hold_action", on.hold_action);
-    on.poison = number_in(json, "poison", max_poison);
-    on.next_poison = time_in(json, "next_poison");
-    on.poison_wanes = time_in(json, "poison_wanes");
+    on.poison = read_number(json, "poison", max_poison);
+    on.next_poison = read_time(json, "next_poison");
+    on.poison_wanes = read_time(json, "poison_wanes");
     on.diseased = json.value("diseased", false);
     on.stone = json.value("stone", false);
     on.owner = json.value("owner", on.owner);
-    on.owned_for = time_in(json, "owned_for");
-    on.flees = time_in(json, "flees");
-    on.aura = number_in(json, "aura");
+    on.owned_seconds = read_time(json, "owned_seconds");
+    on.flees = read_time(json, "flees");
+    on.aura = read_number(json, "aura");
     on.burn = json.value("burn", on.burn);
     on.enchantment = json.value("enchantment", on.enchantment);
     on.holds = json.value("holds", on.holds);
@@ -245,20 +245,21 @@ void from_json(const Json& json, StatusEffects& on) {
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Character::Topic, word, asked)
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Behaviour, mode, stays_awake_in_place, has_target, provoked, ignores,
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Behaviour, mode, is_stationary, has_target, provoked, ignores,
                                                 target, ally, follows)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Wait, next, seconds, greets)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Destination, level, waypoint, position)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Orders, destination, facing, runs, flees, gone, cannot_be_hurt, unseen)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState::Line, text, overhead, message, kind, number)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState, waits, handlers, greets_within, lets_go_beyond, linked,
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState, waits, handlers, greeting_range, goodbye_range, linked,
                                                 left, goes, alone, spoken_to, attacked, said_goodbye, flags,
                                                 player_flags, bits, timers, orders, action, talks, holds_topics,
                                                 offered, withheld, awaits, read, overhead, done, asked, keyword,
                                                 in_parts, replies, answered, reply, gold, lines, shown_quest)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CreatureState, object, position, heading, hit_points, action, lies_for,
-                                                holds, shield_condition, weapon_condition, second_weapon_condition,
-                                                hides, cannot_be_hurt, flies, behaviour, script, status_effects)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CreatureState, object, position, heading, hit_points, action,
+                                                corpse_seconds, holds, shield_condition, weapon_condition,
+                                                second_weapon_condition, hides, cannot_be_hurt, flies, behaviour,
+                                                script, status_effects)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Door, door, position, left)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Waypoint, id, shut)
 
@@ -288,13 +289,13 @@ void from_json(const Json& json, LevelState::Dropped& dropped) {
     read_if_any(json, "carried", dropped.carried);
 }
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(LevelState::Summoned, owner, seconds_left, loyal_for)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(LevelState::Summoned, owner, seconds_left, loyal_seconds)
 
 void from_json(const Json& json, LevelState::Summoned& summoned) {
     summoned.owner = json.value("owner", std::optional<std::uint32_t>());
-    summoned.seconds_left = time_in(json, "seconds_left");
-    const bool breaks_free = !json.value("loyal_for", Json()).is_null();
-    summoned.loyal_for = breaks_free ? std::optional(time_in(json, "loyal_for")) : std::nullopt;
+    summoned.seconds_left = read_time(json, "seconds_left");
+    const bool can_break_free = !json.value("loyal_seconds", Json()).is_null();
+    summoned.loyal_seconds = can_break_free ? std::optional(read_time(json, "loyal_seconds")) : std::nullopt;
 }
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState::Spawned, monster, flags, number, state, stronger, summoned)
@@ -304,20 +305,20 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Trigger, number, active, last_s
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Area, number, active, inside)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState::Switch, number, on, enabled, unlocked)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::RolledTrap, trap, effect, jammed, times_sprung)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Circle, centre, radius, angle, speed, others_before)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Circle, centre, radius, angle, speed, launch_order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::AddedLight, radius, colour)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState::Prop, prop, shown, offset, walks_to, speed, in_place_of,
-                                                circle, usable, on, light)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState::Prop, prop, shown, offset, target_offset, speed,
+                                                in_place_of, circle, usable, on, light)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Beam, kind, number, from, from_socket, to, to_socket, raised_by)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Occupant, position, creature)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Vulnerability, creature, can_be_hurt)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::AttachedItem, prop, item, held)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::PlacedItem, slot, item, prop, offset, heading, usable)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Chessman, direction, square)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Waiting, trigger, at, actor, seconds_left, door, while_set)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Waiting, trigger, at, actor, seconds_left, door, awaited_flag)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GivenEncounterTable, level, table)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState::NewCreature, monster, level, position, heading, radius,
-                                                spawn_flags, onto_the_ground, sound)
+                                                spawn_flags, snaps_to_ground, sound)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState::Spawner, next, area, effect, effect_sound, prop,
                                                 effect_height, delay, pause, flag, limit, counts, seconds_left,
                                                 effect_shown, spawned, left_in_group, living)
@@ -406,26 +407,28 @@ void from_json(const Json& json, Character& character) {
         throw formats::FormatError("saved game: the id of a character is no UUID");
     }
     json.at("name").get_to(character.name);
-    character.race = static_cast<std::uint8_t>(one_of(json.at("race"), CharacterRules::race_count, "race"));
+    character.race = static_cast<std::uint8_t>(checked_index(json.at("race"), CharacterRules::race_count, "race"));
     json.at("is_female").get_to(character.is_female);
     if (const auto look = json.find("look"); look != json.end()) {
-        character.look = {static_cast<std::uint8_t>(one_of(look->at("skin"), Look::skins, "skin")),
-                          static_cast<std::uint8_t>(one_of(look->at("hair_style"), Look::hair_styles, "hair style")),
-                          static_cast<std::uint8_t>(one_of(look->at("hair_colour"), Look::hair_colours, "hair colour"))};
+        character.look = {static_cast<std::uint8_t>(checked_index(look->at("skin"), Look::skins, "skin")),
+                          static_cast<std::uint8_t>(
+                              checked_index(look->at("hair_style"), Look::hair_styles, "hair style")),
+                          static_cast<std::uint8_t>(
+                              checked_index(look->at("hair_colour"), Look::hair_colours, "hair colour"))};
     }
     character.is_right_handed = json.value("is_right_handed", false);
     json.at("classes").get_to(character.classes);
     for (const auto& heraldry : json.at("heraldries")) {
-        character.add_heraldry(one_of(heraldry, Character::heraldry_count, "heraldry"));
+        character.add_heraldry(checked_index(heraldry, Character::heraldry_count, "heraldry"));
     }
-    character.heraldry_offer = number_in(json, "heraldry_offer");
+    character.heraldry_offer = read_number(json, "heraldry_offer");
     json.at("attributes").get_to(character.attributes);
     for (const auto& skill : json.at("skills")) {
-        const auto number = one_of(skill.at("skill"), CharacterRules::max_skills, "skill");
+        const auto number = checked_index(skill.at("skill"), CharacterRules::max_skills, "skill");
         skill.at("level").get_to(character.skills[static_cast<std::uint8_t>(number)]);
     }
     for (const auto& skill : json.value("skill_experience", Json::array())) {
-        const auto number = one_of(skill.at("skill"), CharacterRules::max_skills, "skill");
+        const auto number = checked_index(skill.at("skill"), CharacterRules::max_skills, "skill");
         skill.at("points").get_to(character.skill_experience[static_cast<std::uint8_t>(number)]);
     }
     json.at("level").get_to(character.level);
@@ -435,22 +438,22 @@ void from_json(const Json& json, Character& character) {
     json.at("attribute_points").get_to(character.attribute_points);
     json.at("hit_points").get_to(character.hit_points);
     json.at("mana").get_to(character.mana);
-    character.mana_clock = time_in(json, "mana_clock");
+    character.mana_clock = read_time(json, "mana_clock");
     json.at("gold").get_to(character.gold);
-    character.under_water_for = time_in(json, "under_water_for");
+    character.under_water_for = read_time(json, "under_water_for");
     character.status_effects = json.value("status_effects", StatusEffects{});
     character.identify_fatigue = json.value("identify_fatigue", Character::Fatigue{});
     character.repair_fatigue = json.value("repair_fatigue", Character::Fatigue{});
     json.at("carried").get_to(character.carried);
     for (const auto& slot : json.value("quick_slots", Json::array())) {
-        character.quick_slots[one_of(slot.at("slot"), Character::quick_slot_count, "quick slot")] =
-            number_in(slot, "item");
+        character.quick_slots[checked_index(slot.at("slot"), Character::quick_slot_count, "quick slot")] =
+            read_number(slot, "item");
     }
     character.ranged_in_hand = json.value("ranged_in_hand", false);
-    character.ready_spell = number_in(json, "ready_spell");
+    character.ready_spell = read_number(json, "ready_spell");
     character.spell_is_ready = json.value("spell_is_ready", false);
     for (const auto& quest : json.at("quests")) {
-        quest.at("value").get_to(character.quests[one_of(quest.at("quest"), Character::quest_count, "quest")]);
+        quest.at("value").get_to(character.quests[checked_index(quest.at("quest"), Character::quest_count, "quest")]);
     }
     for (const auto& known : json.at("dialogue_states")) {
         auto& dialogue = character.dialogue_states[known.at("script").get<std::int32_t>()];
@@ -480,7 +483,7 @@ namespace {
 
 // Removes the values that equal those of a default-constructed State, which the reader fills in by default.
 template <typename State>
-void leave_out_the_usual(Json& json, const char* always) {
+void omit_defaults(Json& json, const char* always) {
     auto usual = Json(State());
     usual.erase(always);
     for (const auto& [key, value] : usual.items()) {
@@ -494,9 +497,9 @@ Json json_of(const std::vector<SegmentState>& segments) {
     Json json = segments;
     const auto trim = [](Json& creature, const char* always) {
         if (auto& script = creature.at("script"); !script.is_null()) {
-            leave_out_the_usual<ScriptState>(script, "waits");
+            omit_defaults<ScriptState>(script, "waits");
         }
-        leave_out_the_usual<CreatureState>(creature, always);
+        omit_defaults<CreatureState>(creature, always);
     };
     for (auto& segment : json) {
         for (auto& level : segment.at("levels")) {
@@ -506,9 +509,9 @@ Json json_of(const std::vector<SegmentState>& segments) {
             for (auto& creature : level.at("spawned")) {
                 trim(creature.at("state"), "position");
             }
-            leave_out_the_usual<LevelState>(level, "number");
+            omit_defaults<LevelState>(level, "number");
         }
-        leave_out_the_usual<SegmentState>(segment, "number");
+        omit_defaults<SegmentState>(segment, "number");
     }
     return json;
 }
@@ -654,7 +657,7 @@ void forget_impossible_slots(Save& save) {
     }
 }
 
-void count_the_crystals(Save& save, const ItemTable& items) {
+void count_crystals(Save& save, const ItemTable& items) {
     for (auto& player : save.players) {
         if (!player.character) {
             continue;
@@ -672,13 +675,24 @@ void count_the_crystals(Save& save, const ItemTable& items) {
 }
 
 // The keys of older files that have another name now.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 8> renamed_keys{{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 19> renamed_keys{{
     {"acquaintances", "dialogue_states"},
     {"afflictions", "status_effects"},
+    {"forgotten_in", "forget_seconds"},
+    {"greets_within", "greeting_range"},
+    {"lets_go_beyond", "goodbye_range"},
+    {"lies_for", "corpse_seconds"},
+    {"loyal_for", "loyal_seconds"},
     {"made", "spawned"},
     {"member_flags", "player_flags"},
     {"members", "players"},
+    {"onto_the_ground", "snaps_to_ground"},
+    {"others_before", "launch_order"},
+    {"owned_for", "owned_seconds"},
     {"practice", "skill_experience"},
+    {"stays_awake_in_place", "is_stationary"},
+    {"walks_to", "target_offset"},
+    {"while_set", "awaited_flag"},
     {"whole", "total_seconds"},
     {"woman", "is_female"},
 }};
@@ -706,9 +720,9 @@ Save Save::parse(std::span<const std::byte> json, const ItemTable* items) {
     try {
         auto file = Json::parse(std::string_view(reinterpret_cast<const char*>(json.data()), json.size()));
         rename_old_keys(file);
-        const auto of_the_file = file.at("version").get<std::int32_t>();
-        if (of_the_file < version_without_characters || of_the_file > version) {
-            throw SaveVersionError("saved game: version " + std::to_string(of_the_file) +
+        const auto file_version = file.at("version").get<std::int32_t>();
+        if (file_version < version_without_characters || file_version > version) {
+            throw SaveVersionError("saved game: version " + std::to_string(file_version) +
                                    ", and this program reads version " + std::to_string(version));
         }
         Save save;
@@ -736,8 +750,8 @@ Save Save::parse(std::span<const std::byte> json, const ItemTable* items) {
         if (!(save.hour >= 0.0F && save.hour <= static_cast<float>(hours_per_day))) {
             throw formats::FormatError("saved game: an hour that no day has");
         }
-        if (of_the_file < version_with_counted_crystals && items != nullptr) {
-            count_the_crystals(save, *items);
+        if (file_version < version_with_counted_crystals && items != nullptr) {
+            count_crystals(save, *items);
         }
         forget_impossible_slots(save);
         return save;

@@ -9,11 +9,11 @@ namespace odl::ui {
 namespace {
 
 // In pixels of the layout.
-constexpr float from_the_right = 347.0F;
+constexpr float right_margin = 347.0F;
 constexpr float top = 360.0F;
 constexpr float frame_width = 143.0F;
 constexpr float frame_height = 190.0F;
-constexpr std::size_t icons_in_a_row = 5;
+constexpr std::size_t icons_per_row = 5;
 // From the corner of the frame.
 constexpr float text_x = -6.0F;
 constexpr float text_y = -95.0F;
@@ -24,8 +24,8 @@ void each_icon(const HeraldryPage& page, const HeraldryPage::State& state, const
     for (std::size_t i = 0; i < state.offered.size(); ++i) {
         const auto& icon = page.icons.at(state.offered[i]).source;
         use(state.offered[i],
-            Rect{layout.width - from_the_right + 16.0F + 31.0F * static_cast<float>(i % icons_in_a_row),
-                 top + 15.0F + 40.0F * static_cast<float>(i / icons_in_a_row), icon.width, icon.height});
+            Rect{layout.width - right_margin + 16.0F + 31.0F * static_cast<float>(i % icons_per_row),
+                 top + 15.0F + 40.0F * static_cast<float>(i / icons_per_row), icon.width, icon.height});
     }
 }
 
@@ -35,7 +35,7 @@ void HeraldryPage::add(std::vector<Sprite>& sprites, const State& state, std::op
                        const ItemFrame& frame, float screen_width, float screen_height) const {
     const CollectorsLayout layout(screen_width, screen_height);
     const CollectorsCanvas canvas(sprites, layout);
-    const float left = layout.width - from_the_right;
+    const float left = layout.width - right_margin;
     frame.add_frame(canvas, {left, top, frame_width, frame_height}, {}, 1.0F);
     each_icon(*this, state, layout, [&](std::uint8_t number, const Rect& place) {
         canvas.put(icons[number], place.x, place.y);

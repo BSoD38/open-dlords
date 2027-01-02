@@ -347,7 +347,7 @@ RELEASE_TEST_CASE("game data: every item has a description of texts that the gam
         const auto strings = names_in(R"(d6string\.dat)");
         const auto item_names = names_in(R"(iname\.dat)");
         const odl::rules::ItemDescriptions descriptions(is_steam_edition(root), items, spells, strings, item_names);
-        const odl::rules::SpellDescriptions of_spells(items, spells, strings, descriptions);
+        const odl::rules::SpellDescriptions spell_descriptions(items, spells, strings, descriptions);
 
         std::vector<odl::data::Character::Carried> samples{{}, {.amount = 7, .condition = 1, .spent = 2}};
         for (std::int16_t quality = 1; quality <= 5; ++quality) {
@@ -366,7 +366,8 @@ RELEASE_TEST_CASE("game data: every item has a description of texts that the gam
             CAPTURE(number);
             if (is_steam_edition(root)) {
                 const odl::data::Character::Carried carried{.item = static_cast<std::int32_t>(number)};
-                for (const auto& line : of_spells.lines({}, carried, odl::rules::SpellDescriptions::On::SpellBook)) {
+                for (const auto& line :
+                     spell_descriptions.lines({}, carried, odl::rules::SpellDescriptions::On::SpellBook)) {
                     CAPTURE(line.text);
                     REQUIRE(line.text.find('#') == std::string::npos);
                     // Nothing is missing between two words.
@@ -574,9 +575,9 @@ TEST_CASE("game data: a name with a letter that the font of its part lacks is dr
             return sprites;
         };
         // "Zoe" with an acute accent on the e, which the font has.
-        const auto with_its_own = line("Zo\xC3\xA9");
-        CHECK(with_its_own.size() == 3);
-        CHECK(std::ranges::all_of(with_its_own, [&](const auto& sprite) { return sprite.texture == own; }));
+        const auto with_own = line("Zo\xC3\xA9");
+        CHECK(with_own.size() == 3);
+        CHECK(std::ranges::all_of(with_own, [&](const auto& sprite) { return sprite.texture == own; }));
         // "Anais" with two dots on the i, "Lukasz" with a stroke through the L, and a name in Cyrillic letters.
         for (const std::string_view name : {"Ana\xC3\xAFs", "\xC5\x81ukasz", "\xD0\x92\xD0\xB5\xD1\x80\xD0\xB0"}) {
             CAPTURE(name);
@@ -595,9 +596,9 @@ TEST_CASE("game data: a name with a letter that the font of its part lacks is dr
                 CHECK(ink);
             }
             // As long as a name in the font's own letters, within a third.
-            const float in_its_own = ui::width_of(font, std::string(sprites.size(), 'n'));
-            CHECK(ui::width_of(font, name) > in_its_own * 2.0F / 3.0F);
-            CHECK(ui::width_of(font, name) < in_its_own * 4.0F / 3.0F);
+            const float own_width = ui::width_of(font, std::string(sprites.size(), 'n'));
+            CHECK(ui::width_of(font, name) > own_width * 2.0F / 3.0F);
+            CHECK(ui::width_of(font, name) < own_width * 4.0F / 3.0F);
         }
         // The font has the sharp s where the y with two dots would be.
         CHECK(!font.lacking[0xDF]);
@@ -666,18 +667,18 @@ RELEASE_TEST_CASE("game data: the import has the slot, the palette and the colou
             made.insert(rgb565_to_rgb888(colour));
         }
         std::size_t inked = 0;
-        std::size_t in_a_made_colour = 0;
+        std::size_t in_made_colour = 0;
         for (std::size_t at = 0; at < sheet.rgba.size(); at += 4) {
             const auto channel = [&](std::size_t index) {
                 return std::to_integer<std::uint8_t>(sheet.rgba[at + index]);
             };
             if (channel(3) != 0) {
                 ++inked;
-                in_a_made_colour += made.contains({channel(0), channel(1), channel(2)}) ? 1 : 0;
+                in_made_colour += made.contains({channel(0), channel(1), channel(2)}) ? 1 : 0;
             }
         }
         CHECK(inked > 0);
-        CHECK(in_a_made_colour == inked);
+        CHECK(in_made_colour == inked);
         std::size_t shaded = 0;
         for (const auto& font : table.bitmap_fonts) {
             CAPTURE(font.file);
@@ -896,8 +897,8 @@ RELEASE_TEST_CASE("game data: the options and the keys of the game read, and mak
         CHECK(keys.executes.empty());
         CHECK(keys.bindings.size() >= 20);
         Settings unbound;
-        for (auto& [action, its_keys] : unbound.keys) {
-            its_keys.clear();
+        for (auto& [action, bound_keys] : unbound.keys) {
+            bound_keys.clear();
         }
         auto taken = unbound;
         odl::importer::take_keys(taken, keys, steam);
@@ -1109,7 +1110,7 @@ RELEASE_TEST_CASE("game data: the imported skills and spells are the ones that i
             const bool starts = number >= 1 && number <= 4;
             CHECK(rules.classes[number].kit.empty() == !starts);
             CHECK((weapons_of(rules.classes[number].kit) >= 1) == starts);
-            CHECK(rules.classes[number].takes_off.size() == (number == 1 ? 1 : 0));
+            CHECK(rules.classes[number].removed_items.size() == (number == 1 ? 1 : 0));
         }
 
         for (std::size_t number = 1; number <= items.count(); ++number) {
@@ -1176,32 +1177,32 @@ TEST_CASE("game data: the imported encounters name monsters and levels of the ga
         REQUIRE(table.tables.size() == 46);
         CHECK(table.levels.size() == 64);
         std::set<std::uint8_t> named(table.overworld.begin(), table.overworld.end());
-        std::set<std::uint8_t> with_a_table;
-        std::multiset<std::uint8_t> without_the_level;
+        std::set<std::uint8_t> with_table;
+        std::multiset<std::uint8_t> without_level;
         for (const auto& level : table.levels) {
             named.insert(level.table);
             if (level.table != 0) {
-                with_a_table.insert(level.segment);
+                with_table.insert(level.segment);
             }
             if (!has_place(level.segment, level.level)) {
-                without_the_level.insert(level.segment);
+                without_level.insert(level.segment);
             }
         }
         // The list names levels that the loader never reads.
-        CHECK(without_the_level == std::multiset<std::uint8_t>{32, 33, 39, 39});
+        CHECK(without_level == std::multiset<std::uint8_t>{32, 33, 39, 39});
         // Four segments have encounters on but get no table from the loader: nothing spawns there.
-        std::set<std::uint8_t> on_without_a_table;
+        std::set<std::uint8_t> on_without_table;
         for (std::size_t number = 0; number < SegmentTable::segment_count; ++number) {
-            if (segments.segment(number).encounters.on && !with_a_table.contains(static_cast<std::uint8_t>(number))) {
-                on_without_a_table.insert(static_cast<std::uint8_t>(number));
+            if (segments.segment(number).encounters.on && !with_table.contains(static_cast<std::uint8_t>(number))) {
+                on_without_table.insert(static_cast<std::uint8_t>(number));
             }
         }
-        CHECK(on_without_a_table == std::set<std::uint8_t>{1, 2, 3, 34});
+        CHECK(on_without_table == std::set<std::uint8_t>{1, 2, 3, 34});
         // Only an event assigns table 13 to a place.
         CHECK(named.size() == 45);
         CHECK(!named.contains(13));
 
-        const auto is_a_monster = [&](std::uint16_t number) {
+        const auto is_monster = [&](std::uint16_t number) {
             return number < monsters.count() && !MonsterRecord::parse(monsters.record(number)).name.empty();
         };
         for (const auto number : named) {
@@ -1213,13 +1214,13 @@ TEST_CASE("game data: the imported encounters name monsters and levels of the ga
                 for (std::size_t column = 0; column < row.size(); ++column) {
                     const bool none = empty || (number == 12 && column == 0);
                     CHECK((row[column] == 0) == none);
-                    CHECK((none || is_a_monster(row[column])));
+                    CHECK((none || is_monster(row[column])));
                 }
             }
         }
         for (const auto& water : table.water_tables) {
             for (const auto& row : water) {
-                CHECK(std::all_of(row.begin(), row.end(), is_a_monster));
+                CHECK(std::all_of(row.begin(), row.end(), is_monster));
             }
         }
         // Outside its blocks, the overworld uses the table of its own entry.
@@ -1306,9 +1307,9 @@ RELEASE_TEST_CASE("game data: a new Fighter grows by the rule of its release: by
         CHECK(!growth.price_of_skill(fighter, heavy_weapons));
         growth.earn(fighter, 2000);
         CHECK(fighter.level == 1);
-        const int before_the_level = fighter.points;
+        const int before_level = fighter.points;
         CHECK(growth.level_up(fighter) == 1);
-        CHECK(fighter.points == before_the_level + 2500);
+        CHECK(fighter.points == before_level + 2500);
     }
 }
 

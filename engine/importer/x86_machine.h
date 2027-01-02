@@ -108,7 +108,7 @@ private:
     std::uint32_t pop();
 
     std::uint32_t alu(int operation, std::uint32_t a, std::uint32_t b, int bytes);
-    std::uint32_t one_more_or_less(std::uint32_t value, bool less, int bytes);
+    std::uint32_t step_by_one(std::uint32_t value, bool less, int bytes);
     std::uint32_t shift(int operation, std::uint32_t value, std::uint32_t count, int bytes);
     bool condition(int code) const;
 

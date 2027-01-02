@@ -10,7 +10,7 @@ constexpr float panel_x = 10.0F;
 constexpr float panel_y = 174.0F;
 constexpr float icons_x = 29.0F;
 constexpr float icon_step = 71.0F;
-constexpr std::size_t reagents_in_a_row = 4;
+constexpr std::size_t reagents_per_row = 4;
 constexpr float quantity_y = 394.0F;
 constexpr float slider_y = 422.0F;
 constexpr float button_x = 242.0F;
@@ -22,7 +22,7 @@ constexpr float caption_x = 275.0F;
 template <typename Use>
 void each_reagent(const MixturePanel::State& state, Use use) {
     for (std::size_t i = 0; i < std::min(state.reagents.size(), MixturePanel::max_reagents); ++i) {
-        const auto column = static_cast<float>(i % reagents_in_a_row);
+        const auto column = static_cast<float>(i % reagents_per_row);
         const auto& icon = state.reagents[i];
         use(i, Rect{icons_x + icon_step * column, MixturePanel::reagent_y(i), icon.width(), icon.height()});
     }
@@ -31,7 +31,7 @@ void each_reagent(const MixturePanel::State& state, Use use) {
 } // namespace
 
 float MixturePanel::reagent_y(std::size_t index) {
-    return 232.0F + icon_step * static_cast<float>(index / reagents_in_a_row);
+    return 232.0F + icon_step * static_cast<float>(index / reagents_per_row);
 }
 
 std::optional<MixturePanel::Spot> MixturePanel::under(const State& state, float x, float y, float screen_width,

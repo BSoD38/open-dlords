@@ -47,14 +47,14 @@ TEST_CASE("a ground-cover sprite is a vertical billboard, perpendicular to the c
 
     for (const float turned : {0.0F, 0.7F, glm::half_pi<float>(), 2.5F, -2.0F}) {
         CAPTURE(turned);
-        scene.look_at_it(turned);
+        scene.look_at_model(turned);
         check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, upright_quarters);
         CHECK(scene.renderer.visible_sprites() == 1);
     }
 
     SUBCASE("it does not tilt back for a camera that pitches down at it") {
         const float down = glm::radians(30.0F);
-        scene.look_at_it(0.4F, -down);
+        scene.look_at_model(0.4F, -down);
         const auto drawn = scene.draw();
         // Its top is nearer than its centre and its base farther.
         const float top = 500.0F * std::cos(down) / (1000.0F - 500.0F * std::sin(down));
@@ -66,21 +66,21 @@ TEST_CASE("a ground-cover sprite is a vertical billboard, perpendicular to the c
         check_colour(drawn, -0.2F, 0.2F, red);
     }
     SUBCASE("its texture wraps at its edges, where the top row is filtered with the bottom one") {
-        scene.look_at_it();
+        scene.look_at_model();
         const auto drawn = scene.draw();
         // A frame pixel is 7/32 of a texel: the centre of the first is half of that past the edge.
-        const float into_the_first = 0.5F * 7.0F / 32.0F;
-        const auto at_the_top = [&](const Rgb& top, const Rgb& bottom) {
+        const float into_first = 0.5F * 7.0F / 32.0F;
+        const auto at_top = [&](const Rgb& top, const Rgb& bottom) {
             level::Colour colour{};
             for (std::size_t part = 0; part < 3; ++part) {
-                const float share = 0.5F + into_the_first;
+                const float share = 0.5F + into_first;
                 colour[part] = (static_cast<float>(top[part]) * share +
                                 static_cast<float>(bottom[part]) * (1.0F - share)) / 255.0F;
             }
             return as_drawn(colour);
         };
-        check_colour(drawn, -0.25F, 0.49F, at_the_top(red, white));
-        check_colour(drawn, 0.25F, 0.49F, at_the_top(green, black));
+        check_colour(drawn, -0.25F, 0.49F, at_top(red, white));
+        check_colour(drawn, 0.25F, 0.49F, at_top(green, black));
     }
     SUBCASE("nor does it roll with a camera that rolls: its width stays horizontal") {
         const float rolled = glm::radians(30.0F);
@@ -118,14 +118,14 @@ TEST_CASE("a ground-cover sprite is a vertical billboard, perpendicular to the c
         }
     }
     SUBCASE("the scenery can be drawn without it") {
-        scene.look_at_it();
+        scene.look_at_model();
         scene.renderer.cover_shown = false;
         check_colour(scene.draw(), -0.25F, 0.25F, background);
         scene.renderer.cover_shown = true;
         check_colour(scene.draw(), -0.25F, 0.25F, red);
     }
     SUBCASE("it is dropped with its block") {
-        scene.look_at_it();
+        scene.look_at_model();
         scene.renderer.drop_block(far_block);
         CHECK(scene.renderer.sprite_count() == 0);
         check_colour(scene.draw(), -0.25F, 0.25F, background);
@@ -142,7 +142,7 @@ TEST_CASE("a ground-cover sprite's texture coordinates run from the first texel 
     // One texel of each colour: the sprite's centre is the centre of the first, and its far
     // corner is where the four meet.
     scene.stand(quarters_of(2));
-    scene.look_at_it();
+    scene.look_at_model();
     const auto drawn = scene.draw();
     const auto expected = [](glm::vec2 at) {
         // The distance from the centre of the first texel, in texels.
@@ -175,7 +175,7 @@ TEST_CASE("every second sprite of a cell shows its texture mirrored") {
     scene.stand(quarters_of(8), 0.0F, true);
     for (const float turned : {0.0F, 2.0F}) {
         CAPTURE(turned);
-        scene.look_at_it(turned);
+        scene.look_at_model(turned);
         check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, {green, red, black, white});
     }
 }
@@ -245,7 +245,7 @@ TEST_CASE("a ground-cover sprite is alpha-tested: drawn opaque where the alpha o
         }
     }
     scene.stand(image);
-    scene.look_at_it();
+    scene.look_at_model();
     const auto drawn = scene.draw();
     for (const float y : {-0.4F, 0.0F, 0.4F}) {
         check_colour(drawn, -0.25F, y, background);
@@ -263,11 +263,11 @@ TEST_CASE("the ground cover is lit by the day's ground colour, scaled by the sha
     scene.renderer.set_sprite_kind(1, plain(4, 255, 255, 255), 0.0F);
     scene.renderer.set_sprite_kind(2, plain(4, 200, 100, 50), 0.0F);
     auto sunlit = sprite_at(from_far(-500.0F, camera_height, 1000.0F), 400.0F, 400.0F, 1);
-    auto in_the_shade = sprite_at(from_far(0.0F, camera_height, 1000.0F), 400.0F, 400.0F, 1);
-    in_the_shade.shade = 128;
+    auto in_shade = sprite_at(from_far(0.0F, camera_height, 1000.0F), 400.0F, 400.0F, 1);
+    in_shade.shade = 128;
     auto painted = sprite_at(from_far(500.0F, camera_height, 1000.0F), 400.0F, 400.0F, 2);
     painted.shade = 128;
-    scene.renderer.set_cover(far_block, std::vector{sunlit, in_the_shade, painted});
+    scene.renderer.set_cover(far_block, std::vector{sunlit, in_shade, painted});
     scene.look_from({far_east, double{camera_height}, far_north});
     scene.renderer.lit = true;
     scene.renderer.day.ground = {200.0F, 100.0F, 51.0F};
@@ -369,7 +369,7 @@ TEST_CASE("fog is applied to the ground cover as to the ground, by the view dept
 
     for (const float turned : {0.0F, 1.1F}) {
         CAPTURE(turned);
-        scene.look_at_it(turned);
+        scene.look_at_model(turned);
         const auto drawn = scene.draw();
         // The same view depth at its edges as at its centre, though farther from the camera there.
         for (const auto& [x, y] : {std::pair{0.0F, 0.0F}, std::pair{0.45F, 0.45F}, std::pair{-0.45F, -0.3F}}) {
@@ -381,7 +381,7 @@ TEST_CASE("fog is applied to the ground cover as to the ground, by the view dept
     SUBCASE("and by the view depth of each of its corners, when they differ") {
         // From above, the top of the sprite is 250 nearer than its centre and its base 250 farther.
         const float down = glm::radians(30.0F);
-        scene.look_at_it(0.0F, -down);
+        scene.look_at_model(0.0F, -down);
         const auto drawn = scene.draw();
         const auto left_at = [&](float y) {
             const float above_centre = 1000.0F * y / (std::cos(down) + y * std::sin(down));
@@ -395,7 +395,7 @@ TEST_CASE("fog is applied to the ground cover as to the ground, by the view dept
     }
     SUBCASE("from the fog end on, a sprite is drawn in the fog colour alone") {
         scene.renderer.fog = level::Fog{haze, 500.0F, 900.0F, 0.0F, 1.0F};
-        scene.look_at_it();
+        scene.look_at_model();
         check_colour(scene.draw(), 0.0F, 0.0F, as_drawn(haze));
     }
 }
@@ -416,7 +416,7 @@ TEST_CASE("a ground-cover sprite fades out with its distance from the camera, an
 
     SUBCASE("from 0.66 of the view distance to 0.85 of it") {
         scene.stand(plain(4, 200, 100, 50));
-        scene.look_at_it();
+        scene.look_at_model();
         for (const float view_distance : {1600.0F, 1500.0F, 1400.0F, 1300.0F, 1250.0F}) {
             CAPTURE(view_distance);
             scene.renderer.view_distance = view_distance;
@@ -432,7 +432,7 @@ TEST_CASE("a ground-cover sprite fades out with its distance from the camera, an
         check_colour(scene.draw(), 0.0F, 0.0F, {144, 72, 108});
 
         // The distance is the same whatever direction the camera looks from: from above, its centre is 1000 away.
-        scene.look_at_it(0.9F, -1.0F);
+        scene.look_at_model(0.9F, -1.0F);
         check_colour(scene.draw(), 0.0F, 0.0F, faded(1400.0F, 1000.0F));
         // And off to the side of the view, at the same distance but a smaller view depth.
         const glm::dvec3 centre{scene.centre.x, scene.centre.y, scene.centre.z};
@@ -440,7 +440,7 @@ TEST_CASE("a ground-cover sprite fades out with its distance from the camera, an
         check_colour(scene.draw(), -0.5F, 0.0F, faded(1400.0F, 1000.0F));
 
         // Its remaining opacity is an integer of 255: at 40 it is drawn, where 39.3 would not be.
-        scene.look_at_it();
+        scene.look_at_model();
         scene.renderer.view_distance = 1218.4F;
         REQUIRE(terrain::cover_opacity(terrain::cover_draw_distance(1218.4F), 1000.0F) == 40);
         check_colour(scene.draw(), 0.0F, 0.0F, faded(1218.4F, 1000.0F));
@@ -455,7 +455,7 @@ TEST_CASE("a ground-cover sprite fades out with its distance from the camera, an
     }
     SUBCASE("only then is it alpha-blended with what is behind it, by the alpha of its texture") {
         scene.stand(quarters_of(8, 128));
-        scene.look_at_it();
+        scene.look_at_model();
         check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, upright_quarters);
         scene.renderer.view_distance = 1450.0F;
         const float kept = static_cast<float>(terrain::cover_opacity(terrain::cover_draw_distance(1450.0F), 1000.0F));
@@ -468,7 +468,7 @@ TEST_CASE("a ground-cover sprite fades out with its distance from the camera, an
     }
     SUBCASE("a view distance that ends where the fade would start shows no ground cover") {
         scene.stand(plain(4, 200, 100, 50));
-        scene.look_at_it();
+        scene.look_at_model();
         scene.renderer.view_distance = 0.0F;
         check_colour(scene.draw(), 0.0F, 0.0F, background);
         CHECK(scene.renderer.visible_sprites() == 0);
@@ -494,13 +494,13 @@ TEST_CASE("the wind displaces the top of a ground-cover sprite sideways and in v
 
     SUBCASE("a kind that does not sway stands still") {
         scene.stand(plain(4, 200, 100, 50), 0.0F);
-        scene.look_at_it();
+        scene.look_at_model();
         scene.renderer.advance(3.3F);
         check_corners(scene.draw(), swayed_corners(0.0F, 0.0F), paint);
     }
     SUBCASE("a kind sways by its share of the wind's amplitude, which depends on the release") {
         scene.stand(plain(4, 200, 100, 50), 0.5F);
-        scene.look_at_it();
+        scene.look_at_model();
         // As the wind starts the top is at its nearest: by half of one and a half times 256.
         CHECK(half(0.0F).first == 0.0F);
         CHECK(half(0.0F).second == doctest::Approx(-192.0));
@@ -514,7 +514,7 @@ TEST_CASE("the wind displaces the top of a ground-cover sprite sideways and in v
         scene.centre = from_far(390.0F + 3072.0F, camera_height, 0.0F);
         REQUIRE(terrain::cover_phase_lead(scene.centre) == 256.0F);
         scene.stand(plain(4, 200, 100, 50), 0.5F);
-        scene.look_at_it();
+        scene.look_at_model();
         check_corners(scene.draw(), swayed_corners(128.0F, 0.0F), paint);
     }
     SUBCASE("sideways is to the camera's right, and deeper is along its view direction, wherever that points") {
@@ -522,17 +522,17 @@ TEST_CASE("the wind displaces the top of a ground-cover sprite sideways and in v
         scene.stand(plain(4, 200, 100, 50), 0.5F);
         for (const float turned : {1.3F, -2.6F}) {
             CAPTURE(turned);
-            scene.look_at_it(turned);
+            scene.look_at_model(turned);
             check_corners(scene.draw(), swayed_corners(128.0F, 0.0F), paint);
         }
         scene.centre = from_far(390.0F, camera_height, 0.0F);
         scene.renderer.set_cover(far_block, std::vector{sprite_at(scene.centre, 1000.0F, 1000.0F)});
-        scene.look_at_it(2.2F);
+        scene.look_at_model(2.2F);
         check_corners(scene.draw(), swayed_corners(0.0F, -192.0F), paint);
     }
     SUBCASE("the time advanced drives the wind") {
         scene.stand(plain(4, 200, 100, 50), 0.5F);
-        scene.look_at_it();
+        scene.look_at_model();
         // A time at which the wind displaces the top well to one side.
         float seconds = 0.5F;
         while (std::abs(half(seconds).first) < 100.0F && seconds < 60.0F) {
@@ -552,11 +552,11 @@ TEST_CASE("the ground cover of a block outside the view frustum, or wholly beyon
     SceneryScene scene(*graphics);
     scene.renderer.set_sprite_kind(1, plain(4, 200, 100, 50), 0.0F);
     scene.renderer.set_sprite_kind(2, plain(4, 200, 100, 50), 1.0F);
-    const auto two_of = [](std::uint16_t kind) {
+    const auto make_pair = [](std::uint16_t kind) {
         return std::vector{sprite_at(from_far(0.0F, camera_height, 1000.0F), 400.0F, 400.0F, kind),
                            sprite_at(from_far(300.0F, camera_height, 1300.0F), 400.0F, 400.0F, kind)};
     };
-    scene.renderer.set_cover(far_block, two_of(1));
+    scene.renderer.set_cover(far_block, make_pair(1));
     const glm::dvec3 camera_position{far_east, double{camera_height}, far_north};
     scene.look_from(camera_position);
     scene.draw();
@@ -577,7 +577,7 @@ TEST_CASE("the ground cover of a block outside the view frustum, or wholly beyon
 
     SUBCASE("it is drawn while the wind may bring the top of one of its sprites near enough") {
         // The wind can bring the top nearer by up to one and a half times 256 for a kind that sways fully.
-        scene.renderer.set_cover(far_block, two_of(2));
+        scene.renderer.set_cover(far_block, make_pair(2));
         scene.renderer.view_distance = 500.0F;
         scene.draw();
         CHECK(scene.renderer.visible_sprites() == 2);

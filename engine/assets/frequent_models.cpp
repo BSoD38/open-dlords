@@ -55,7 +55,7 @@ public:
         }
     }
 
-    FrequentModels in_at_least(std::size_t parts) const {
+    FrequentModels select_by_parts(std::size_t parts) const {
         FrequentModels frequent;
         for (const auto& [model, count] : props_) {
             if (count >= parts) {
@@ -151,7 +151,7 @@ FrequentModels frequent_models(const Install& install, const Tables& tables, std
     Tally tally(tables);
     count_levels(install, tables, tally);
     if_readable([&] { count_overworld(install, tally); });
-    return tally.in_at_least(min_parts);
+    return tally.select_by_parts(min_parts);
 }
 
 } // namespace odl::assets

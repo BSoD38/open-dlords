@@ -205,8 +205,8 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
     const auto bone_position = [&](std::size_t model, std::string_view bone) -> std::optional<formats::Vec3> {
         models.bounds_vertices(model);
         for (const auto* bones : {&light_bones_, &light_bones_met}) {
-            if (const auto of_the_model = bones->find(model); of_the_model != bones->end()) {
-                for (const auto& [name, position] : of_the_model->second) {
+            if (const auto model_bones = bones->find(model); model_bones != bones->end()) {
+                for (const auto& [name, position] : model_bones->second) {
                     if (name == bone) {
                         return position;
                     }
@@ -221,12 +221,12 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
         if (x < 0 || z < 0 || x >= cells * side || z >= cells * side) {
             return std::nullopt;
         }
-        const auto of_block = static_cast<std::size_t>((z / cells) * side + x / cells);
+        const auto block_number = static_cast<std::size_t>((z / cells) * side + x / cells);
         const auto* points = &grid;
-        if (of_block != block.number) {
-            auto found = neighbours.find(of_block);
+        if (block_number != block.number) {
+            auto found = neighbours.find(block_number);
             if (found == neighbours.end()) {
-                found = neighbours.emplace(of_block, source_.grid(of_block)).first;
+                found = neighbours.emplace(block_number, source_.grid(block_number)).first;
             }
             points = &found->second;
         }
@@ -254,7 +254,7 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
     const SceneryTables tables{scenery_->kinds,
                                scenery_->models,
                                bounds_vertices,
-                               scenery_->prop_lights.outdoors_lit_by_their_models,
+                               scenery_->prop_lights.outdoor_model_lit_kinds,
                                scenery_->prop_lights.outdoors_without_highlight,
                                &scenery_->prop_lights,
                                bone_position};
@@ -299,7 +299,7 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
                        ? std::optional(static_cast<std::size_t>(found - names->second.begin()))
                        : std::nullopt;
         };
-        const auto piece_can_be_had = [&](std::size_t model, std::optional<std::size_t> worn_by) {
+        const auto can_attach_piece = [&](std::size_t model, std::optional<std::size_t> worn_by) {
             if (!worn_by) {
                 return item_models.bounds_vertices(model) != nullptr;
             }
@@ -318,7 +318,7 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
             return found->second;
         };
         Dressed dressed_met;
-        const auto dressed_can_be_had = [&](std::size_t body_type, const std::vector<data::TextureSwap>& swaps) {
+        const auto can_dress = [&](std::size_t body_type, const std::vector<data::TextureSwap>& swaps) {
             const std::pair wearing(body_type, swaps);
             auto found = dressed_.find(wearing);
             if (found == dressed_.end()) {
@@ -337,7 +337,7 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
             source_.placements, block.number, grid,
             {inhabitants->monsters, inhabitants->bodies,
              [&](std::size_t body_type) { return bodies.bounds_vertices(body_type); },
-             gear ? &*gear : nullptr, bone_of, piece_can_be_had, dressed_can_be_had},
+             gear ? &*gear : nullptr, bone_of, can_attach_piece, can_dress},
             shade_at);
         block.items = placed_items_of(source_.placements, block.number, grid,
                                       {inhabitants->items, inhabitants->item_models,

@@ -163,20 +163,20 @@ TEST_CASE("paint descends the level's BSP tree, and skips the subtree behind a p
     const auto unlit = room.mesh();
     auto mesh = unlit;
     // 300 in front of the wall is out of the light's range of it, and so of the subtree behind it.
-    auto far_from_the_wall = lamp;
-    far_from_the_wall.position.z = 300;
+    auto far_from_wall = lamp;
+    far_from_wall.position.z = 300;
 
-    CHECK(level::paint(mesh, room.bsp, far_from_the_wall) > 0);
+    CHECK(level::paint(mesh, room.bsp, far_from_wall) > 0);
 
     CHECK(samples_changed(unlit, mesh, Room::floor) > 0);
     CHECK(samples_changed(unlit, mesh, Room::wall) == 0);
     CHECK(samples_changed(unlit, mesh, Room::floor_behind) == 0);
 
     SUBCASE("the same piece of floor is painted where the light reaches the wall") {
-        auto near_the_wall = lamp;
-        near_the_wall.position.z = 240;
+        auto near_wall = lamp;
+        near_wall.position.z = 240;
         auto reached = unlit;
-        level::paint(reached, room.bsp, near_the_wall);
+        level::paint(reached, room.bsp, near_wall);
         CHECK(samples_changed(unlit, reached, Room::floor_behind) > 0);
     }
 }
@@ -188,9 +188,9 @@ TEST_CASE("paint does nothing with a light that reaches no wall, or reaches one 
     auto high = lamp;
     high.position = {200, 1000, 1000};
     CHECK(level::paint(mesh, room.bsp, high) == 0);
-    auto short_of_the_wall = lamp;
-    short_of_the_wall.position = {200, 1000, 255.5F};
-    CHECK(level::paint(mesh, room.bsp, short_of_the_wall) == 0);
+    auto before_wall = lamp;
+    before_wall.position = {200, 1000, 255.5F};
+    CHECK(level::paint(mesh, room.bsp, before_wall) == 0);
     auto nowhere = lamp;
     nowhere.position.x = std::numeric_limits<float>::quiet_NaN();
     CHECK(level::paint(mesh, room.bsp, nowhere) == 0);

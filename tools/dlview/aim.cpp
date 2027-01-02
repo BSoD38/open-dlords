@@ -10,8 +10,8 @@ std::optional<float> meets(const formats::Vec3& eye, const formats::Vec3& ahead,
     return met ? std::optional(along) : std::nullopt;
 }
 
-std::optional<Aimed> aimed_at(std::span<simulation::Actor> actors, const formats::Vec3& eye, const formats::Vec3& ahead,
-                              float reach) {
+std::optional<Aimed> find_aimed(std::span<simulation::Actor> actors, const formats::Vec3& eye,
+                                const formats::Vec3& ahead, float reach) {
     std::optional<Aimed> nearest;
     for (auto& actor : actors) {
         const auto along =

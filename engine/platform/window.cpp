@@ -91,10 +91,10 @@ render::DeviceOptions for_window(render::DeviceOptions options, const Window& wi
 
 namespace {
 
-std::filesystem::path in_the_players_folder(const char* name, const char* without_one) {
+std::filesystem::path user_file(const char* name, const char* missing_message) {
     char* folder = SDL_GetPrefPath("", "open-dlords");
     if (folder == nullptr) {
-        throw std::runtime_error(without_one);
+        throw std::runtime_error(missing_message);
     }
     const std::filesystem::path path = formats::path_of(folder) / name;
     SDL_free(folder);
@@ -106,14 +106,14 @@ const char* folder_of(bool is_steam_version) { return is_steam_version ? "steam"
 } // namespace
 
 std::filesystem::path default_import_dir(bool is_steam_version) {
-    return in_the_players_folder("imported", "no folder for the imported data; give one with --import-dir") /
+    return user_file("imported", "no folder for the imported data; give one with --import-dir") /
            folder_of(is_steam_version);
 }
 
 std::filesystem::path save_dir(bool is_steam_version) {
-    return in_the_players_folder("saves", "no folder for the saved games") / folder_of(is_steam_version);
+    return user_file("saves", "no folder for the saved games") / folder_of(is_steam_version);
 }
 
-std::filesystem::path settings_file() { return in_the_players_folder("settings.json", "no folder for the settings"); }
+std::filesystem::path settings_file() { return user_file("settings.json", "no folder for the settings"); }
 
 } // namespace odl::platform

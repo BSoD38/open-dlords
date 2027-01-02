@@ -23,7 +23,7 @@ namespace {
 
 constexpr std::string_view whole_body_message = "SetDAKModelBaseAnimation: AddAnimation Failure %d";
 constexpr std::string_view next_message = "AppendDAKModelBaseAnimation: AddAnimation Failure %d";
-constexpr std::string_view over_message = "SetDAKModelPartAnimation: AddAnimation Failure %d";
+constexpr std::string_view failure_message = "SetDAKModelPartAnimation: AddAnimation Failure %d";
 constexpr std::uint64_t step_limit = 10'000;
 constexpr std::uint32_t max_stack_arguments = 16;
 
@@ -58,9 +58,9 @@ struct Routines {
 // The single-action routine plays an animation on the body and also has it played on what the creature
 // wears. The state routine is one that it calls.
 Routines find_routines(Code& code) {
-    Routines routines{code.routines_saying(whole_body_message), code.routines_saying(next_message),
-                      code.routines_saying(over_message), {}};
-    const auto calls_one_of = [&](std::uint32_t entry, const std::vector<std::uint32_t>& targets) {
+    Routines routines{code.find_text_routines(whole_body_message), code.find_text_routines(next_message),
+                      code.find_text_routines(failure_message), {}};
+    const auto calls_any = [&](std::uint32_t entry, const std::vector<std::uint32_t>& targets) {
         const auto& called = code.flow(entry).call_targets;
         return std::any_of(called.begin(), called.end(), [&](std::uint32_t call) { return contains(targets, call); });
     };
@@ -73,12 +73,12 @@ Routines find_routines(Code& code) {
         }
     }
     for (const auto single : players) {
-        if (!calls_one_of(single, players)) {
+        if (!calls_any(single, players)) {
             continue;
         }
         for (const auto state : code.routines_called_by(single)) {
-            if (!contains(players, state) && calls_one_of(state, routines.whole_body) &&
-                calls_one_of(state, routines.next)) {
+            if (!contains(players, state) && calls_any(state, routines.whole_body) &&
+                calls_any(state, routines.next)) {
                 routines.actions = {single, state};
                 return routines;
             }
@@ -167,10 +167,10 @@ private:
     }
 
     void on_store(std::uint32_t address) {
-        const bool of_the_creature =
+        const bool is_creature_action =
             address / object_size == byte_of_object / object_size ||
             (address + max_record_distance > record_ && address < record_ + max_record_distance);
-        if (!of_the_creature && !contains(stores_, address)) {
+        if (!is_creature_action && !contains(stores_, address)) {
             stores_.push_back(address);
         }
     }
@@ -228,8 +228,8 @@ private:
         const auto& first = calls.front();
         const bool once = first.loops == 1;
         const bool whole_body = first.to == Call::To::WholeBody;
-        const bool with_next = calls.size() == 2 && calls[1].to == Call::To::Next && calls[1].loops == 0;
-        if (first.to == Call::To::Next || first.loops > 1 || (whole_body && once ? !with_next : calls.size() != 1)) {
+        const bool plays_next = calls.size() == 2 && calls[1].to == Call::To::Next && calls[1].loops == 0;
+        if (first.to == Call::To::Next || first.loops > 1 || (whole_body && once ? !plays_next : calls.size() != 1)) {
             throw FormatError("actions: an action played in a way the importer does not know");
         }
         ActionTable::Play play;
@@ -237,7 +237,7 @@ private:
                                : (once ? PlaybackMode::Overlay : PlaybackMode::OverlayLoop);
         play.animation = play.mirrored = animation_of(first);
         play.ease = first.ease;
-        if (with_next) {
+        if (plays_next) {
             play.next = animation_of(calls[1]);
             play.next_ease = calls[1].ease;
         }
@@ -263,12 +263,12 @@ private:
 // The animations a creature plays for an action, each with its mirrored variant.
 ActionTable::Plays plays_of(Creature& usual, Creature& mirrored, std::uint32_t action, std::uint32_t body_type) {
     auto plays = usual.plays(action, body_type);
-    const auto of_mirrored = mirrored.plays(action, body_type);
-    if (plays.size() != of_mirrored.size()) {
+    const auto mirrored_plays = mirrored.plays(action, body_type);
+    if (plays.size() != mirrored_plays.size()) {
         throw FormatError("actions: an action that a mirrored creature does in another way");
     }
     for (std::size_t i = 0; i < plays.size(); ++i) {
-        plays[i].mirrored = of_mirrored[i].animation;
+        plays[i].mirrored = mirrored_plays[i].animation;
     }
     return plays;
 }
@@ -297,16 +297,16 @@ ActionTable extract_actions(const PeImage& image, std::size_t body_type_count) {
             }
             action.plays = std::move(plays);
             for (std::uint32_t body_type = 0; body_type < body_type_count; ++body_type) {
-                auto of_body_type = plays_of(usual, mirrored, number, body_type);
-                if (of_body_type == action.plays) {
+                auto body_type_plays = plays_of(usual, mirrored, number, body_type);
+                if (body_type_plays == action.plays) {
                     continue;
                 }
                 const auto alike = std::find_if(action.exceptions.begin(), action.exceptions.end(),
-                                                [&](const auto& exception) { return exception.plays == of_body_type; });
+                                                [&](const auto& one) { return one.plays == body_type_plays; });
                 if (alike != action.exceptions.end()) {
                     alike->body_types.push_back(static_cast<std::uint16_t>(body_type));
                 } else {
-                    action.exceptions.push_back({{static_cast<std::uint16_t>(body_type)}, std::move(of_body_type)});
+                    action.exceptions.push_back({{static_cast<std::uint16_t>(body_type)}, std::move(body_type_plays)});
                 }
             }
         }

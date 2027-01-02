@@ -26,7 +26,7 @@ constexpr float attribute_y = 115.0F;
 constexpr float number_y = 385.0F;
 constexpr Rect attribute_row{23.0F, 111.0F, 160.0F, 19.0F};
 constexpr std::size_t shown_heraldries = 10;
-constexpr std::size_t heraldries_in_a_row = 5;
+constexpr std::size_t heraldries_per_row = 5;
 constexpr Rect corner{0.0F, 0.0F, 176.0F, 60.0F};
 // Where its description is.
 constexpr float corner_x = 12.0F;
@@ -71,8 +71,8 @@ void each_heraldry(const CharacterPage& page, const CharacterPage::State& state,
     for (std::size_t number = 0; number < page.heraldry_icons.size() && shown < shown_heraldries; ++number) {
         if ((state.heraldries >> number & 1U) != 0) {
             const auto& icon = page.heraldry_icons[number].source;
-            const auto column = static_cast<float>(shown % heraldries_in_a_row);
-            const auto row = static_cast<float>(shown / heraldries_in_a_row);
+            const auto column = static_cast<float>(shown % heraldries_per_row);
+            const auto row = static_cast<float>(shown / heraldries_per_row);
             use(number, Rect{29.0F + 31.0F * column, 281.0F + 40.0F * row, icon.width, icon.height});
             ++shown;
         }
@@ -187,7 +187,7 @@ void CharacterPage::add_halves(std::vector<Sprite>& sprites, const State& state,
 
     put(left, left_x, left_y);
     const auto& race = races[std::min(state.race, race_count - 1)];
-    centred(value_font, with_ascii_capitals(race + ' ' + sexes[state.is_female ? 1 : 0]), 104.0F, 77.0F);
+    centred(value_font, to_ascii_upper(race + ' ' + sexes[state.is_female ? 1 : 0]), 104.0F, 77.0F);
     for (std::size_t i = 0; i < attribute_count; ++i) {
         const auto& attribute = state.attributes[i];
         const float top = row_y(attribute_y, i);
@@ -260,25 +260,25 @@ void CharacterPage::describe(std::vector<Sprite>& sprites, const Spot& spot, con
     const auto about = [](const std::vector<std::vector<std::string>>& texts, std::size_t number) {
         return number < texts.size() ? std::span(texts[number]) : std::span<const std::string>{};
     };
-    const float beside_the_left = left.width + 18.0F;
-    const float in_the_right = right_x + right_margin + 18.0F;
-    const float below_the_right = right.height + 20.0F;
+    const float left_text_x = left.width + 18.0F;
+    const float right_text_x = right_x + right_margin + 18.0F;
+    const float below_right_y = right.height + 20.0F;
     const auto number = spot.number;
     switch (spot.kind) {
     case Spot::Kind::Attribute:
-        write(about(about_attributes, number), beside_the_left, row_y(attribute_row.y, number),
+        write(about(about_attributes, number), left_text_x, row_y(attribute_row.y, number),
               state.attributes[number].price);
         break;
     case Spot::Kind::Heraldry:
         each_heraldry(*this, state, [&](std::size_t shown, const Rect& place) {
             if (shown == number) {
-                write(about(about_heraldries, number), beside_the_left, place.y);
+                write(about(about_heraldries, number), left_text_x, place.y);
             }
         });
         break;
-    case Spot::Kind::Class: write(about(about_classes, number), in_the_right, below_the_right); break;
+    case Spot::Kind::Class: write(about(about_classes, number), right_text_x, below_right_y); break;
     case Spot::Kind::Skill:
-        write(about(about_skills, number), in_the_right, below_the_right,
+        write(about(about_skills, number), right_text_x, below_right_y,
               std::ranges::find(state.skills, number, &State::Skill::number)->price);
         break;
     case Spot::Kind::Cross:
@@ -314,10 +314,10 @@ void CharacterPage::add_sparks(std::vector<Sprite>& sprites, float screen_height
 
 void CharacterPage::throw_sparks(const Spot& raised, const State& state, float screen_width, float screen_height) {
     if (raised.kind == Spot::Kind::Attribute) {
-        throw_sparks_from_a_row(101.0F, row_y(116.0F, raised.number));
+        throw_row_sparks(101.0F, row_y(116.0F, raised.number));
         return;
     }
-    from_a_row_ = false;
+    is_row_burst_ = false;
     each_skill(*this, state, placed(right, screen_width, screen_height).right_x,
                [&](const State::Skill& skill, const Rect& place) {
                    if (raised == Spot{Spot::Kind::Skill, skill.number}) {
@@ -325,20 +325,20 @@ void CharacterPage::throw_sparks(const Spot& raised, const State& state, float s
                        source_y_ = place.y + 13.0F;
                    }
                });
-    start_the_burst();
+    start_burst();
 }
 
-void CharacterPage::throw_sparks_from_a_row(float x, float y) {
-    from_a_row_ = true;
+void CharacterPage::throw_row_sparks(float x, float y) {
+    is_row_burst_ = true;
     source_x_ = x;
     source_y_ = y;
-    start_the_burst();
+    start_burst();
 }
 
-void CharacterPage::start_the_burst() {
+void CharacterPage::start_burst() {
     flying_.clear();
-    throws_for_ = burst_seconds;
-    since_the_last_ = 0.0F;
+    burst_timer_ = burst_seconds;
+    last_spark_age_ = 0.0F;
     for (int i = 0; i < sparks_at_once; ++i) {
         throw_one_spark();
     }
@@ -350,7 +350,7 @@ void CharacterPage::throw_one_spark() {
     Spark spark{.across = between(-2.0F, 2.0F), .down = between(-3.2F, 0.8F)};
     spark.x = source_x_ + spark.across / 2.0F;
     spark.y = source_y_ + spark.down / 2.0F;
-    if (from_a_row_) {
+    if (is_row_burst_) {
         spark.x += between(-83.0F, 83.0F);
         spark.y = source_y_ + spark.down / 5.0F;
         spark.down = between(-2.2F, -0.2F);
@@ -368,9 +368,9 @@ void CharacterPage::advance(float seconds) {
     constexpr float cycle = glow_seconds * static_cast<float>(attribute_glow_frames * skill_glow_frames);
     glow_clock_ = std::fmod(glow_clock_ + seconds, cycle);
 
-    since_the_last_ += std::min(seconds, throws_for_);
-    throws_for_ = std::max(throws_for_ - seconds, 0.0F);
-    for (; since_the_last_ >= spark_seconds; since_the_last_ -= spark_seconds) {
+    last_spark_age_ += std::min(seconds, burst_timer_);
+    burst_timer_ = std::max(burst_timer_ - seconds, 0.0F);
+    for (; last_spark_age_ >= spark_seconds; last_spark_age_ -= spark_seconds) {
         throw_one_spark();
     }
     for (auto& spark : flying_) {

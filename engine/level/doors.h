@@ -103,7 +103,7 @@ public:
         // True if it last moved towards open.
         bool open = false;
         // Whether it reached the end of its travel in that direction.
-        bool at_the_end = false;
+        bool is_at_end = false;
 
         bool operator==(const Arrival&) const = default;
     };
@@ -169,7 +169,7 @@ private:
         bool counts = false;
         bool under_way = false;
     };
-    void ends_leg(Moving& moving);
+    void finish_leg(Moving& moving);
     void turn_back(Moving& moving) const;
     void part(std::size_t door);
     bool arrives(std::size_t door);

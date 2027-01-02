@@ -63,15 +63,15 @@ void GearPage::add(std::vector<Sprite>& sprites, const State& state, float scree
     }
     for (std::size_t word = 0; word < word_count; ++word) {
         constexpr std::size_t rows = 3;
-        const bool at_the_right = word >= rows;
-        const float label_x = at_the_right ? 177.0F : 38.0F;
-        const float value_end = at_the_right ? 277.0F : 138.0F;
+        const bool is_right_column = word >= rows;
+        const float label_x = is_right_column ? 177.0F : 38.0F;
+        const float value_end = is_right_column ? 277.0F : 138.0F;
         const float y = 474.0F + 22.0F * static_cast<float>(word % rows);
         const int number = state.numbers[word];
-        const bool has_a_sign = word == Damage || word == Speed;
+        const bool has_sign = word == Damage || word == Speed;
         canvas.write(label_font, words[word], label_x, y);
         canvas.write_ending(word % 2 == 0 ? value_font : number_font,
-                            (has_a_sign && number >= 0 ? "+" : "") + std::to_string(number), value_end, y);
+                            (has_sign && number >= 0 ? "+" : "") + std::to_string(number), value_end, y);
     }
     if (state.penalty > 0) {
         auto text = penalty_words;

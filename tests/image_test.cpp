@@ -427,26 +427,26 @@ TEST_CASE("a bitmap of the interface is read as a texture whose colours are mult
     using odl::ui::read_art;
     using odl::ui::Transparency;
     // Blue, green and red: a pixel of pure green, then one that is nearly so, then the padding of the row.
-    const auto of_24_bits = bmp(2, 1, 24, {0, 255, 0, 1, 255, 0, 0, 0});
+    const auto image_24_bit = bmp(2, 1, 24, {0, 255, 0, 1, 255, 0, 0, 0});
     // Blue, green, red and alpha: an opaque pixel, one that is half transparent, and one that shows nothing.
-    const auto of_32_bits = bmp(3, 1, 32, {10, 20, 30, 255, 100, 200, 255, 128, 9, 9, 9, 0});
+    const auto image_32_bit = bmp(3, 1, 32, {10, 20, 30, 255, 100, 200, 255, 128, 9, 9, 9, 0});
     SUBCASE("whole, when nothing of it is transparent") {
-        const auto image = read_art(of_24_bits, Transparency::Opaque);
+        const auto image = read_art(image_24_bit, Transparency::Opaque);
         CHECK(image.width == 2);
         CHECK(image.height == 1);
         CHECK(!image.has_alpha);
         CHECK(image.rgba == pixels({0, 255, 0, 255, 0, 255, 1, 255}));
-        CHECK(read_art(of_32_bits, Transparency::Opaque).rgba ==
+        CHECK(read_art(image_32_bit, Transparency::Opaque).rgba ==
               pixels({30, 20, 10, 255, 255, 200, 100, 255, 9, 9, 9, 255}));
     }
     SUBCASE("without its pixels of pure green, when green is its key") {
-        const auto image = read_art(of_24_bits, Transparency::GreenKey);
+        const auto image = read_art(image_24_bit, Transparency::GreenKey);
         CHECK(image.has_alpha);
         CHECK(image.rgba == pixels({0, 0, 0, 0, 0, 255, 1, 255}));
         CHECK(!read_art(bmp(1, 1, 24, {0, 254, 0, 0}), Transparency::GreenKey).has_alpha);
     }
     SUBCASE("by the fourth byte of each pixel, when it has an alpha channel") {
-        const auto image = read_art(of_32_bits, Transparency::Alpha);
+        const auto image = read_art(image_32_bit, Transparency::Alpha);
         CHECK(image.has_alpha);
         CHECK(image.rgba == pixels({30, 20, 10, 255, 128, 100, 50, 128, 0, 0, 0, 0}));
     }

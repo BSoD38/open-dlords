@@ -19,7 +19,7 @@ const ItemRecord* record_of(std::int32_t number, const data::ItemTable& items) {
 
 } // namespace
 
-bool fits_a_quick_slot(const Character::Carried& carried, const data::ItemTable& items, bool steam_version) {
+bool fits_quick_slot(const Character::Carried& carried, const data::ItemTable& items, bool steam_version) {
     const auto* item = record_of(carried.item, items);
     if (item == nullptr || carried.duplicate) {
         return false;
@@ -43,7 +43,7 @@ bool fits_a_quick_slot(const Character::Carried& carried, const data::ItemTable&
 bool put_on_quick_slot(Character& character, std::size_t slot, std::size_t place, const data::ItemTable& items,
                        bool steam_version) {
     if (slot >= quick_slot_count(steam_version) || place >= character.carried.size() ||
-        !fits_a_quick_slot(character.carried[place], items, steam_version)) {
+        !fits_quick_slot(character.carried[place], items, steam_version)) {
         return false;
     }
     const auto item = character.carried[place].item;
@@ -60,18 +60,18 @@ std::int32_t item_on_quick_slot(const Character& character, std::size_t slot, co
     return record_of(item, items) != nullptr ? item : 0;
 }
 
-std::optional<std::size_t> place_of_quick_slot(const Character& character, std::size_t slot,
-                                               const data::ItemTable& items, bool steam_version) {
-    return place_of_quick_item(character, item_on_quick_slot(character, slot, items, steam_version), items,
-                               steam_version);
+std::optional<std::size_t> quick_slot_index(const Character& character, std::size_t slot,
+                                            const data::ItemTable& items, bool steam_version) {
+    return quick_item_index(character, item_on_quick_slot(character, slot, items, steam_version), items,
+                            steam_version);
 }
 
-std::optional<std::size_t> place_of_quick_item(const Character& character, std::int32_t item,
-                                               const data::ItemTable& items, bool steam_version) {
+std::optional<std::size_t> quick_item_index(const Character& character, std::int32_t item,
+                                            const data::ItemTable& items, bool steam_version) {
     std::optional<std::size_t> found;
     for (std::size_t place = 0; place < character.carried.size(); ++place) {
         const auto& carried = character.carried[place];
-        if (carried.item == item && fits_a_quick_slot(carried, items, steam_version) &&
+        if (carried.item == item && fits_quick_slot(carried, items, steam_version) &&
             (!found || (carried.worn && !character.carried[*found].worn))) {
             found = place;
         }
@@ -79,9 +79,9 @@ std::optional<std::size_t> place_of_quick_item(const Character& character, std::
     return found;
 }
 
-std::optional<int> count_on_quick_slot(const Character& character, std::size_t slot, const data::ItemTable& items,
-                                       const data::SpellTable& spells, bool steam_version) {
-    const auto place = place_of_quick_slot(character, slot, items, steam_version);
+std::optional<int> quick_slot_amount(const Character& character, std::size_t slot, const data::ItemTable& items,
+                                     const data::SpellTable& spells, bool steam_version) {
+    const auto place = quick_slot_index(character, slot, items, steam_version);
     if (!place) {
         return std::nullopt;
     }
@@ -94,12 +94,12 @@ std::optional<int> count_on_quick_slot(const Character& character, std::size_t s
     const SpellBook book(steam_version, items, spells);
     const auto* spell = book.spell_of(carried);
     // Only the count of a rune spell looks at the spell.
-    return book.casts_left(character, carried, spell != nullptr ? *spell : data::Spell{});
+    return book.remaining_casts(character, carried, spell != nullptr ? *spell : data::Spell{});
 }
 
-QuickSlotState state_of_quick_slot(const Character& character, std::size_t slot, const data::ItemTable& items,
-                                   std::span<const SpellBook::Entry> spells, const CasterState& now) {
-    const auto place = place_of_quick_slot(character, slot, items, true);
+QuickSlotState quick_slot_state(const Character& character, std::size_t slot, const data::ItemTable& items,
+                                std::span<const SpellBook::Entry> spells, const CasterState& now) {
+    const auto place = quick_slot_index(character, slot, items, true);
     if (!place) {
         return {};
     }
@@ -112,20 +112,20 @@ QuickSlotState state_of_quick_slot(const Character& character, std::size_t slot,
     const bool lacks_mana = entry != spells.end() && entry->mana > character.mana;
     const bool has_to_be_worn =
         item.invoke == ItemRecord::by_charges && item.category != ItemRecord::Special && !carried.worn;
-    const bool is_out_of_place =
-        (spell == sneak && now.in_combat) || (is_a_touch(spell) && now.has_a_target && !now.target_in_reach);
+    const bool is_blocked_now =
+        (spell == sneak && now.in_combat) || (is_touch_spell(spell) && now.has_any_target && !now.target_in_reach);
     const float whole = static_cast<float>(item.cooldown_ms) / 1000.0F;
-    return {.is_usable = !is_used_up && !lacks_mana && !has_to_be_worn && !is_out_of_place,
-            .is_out_of_place = is_out_of_place,
+    return {.is_usable = !is_used_up && !lacks_mana && !has_to_be_worn && !is_blocked_now,
+            .is_blocked_now = is_blocked_now,
             .wait = whole > 0.0F ? std::clamp(carried.cooldown / whole, 0.0F, 1.0F) : 0.0F};
 }
 
-void empty_gone_quick_slots(Character& character, const data::ItemTable& items, bool steam_version) {
+void clear_gone_quick_slots(Character& character, const data::ItemTable& items, bool steam_version) {
     if (steam_version) {
         return;
     }
     for (std::size_t slot = 0; slot < character.quick_slots.size(); ++slot) {
-        if (!place_of_quick_slot(character, slot, items, steam_version)) {
+        if (!quick_slot_index(character, slot, items, steam_version)) {
             character.quick_slots[slot] = 0;
         }
     }

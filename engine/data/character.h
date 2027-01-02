@@ -65,7 +65,7 @@ struct PackSlot {
 struct Character {
     static constexpr std::size_t class_slots = 5;
     static constexpr std::size_t quest_count = 256;
-    static constexpr bool is_a_quest(std::int32_t number) {
+    static constexpr bool is_valid_quest(std::int32_t number) {
         return number >= 0 && number < std::int32_t{quest_count};
     }
     static constexpr std::size_t heraldry_count = 40;

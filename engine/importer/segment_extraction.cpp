@@ -102,7 +102,7 @@ struct ArrivalCode {
 
 struct ArrivalRuns {
     std::vector<Stored> by_entry;
-    bool read_a_level = false;
+    bool has_read_level = false;
 };
 
 struct ArrivalGlobals {
@@ -130,7 +130,7 @@ struct LoaderRun {
     // Each four-byte store outside the stack, in order: the address and the number.
     std::vector<std::pair<std::uint32_t, std::uint32_t>> stores;
 
-    bool sets_anything() const {
+    bool has_any_setting() const {
         return terrain || !water_textures.empty() || !view_distances.empty() || !fog.empty();
     }
 };
@@ -227,7 +227,7 @@ public:
         for (const auto& [target, number] : one_number_calls) {
             const bool sets_view_distance =
                 std::any_of(one_number_calls.begin(), one_number_calls.end(), [&](const auto& other) {
-                    return other.first != target && calls_through_one_routine(target, other.first);
+                    return other.first != target && calls_indirectly(target, other.first);
                 });
             if (sets_view_distance) {
                 result.view_distances.push_back(number);
@@ -274,9 +274,9 @@ public:
         std::optional<FogColourCode> found;
         for (const auto& [target, routine] : routines_) {
             const auto& loaded = routine.code.loaded_globals;
-            const bool goes_by_the_rule = routine.code.stack_release == 0 &&
-                                          std::find(loaded.begin(), loaded.end(), rule_variable) != loaded.end();
-            if (!goes_by_the_rule) {
+            const bool uses_rule = routine.code.stack_release == 0 &&
+                                   std::find(loaded.begin(), loaded.end(), rule_variable) != loaded.end();
+            if (!uses_rule) {
                 continue;
             }
             if (found) {
@@ -379,7 +379,7 @@ private:
 
     // The view distance is part of the projection, so the routine that sets it also has the zoom set again,
     // through one more routine. The loader calls the zoom routine too.
-    bool calls_through_one_routine(std::uint32_t from, std::uint32_t to) {
+    bool calls_indirectly(std::uint32_t from, std::uint32_t to) {
         const auto& between = calls_of(from);
         return std::any_of(between.begin(), between.end(), [&](std::uint32_t routine) {
             const auto& calls = calls_of(routine);
@@ -461,7 +461,7 @@ private:
 };
 
 std::optional<SegmentSettings> settings_from(const LoaderRun& run, std::uint32_t number) {
-    if (!run.sets_anything()) {
+    if (!run.has_any_setting()) {
         return std::nullopt;
     }
     const auto unknown = FormatError("segment table: segment " + std::to_string(number) +
@@ -607,7 +607,7 @@ ArrivalRuns run_arrival(const PeImage& image, const ArrivalCode& code, std::uint
 
         ArrivalRuns runs;
         runs.by_entry.resize(entry_numbers);
-        runs.read_a_level = !origin_address_by_level.empty();
+        runs.has_read_level = !origin_address_by_level.empty();
         Stored* stored = nullptr;
         machine.watch_stores([&stored](std::uint32_t address, std::uint32_t value) { (*stored)[address] = value; });
         try {
@@ -619,8 +619,8 @@ ArrivalRuns run_arrival(const PeImage& image, const ArrivalCode& code, std::uint
             return runs;
         } catch (const X86MissingMemory& missing) {
             const auto level = (missing.address - level_objects) / level_object_size;
-            const bool in_a_level = missing.address >= level_object(1) && level <= origins.size();
-            if (!in_a_level || origin_address_by_level.contains(level)) {
+            const bool is_in_level = missing.address >= level_object(1) && level <= origins.size();
+            if (!is_in_level || origin_address_by_level.contains(level)) {
                 throw;
             }
             origin_address_by_level[level] = missing.address;
@@ -658,11 +658,11 @@ std::optional<SegmentArrival> arrival_from(const Stored& stored, const ArrivalGl
 
 // The three globals that move with the origin of a level are the player's position, in the order of the origin's axes.
 // The heading is the other global that is ever set to anything.
-ArrivalGlobals find_arrival_globals(const Stored& with_markers, const std::vector<ArrivalRuns>& runs) {
+ArrivalGlobals find_arrival_globals(const Stored& marked_globals, const std::vector<ArrivalRuns>& runs) {
     ArrivalGlobals globals;
     for (std::size_t axis = 0; axis < 3; ++axis) {
         std::vector<std::uint32_t> moved;
-        for (const auto& [global, value] : with_markers) {
+        for (const auto& [global, value] : marked_globals) {
             const auto distance =
                 std::int64_t{static_cast<std::int32_t>(value)} - static_cast<std::int64_t>(axis_markers[axis]);
             if (distance > -marker_reach && distance < marker_reach) {
@@ -700,36 +700,36 @@ void add_arrivals(const PeImage& image, const ArrivalCode& code, SegmentTable& t
                            " places the player in a way the importer does not know (" + cause.what() + ")");
     };
     // A segment without terrain or levels has no place to arrive at.
-    const auto has_a_place = [](const Segment& segment) {
+    const auto has_arrival_place = [](const Segment& segment) {
         return segment.settings && (segment.settings->terrain || !segment.levels.empty());
     };
 
     std::vector<ArrivalRuns> runs(table.segments.size());
-    std::optional<Stored> with_markers;
+    std::optional<Stored> marked_globals;
     for (std::size_t number = 0; number < table.segments.size(); ++number) {
         const auto& segment = table.segments[number];
-        if (!has_a_place(segment)) {
+        if (!has_arrival_place(segment)) {
             continue;
         }
         try {
             const auto origins = origins_of(segment);
             runs[number] = run_arrival(image, code, static_cast<std::uint32_t>(number), origins);
-            if (runs[number].read_a_level && !with_markers) {
+            if (runs[number].has_read_level && !marked_globals) {
                 const std::vector<Origin> markers(origins.size(), axis_markers);
-                with_markers = run_arrival(image, code, static_cast<std::uint32_t>(number), markers).by_entry.front();
+                marked_globals = run_arrival(image, code, static_cast<std::uint32_t>(number), markers).by_entry.front();
             }
         } catch (const FormatError& error) {
             throw unknown(number, error);
         }
     }
-    if (!with_markers) {
+    if (!marked_globals) {
         throw unknown_arrival_code();
     }
 
-    const auto globals = find_arrival_globals(*with_markers, runs);
+    const auto globals = find_arrival_globals(*marked_globals, runs);
     for (std::size_t number = 0; number < table.segments.size(); ++number) {
         auto& segment = table.segments[number];
-        if (!has_a_place(segment)) {
+        if (!has_arrival_place(segment)) {
             continue;
         }
         try {
@@ -755,15 +755,15 @@ void add_arrivals(const PeImage& image, const ArrivalCode& code, SegmentTable& t
 // number without a rule.
 void add_fog_colours(FogColours colours, SegmentTable& table) {
     std::size_t rules = 0;
-    const auto goes_by = [&rules](const std::optional<SegmentSettings>& settings) {
+    const auto count_rule = [&rules](const std::optional<SegmentSettings>& settings) {
         if (settings) {
             rules = std::max(rules, std::size_t{settings->fog_colour} + 1);
         }
     };
     for (const auto& segment : table.segments) {
-        goes_by(segment.settings);
+        count_rule(segment.settings);
         for (const auto& level : segment.levels) {
-            goes_by(level.settings);
+            count_rule(level.settings);
         }
     }
     for (std::size_t rule = 0; rule < colours.by_rule.size(); ++rule) {
@@ -815,7 +815,7 @@ std::optional<SegmentTable> table_from(const PeImage& image, std::uint32_t entry
 } // namespace
 
 SegmentTable extract_segment_table(const PeImage& image) {
-    for (const auto& mention : routines_mentioning(image, find_text(image, loader_message), max_message_from_entry)) {
+    for (const auto& mention : find_mentions(image, find_text(image, loader_message), max_message_from_entry)) {
         // The address follows the first byte of the PUSH.
         if (auto table = table_from(image, mention.entry, mention.address - 1)) {
             return std::move(*table);

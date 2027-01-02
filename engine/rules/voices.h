@@ -34,7 +34,7 @@ public:
 
     // What a creature is heard with as it starts a cast with this action (1.5C `00423d9f`, Steam `004350d4`). Empty for
     // a silenced one, unless it breathes.
-    static std::optional<Group> of_a_cast(std::optional<std::size_t> action, bool silenced);
+    static std::optional<Group> cast_group(std::optional<std::size_t> action, bool silenced);
 
 private:
     const formats::MonsterSoundRecord::Group* find(std::int16_t sound_set, std::size_t group) const;
@@ -51,6 +51,6 @@ std::int32_t cry_of_death(const data::Character& character);
 std::int32_t sound_of_drowning(const data::Character& character);
 // A player who is ill coughs at once, and again and again (1.5C `00496db0`, Steam `004ac830`).
 std::int32_t cough(const data::Character& character, std::minstd_rand& random);
-float seconds_to_the_next_cough(std::minstd_rand& random);
+float next_cough_delay(std::minstd_rand& random);
 
 } // namespace odl::rules

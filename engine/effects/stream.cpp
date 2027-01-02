@@ -15,12 +15,12 @@ constexpr float frames_per_second = 18.0F;
 // The point a stream is aimed at sways from side to side of its target.
 constexpr float sway_reach = 512.0F;
 constexpr float sway_speed = 1024.0F;
-constexpr float grown_at_share_of_distance = 0.75F;
-constexpr float lifted_past_share_of_reach = 0.75F;
+constexpr float growth_distance_share = 0.75F;
+constexpr float lift_start_share = 0.75F;
 constexpr float slowing = 0.25F;
 // A cloud starts at the effect, moves to its target and stays there once it is within this distance.
 constexpr float cloud_speed = 2048.0F;
-constexpr float cloud_arrives_within = 1024.0F;
+constexpr float cloud_arrival_distance = 1024.0F;
 constexpr int cloud_radius = 3072;
 constexpr int cloud_thickness = 200;
 // The game moves a cloud and the sway only in frames that emit a part. This is the length of such a frame at 60
@@ -28,12 +28,12 @@ constexpr int cloud_thickness = 200;
 constexpr float frame_seconds = 1.0F / 60.0F;
 // A part touches creatures within this distance of the stream, or as far as the stream's target is.
 constexpr float min_range = 8191.0F;
-constexpr float radius_for_a_part = 0.75F;
+constexpr float part_radius_share = 0.75F;
 // In 1,024ths of a turn, to either side of where the creature faces.
-constexpr float guards_within = 280.0F;
+constexpr float guard_radius = 280.0F;
 
 // A stream of small sprites that grow, fast and with a long reach.
-Stream spray_of(std::uint16_t texture, Blend blend, float speed, float seconds, float reach, float touches_within) {
+Stream spray_of(std::uint16_t texture, Blend blend, float speed, float seconds, float reach, float touch_margin) {
     return {.textures = {texture},
             .blend = blend,
             .interval = 0.025F,
@@ -43,13 +43,13 @@ Stream spray_of(std::uint16_t texture, Blend blend, float speed, float seconds, 
             .seconds = seconds,
             .reach = reach,
             .fading_seconds = 0.5F,
-            .touches_within = touches_within};
+            .touch_margin = touch_margin};
 }
 
 // A spray of three textures, with a separate part size for each.
 Stream mixed_spray_of(std::array<std::uint16_t, 3> textures, std::array<float, 3> scales, float speed, float reach,
-                      float touches_within) {
-    Stream stream = spray_of(textures[0], Blend::Alpha, speed, 2.5F, reach, touches_within);
+                      float touch_margin) {
+    Stream stream = spray_of(textures[0], Blend::Alpha, speed, 2.5F, reach, touch_margin);
     stream.textures = textures;
     stream.scales = scales;
     return stream;
@@ -67,7 +67,7 @@ Stream mist_of(std::uint16_t texture, float seconds, float reach) {
             .lift = -128.0F,
             .reach = reach,
             .fading_seconds = 1.5F,
-            .touches_within = 1024.0F};
+            .touch_margin = 1024.0F};
 }
 
 Stream cloud_of(std::uint16_t texture) {
@@ -82,7 +82,7 @@ Stream cloud_of(std::uint16_t texture) {
             .cloud = true};
 }
 
-Vec3 along_the_ground(float turned) {
+Vec3 ground_direction(float turned) {
     const float angle = turned * (2.0F * std::numbers::pi_v<float> / 1024.0F);
     return {std::sin(angle), 0.0F, std::cos(angle)};
 }
@@ -98,18 +98,18 @@ std::optional<std::uint32_t> touched_by(const StreamPart& part, const Vec3& from
     std::optional<std::uint32_t> first;
     float nearest = length(step);
     for (const auto& [number, body] : creatures) {
-        const float radius = radius_for_a_part * body.radius;
-        const float wide = radius + stream.touches_within;
-        const bool over_the_part =
-            body.position.y - radius > std::max(from.y, part.position.y) + stream.touches_within;
-        const bool under_the_part = body.position.y + body.height + radius <
-                                    std::min(from.y, part.position.y) - stream.touches_within;
-        if (number == part.source || over_the_part || under_the_part) {
+        const float radius = part_radius_share * body.radius;
+        const float wide = radius + stream.touch_margin;
+        const bool is_above_part =
+            body.position.y - radius > std::max(from.y, part.position.y) + stream.touch_margin;
+        const bool is_below_part = body.position.y + body.height + radius <
+                                   std::min(from.y, part.position.y) - stream.touch_margin;
+        if (number == part.source || is_above_part || is_below_part) {
             continue;
         }
-        const Vec3 to_it{body.position.x - from.x, 0.0F, body.position.z - from.z};
-        const float apart = length(to_it);
-        const float ahead = flat > 0.0F ? (to_it.x * step.x + to_it.z * step.z) / flat : 0.0F;
+        const Vec3 to_body{body.position.x - from.x, 0.0F, body.position.z - from.z};
+        const float apart = length(to_body);
+        const float ahead = flat > 0.0F ? (to_body.x * step.x + to_body.z * step.z) / flat : 0.0F;
         if (ahead <= 0.0F) {
             if (stream.upwards && apart < wide) {
                 return number;
@@ -117,11 +117,11 @@ std::optional<std::uint32_t> touched_by(const StreamPart& part, const Vec3& from
             continue;
         }
         const float beside = std::sqrt(std::max(apart * apart - ahead * ahead, 0.0F));
-        const bool past_the_step = ahead > flat;
-        const float from_the_end =
+        const bool is_past_step = ahead > flat;
+        const float distance_to_end =
             std::hypot(body.position.x - part.position.x, body.position.z - part.position.z);
         const float touches_after = std::abs(apart - radius + beside);
-        if (beside < wide && (!past_the_step || from_the_end < wide) && touches_after < nearest) {
+        if (beside < wide && (!is_past_step || distance_to_end < wide) && touches_after < nearest) {
             first = number;
             nearest = touches_after;
         }
@@ -142,7 +142,7 @@ std::optional<Stream> stream_of(EffectKind kind) {
         stream.last_half_size = 1280.0F;
         stream.speed = 2560.0F;
         stream.fading_seconds = 1.25F;
-        stream.touches_within = 1536.0F;
+        stream.touch_margin = 1536.0F;
         stream.slows = true;
         return stream;
     }
@@ -158,7 +158,7 @@ std::optional<Stream> stream_of(EffectKind kind) {
                       .reach = 3072.0F,
                       .fading_seconds = 0.35F,
                       .speed_once_landed = 3072.0F,
-                      .touches_within = 1024.0F,
+                      .touch_margin = 1024.0F,
                       .slows = true,
                       .upwards = true};
     case 25: return spray_of(110, Blend::Additive, 4096.0F, 3.0F, 3072.0F, 512.0F);
@@ -208,7 +208,7 @@ std::vector<StreamTouch> Flow::advance(const Stream& stream, const Effect& effec
         Vec3 heading{0.0F, 1.0F, 0.0F};
         float grown_at = 0.0F;
         if (stream.cloud) {
-            origin = arrived || length(effect.end - *cloud_at) < cloud_arrives_within ? effect.end : *cloud_at;
+            origin = arrived || length(effect.end - *cloud_at) < cloud_arrival_distance ? effect.end : *cloud_at;
         } else if (away > 0.0F) {
             const Vec3 ahead = aim * (1.0F / away);
             const Vec3 across =
@@ -217,7 +217,7 @@ std::vector<StreamTouch> Flow::advance(const Stream& stream, const Effect& effec
                 std::fmod(sway_speed * before * share_of_frames + sway_reach, 4.0F * sway_reach);
             const float sway = sway_reach - std::abs(swayed_by - 2.0F * sway_reach);
             const Vec3 swayed = aim + across * sway;
-            grown_at = length(swayed) * grown_at_share_of_distance;
+            grown_at = length(swayed) * growth_distance_share;
             if (!stream.upwards) {
                 heading = swayed * (1.0F / length(swayed));
             }
@@ -232,7 +232,7 @@ std::vector<StreamTouch> Flow::advance(const Stream& stream, const Effect& effec
             // them.
             part.position = origin + heading * (static_cast<float>(sent) * stream.interval * stream.speed);
             if (stream.cloud) {
-                const Vec3 out = along_the_ground(static_cast<float>(random.below(1024)));
+                const Vec3 out = ground_direction(static_cast<float>(random.below(1024)));
                 part.position = part.position + out * static_cast<float>(random.below(cloud_radius));
                 part.position.y += static_cast<float>(cloud_thickness - random.below(cloud_thickness));
             } else {
@@ -247,7 +247,7 @@ std::vector<StreamTouch> Flow::advance(const Stream& stream, const Effect& effec
     if (stream.cloud && !arrived) {
         const Vec3 to_end = effect.end - *cloud_at;
         const float left = length(to_end);
-        arrived = left < cloud_arrives_within;
+        arrived = left < cloud_arrival_distance;
         cloud_at = arrived ? effect.end : *cloud_at + to_end * (cloud_speed * seconds_gone_by * share_of_frames / left);
     }
 
@@ -260,10 +260,10 @@ std::vector<StreamTouch> Flow::advance(const Stream& stream, const Effect& effec
         });
     }
     std::vector<StreamTouch> touches;
-    const int frames_gone_by = frames_by(seconds) - frames_by(before);
+    const int elapsed_frames = frames_by(seconds) - frames_by(before);
     for (auto& part : parts) {
         if (!stream.cloud && !(stream.second_stays && part.variant == 2)) {
-            part.frames_gone_by = static_cast<std::uint16_t>(part.frames_gone_by + frames_gone_by);
+            part.elapsed_frames = static_cast<std::uint16_t>(part.elapsed_frames + elapsed_frames);
         }
         if (part.fading) {
             part.seconds_fading += seconds_gone_by;
@@ -281,14 +281,14 @@ std::vector<StreamTouch> Flow::advance(const Stream& stream, const Effect& effec
             part.speed -= step * slowing;
         }
         part.position = from + part.direction * step;
-        if (stream.lift != 0.0F && part.flown > stream.reach * lifted_past_share_of_reach) {
+        if (stream.lift != 0.0F && part.flown > stream.reach * lift_start_share) {
             part.position.y += seconds_gone_by * stream.lift;
         }
         part.flown += seconds_gone_by * stream.speed;
         const auto touched = touched_by(part, from, stream, creatures);
         bool lands = touched.has_value();
         if (touched) {
-            switch (around.guard_of ? around.guard_of(*touched, effect.position, guards_within) : Guard::None) {
+            switch (around.guard_of ? around.guard_of(*touched, effect.position, guard_radius) : Guard::None) {
             case Guard::None:
                 touches.push_back({*touched, part.source, part.position});
                 break;

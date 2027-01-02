@@ -82,12 +82,12 @@ const Orders silence{{What::Silence}};
 TEST_CASE("music: the Collector's Edition repeats its theme in the menu, and has no other") {
     const auto collectors_theme = play("DL_Theme.mp3");
     Listener listener(false, 0);
-    listener.now.in_the_menu = true;
+    listener.now.is_in_menu = true;
     CHECK(listener.after() == collectors_theme);
     CHECK(listener.after(100).empty());
     CHECK(listener.ends() == collectors_theme);
 
-    listener.now.in_the_menu = false;
+    listener.now.is_in_menu = false;
     listener.now.segment = 5;
     listener.now.loads = 1;
     CHECK(listener.after() == Orders{{What::FadeOut}});
@@ -96,14 +96,14 @@ TEST_CASE("music: the Collector's Edition repeats its theme in the menu, and has
     listener.now.attacked = listener.now.kill = listener.now.player_is_dead = true;
     CHECK(listener.after(100).empty());
 
-    listener.now.in_the_menu = true;
+    listener.now.is_in_menu = true;
     CHECK(listener.after() == collectors_theme);
 }
 
 TEST_CASE("music: a film that stops the theme is followed by it at once") {
     for (const bool steam_version : {false, true}) {
         Listener listener(steam_version, 0);
-        listener.now.in_the_menu = true;
+        listener.now.is_in_menu = true;
         const auto starts = listener.after();
         listener.music.stopped();
         CHECK(listener.ends() == starts);
@@ -112,12 +112,12 @@ TEST_CASE("music: a film that stops the theme is followed by it at once") {
 
 TEST_CASE("music: Steam's theme fades out when play begins, and the track of the segment follows at once") {
     Listener listener(true, 4);
-    listener.now.in_the_menu = true;
+    listener.now.is_in_menu = true;
     CHECK(listener.after() == play(theme));
     CHECK(listener.ends().empty());
     CHECK(listener.after(1.9F).empty());
     CHECK(listener.after(0.2F) == play(theme));
-    listener.now.in_the_menu = false;
+    listener.now.is_in_menu = false;
     listener.now.loads = 1;
     CHECK(listener.after() == Orders{{What::FadeOut}});
     CHECK(listener.after(1).empty());
@@ -176,7 +176,7 @@ TEST_CASE("music: a new segment and a loaded game stop the music and start the n
     listener.fight();
     listener.now.loads = 2;
     CHECK(listener.after() == Orders{{What::Silence}, {What::Play, "Dephts.mp3"}});
-    CHECK(!listener.music.in_a_fight());
+    CHECK(!listener.music.is_in_fight());
 }
 
 TEST_CASE("music: a fight that the menu ends has no victory in the next game") {
@@ -186,9 +186,9 @@ TEST_CASE("music: a fight that the menu ends has no victory in the next game") {
     listener.now.kill = true;
     listener.after();
     listener.now.kill = false;
-    listener.now.in_the_menu = true;
+    listener.now.is_in_menu = true;
     CHECK(listener.after() == Orders{{What::Silence}, {What::Play, theme}});
-    listener.now.in_the_menu = false;
+    listener.now.is_in_menu = false;
     listener.now.loads = 1;
     CHECK(listener.after() == Orders{{What::FadeOut}});
     CHECK(listener.ends() == play("Tension.mp3"));
@@ -203,7 +203,7 @@ TEST_CASE("music: four of ten attacks start the music of a fight, each of four t
         Music music(true);
         music.advance(0, {.segment = 1}, random);
         const auto orders = music.advance(0, {.segment = 1, .attacked = true, .playing = true}, random);
-        CHECK(music.in_a_fight());
+        CHECK(music.is_in_fight());
         if (!orders.empty()) {
             CHECK(orders.front().what == What::Interrupt);
             ++started[orders.front().file];
@@ -227,7 +227,7 @@ TEST_CASE("music: a fight interrupts the track until a minute after the last att
     CHECK(listener.after(0.5F).empty());
     CHECK(listener.after(59).empty());
     CHECK(listener.after(2) == go_back);
-    CHECK(!listener.music.in_a_fight());
+    CHECK(!listener.music.is_in_fight());
     CHECK(listener.ends().empty());
     CHECK(listener.after(2) == play("Tension.mp3"));
 }
@@ -264,7 +264,7 @@ TEST_CASE("music: the track of a victory follows a kill in a fight") {
     CHECK(listener.after().empty());
     CHECK(listener.after(2.9F).empty());
     CHECK(listener.after(0.2F) == play(victory));
-    CHECK(!listener.music.in_a_fight());
+    CHECK(!listener.music.is_in_fight());
     // Another kill starts it again.
     listener.now.kill = true;
     CHECK(listener.after() == play(victory));

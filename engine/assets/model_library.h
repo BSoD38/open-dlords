@@ -75,7 +75,7 @@ public:
     struct SkyModels {
         std::vector<model::Drawable> models;
         // For each file of the table, the index of its model. Empty for one that cannot be read.
-        std::vector<std::optional<std::size_t>> of_file;
+        std::vector<std::optional<std::size_t>> model_by_file;
     };
     SkyModels load_sky_models() const;
 

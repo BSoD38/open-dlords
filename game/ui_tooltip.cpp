@@ -35,14 +35,14 @@ void Ui::load_tooltip(const Game& game) {
 }
 
 void Ui::add_tooltip(const Play& play, float width, float height) {
-    constexpr ui::Rect frame_of_the_player{12.0F, 16.0F, 275.0F, 121.0F};
+    constexpr ui::Rect player_frame_rect{12.0F, 16.0F, 275.0F, 121.0F};
     const auto is_under = [this](const ui::Rect& place) { return ui::contains(place, pointer_.x, pointer_.y); };
-    if (!steam_version_ || !is_open() || shows_a_page() || at_a_lock_ || ImGui::GetIO().WantCaptureMouse ||
+    if (!steam_version_ || !is_open() || is_page_open() || is_at_lock_ || ImGui::GetIO().WantCaptureMouse ||
         !is_under({0.0F, 0.0F, width, height})) {
         return;
     }
-    if (player_frame_ && is_under(ui::steam_frame::layout_at_the_left(width, height).on_screen(frame_of_the_player))) {
-        describe_the_player(play, width, height);
+    if (player_frame_ && is_under(ui::steam_frame::left_aligned_layout(width, height).on_screen(player_frame_rect))) {
+        describe_player(play, width, height);
     } else if (std::ranges::none_of(sprites_, is_under, &ui::Sprite::target)) {
         describe_mouse_pick(play, width, height);
     }
@@ -74,14 +74,14 @@ void Ui::describe_mouse_pick(const Play& play, float width, float height) {
         const auto level = name_of(strings_, level_word) + ' ' + std::to_string(std::max(actor.level(), 1)) + ' ' +
                            name_of(strings_, first_type + actor.kind().type);
         const std::array lines{FrameLine{name, FrameLine::Title}, FrameLine{level}};
-        steam_item_frame_->add(sprites_, std::span(lines).first(is_a_chest(actor) ? 1 : 2), frame_x, frame_y, width,
+        steam_item_frame_->add(sprites_, std::span(lines).first(is_chest(actor) ? 1 : 2), frame_x, frame_y, width,
                                height);
     }
 }
 
 // Steam `00508d80`.
 // shortcut: the kills and the deaths, its last three lines, are left out; add them once the character counts them.
-void Ui::describe_the_player(const Play& play, float width, float height) {
+void Ui::describe_player(const Play& play, float width, float height) {
     enum : std::uint32_t {
         Health = 5127,
         Mana = 5239,

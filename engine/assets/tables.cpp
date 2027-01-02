@@ -17,7 +17,7 @@ namespace odl::assets {
 namespace {
 
 template <std::invocable<std::vector<std::byte>> Parse>
-auto unless_unreadable(const Install& install, std::string_view name, Parse parse)
+auto parse_if_readable(const Install& install, std::string_view name, Parse parse)
     -> std::optional<std::invoke_result_t<Parse, std::vector<std::byte>>> {
     try {
         return parse(install.read(name));
@@ -62,13 +62,13 @@ Tables Tables::read(const Install& install, const std::filesystem::path& import_
     const auto records_of = [](std::size_t size) {
         return [size](const std::vector<std::byte>& file) { return formats::RecordTable::parse(file, size); };
     };
-    tables.prop_kinds = unless_unreadable(install, "D6PROP.DAT", records_of(formats::PropRecord::size));
-    tables.monsters = unless_unreadable(install, "D6MONS.DAT", records_of(formats::MonsterRecord::size));
-    tables.characters = unless_unreadable(install, "D6NPC.DAT", records_of(formats::NpcRecord::size));
-    tables.treasures = unless_unreadable(install, "D6TREAS.DAT", records_of(formats::TreasureRecord::size));
+    tables.prop_kinds = parse_if_readable(install, "D6PROP.DAT", records_of(formats::PropRecord::size));
+    tables.monsters = parse_if_readable(install, "D6MONS.DAT", records_of(formats::MonsterRecord::size));
+    tables.characters = parse_if_readable(install, "D6NPC.DAT", records_of(formats::NpcRecord::size));
+    tables.treasures = parse_if_readable(install, "D6TREAS.DAT", records_of(formats::TreasureRecord::size));
     tables.treasure_lists =
-        unless_unreadable(install, "D6TRLIST.DAT", records_of(formats::TreasureListRecord::size));
-    tables.monster_sounds = unless_unreadable(install, "D6MONSND.DAT", [](const std::vector<std::byte>& file) {
+        parse_if_readable(install, "D6TRLIST.DAT", records_of(formats::TreasureListRecord::size));
+    tables.monster_sounds = parse_if_readable(install, "D6MONSND.DAT", [](const std::vector<std::byte>& file) {
         const auto records = formats::RecordTable::parse(file, formats::MonsterSoundRecord::size);
         std::vector<formats::MonsterSoundRecord> sets;
         for (std::size_t i = 1; i <= records.count(); ++i) {
@@ -76,7 +76,7 @@ Tables Tables::read(const Install& install, const std::filesystem::path& import_
         }
         return sets;
     });
-    tables.scripts = unless_unreadable(install, "NPCDATA.PAK", &formats::NpcPak::parse);
+    tables.scripts = parse_if_readable(install, "NPCDATA.PAK", &formats::NpcPak::parse);
     return tables;
 }
 

@@ -42,12 +42,12 @@ WaveBumpMap WaveBumpMap::from_heights(const formats::IndexedImage& heights) {
 }
 
 WaterMotion WaterMotion::at(double seconds) {
-    const auto part_of_a_side = [seconds](double speed) {
+    const auto side_fraction = [seconds](double speed) {
         const double cycles = seconds * speed;
         return static_cast<float>(cycles - std::floor(cycles));
     };
     const double angle = std::fmod(seconds * rotation_per_second, 2.0 * std::numbers::pi);
-    return {{part_of_a_side(scroll_per_second[0]), part_of_a_side(scroll_per_second[1])},
+    return {{side_fraction(scroll_per_second[0]), side_fraction(scroll_per_second[1])},
             {static_cast<float>(std::cos(angle)), static_cast<float>(std::sin(angle))}};
 }
 

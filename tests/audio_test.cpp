@@ -126,12 +126,12 @@ TEST_CASE("audio: a sound lasts by its own rate, and its voice is known no more 
 }
 
 TEST_CASE("audio: a sound plays eight times at most, and the quietest makes room for a louder one") {
-    const std::vector<Sound> sounds(Mixer::max_voices / Mixer::max_voices_of_a_sound + 1, constant());
+    const std::vector<Sound> sounds(Mixer::max_voices / Mixer::max_voices_per_sound + 1, constant());
     Mixer mixer(Output::Null);
     std::optional<Mixer::VoiceId> quietest;
     for (std::size_t i = 0; i < Mixer::max_voices; ++i) {
         const float distance = i == 5 ? 7000.0F : 2000.0F;
-        const auto voice = mixer.play(sounds[i / Mixer::max_voices_of_a_sound], Bus::Effects, at({0, 0, distance}));
+        const auto voice = mixer.play(sounds[i / Mixer::max_voices_per_sound], Bus::Effects, at({0, 0, distance}));
         REQUIRE(voice);
         if (i == 5) {
             quietest = voice;
@@ -201,13 +201,13 @@ TEST_CASE("audio: of a sound with many loops the eight loudest are heard, wherev
 }
 
 TEST_CASE("audio: a loop that gave its voice to louder sounds is heard again once there is room") {
-    const std::vector<Sound> louder(Mixer::max_voices / Mixer::max_voices_of_a_sound, constant(1000));
+    const std::vector<Sound> louder(Mixer::max_voices / Mixer::max_voices_per_sound, constant(1000));
     const auto sound = constant(1000);
     Mixer mixer(Output::Null);
     const std::vector<Mixer::Loop> loops{{1, &sound, Bus::Effects, at({-4000, 0, 0})}};
     mixer.set_loops(loops);
     for (std::size_t i = 0; i < Mixer::max_voices; ++i) {
-        REQUIRE(mixer.play(louder[i / Mixer::max_voices_of_a_sound], Bus::Effects, at({500, 0, 0})));
+        REQUIRE(mixer.play(louder[i / Mixer::max_voices_per_sound], Bus::Effects, at({500, 0, 0})));
     }
     mixer.set_loops(loops);
     CHECK(heard(mixer, 0.01F).left == Approx(0.0F));
@@ -260,9 +260,9 @@ TEST_CASE("audio: a paused stream keeps its voice, and goes on where it stopped"
     CHECK(!mixer.is_playing(theme));
     heard(mixer, 3);
 
-    const std::vector<Sound> sounds(Mixer::max_voices / Mixer::max_voices_of_a_sound + 1, constant());
+    const std::vector<Sound> sounds(Mixer::max_voices / Mixer::max_voices_per_sound + 1, constant());
     for (std::size_t i = 0; i < Mixer::max_voices + 1; ++i) {
-        mixer.play(sounds[i / Mixer::max_voices_of_a_sound], Bus::Ambient);
+        mixer.play(sounds[i / Mixer::max_voices_per_sound], Bus::Ambient);
     }
     mixer.set_volumes({1, 1, 1, 1, 0});
     mixer.resume(theme, 0.2F);

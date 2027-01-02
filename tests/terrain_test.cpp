@@ -194,7 +194,7 @@ TEST_CASE("terrain quadtree") {
         CHECK(tree.node(1, 1, 1).roughness == 4096.0F + 33.0F);
         CHECK(tree.node(6, 0, 0).roughness == 5460.0F);
         CHECK(tree.tiles.size() == 4096);
-        CHECK(tree.always_tiles.size() == 1024);
+        CHECK(tree.forced_tile_nodes.size() == 1024);
     }
     SUBCASE("a tile has its ground, its texture, water and a piece of road") {
         auto nodes = quad_nodes();
@@ -220,8 +220,8 @@ TEST_CASE("terrain quadtree") {
         CHECK(tree.tile(6, 0).water);
         CHECK(tree.tile(0, 0) == TerrainQuadtree::Tile{});
 
-        CHECK(tree.always_tiles[32 + 1]);
-        CHECK(!tree.always_tiles[32]);
+        CHECK(tree.forced_tile_nodes[32 + 1]);
+        CHECK(!tree.forced_tile_nodes[32]);
     }
     SUBCASE("says which corner of its texture each ground of a tile lies at") {
         // Unrotated, the texture's top is the tile's higher z.

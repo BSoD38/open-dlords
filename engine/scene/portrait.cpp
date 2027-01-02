@@ -24,11 +24,11 @@ using formats::Vec3;
 
 // In world units, from the creature's feet: the camera and the light stand in front of it.
 constexpr float in_front = 3360.0F;
-constexpr float camera_to_its_left = 132.0F;
+constexpr float camera_left_offset = 132.0F;
 constexpr float camera_height = 1424.0F;
 constexpr float light_height = 2384.0F;
 // The creature faces this far to the left of the camera, in units of 1024 to the full turn.
-constexpr float turned_from_the_camera = 60.0F;
+constexpr float pose_turn = 60.0F;
 constexpr level::Colour light_colour{1.0F, 240.0F / 255.0F, 224.0F / 255.0F};
 constexpr float range_per_radius = 32.0F;
 constexpr float near_plane = 64.0F;
@@ -44,7 +44,7 @@ constexpr float head_fills = 0.5F;
 constexpr float rows_shown = 67.0F;
 
 // In world units. Of a body without a head whose bounding sphere is larger, the game's camera sees a patch of skin.
-constexpr float max_radius_of_the_games_shot = 1250.0F;
+constexpr float max_shot_radius = 1250.0F;
 
 glm::vec3 as_glm(const Vec3& place) {
     return {place.x, place.y, place.z};
@@ -58,16 +58,16 @@ struct Head {
 };
 // The head as it is seen from `camera`: the vertices that the bone `Bip01 Head`, or a bone under it, moves more than
 // any other bone does. What the body wears is not counted. Nothing for a body without that bone or such vertices.
-std::optional<Head> head_seen_from(const Vec3& camera, const model::Drawable& body, const model::Pose& pose,
-                                   const model::Matrix& transform) {
+std::optional<Head> visible_head(const Vec3& camera, const model::Drawable& body, const model::Pose& pose,
+                                 const model::Matrix& transform) {
     const auto head = body.bone_of("Bip01 Head");
     if (!head) {
         return std::nullopt;
     }
     const auto& bones = body.models.front().bones;
-    std::vector<bool> of_the_head(bones.size(), false);
+    std::vector<bool> is_head_bone(bones.size(), false);
     for (std::size_t bone = *head; bone < bones.size(); ++bone) {
-        of_the_head[bone] = bone == *head || (bones[bone].parent && of_the_head[*bones[bone].parent]);
+        is_head_bone[bone] = bone == *head || (bones[bone].parent && is_head_bone[*bones[bone].parent]);
     }
     std::vector<Vec3> vertices;
     for (std::size_t number = 0; number < body.meshes.size(); ++number) {
@@ -85,7 +85,7 @@ std::optional<Head> head_seen_from(const Vec3& camera, const model::Drawable& bo
                 strongest = mesh.bone_indices[vertex * mesh.weights_per_vertex + static_cast<std::size_t>(heaviest)];
             }
             const auto bone = strongest < mesh.bones.size() ? mesh.bones[strongest] : std::nullopt;
-            if (bone && of_the_head[*bone]) {
+            if (bone && is_head_bone[*bone]) {
                 moved.push_back(vertex);
             }
         }
@@ -100,8 +100,8 @@ std::optional<Head> head_seen_from(const Vec3& camera, const model::Drawable& bo
     for (const auto& vertex : vertices) {
         sum = sum + vertex;
     }
-    const auto to_the_head = sum * (1.0F / static_cast<float>(vertices.size())) - camera;
-    const auto ahead = to_the_head * (1.0F / length(to_the_head));
+    const auto head_offset = sum * (1.0F / static_cast<float>(vertices.size())) - camera;
+    const auto ahead = head_offset * (1.0F / length(head_offset));
     auto right = cross({0.0F, 1.0F, 0.0F}, ahead);
     right = right * (1.0F / length(right));
     const auto up = cross(ahead, right);
@@ -149,9 +149,9 @@ PortraitShot portrait_shot(const Vec3& feet, float heading) {
     constexpr float turn = simulation::heading_units_per_turn;
     const auto front = feet + simulation::direction_of(heading) * in_front;
     const auto right = simulation::direction_of(heading + turn / 4.0F);
-    PortraitShot shot{front - right * camera_to_its_left + Vec3{0.0F, camera_height, 0.0F},
+    PortraitShot shot{front - right * camera_left_offset + Vec3{0.0F, camera_height, 0.0F},
                       front + Vec3{0.0F, light_height, 0.0F}};
-    shot.heading = std::fmod(simulation::heading_towards(feet, shot.camera) - turned_from_the_camera + turn, turn);
+    shot.heading = std::fmod(simulation::heading_towards(feet, shot.camera) - pose_turn + turn, turn);
     return shot;
 }
 
@@ -179,8 +179,8 @@ Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodi
     if (!helm) {
         helm = level::bone_world_position(*subject.body, *subject.pose, transform, "HelmBase");
     }
-    auto head = head_seen_from(shot.camera, *subject.body, *subject.pose, transform);
-    if (!head && (!helm || subject.radius > max_radius_of_the_games_shot)) {
+    auto head = visible_head(shot.camera, *subject.body, *subject.pose, transform);
+    if (!head && (!helm || subject.radius > max_shot_radius)) {
         // With the radius for the size of the head, the whole body is as wide as the portrait.
         const auto& centre = subject.centre;
         head = Head{level::world_position(transform, {centre.x, centre.y, centre.z}), subject.radius};
@@ -189,11 +189,11 @@ Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodi
         // From the side that the game sees it from, and from as far as fits it to what the frame shows.
         const float across_per_distance = 2.0F * std::tan(field_of_view / 2.0F);
         const float distance = head->size / (head_fills * across_per_distance);
-        const auto to_the_camera = shot.camera - head->middle;
-        camera = head->middle + to_the_camera * (distance / length(to_the_camera));
+        const auto to_camera = shot.camera - head->middle;
+        camera = head->middle + to_camera * (distance / length(to_camera));
         constexpr auto rows = static_cast<float>(portrait_size);
-        const float under_the_middle = (first_row + rows_shown / 2.0F) / rows - 0.5F;
-        looks_at = head->middle + Vec3{0.0F, under_the_middle * across_per_distance * distance, 0.0F};
+        const float middle_drop = (first_row + rows_shown / 2.0F) / rows - 0.5F;
+        looks_at = head->middle + Vec3{0.0F, middle_drop * across_per_distance * distance, 0.0F};
     } else {
         looks_at = *helm;
     }
@@ -211,10 +211,10 @@ Portrait figure_of(const PortraitSubject& subject, const data::BodyTable& bodies
     const auto ahead = simulation::direction_of(subject.creature.heading);
     const auto right = simulation::direction_of(subject.creature.heading + turn / 4.0F);
     const auto front = feet + ahead * figure.ahead;
-    PortraitShot shot{front - right * figure.to_the_left + Vec3{0.0F, figure.eye_height, 0.0F},
+    PortraitShot shot{front - right * figure.left_offset + Vec3{0.0F, figure.eye_height, 0.0F},
                       front + Vec3{0.0F, figure.light_height, 0.0F}};
     shot.heading =
-        std::fmod(simulation::heading_towards(feet, shot.camera) + figure.turned_past_the_camera + turn, turn);
+        std::fmod(simulation::heading_towards(feet, shot.camera) + figure.turn_from_camera + turn, turn);
 
     auto portrait = lit_portrait(subject, bodies, shot, range_per_radius * subject.radius, units);
     const float focal_length = screen.x / figure.zoom;
@@ -233,7 +233,7 @@ Portrait figure_of(const PortraitSubject& subject, const data::BodyTable& bodies
 }
 
 HeroShot collectors_hero(std::size_t body_type, float screen_width, float screen_height) {
-    const auto to_the_left = [&] {
+    const auto left_offset = [&] {
         switch (body_type) {
         case 30: return 738.0F;
         case 32: return 746.0F;
@@ -244,7 +244,7 @@ HeroShot collectors_hero(std::size_t body_type, float screen_width, float screen
         default: return 748.0F;
         }
     }();
-    return {30.0F, 512.0F, {-to_the_left, -946.0F, 3705.0F}, 800.0F / camera::collectors_zoom, {400.0F, 300.0F},
+    return {30.0F, 512.0F, {-left_offset, -946.0F, 3705.0F}, 800.0F / camera::collectors_zoom, {400.0F, 300.0F},
             {screen_width, screen_height}};
 }
 

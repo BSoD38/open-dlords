@@ -30,7 +30,7 @@ std::uint32_t add_npc(Field& field, const Vec3& feet, std::uint32_t number, cons
 }
 
 // Somebody who talks with the player from the first update on.
-ScriptBuilder who_talks() { return ScriptBuilder().then(talk, {1}).then(delay, {600000}); }
+ScriptBuilder talking_script() { return ScriptBuilder().then(talk, {1}).then(delay, {600000}); }
 
 } // namespace
 
@@ -42,7 +42,7 @@ TEST_CASE("a held creature that comes at the player stands where it is, and goes
         field.live(1.0F);
         REQUIRE(field.target_of(first) == me);
         const auto stood_at = field.actor(first).creature.position;
-        CHECK(field.from_the_player(first) < 9000.0F);
+        CHECK(field.from_player(first) < 9000.0F);
         field.simulation->hold_creatures(true);
         field.live(10.0F);
         CHECK(field.actor(first).creature.position == stood_at);
@@ -100,7 +100,7 @@ TEST_CASE("a creature under the ground wakes and rises while it is held, and com
     creature.position = start + Vec3{0.0F, 0.0F, 3000.0F};
     creature.heading = 512.0F;
     creature.number = first;
-    creature.hides = creature.dormant = creature.comes_out_by_itself = true;
+    creature.hides = creature.dormant = creature.wakes_on_approach = true;
     formats::MonsterRecord kind;
     kind.speed = 64;
     kind.hit_points = {0, 0, 100};
@@ -114,31 +114,31 @@ TEST_CASE("a creature under the ground wakes and rises while it is held, and com
     CHECK(field.target_of(first) == me);
     field.simulation->hold_creatures(false);
     field.live(3.0F);
-    CHECK(field.from_the_player(first) < 2900.0F);
+    CHECK(field.from_player(first) < 2900.0F);
 }
 
 TEST_CASE("in a conversation an NPC with bit 1 goes on while the creatures are held, and no other") {
     const auto sent_off = [] {
         return ScriptBuilder().then(go_to_position, {simulation::overworld_level, 480, 0, 520});
     };
-    for (const bool in_a_conversation : {false, true}) {
-        CAPTURE(in_a_conversation);
+    for (const bool in_conversation : {false, true}) {
+        CAPTURE(in_conversation);
         Field field;
         const auto at = [](float x) { return start + Vec3{x, 0.0F, 60000.0F}; };
-        auto goes_on = ScriptBuilder().then(set_bit, {1, 1});
-        goes_on.code.push_back(sent_off().code.front());
-        goes_on.code.back().offset = 10;
-        add_npc(field, at(0.0F), first, goes_on);
+        auto keeps_going = ScriptBuilder().then(set_bit, {1, 1});
+        keeps_going.code.push_back(sent_off().code.front());
+        keeps_going.code.back().offset = 10;
+        add_npc(field, at(0.0F), first, keeps_going);
         add_npc(field, at(9000.0F), second, sent_off());
-        if (in_a_conversation) {
-            add_npc(field, start + Vec3{1000.0F, 0.0F, 0.0F}, second + 1, who_talks());
+        if (in_conversation) {
+            add_npc(field, start + Vec3{1000.0F, 0.0F, 0.0F}, second + 1, talking_script());
             field.live(1.0F);
             REQUIRE(field.actor(second + 1).life.script()->talks());
         }
         const auto before = std::pair(field.actor(first).creature.position, field.actor(second).creature.position);
         field.simulation->hold_creatures(true);
         field.live(3.0F);
-        CHECK((field.actor(first).creature.position != before.first) == in_a_conversation);
+        CHECK((field.actor(first).creature.position != before.first) == in_conversation);
         CHECK(field.actor(second).creature.position == before.second);
         field.simulation->hold_creatures(false);
         field.live(3.0F);

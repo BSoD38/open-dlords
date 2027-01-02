@@ -42,7 +42,7 @@ static_assert(offsetof(GroundPoint, road) == offsetof(GroundPoint, texture) + 2 
               offsetof(GroundPoint, orientation) == offsetof(GroundPoint, texture) + 3);
 static_assert(GroundPoint::mirrored == 4 && GroundPoint::road_shift == 3 && GroundPoint::no_road == 255);
 
-constexpr std::size_t points_in_a_block = GroundMesh::points_per_side * GroundMesh::points_per_side;
+constexpr std::size_t points_per_block = GroundMesh::points_per_side * GroundMesh::points_per_side;
 constexpr std::size_t tiles_per_side = formats::TerrainQuadtree::tiles_per_side;
 
 constexpr std::uint32_t textures_per_set = 2;
@@ -302,7 +302,7 @@ void TerrainRenderer::set_texture(std::uint32_t number, std::span<const std::uin
 
 void TerrainRenderer::set_block(std::uint32_t number, const glm::dvec3& origin, const GroundMesh& mesh) {
     const bool with_ground = !mesh.points.empty();
-    const bool complete = (!with_ground || mesh.points.size() == points_in_a_block) &&
+    const bool complete = (!with_ground || mesh.points.size() == points_per_block) &&
                           mesh.water.size() % GroundMesh::vertices_per_water_quad == 0;
     const std::size_t sheets = mesh.water.size() / GroundMesh::vertices_per_water_quad;
     const bool fits = sheets * GroundMesh::indices_per_water_quad * sizeof(std::uint16_t) <= water_indices_.size();

@@ -153,14 +153,14 @@ private:
 class Gr2Array {
 public:
     Gr2Array(const Gr2File& file, std::shared_ptr<const Gr2Type> type, std::optional<Gr2File::Location> location,
-             std::size_t size, bool of_references);
+             std::size_t size, bool has_references);
 
     const Gr2File& file() const { return *file_; }
     std::size_t size() const { return size_; }
     bool empty() const { return size_ == 0; }
     const Gr2Type& type() const { return *type_; }
     // Contiguous elements start at location(), with a stride of type().size.
-    bool contiguous() const { return !of_references_; }
+    bool contiguous() const { return !has_references_; }
     std::optional<Gr2File::Location> location() const { return location_; }
 
     Gr2Object operator[](std::size_t index) const;
@@ -170,7 +170,7 @@ private:
     std::shared_ptr<const Gr2Type> type_;
     std::optional<Gr2File::Location> location_;
     std::size_t size_;
-    bool of_references_;
+    bool has_references_;
 };
 
 } // namespace odl::formats

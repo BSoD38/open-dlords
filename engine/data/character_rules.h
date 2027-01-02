@@ -32,7 +32,7 @@ struct Skill {
     std::uint8_t required_level = 0;
     SkillGroup group = SkillGroup::Hidden;
     // Only the classes that list the skill may start it.
-    bool of_classes = false;
+    bool is_class_only = false;
     // The first of the strings that describe it, counted from `skill_descriptions`. -1 for none, as in all of Steam.
     std::int16_t description = -1;
 
@@ -69,9 +69,9 @@ struct CharacterClass {
     std::vector<MinSkill> min_skills;
     std::vector<FavouredSkill> favoured_skills;
     std::vector<std::uint8_t> skills;
-    // The class's starting items, added to the common `kit` after the items in `takes_off` are removed from it.
+    // The class's starting items, added to the common `kit` after the items in `removed_items` are removed from it.
     std::vector<KitItem> kit;
-    std::vector<std::uint16_t> takes_off;
+    std::vector<std::uint16_t> removed_items;
     // As that of a skill, counted from `class_descriptions`.
     std::int16_t description = -1;
 

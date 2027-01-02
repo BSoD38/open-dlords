@@ -37,9 +37,9 @@ struct EffectBehaviour {
     std::optional<EffectKind> then{};
     // The effect that a flying kind leaves is put 256 units nearer to the camera than where the kind
     // stopped. With this set, it is put exactly where the kind stopped.
-    bool leaves_in_place = false;
+    bool has_exact_remains = false;
     // A kind that does not move is put at its target, or with this set where it was launched from.
-    bool at_its_source = false;
+    bool is_at_source = false;
     // A beam runs from the hand of its source to its target, wherever these now are. If `beam_reach` is not 0, it
     // runs that far from the launch point instead. In both cases it ends early where something stops it.
     bool beam = false;
@@ -53,12 +53,12 @@ struct EffectBehaviour {
     bool held = false;
     // A homing kind turns towards its target as it flies, until the angle gets too large; then it flies
     // straight. Once something stops it, it stays there for the rest of its time, but at least
-    // `seconds_once_stopped`. It also stays that long if its time runs out in flight.
+    // `stopped_seconds`. It also stays that long if its time runs out in flight.
     bool homing = false;
-    float seconds_once_stopped = 0;
+    float stopped_seconds = 0;
     // Set for a kind that obstacles do not stop. It sinks towards the height this many units below the
     // ground height that `ground_at` returns.
-    std::optional<float> creeps_under{};
+    std::optional<float> creep_depth{};
 
     bool operator==(const EffectBehaviour&) const = default;
 };
@@ -151,7 +151,7 @@ formats::Vec3 return_direction(const formats::Vec3& from, const formats::Vec3& d
                                std::optional<std::uint32_t> to, Random& random, const Surroundings& around);
 
 // Lightning starts this high over where it is launched.
-inline constexpr float over_the_start_of_lightning = 32.0F;
+inline constexpr float lightning_start_height = 32.0F;
 bool is_lightning(EffectKind kind);
 
 // The helm socket. The game puts an effect on it 256 units higher.
@@ -229,7 +229,7 @@ public:
     }
 
     // A kind that flies starts at `from` and flies towards `to`. Any other kind is put at `to`, or at `from` if its
-    // behaviour is `at_its_source`.
+    // behaviour is `is_at_source`.
     // Returns the effect's id, or nothing for a kind that is not implemented and for a flight or a
     // beam of zero length.
     std::optional<std::uint32_t> launch(EffectKind kind, const formats::Vec3& from, const formats::Vec3& to,
@@ -241,7 +241,7 @@ public:
     // 256 units nearer to it.
     // An effect with a `Bound::flight` goes this share of the way to where its flight is, and gets there with 1.
     void advance(float seconds, const Obstacle& obstacle, const formats::Vec3& camera,
-                 const Surroundings& around = {}, float share_of_the_flight = 1.0F);
+                 const Surroundings& around = {}, float flight_share = 1.0F);
     void clear();
 
     const std::vector<Effect>& alive() const { return alive_; }
@@ -266,9 +266,9 @@ private:
     // Where the end of a flying kind is put: that of one that leaves another effect goes nearer to the camera.
     formats::Vec3 end_position(const EffectBehaviour& behaviour, const formats::Vec3& camera,
                                const formats::Vec3& at) const;
-    // Records the end of an effect. `then_at` is where the effect that it leaves is put.
+    // Records the end of an effect. `next_position` is where the effect that it leaves is put.
     void finish(const Effect& effect, const EffectBehaviour& behaviour, const formats::Vec3& ended_at,
-                const formats::Vec3& then_at, float seconds_after, const Obstacle& obstacle,
+                const formats::Vec3& next_position, float seconds_after, const Obstacle& obstacle,
                 const formats::Vec3& camera, const Surroundings& around, std::vector<Effect>& still_alive);
     // Flies an effect towards `to`, as far as the world, a creature or a guard lets it.
     Step fly(Effect& effect, const formats::Vec3& to, const Obstacle& obstacle, const Surroundings& around);

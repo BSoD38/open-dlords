@@ -58,7 +58,7 @@ class Mixer {
 public:
     static constexpr std::size_t max_voices = 128;
     // The game's own limit. A sound that already plays this often is not started again.
-    static constexpr std::size_t max_voices_of_a_sound = 8;
+    static constexpr std::size_t max_voices_per_sound = 8;
 
     // A sound that was started. It may have ended since.
     struct VoiceId {
@@ -104,7 +104,7 @@ public:
     };
     // Has these loops play, moves those that play already, and fades out every other. To be called once a frame: a loop
     // that finds no voice, or loses it, gets one as soon as there is room. Of a sound with more loops than
-    // `max_voices_of_a_sound`, the loudest play.
+    // `max_voices_per_sound`, the loudest play.
     void set_loops(std::vector<Loop> loops);
 
     // Fills `stereo` with the next samples, left and right in turn. For `Output::Null` only.

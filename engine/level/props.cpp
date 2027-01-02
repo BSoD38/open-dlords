@@ -12,12 +12,12 @@ namespace odl::level {
 
 namespace {
 
-constexpr std::string_view without_collision = "NOCOLL_";
+constexpr std::string_view no_collision_prefix = "NOCOLL_";
 
 bool collides(const model::Drawable& drawable, const model::Mesh& mesh) {
-    const bool of_a_model_without = mesh.model < drawable.models.size() &&
-                                    drawable.models[mesh.model].name.starts_with(without_collision);
-    return !mesh.name.starts_with(without_collision) && !of_a_model_without;
+    const bool is_in_collisionless_model = mesh.model < drawable.models.size() &&
+                                           drawable.models[mesh.model].name.starts_with(no_collision_prefix);
+    return !mesh.name.starts_with(no_collision_prefix) && !is_in_collisionless_model;
 }
 
 std::optional<formats::Vec3> set_down(const formats::LevelBsp& bsp, const formats::Vec3& position) {
@@ -34,8 +34,8 @@ std::optional<formats::Vec3> set_down(const formats::LevelBsp& bsp, const format
 
 std::optional<std::size_t> second_model_of(const formats::PropRecord& kind, const data::ModelTable& models) {
     const auto second = static_cast<std::size_t>(std::max<std::int16_t>(kind.second_model, 0));
-    const bool has_it = second != 0 && second < models.models.size() && !models.models[second].file.empty();
-    return has_it ? std::optional(second) : std::nullopt;
+    const bool has_second_model = second != 0 && second < models.models.size() && !models.models[second].file.empty();
+    return has_second_model ? std::optional(second) : std::nullopt;
 }
 
 // 1.5C `00454300`, Steam `00468ed0`.
@@ -71,7 +71,7 @@ PlacedProps placed_props(const formats::LevelObjects& objects, const formats::Re
             continue;
         }
         auto position = object.position;
-        if ((kind.flags & formats::PropRecord::Grounded) != 0 && (object.options[3] & prop_keeps_its_place) == 0) {
+        if ((kind.flags & formats::PropRecord::Grounded) != 0 && (object.options[3] & prop_keeps_place) == 0) {
             if (const auto rest = set_down(bsp, position)) {
                 position = *rest;
                 ++placed.set_down;
@@ -126,13 +126,13 @@ std::optional<float> surface_at(std::span<const formats::Vec3> triangles, float 
         const auto& b = triangles[i + 1];
         const auto& c = triangles[i + 2];
         const float area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
-        const float of_b = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / area;
-        const float of_c = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / area;
+        const float weight_b = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / area;
+        const float weight_c = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / area;
         // Upright triangles have no area seen from above, and fail these.
-        if (!(of_b >= 0.0F && of_c >= 0.0F && of_b + of_c <= 1.0F)) {
+        if (!(weight_b >= 0.0F && weight_c >= 0.0F && weight_b + weight_c <= 1.0F)) {
             continue;
         }
-        const float height = a.y + of_b * (b.y - a.y) + of_c * (c.y - a.y);
+        const float height = a.y + weight_b * (b.y - a.y) + weight_c * (c.y - a.y);
         if (height <= max_height && (!highest || height > *highest)) {
             highest = height;
         }
@@ -168,8 +168,8 @@ std::optional<BoundingSphere> bounding_sphere_of(std::span<const formats::Vec3> 
 
 std::optional<formats::Vec3> bone_world_position(const model::Drawable& drawable, const model::Pose& pose,
                                                  const model::Matrix& transform, std::string_view bone) {
-    const auto in_the_file = drawable.bone_position(pose, bone);
-    return in_the_file ? std::optional(world_position(transform, *in_the_file)) : std::nullopt;
+    const auto stored_position = drawable.bone_position(pose, bone);
+    return stored_position ? std::optional(world_position(transform, *stored_position)) : std::nullopt;
 }
 
 formats::Vec3 world_position(const model::Matrix& transform, const formats::Vec3& in_model_space) {

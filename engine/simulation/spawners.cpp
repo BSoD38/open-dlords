@@ -39,7 +39,7 @@ bool Simulation::update_spawner(Spawner& spawner, float seconds, std::span<const
     if (next.monster < 1 || static_cast<std::size_t>(next.monster) > spawning_->monsters->count()) {
         return false;
     }
-    const auto kind_of_the_next = [&] {
+    const auto next_kind = [&] {
         return formats::MonsterRecord::parse(spawning_->monsters->record(static_cast<std::size_t>(next.monster)));
     };
     const auto segment = events_->segment();
@@ -52,7 +52,7 @@ bool Simulation::update_spawner(Spawner& spawner, float seconds, std::span<const
         return true;
     }
     if (!spawner.left_in_group) {
-        spawner.left_in_group = max_group_size(kind_of_the_next());
+        spawner.left_in_group = max_group_size(next_kind());
         if (prop != nullptr && prop->kind == demon_gate_wall) {
             next.position.y = prop->position.y + spawner.effect_height;
             spawner.prop = {};
@@ -81,7 +81,7 @@ bool Simulation::update_spawner(Spawner& spawner, float seconds, std::span<const
             if (spawner.effect >= 0) {
                 const auto from = spawner.prop.value != 0 && prop != nullptr ? prop->position : next.position;
                 const formats::Vec3 to{from.x, from.y + spawner.effect_height, from.z};
-                effects_to_come_.push_back({static_cast<std::uint8_t>(spawner.effect), from, to});
+                pending_effects_.push_back({static_cast<std::uint8_t>(spawner.effect), from, to});
                 start_sound(spawner.effect_sound, to);
             }
             spawner.effect_shown = true;
@@ -99,17 +99,17 @@ bool Simulation::update_spawner(Spawner& spawner, float seconds, std::span<const
     }
     spawner.effect_shown = false;
     spawner.seconds_left = spawner.pause;
-    const bool goes_by_the_group = !spawner.counts && spawner.flag == 0;
-    if (goes_by_the_group && --*spawner.left_in_group > 0) {
+    const bool uses_group = !spawner.counts && spawner.flag == 0;
+    if (uses_group && --*spawner.left_in_group > 0) {
         return true;
     }
     // At the strength 0 and after no group, the chance is that of the record alone.
-    const auto companion = spawning_->rules.companion(kind_of_the_next(), 0, 0, random_).value_or(0);
+    const auto companion = spawning_->rules.companion(next_kind(), 0, 0, random_).value_or(0);
     if (companion != 0) {
         next.monster = companion;
         spawner.left_in_group.reset();
     }
-    return companion != 0 || !goes_by_the_group;
+    return companion != 0 || !uses_group;
 }
 
 } // namespace odl::simulation

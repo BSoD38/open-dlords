@@ -33,7 +33,7 @@ struct AttachmentTable {
 
     struct BodyTypeRules {
         // Creatures of this body type with an odd number are drawn mirrored.
-        bool mirrored_when_odd = true;
+        bool is_odd_mirrored = true;
         // Socket numbers. The code has no shield socket for some body types.
         std::optional<std::uint8_t> shield;
         std::uint8_t left_shoulder = 0;
@@ -50,16 +50,16 @@ struct AttachmentTable {
     struct PickedHair {
         std::int32_t body_type = 0;
         // Indexed by `Look::number`.
-        std::array<Hair, Look::count> of_a_look{};
+        std::array<Hair, Look::count> hair_by_look{};
 
         bool operator==(const PickedHair&) const = default;
     };
 
-    // A creature of this body type shows the model `shown_as` in place of an item's `model`.
+    // A creature of this body type shows the model `shown_model` in place of an item's `model`.
     struct Replacement {
         std::int32_t body_type = 0;
         std::int32_t model = 0;
-        std::int32_t shown_as = 0;
+        std::int32_t shown_model = 0;
 
         bool operator==(const Replacement&) const = default;
     };
@@ -78,7 +78,7 @@ struct AttachmentTable {
     // female.
     struct PlayerItemModel {
         std::int32_t model = 0;
-        std::array<std::array<std::int32_t, 2>, peoples> shown_as{};
+        std::array<std::array<std::int32_t, 2>, peoples> shown_model{};
 
         bool operator==(const PlayerItemModel&) const = default;
     };
@@ -102,10 +102,10 @@ struct AttachmentTable {
     // The hair item of a player character, by the kind of its helm: 0 for none.
     const Hair& hair(std::int32_t body_type, Look look) const;
     // Returns `model` itself if there is no replacement. The first match wins.
-    std::int32_t shown_as(std::int32_t body_type, std::int32_t model) const;
+    std::int32_t shown_model(std::int32_t body_type, std::int32_t model) const;
     const ShoulderPair* shoulder_pair(std::int32_t body_type, std::int32_t model) const;
     // Returns `model` itself if `models` has no replacement. The first match wins.
-    static std::int32_t shown_on_a_player(std::span<const PlayerItemModel> models, std::int32_t model,
+    static std::int32_t player_item_model(std::span<const PlayerItemModel> models, std::int32_t model,
                                           std::size_t people, bool is_female);
 
     static bool valid_socket(std::string_view name);

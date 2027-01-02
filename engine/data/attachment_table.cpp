@@ -45,7 +45,7 @@ void require_valid(const AttachmentTable& table) {
 }
 
 void append_rules(std::vector<std::byte>& file, const AttachmentTable::BodyTypeRules& rules) {
-    append(file, rules.mirrored_when_odd ? 1 : 0, 1);
+    append(file, rules.is_odd_mirrored ? 1 : 0, 1);
     append(file, rules.shield.value_or(no_socket), 1);
     append(file, rules.left_shoulder, 1);
     append(file, rules.right_shoulder, 1);
@@ -60,7 +60,7 @@ AttachmentTable::BodyTypeRules read_rules(ByteReader& reader) {
     if (mirrored > 1) {
         throw FormatError("attachment table: a body type that is neither mirrored nor not");
     }
-    rules.mirrored_when_odd = mirrored == 1;
+    rules.is_odd_mirrored = mirrored == 1;
     if (const auto shield = reader.read<std::uint8_t>(); shield != no_socket) {
         rules.shield = shield;
     }
@@ -83,10 +83,10 @@ std::uint32_t read_count(ByteReader& reader, std::size_t max_count) {
 void append_player_item_models(std::vector<std::byte>& file,
                                const std::vector<AttachmentTable::PlayerItemModel>& models) {
     append(file, models.size(), 4);
-    for (const auto& of_a_model : models) {
-        append(file, static_cast<std::uint32_t>(of_a_model.model), 4);
-        for (const auto& of_a_people : of_a_model.shown_as) {
-            for (const auto shown : of_a_people) {
+    for (const auto& entry : models) {
+        append(file, static_cast<std::uint32_t>(entry.model), 4);
+        for (const auto& people_models : entry.shown_model) {
+            for (const auto shown : people_models) {
                 append(file, static_cast<std::uint32_t>(shown), 4);
             }
         }
@@ -95,10 +95,10 @@ void append_player_item_models(std::vector<std::byte>& file,
 
 std::vector<AttachmentTable::PlayerItemModel> read_player_item_models(ByteReader& reader) {
     std::vector<AttachmentTable::PlayerItemModel> models(read_count(reader, AttachmentTable::max_replacements));
-    for (auto& of_a_model : models) {
-        of_a_model.model = reader.read<std::int32_t>();
-        for (auto& of_a_people : of_a_model.shown_as) {
-            for (auto& shown : of_a_people) {
+    for (auto& entry : models) {
+        entry.model = reader.read<std::int32_t>();
+        for (auto& people_models : entry.shown_model) {
+            for (auto& shown : people_models) {
                 shown = reader.read<std::int32_t>();
             }
         }
@@ -114,17 +114,17 @@ const AttachmentTable::BodyTypeRules& AttachmentTable::rules(std::int32_t body_t
                : other_body_types;
 }
 
-std::int32_t AttachmentTable::shown_as(std::int32_t body_type, std::int32_t model) const {
+std::int32_t AttachmentTable::shown_model(std::int32_t body_type, std::int32_t model) const {
     const auto found = std::find_if(replacements.begin(), replacements.end(), [&](const Replacement& replacement) {
         return replacement.body_type == body_type && replacement.model == model;
     });
-    return found != replacements.end() ? found->shown_as : model;
+    return found != replacements.end() ? found->shown_model : model;
 }
 
 const AttachmentTable::Hair& AttachmentTable::hair(std::int32_t body_type, Look look) const {
     const auto found = std::find_if(picked_hair.begin(), picked_hair.end(),
                                     [body_type](const PickedHair& picked) { return picked.body_type == body_type; });
-    return found != picked_hair.end() && look.valid() ? found->of_a_look[look.number()] : rules(body_type).hair;
+    return found != picked_hair.end() && look.valid() ? found->hair_by_look[look.number()] : rules(body_type).hair;
 }
 
 const AttachmentTable::ShoulderPair* AttachmentTable::shoulder_pair(std::int32_t body_type, std::int32_t model) const {
@@ -134,11 +134,11 @@ const AttachmentTable::ShoulderPair* AttachmentTable::shoulder_pair(std::int32_t
     return found != shoulder_pairs.end() ? &*found : nullptr;
 }
 
-std::int32_t AttachmentTable::shown_on_a_player(std::span<const PlayerItemModel> models, std::int32_t model,
+std::int32_t AttachmentTable::player_item_model(std::span<const PlayerItemModel> models, std::int32_t model,
                                                 std::size_t people, bool is_female) {
     const auto found = std::find_if(models.begin(), models.end(),
-                                    [model](const PlayerItemModel& of_a_model) { return of_a_model.model == model; });
-    return found != models.end() && people < peoples ? found->shown_as[people][is_female ? 1 : 0] : model;
+                                    [model](const PlayerItemModel& entry) { return entry.model == model; });
+    return found != models.end() && people < peoples ? found->shown_model[people][is_female ? 1 : 0] : model;
 }
 
 bool AttachmentTable::valid_socket(std::string_view name) {
@@ -163,7 +163,7 @@ AttachmentTable AttachmentTable::parse(std::span<const std::byte> file) {
     for (auto& replacement : table.replacements) {
         replacement.body_type = reader.read<std::int32_t>();
         replacement.model = reader.read<std::int32_t>();
-        replacement.shown_as = reader.read<std::int32_t>();
+        replacement.shown_model = reader.read<std::int32_t>();
     }
     table.shoulder_pairs.resize(read_count(reader, max_replacements));
     for (auto& pair : table.shoulder_pairs) {
@@ -175,7 +175,7 @@ AttachmentTable AttachmentTable::parse(std::span<const std::byte> file) {
     table.picked_hair.resize(read_count(reader, max_body_types));
     for (auto& picked : table.picked_hair) {
         picked.body_type = reader.read<std::int32_t>();
-        for (auto& hair : picked.of_a_look) {
+        for (auto& hair : picked.hair_by_look) {
             for (auto& item : hair) {
                 item = reader.read<std::uint16_t>();
             }
@@ -208,7 +208,7 @@ std::vector<std::byte> AttachmentTable::serialize() const {
     for (const auto& replacement : replacements) {
         append(file, number(replacement.body_type), 4);
         append(file, number(replacement.model), 4);
-        append(file, number(replacement.shown_as), 4);
+        append(file, number(replacement.shown_model), 4);
     }
     append(file, shoulder_pairs.size(), 4);
     for (const auto& pair : shoulder_pairs) {
@@ -220,7 +220,7 @@ std::vector<std::byte> AttachmentTable::serialize() const {
     append(file, picked_hair.size(), 4);
     for (const auto& picked : picked_hair) {
         append(file, number(picked.body_type), 4);
-        for (const auto& hair : picked.of_a_look) {
+        for (const auto& hair : picked.hair_by_look) {
             for (const auto item : hair) {
                 append(file, item, 2);
             }

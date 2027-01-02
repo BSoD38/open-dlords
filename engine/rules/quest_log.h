@@ -14,6 +14,6 @@ std::vector<std::uint8_t> listed_quests(const data::Character& character, bool h
 
 // Call it when the player opens the log: it ends three quests whose goal is reached, which nothing else in the game
 // does (1.5C `004e8100`, Steam `00502770`). Steam makes its list before, and the Collector's Edition after.
-void settle_quests_of_the_log(data::Character& character);
+void settle_log_quests(data::Character& character);
 
 } // namespace odl::rules

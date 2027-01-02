@@ -28,8 +28,8 @@ public:
 
     void set_volumes(const odl::formats::GameOptions& options);
     // Plays what `play` has come to since the last call, `seconds` ago, as heard from its camera. To be called once a
-    // frame. `in_the_menu`: nothing of `play` is heard, and the music is that of the main menu.
-    void advance(float seconds, Play& play, bool in_the_menu);
+    // frame. `is_in_menu`: nothing of `play` is heard, and the music is that of the main menu.
+    void advance(float seconds, Play& play, bool is_in_menu);
     // Plays a sound effect without a place, by its number in MONSOUND.DAT.
     void play_sound(std::int32_t number, odl::audio::Bus bus);
     // Stops the play and the music for a film. The music starts again with the next call of `advance`.
@@ -43,7 +43,7 @@ private:
     };
 
     // Stops what is heard of the play, but for the music.
-    void silence_the_play();
+    void silence_world();
     void start(const odl::simulation::Simulation::SoundStart& started);
     void follow(const Play& play);
     void speak(const odl::simulation::SpokenLines& lines);
@@ -60,7 +60,7 @@ private:
         std::set<std::string_view> unplayable{};
     };
 
-    void play_music(float seconds, const Play& play, bool in_the_menu);
+    void play_music(float seconds, const Play& play, bool is_in_menu);
     // Starts a file of the folder `music`. The id of no sound when it is missing or broken.
     odl::audio::Mixer::VoiceId start_track(std::string_view file);
     // Null when there is no such sound. Waits for the sounds that are still being read.
@@ -77,7 +77,7 @@ private:
     // The last line of each speaker, by its index among the actors.
     std::map<std::size_t, odl::audio::Mixer::VoiceId> speech_;
     // Of the last call of `advance`. `loads_` is that of `Play::loads`.
-    bool in_the_menu_ = false;
+    bool is_in_menu_ = false;
     std::uint32_t loads_ = 0;
     MusicPlayer music_;
     SurroundingSounds surrounding_sounds_;

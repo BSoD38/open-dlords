@@ -14,7 +14,7 @@ namespace {
 
 using Kind = TalkSpot::Kind;
 
-constexpr float from_the_right_edge = 353.0F;
+constexpr float right_margin = 353.0F;
 constexpr float page_y = 307.0F;
 // These are from the upper left corner of the page.
 constexpr float rows_x = 29.0F;
@@ -89,10 +89,10 @@ void ConversationPage::add(std::vector<Sprite>& sprites, const Conversation& sho
                            const std::optional<TalkSpot>& lit, float screen_width, float screen_height) const {
     const CollectorsLayout layout(screen_width, screen_height);
     const CollectorsCanvas canvas(sprites, layout);
-    const float left = layout.width - from_the_right_edge;
+    const float left = layout.width - right_margin;
     canvas.fill(frame.white, {left + 19.0F, page_y + 61.0F, 308.0F, 211.0F}, half_black);
     canvas.put(page, left, page_y);
-    canvas.write_centred(plain_font, with_ascii_capitals(shown.name), left + 173.0F, page_y + 33.0F);
+    canvas.write_centred(plain_font, to_ascii_upper(shown.name), left + 173.0F, page_y + 33.0F);
 
     const auto font_of = [&](const TalkSpot& spot) -> const Font& {
         if (lit == spot) {
@@ -105,7 +105,7 @@ void ConversationPage::add(std::vector<Sprite>& sprites, const Conversation& sho
     };
     for (const auto& row : rows_of(shown, left)) {
         const auto& font = font_of(row.spot);
-        const auto text = with_ascii_capitals(std::string(row.text));
+        const auto text = to_ascii_upper(std::string(row.text));
         canvas.write(font, std::string_view(text).substr(0, count_fitting(font, text, text_width)), row.place.x,
                      row.place.y);
     }
@@ -149,7 +149,7 @@ void ConversationPage::add_said(std::vector<Sprite>& sprites, const Conversation
 std::optional<TalkSpot> ConversationPage::under(const Conversation& shown, float x, float y, float screen_width,
                                                 float screen_height) const {
     const CollectorsLayout layout(screen_width, screen_height);
-    const float left = layout.width - from_the_right_edge;
+    const float left = layout.width - right_margin;
     const float along = shown.scroll.thumb(shown.topics.size());
     std::vector<Row> rows = rows_of(shown, left);
     std::ranges::copy(words_of(*this, shown, left), std::back_inserter(rows));
@@ -165,7 +165,7 @@ std::optional<TalkSpot> ConversationPage::under(const Conversation& shown, float
     return found != rows.end() ? std::optional(found->spot) : std::nullopt;
 }
 
-float ConversationPage::along_the_track(float y, float screen_height) {
+float ConversationPage::track_offset(float y, float screen_height) {
     return y * CollectorsLayout::height / screen_height - page_y - track_y;
 }
 

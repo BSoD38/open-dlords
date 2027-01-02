@@ -22,7 +22,7 @@ struct Duel : Field {
         character.carried = {{.item = club, .worn = true}};
         character.attributes[data::Dexterity] = 100;
     }
-    void hold_a_bow() {
+    void hold_bow() {
         character.carried = {{.item = bow, .worn = true}};
         character.ranged_in_hand = true;
     }
@@ -132,7 +132,7 @@ TEST_CASE("an attack of the Steam version goes at the target before one who is n
 
 TEST_CASE("a shot makes the foe ahead the target if it is in range of the weapon, and else goes at the target") {
     Duel duel;
-    duel.hold_a_bow();
+    duel.hold_bow();
     const auto near_by = duel.stand({300.0F, 0.0F, 8000.0F}, first);
     const auto far_away = duel.stand({20000.0F, 0.0F, 0.0F}, second);
     const auto shoot = [&] {

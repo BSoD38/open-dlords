@@ -13,7 +13,7 @@ namespace odl::rules::collectors {
 int experience_of_level(int level);
 int level_of(int experience);
 // Points to spend that a level grants, in addition to the experience itself.
-int bonus_points_for_reaching(int level);
+int level_bonus_points(int level);
 
 struct Origin {
     std::size_t race = 0;

@@ -19,7 +19,7 @@
 using ScreenSize = std::pair<std::uint32_t, std::uint32_t>;
 
 // Those of the modes of the display that `window` is on.
-std::set<ScreenSize> sizes_of_the_display(SDL_Window* window);
+std::set<ScreenSize> display_sizes(SDL_Window* window);
 
 // What `Ui` keeps of the page of the settings and of that of the keys, in the look of either version.
 struct SettingsPage {

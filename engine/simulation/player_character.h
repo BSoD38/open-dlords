@@ -31,8 +31,8 @@ struct PlayerLanding {
     // `rules::Move::style` and `rules::Hit::second`.
     std::uint8_t style = 0;
     bool second = false;
-    // `rules::Move::pushes_less`.
-    bool pushes_less = false;
+    // `rules::Move::has_reduced_push`.
+    bool has_reduced_push = false;
     // What a sweep found inside its arc when the move started: a number of `InArc`. Nothing for a hit that meets
     // whatever is ahead of the player when it lands.
     std::optional<std::size_t> swept{};
@@ -40,7 +40,7 @@ struct PlayerLanding {
     std::optional<std::uint32_t> prop{};
 };
 // Everything that a sweep of the player reaches now: a number for each, and how far along the arc it is, from 0 to 1
-// (`rules::met_along`).
+// (`rules::arc_position`).
 struct Swept {
     std::size_t number = 0;
     float along = 0;
@@ -55,13 +55,13 @@ public:
                     std::uint8_t style = 0);
 
     // Starts its animation, once its model is loaded. To be called again when its model changes, which does not
-    // interrupt the animation unless `dress_again` came before. The animations have to outlive the player.
+    // interrupt the animation unless `redress` came before. The animations have to outlive the player.
     void start(const model::AnimationSet& animations, double now);
     // Its model is built anew from what it wears: everything that the model plays stops, and the next `start` eases
     // it into standing at ease as the action of standing has it (1.5C `004825a0`, Steam `00498fb0`). An attack that is
     // on its way still lands. `style` is its weapon stance, and another one breaks off the swing as well. `start`
     // has to follow, with the animations of the stance. A mirrored player plays the animations of the other side.
-    void dress_again(std::uint8_t style, bool mirrored);
+    void redress(std::uint8_t style, bool mirrored);
     // Advances it by `seconds`, up to `now`.
     void update(float seconds, double now, const Steering& steering, const Paths& paths);
 
@@ -71,17 +71,17 @@ public:
     const model::Playback& playing() const { return playback_; }
     const model::AnimationSet& animation_set() const { return *animations_; }
     // The player as a `level::Creature`, for drawing. While it climbs a ledge it is at the height of the ledge, and has
-    // to be lowered until the bone `holds_on_with` is there.
+    // to be lowered until the bone `ledge_grip_bone` is there.
     level::Creature drawn() const;
-    std::optional<std::string_view> holds_on_with() const;
-    Target as_a_target() const {
-        return {movement.feet(), movement.body(), character, swings_ && until_ready_ > 0.0F, target};
+    std::optional<std::string_view> ledge_grip_bone() const;
+    Target to_target() const {
+        return {movement.feet(), movement.body(), character, swings_ && ready_timer_ > 0.0F, target};
     }
     // It loses hit points and staggers by the rules of a release, or dies when none are left. A player without a
-    // character loses none. `from_a_big_body_type`: the attacker's body type is one of
-    // `rules::is_felt_though_stopped`, whose damage staggers a player that was hurt a moment ago like any other.
+    // character loses none. `is_from_big_body`: the attacker's body type is one of
+    // `rules::is_felt_when_stopped`, whose damage staggers a player that was hurt a moment ago like any other.
     // Returns what it lost.
-    int lose(std::int32_t hit_points, const rules::CombatRules& combat_rules, bool from_a_big_body_type = false);
+    int lose(std::int32_t hit_points, const rules::CombatRules& combat_rules, bool is_from_big_body = false);
     // It lands `height` below the highest point of its fall. Requires a character.
     void land_after(float height, const rules::CombatRules& combat_rules);
     // Poison takes one hit point, which neither wakes it nor makes it stagger.
@@ -112,7 +112,7 @@ public:
     // Whether it can use an item (1.5C `0048ed70`): it is well, its guard is down and no delay is left. In Steam the
     // use lowers the guard (`00424cf0`).
     bool can_use_items() const {
-        return can_act() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && (!guards_ || guard_.while_held) &&
+        return can_act() && recovery_timer_ <= 0.0F && ready_timer_ <= 0.0F && (!guards_ || guard_.is_held_guard) &&
                !movement.climb();
     }
     // Alive, on its own feet and not in a jump. `update` ignores the steering of any other player.
@@ -120,13 +120,13 @@ public:
     // See `PlayerMovement::can_climb`.
     bool can_climb(const Ladder& ladder, float reach) const { return can_go() && movement.can_climb(ladder, reach); }
     // The attack that a spell makes at once need not wait for the end of the cast.
-    void get_ready() { until_ready_ = 0.0F; }
+    void get_ready() { ready_timer_ = 0.0F; }
     // Plays the animation of using an item, which keeps it busy for `seconds`.
     void use_item(float seconds);
     // While it works at the lock or the trap of a prop it bends over the prop, and neither walks nor acts (1.5C
     // `0053c350`). A medium or heavy stagger, a hold and its death end the work as well.
-    void work_at_a_prop(bool works) { works_at_a_prop_ = works; }
-    bool works_at_a_prop() const { return works_at_a_prop_; }
+    void set_working_at_prop(bool works) { is_working_at_prop_ = works; }
+    bool is_working_at_prop() const { return is_working_at_prop_; }
     // Begins a cast, whose item has been paid for.
     void cast(const rules::Cast& cast);
     // Ends its attack, shot or cast at once.
@@ -134,13 +134,13 @@ public:
     Casting& casting() { return casting_; }
     const Casting& casting() const { return casting_; }
     // Whether it has attacked or cast at somebody, or somebody at it, a moment ago. Other damage does not count.
-    bool in_combat() const { return until_out_of_combat_ > 0.0F; }
-    void enter_combat() { until_out_of_combat_ = combat_timeout; }
+    bool in_combat() const { return combat_timer_ > 0.0F; }
+    void enter_combat() { combat_timer_ = combat_timeout; }
     // Whether it has lost hit points a moment ago, by anything but poison.
-    bool recently_damaged() const { return recently_damaged_for_ > 0.0F; }
+    bool recently_damaged() const { return recent_damage_timer_ > 0.0F; }
     // Whether damage has hurt or killed it since the last call, or an attack that did none has staggered it. Poison
     // only counts when it kills.
-    bool take_pain() { return std::exchange(in_pain_, false); }
+    bool take_pain() { return std::exchange(is_in_pain_, false); }
     // Raises the guard by the rules of a release while the block button is `held`. The guard goes up once the player is
     // on its feet and the attack delay is over. Staggering lowers it. A guard raised by a press lowers by itself after
     // a time.
@@ -155,7 +155,7 @@ public:
     // Its target, or without one the foe ahead.
     std::optional<std::uint32_t> foe() const { return target ? target : foe_; }
     // Steam version: whether it is well enough to keep a target.
-    bool can_have_a_target() const { return !dead() && !rules::is_helpless(status_effects()); }
+    bool can_have_target() const { return !dead() && !rules::is_helpless(status_effects()); }
     // The next hit of its attacks that has landed and was not taken yet.
     std::optional<PlayerLanding> take_hit();
     // The weapon stance that its animations and swings belong to.
@@ -179,23 +179,23 @@ private:
     // None for a player without a character.
     const data::StatusEffects& status_effects() const;
     // Alive, not at work at a prop, and neither held nor ill.
-    bool can_act() const { return !dead() && !works_at_a_prop_ && rules::can_act(status_effects()); }
+    bool can_act() const { return !dead() && !is_working_at_prop_ && rules::can_act(status_effects()); }
 
     // Alive, not at work at a prop, and neither held nor staggered.
     bool can_go() const {
-        return !dead() && !works_at_a_prop_ && until_recovered_ <= 0.0F && rules::can_walk(status_effects());
+        return !dead() && !is_working_at_prop_ && recovery_timer_ <= 0.0F && rules::can_walk(status_effects());
     }
 
     std::size_t action_now() const;
-    bool on_its_feet() const;
+    bool is_on_feet() const;
     // Steam release: the playback rate of the animation of going, by how it goes (`004af370`).
     float rate_of_going(const Steering& steering) const;
     rules::Footing footing() const;
     int iron_will(const rules::CombatRules& combat_rules) const;
-    bool gets_ready_to_strike();
+    bool prepare_strike();
     // In the Collector's Edition it ends a cast.
     void stagger(const rules::Stagger& stagger, const rules::CombatRules& combat_rules);
-    std::optional<std::size_t> step_behind_the_guard(const Steering& steering) const;
+    std::optional<std::size_t> guarded_step(const Steering& steering) const;
     std::size_t next_idle();
 
     std::size_t body_type_;
@@ -207,15 +207,15 @@ private:
     // The last action started, of those that last as long as the movement does.
     std::optional<std::size_t> action_;
     // Whether the next `start` eases it into standing.
-    bool stands_anew_ = false;
-    float until_idle_;
+    bool restarts_standing_ = false;
+    float idle_timer_;
     std::size_t idle_row_ = 0;
     std::size_t idle_ = 0;
     std::minstd_rand random_;
     // The seconds until it recovers from a stagger and from the last damage, and the stagger action to start in the
     // next update.
-    float until_recovered_ = 0;
-    float until_steady_ = 0;
+    float recovery_timer_ = 0;
+    float steady_timer_ = 0;
     std::optional<std::size_t> stagger_action_;
     // `rules::Move::combo_state` of its last move while the combo can go on, and the action of a move or of using an
     // item to start in the next update.
@@ -224,18 +224,18 @@ private:
         std::size_t action = 0;
         float rate = 1;
     };
-    std::optional<Start> starts_action_;
+    std::optional<Start> pending_start_;
     // Whether the current move is an attack with a delay after it.
     bool swings_ = false;
     // The seconds until the attack delay is over, until the move itself ends, and after that until the combo ends.
     // Then the seconds for which it cannot walk.
-    float until_ready_ = 0;
-    float until_swung_ = 0;
-    float until_combo_ends_ = 0;
-    float until_free_ = 0;
-    float until_out_of_combat_ = 0;
-    float recently_damaged_for_ = 0;
-    bool in_pain_ = false;
+    float ready_timer_ = 0;
+    float swing_timer_ = 0;
+    float combo_timer_ = 0;
+    float busy_timer_ = 0;
+    float combat_timer_ = 0;
+    float recent_damage_timer_ = 0;
+    bool is_in_pain_ = false;
     Casting casting_;
     // Whether it could not walk at the last update, and for how many seconds more. `hold_action_` is the action of the
     // hold while its pose shows.
@@ -245,7 +245,7 @@ private:
     // Steam release: `rules::Move::combo_state_if_held` of its last move and the seconds until the held button counts.
     // `held_combo_state_` is that state once the button was held then.
     std::uint8_t combo_state_if_held_ = 0;
-    float until_held_ = 0;
+    float hold_timer_ = 0;
     std::optional<std::uint8_t> held_combo_state_;
     // The hits on their way, each with the seconds until it lands, and those that have landed.
     struct Coming {
@@ -254,20 +254,20 @@ private:
     };
     std::vector<Coming> coming_;
     std::vector<PlayerLanding> landed_;
-    std::optional<float> until_shot_;
+    std::optional<float> shot_timer_;
     bool shot_leaves_ = false;
     // Whether the guard is up, whether it should go up when possible, and whether the button was held at the last
     // call. Then the seconds until a guard raised by a press lowers, and the guard step that the movement keys ask
     // for.
     bool guards_ = false;
-    bool raises_guard_ = false;
+    bool is_raising_guard_ = false;
     bool held_guard_ = false;
     rules::Guard guard_;
-    float until_guard_falls_ = 0;
+    float guard_timer_ = 0;
     std::optional<std::size_t> guard_step_;
     std::optional<std::uint32_t> foe_;
     bool holds_bow_ = false;
-    bool works_at_a_prop_ = false;
+    bool is_working_at_prop_ = false;
 };
 
 } // namespace odl::simulation

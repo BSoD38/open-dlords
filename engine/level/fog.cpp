@@ -32,8 +32,8 @@ Fog fog_of(const data::SegmentSettings& settings, const Colour& colour, WallFogE
             settings.device_fog_end / world_units_per_level_unit};
 }
 
-Fog fog_under_water(const data::SegmentSettings& of_level, const Colour& colour, WallFogEnd wall_end) {
-    auto settings = of_level;
+Fog fog_under_water(const data::SegmentSettings& level_settings, const Colour& colour, WallFogEnd wall_end) {
+    auto settings = level_settings;
     settings.fog_start = 0.0F;
     settings.fog_end = 640.0F;
     settings.device_fog_start = -25600.0F;

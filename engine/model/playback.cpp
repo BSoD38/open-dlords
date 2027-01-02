@@ -71,14 +71,14 @@ float Playback::Layer::weight_at(double now) const {
 }
 
 const Playback::Layer* Playback::find(Role role) const {
-    const auto has_it = [&](const Layer& layer) { return layer.role == role; };
-    const auto found = std::find_if(layers.begin(), layers.end(), has_it);
+    const auto has_role = [&](const Layer& layer) { return layer.role == role; };
+    const auto found = std::find_if(layers.begin(), layers.end(), has_role);
     return found != layers.end() ? &*found : nullptr;
 }
 
 void Playback::leave(Role role, double now, float ease) {
-    const auto has_it = [&](const Layer& other) { return other.role == role; };
-    const auto layer = std::find_if(layers.begin(), layers.end(), has_it);
+    const auto has_role = [&](const Layer& other) { return other.role == role; };
+    const auto layer = std::find_if(layers.begin(), layers.end(), has_role);
     if (layer == layers.end()) {
         return;
     }
@@ -184,7 +184,7 @@ void Playback::update(double now) {
     }
 }
 
-bool Playback::holds_still(const AnimationSet& set) const {
+bool Playback::is_pose_constant(const AnimationSet& set) const {
     return std::all_of(layers.begin(), layers.end(), [&](const Layer& layer) {
         const auto* animation = set.find(layer.number);
         const bool still = animation == nullptr || animation->still();

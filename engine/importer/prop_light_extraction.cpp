@@ -57,11 +57,11 @@ constexpr std::uint32_t flags_offset = 0x20;
 constexpr std::uint32_t radius_offset = 0x24;
 constexpr std::uint32_t height_offset = 0x28;
 constexpr std::uint32_t emitter_offset = 0x3C;
-constexpr std::uint32_t has_its_own_size = 0x02;
+constexpr std::uint32_t own_size_flag = 0x02;
 
 // A skipped routine returns 0. Memory is mapped there so that the code that is run can read and write
 // through it as it would through whatever it had asked for.
-constexpr std::uint32_t nothing_size = 0x10000;
+constexpr std::uint32_t null_page_size = 0x10000;
 constexpr std::uint32_t scratch = 0x10000000;
 constexpr std::uint32_t scratch_size = 0x1000;
 constexpr std::uint32_t record = scratch;
@@ -77,7 +77,7 @@ constexpr int deepest_run_calls = 2;
 constexpr std::size_t max_library_routine = 32;
 
 // One field of an object marks it as a prop and holds its slot in the low word.
-constexpr std::uint32_t is_a_prop = 0x08000000;
+constexpr std::uint32_t prop_marker = 0x08000000;
 constexpr std::uint32_t slot = 5;
 constexpr std::uint32_t thing = scratch;
 constexpr std::uint32_t thing_fields = scratch_size / 4;
@@ -143,8 +143,8 @@ std::uint32_t bits(float number) {
     return std::bit_cast<std::uint32_t>(number);
 }
 
-bool in_the_image(std::uint32_t address) {
-    return address >= nothing_size && (address < scratch || address >= scratch + scratch_size);
+bool is_in_image(std::uint32_t address) {
+    return address >= null_page_size && (address < scratch || address >= scratch + scratch_size);
 }
 
 bool skip(X86Machine& machine, std::uint32_t stack_bytes) {
@@ -188,20 +188,20 @@ public:
     }
 
     // Whether the routine, or one it calls, holds an FSQRT instruction.
-    bool takes_a_root(std::uint32_t target, int depth = deepest_run_calls) {
+    bool has_square_root(std::uint32_t target, int depth = deepest_run_calls) {
         const auto& flow = flow_of(target);
         if (flow.square_root || depth == 0) {
             return flow.square_root;
         }
         const auto targets = flow.call_targets;
         return std::any_of(targets.begin(), targets.end(),
-                           [&](std::uint32_t callee) { return takes_a_root(callee, depth - 1); });
+                           [&](std::uint32_t callee) { return has_square_root(callee, depth - 1); });
     }
 
     Part part_of(std::uint32_t target) {
         auto found = parts_.find(target);
         if (found == parts_.end()) {
-            const auto part = works_something_out(target, deepest_run_calls) ? Part::Run : function_of(target);
+            const auto part = computes_value(target, deepest_run_calls) ? Part::Run : function_of(target);
             found = parts_.emplace(target, part).first;
         }
         return found->second;
@@ -250,14 +250,14 @@ private:
         return square_root && !sine && !cosine ? Part::SquareRoot : Part::Skipped;
     }
 
-    bool works_something_out(std::uint32_t target, int depth) {
+    bool computes_value(std::uint32_t target, int depth) {
         const auto& flow = flow_of(target);
         if (!flow.complete || flow.instructions > max_run_routine) {
             return false;
         }
         const auto targets = flow.call_targets;
         return std::all_of(targets.begin(), targets.end(), [&](std::uint32_t callee) {
-            return (depth > 0 && works_something_out(callee, depth - 1)) || function_of(callee) != Part::Skipped;
+            return (depth > 0 && computes_value(callee, depth - 1)) || function_of(callee) != Part::Skipped;
         });
     }
 
@@ -293,7 +293,7 @@ public:
         }
         light_routine_.reset();
         for (const auto target : flow.call_targets) {
-            if (keeps_a_light(target)) {
+            if (stores_light(target)) {
                 light_routine_ = target;
                 break;
             }
@@ -303,7 +303,7 @@ public:
         }
         paint_routine_.reset();
         for (const auto target : flow.call_targets) {
-            if (target != *light_routine_ && paints_on_walls(target)) {
+            if (target != *light_routine_ && has_wall_light(target)) {
                 paint_routine_ = target;
                 break;
             }
@@ -334,20 +334,20 @@ public:
             throw FormatError("prop lights: the routine that makes a prop calls none that paints a light on walls");
         }
         PropLightTable table;
-        std::optional<std::uint32_t> kind_with_an_emitter;
+        std::optional<std::uint32_t> emitter_kind;
         for (std::uint32_t kind = 0; kind < kinds_; ++kind) {
             try {
                 const auto always = anchors_of(kind, false).lights;
                 const auto [with_emitter, emitter] = anchors_of(kind, true);
                 if (emitter) {
-                    kind_with_an_emitter = kind_with_an_emitter.value_or(kind);
+                    emitter_kind = emitter_kind.value_or(kind);
                     if (*emitter != table.emitter_anchor(emitter->kind)) {
                         table.emitter_anchors.push_back(*emitter);
                     }
                 }
-                const bool starts_alike = with_emitter.size() >= always.size() &&
-                                          std::equal(always.begin(), always.end(), with_emitter.begin());
-                if (!starts_alike) {
+                const bool has_common_start = with_emitter.size() >= always.size() &&
+                                              std::equal(always.begin(), always.end(), with_emitter.begin());
+                if (!has_common_start) {
                     throw NotAsExpected{};
                 }
                 table.lights.insert(table.lights.end(), always.begin(), always.end());
@@ -364,9 +364,9 @@ public:
                                   " a light in a way the importer does not know");
             }
         }
-        if (kind_with_an_emitter) {
+        if (emitter_kind) {
             try {
-                table.emitter_setups = emitter_setups(*kind_with_an_emitter);
+                table.emitter_setups = emitter_setups(*emitter_kind);
             } catch (const NotAsExpected&) {
                 throw FormatError("prop lights: the game makes an emitter in a way the importer does not know");
             }
@@ -385,7 +385,7 @@ public:
 
     // The addresses at which the routine stores the kind of the prop it makes in the first slot,
     // whichever the kind.
-    std::set<std::uint32_t> notes_of_the_kind() {
+    std::set<std::uint32_t> find_kind_notes() {
         const auto noted = [&](std::uint32_t kind) {
             std::set<std::uint32_t> places;
             run(kind, Probe{}, &places);
@@ -394,12 +394,12 @@ public:
         if (kinds_ < 2) {
             return {};
         }
-        const auto of_one = noted(kinds_ - 1);
-        const auto of_another = noted(kinds_ - 2);
-        std::set<std::uint32_t> of_both;
-        std::set_intersection(of_one.begin(), of_one.end(), of_another.begin(), of_another.end(),
-                              std::inserter(of_both, of_both.end()));
-        return of_both;
+        const auto last_kind = noted(kinds_ - 1);
+        const auto previous_kind = noted(kinds_ - 2);
+        std::set<std::uint32_t> common;
+        std::set_intersection(last_kind.begin(), last_kind.end(), previous_kind.begin(), previous_kind.end(),
+                              std::inserter(common, common.end()));
+        return common;
     }
 
 private:
@@ -411,7 +411,7 @@ private:
 
     // Whether the routine at `target` converts the three bytes of a colour to floats and stores
     // them with the position and the range it is passed.
-    bool keeps_a_light(std::uint32_t target) {
+    bool stores_light(std::uint32_t target) {
         if (flow_of(target).stack_release != light_stack_bytes) {
             return false;
         }
@@ -421,7 +421,7 @@ private:
         std::vector<std::uint32_t> stored;
         try {
             X86Machine machine(image_);
-            machine.map(0, nothing_size);
+            machine.map(0, null_page_size);
             machine.map(scratch, scratch_size);
             write_place(machine, scratch, place);
             machine.watch_stores([&](std::uint32_t, std::uint32_t value) { stored.push_back(value); });
@@ -446,7 +446,7 @@ private:
 
     // Whether the routine at `target` passes the five numbers it is given on, as an array, to a
     // routine it calls.
-    bool paints_on_walls(std::uint32_t target) {
+    bool has_wall_light(std::uint32_t target) {
         if (flow_of(target).stack_release != paint_stack_bytes) {
             return false;
         }
@@ -454,7 +454,7 @@ private:
         bool handed_on = false;
         try {
             X86Machine machine(image_);
-            machine.map(0, nothing_size);
+            machine.map(0, null_page_size);
             machine.map(scratch, scratch_size);
             write_place(machine, scratch, {1234.5F, -77.25F, 9001.0F});
             machine.replace_calls([&](X86Machine& m, std::uint32_t inner) {
@@ -498,17 +498,17 @@ private:
     std::vector<Made> run(std::uint32_t kind, const Probe& probe, std::set<std::uint32_t>* notes = nullptr) {
         X86Machine machine(image_);
         const auto stack_top = machine.reg(X86Machine::ESP);
-        machine.map(0, nothing_size);
+        machine.map(0, null_page_size);
         machine.map(scratch, scratch_size);
         if (notes != nullptr) {
             machine.watch_stores([=](std::uint32_t address, std::uint32_t value) {
-                if (value == kind && in_the_image(address)) {
+                if (value == kind && is_in_image(address)) {
                     notes->insert(address);
                 }
             });
         }
         machine.write_u32(records_ + kind * 4, record);
-        machine.write_u32(record + flags_offset, has_its_own_size);
+        machine.write_u32(record + flags_offset, own_size_flag);
         machine.write_u32(record + radius_offset, bits(probe.radius));
         machine.write_u32(record + height_offset, bits(probe.height));
         machine.write_u32(record + emitter_offset, probe.emitter);
@@ -519,7 +519,7 @@ private:
         std::string bone;
         machine.replace_calls([&](X86Machine& m, std::uint32_t target) {
             const auto stack = m.reg(X86Machine::ESP);
-            const auto on_the_stack = [&](std::uint32_t address) { return address >= stack && address < stack_top; };
+            const auto is_on_stack = [&](std::uint32_t address) { return address >= stack && address < stack_top; };
             if (target == *light_routine_) {
                 if (m.read_u32(stack + 8) != 0) {
                     throw NotAsExpected{};
@@ -539,13 +539,13 @@ private:
                 return skip(m, paint_stack_bytes);
             }
             if (probe.emitter != 0 && part_of(target) == Part::Skipped &&
-                flow_of(target).stack_release == emitter_stack_bytes && on_the_stack(m.reg(X86Machine::EDX)) &&
-                on_the_stack(m.read_u32(stack)) && m.read_u32(stack + 20) == 1) {
+                flow_of(target).stack_release == emitter_stack_bytes && is_on_stack(m.reg(X86Machine::EDX)) &&
+                is_on_stack(m.read_u32(stack)) && m.read_u32(stack + 20) == 1) {
                 made.push_back({read_place(m, m.reg(X86Machine::EDX)), 0, 0.0F, bone, false, emitter_by(m, stack)});
                 return skip(m, emitter_stack_bytes);
             }
             if (part_of(target) == Part::Skipped && flow_of(target).stack_release == bone_stack_bytes &&
-                on_the_stack(m.read_u32(stack)) && on_the_stack(m.read_u32(stack + 4))) {
+                is_on_stack(m.read_u32(stack)) && is_on_stack(m.read_u32(stack + 4))) {
                 if (const auto name = bone_name_at(m, m.reg(X86Machine::EDX))) {
                     if (!bone.empty() && bone != *name) {
                         throw NotAsExpected{};
@@ -632,9 +632,9 @@ private:
             };
             PropLight light;
             light.kind = static_cast<std::uint16_t>(kind);
-            light.of_prop = share(prop_moved);
-            light.of_bone = share(bone_moved);
-            if (light.of_bone != 0.0F) {
+            light.prop_share = share(prop_moved);
+            light.bone_share = share(bone_moved);
+            if (light.bone_share != 0.0F) {
                 if (at_rest[i].bone.empty()) {
                     throw NotAsExpected{};
                 }
@@ -758,8 +758,8 @@ public:
         if (!PropLightTable::valid_factors(table.usual)) {
             throw FormatError("prop lights: light factors the importer cannot make sense of");
         }
-        const auto indoors = kinds_lit(std::nullopt);
-        table.lit_by_their_models = indoors.by_their_models;
+        const auto indoors = find_lit_kinds(std::nullopt);
+        table.model_lit_kinds = indoors.model_lit;
         table.without_specular = indoors.without_specular;
 
         // Where there is terrain, the routine takes another branch, chosen by a game global that is
@@ -773,11 +773,11 @@ public:
             std::optional<KindsLit> other;
             try {
                 if (untouched.read_u32(global) == 0) {
-                    other = kinds_lit(global);
+                    other = find_lit_kinds(global);
                 }
             } catch (const FormatError&) {
             }
-            if (!other || other->by_their_models.empty() || *other == indoors) {
+            if (!other || other->model_lit.empty() || *other == indoors) {
                 continue;
             }
             if (outdoors && *outdoors != *other) {
@@ -788,7 +788,7 @@ public:
         if (!outdoors) {
             throw FormatError("prop lights: no way found by which the game lights a prop where there is terrain");
         }
-        table.outdoors_lit_by_their_models = outdoors->by_their_models;
+        table.outdoor_model_lit_kinds = outdoors->model_lit;
         table.outdoors_without_highlight = outdoors->without_specular;
     }
 
@@ -806,7 +806,7 @@ private:
     };
 
     struct KindsLit {
-        std::vector<std::uint16_t> by_their_models;
+        std::vector<std::uint16_t> model_lit;
         std::vector<std::uint16_t> without_specular;
 
         bool operator==(const KindsLit&) const = default;
@@ -814,7 +814,7 @@ private:
 
     // A fake value for a field of the object: every field looks like the mark of a prop in the slot, and
     // also encodes its own field index.
-    static constexpr std::uint32_t field_mark(std::uint32_t field) { return is_a_prop | field << 16 | slot; }
+    static constexpr std::uint32_t field_mark(std::uint32_t field) { return prop_marker | field << 16 | slot; }
 
     // The address that a run copied three consecutive fields of the object to, in order, and the first of
     // those fields.
@@ -829,10 +829,10 @@ private:
         if (copies.empty()) {
             return std::nullopt;
         }
-        const bool in_a_row = copies.size() == 3 && copies[1].to == copies[0].to + 4 &&
-                              copies[2].to == copies[0].to + 8 && copies[1].field == copies[0].field + 1 &&
-                              copies[2].field == copies[0].field + 2;
-        if (!in_a_row) {
+        const bool are_consecutive = copies.size() == 3 && copies[1].to == copies[0].to + 4 &&
+                                     copies[2].to == copies[0].to + 8 && copies[1].field == copies[0].field + 1 &&
+                                     copies[2].field == copies[0].field + 2;
+        if (!are_consecutive) {
             throw NotAsExpected{};
         }
         return copies.front();
@@ -841,17 +841,17 @@ private:
     const X86Flow& flow_of(std::uint32_t target) { return callees_.flow_of(target); }
 
     // Which kinds are lit in a special way, with one global of the game set to 1 or with none.
-    KindsLit kinds_lit(std::optional<std::uint32_t> raised) {
+    KindsLit find_lit_kinds(std::optional<std::uint32_t> raised) {
         KindsLit lit;
         std::optional<std::vector<Store>> elsewhere;
         for (std::uint32_t kind = 0; kind < kinds_; ++kind) {
             try {
                 const auto stores = run(kind, raised);
-                std::vector<Store> on_the_factors;
+                std::vector<Store> factor_stores;
                 std::vector<Store> others;
                 for (const auto& store : stores) {
                     const bool factor = store.address >= factors_ && store.address < factors_ + 12;
-                    (factor ? on_the_factors : others).push_back(store);
+                    (factor ? factor_stores : others).push_back(store);
                 }
                 if (!elsewhere) {
                     elsewhere = others;
@@ -860,13 +860,13 @@ private:
                     throw NotAsExpected{};
                 }
                 if (const auto copied = own_numbers(stores)) {
-                    if (copied->to != factors_ || copied->field != first_field_ || on_the_factors.size() != 3) {
+                    if (copied->to != factors_ || copied->field != first_field_ || factor_stores.size() != 3) {
                         throw NotAsExpected{};
                     }
-                    lit.by_their_models.push_back(static_cast<std::uint16_t>(kind));
-                } else if (on_the_factors == std::vector{Store{factors_ + 4, 0}}) {
+                    lit.model_lit.push_back(static_cast<std::uint16_t>(kind));
+                } else if (factor_stores == std::vector{Store{factors_ + 4, 0}}) {
                     lit.without_specular.push_back(static_cast<std::uint16_t>(kind));
-                } else if (!on_the_factors.empty()) {
+                } else if (!factor_stores.empty()) {
                     throw NotAsExpected{};
                 }
             } catch (const FormatError& error) {
@@ -883,7 +883,7 @@ private:
     // A routine that computes a length is run, as what follows branches on its result; any other
     // that could be run is skipped with the rest.
     bool on_call(X86Machine& machine, std::uint32_t target) {
-        if (callees_.part_of(target) == Callees::Part::Run && !callees_.takes_a_root(target)) {
+        if (callees_.part_of(target) == Callees::Part::Run && !callees_.has_square_root(target)) {
             return skip(machine, flow_of(target).stack_release);
         }
         return callees_.on_plain_call(machine, target);
@@ -892,7 +892,7 @@ private:
     // The stores that the routine makes for a prop of a kind.
     std::vector<Store> run(std::uint32_t kind, std::optional<std::uint32_t> raised) {
         X86Machine machine(image_);
-        machine.map(0, nothing_size);
+        machine.map(0, null_page_size);
         machine.map(thing, scratch_size);
         for (std::uint32_t field = 0; field < thing_fields; ++field) {
             machine.write_u32(thing + field * 4, field_mark(field));
@@ -903,7 +903,7 @@ private:
         }
         std::vector<Store> stores;
         machine.watch_stores([&](std::uint32_t address, std::uint32_t value) {
-            if (in_the_image(address)) {
+            if (is_in_image(address)) {
                 stores.push_back({address, value});
             }
         });
@@ -927,8 +927,8 @@ private:
 void add_factors(const PeImage& image, PropMaker& maker, PropLightTable& table) {
     FactorSetter setter(image, maker.kinds());
     std::set<std::uint32_t> tried;
-    for (const auto kinds_by_slot : maker.notes_of_the_kind()) {
-        for (const auto& mention : routines_mentioning(image, {kinds_by_slot}, max_kind_from_entry)) {
+    for (const auto kinds_by_slot : maker.find_kind_notes()) {
+        for (const auto& mention : find_mentions(image, {kinds_by_slot}, max_kind_from_entry)) {
             if (tried.insert(mention.entry).second && setter.take(mention.entry, kinds_by_slot)) {
                 setter.fill(table);
                 return;
@@ -942,7 +942,7 @@ void add_factors(const PeImage& image, PropMaker& maker, PropLightTable& table) 
 
 PropLightTable extract_prop_lights(const PeImage& image) {
     PropMaker maker(image);
-    for (const auto& mention : routines_mentioning(image, find_text(image, failure_message), max_message_from_entry)) {
+    for (const auto& mention : find_mentions(image, find_text(image, failure_message), max_message_from_entry)) {
         if (maker.take(mention.entry)) {
             auto table = maker.table();
             add_factors(image, maker, table);

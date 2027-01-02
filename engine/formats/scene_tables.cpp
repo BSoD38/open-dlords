@@ -153,7 +153,7 @@ SceneTraps SceneTraps::parse(std::span<const std::byte> data) {
         trap.state = read_state(reader, table);
         reader.read<std::int16_t>();
         trap.level = reader.read<std::int8_t>();
-        trap.wears_out = read_bool(reader);
+        trap.has_wear = read_bool(reader);
         reader.read_bytes(6);
         trap.harmless_chance = reader.read<std::int8_t>();
         trap.ambush_chance = reader.read<std::int8_t>();

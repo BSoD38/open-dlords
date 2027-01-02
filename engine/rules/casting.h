@@ -34,7 +34,7 @@ struct Launch {
     float after = 0;
     At at = At::Target;
     // The socket of the caster's body that the missile starts at. Nothing: at the caster, or at its weapon for
-    // `cast_of_a_weapon`.
+    // `weapon_cast`.
     std::optional<int> socket{};
     // Added to the yaw of the aim, in units of angle (1024 to a turn).
     float turn = 0;
@@ -73,15 +73,15 @@ struct Cast {
     // stagger the caster.
     float held_for = 0;
     // Steam only. For this long, damage does not stagger the caster and the caster cannot start another cast.
-    float steady_for = 0;
+    float steady_seconds = 0;
     // Collector's Edition only. What the caster is heard with as the cast starts, as `Launch::sound`.
     int sound = 0;
 
     bool operator==(const Cast&) const = default;
 };
 
-// Steam `00424440`: `Cast::steady_for` of a cast that launches something.
-inline constexpr float steady_after_a_launch = 1.0F;
+// Steam `00424440`: `Cast::steady_seconds` of a cast that launches something.
+inline constexpr float launch_steady_seconds = 1.0F;
 
 struct Caster {
     bool steam_version = false;
@@ -92,7 +92,7 @@ struct Caster {
     // A silenced caster launches nothing but a breath.
     bool silenced = false;
     // Steam: the player casts with an item of `ItemRecord::Potion`.
-    bool drinks_a_potion = false;
+    bool is_from_potion = false;
     // For a player, `ItemRecord::use_time_ms` of the item that holds the spell. For a creature, `Spell::cast_time_ms`
     // plus the delay of its record by its strength (`CombatRules::attack_delay` less the 500 ms of an attack).
     int time_ms = 0;
@@ -113,7 +113,7 @@ std::optional<Cast> invoked_cast_of(const data::Spell& spell, const Caster& play
 // The shot of a weapon that shoots magic (1.5C `0042bd10`, Steam `00437a40`). `number`: 4 to 12, the
 // `ItemRecord::charge_type` of the weapon. Nothing for another number. `Caster::time_ms` is the use time of the weapon,
 // or 200 for a weapon without a kind of ammunition, plus the delay between the attacks of the caster.
-std::optional<Cast> cast_of_a_weapon(int number, const Caster& caster);
+std::optional<Cast> weapon_cast(int number, const Caster& caster);
 
 // Steam: how much longer `Cast::held_for` runs after damage (`00427b00`). `times`: how many times damage has already
 // delayed this cast.
@@ -123,22 +123,22 @@ float put_off(float held_for, int damage, int max_hit_points, int times);
 // the target's height, when the missile leaves. Distances are in world units.
 struct SpellAim {
     // The aim starts this far in front of the caster. The missile itself starts at `Launch::socket`.
-    float starts_ahead = 0;
+    float start_offset = 0;
     // Without a target, a creature aims this far along its heading, and a player this far along its view direction.
-    float without_a_target = 0;
+    float untargeted_range = 0;
     // The place that is aimed at is moved this much nearer, after the turn and the stray.
     float nearer = 0;
     bool strays = false;
 };
-constexpr SpellAim aim_of_a_spell(bool is_player, bool steam_version) {
-    return is_player ? SpellAim{.without_a_target = steam_version ? 65536.0F : 49152.0F, .nearer = 512.0F}
-                     : SpellAim{.starts_ahead = 128.0F, .without_a_target = 16384.0F, .strays = true};
+constexpr SpellAim spell_aim(bool is_player, bool steam_version) {
+    return is_player ? SpellAim{.untargeted_range = steam_version ? 65536.0F : 49152.0F, .nearer = 512.0F}
+                     : SpellAim{.start_offset = 128.0F, .untargeted_range = 16384.0F, .strays = true};
 }
 // How far the aim of a creature misses a target at this distance, along each of the two axes of the ground.
-std::array<float, 2> stray_of_a_spell(float distance, std::minstd_rand& random);
+std::array<float, 2> spell_miss_offset(float distance, std::minstd_rand& random);
 
 // The actions that a player character can cast with, whatever the spell.
-std::set<std::size_t> cast_actions_of_a_player();
+std::set<std::size_t> player_cast_actions();
 // The same for the spells of a creature.
 std::set<std::size_t> cast_actions_of(const formats::MonsterRecord& kind, const data::SpellTable& spells,
                                       Caster creature);
@@ -146,7 +146,7 @@ std::set<std::size_t> cast_actions_of(const formats::MonsterRecord& kind, const 
 // What a creature has left to cast with, by the number of the school. It starts as `MonsterRecord::magic`.
 using SpellPool = std::array<std::uint16_t, formats::MonsterRecord::magic_kinds>;
 // The seconds between two calls of `give_back`. One clock runs for all creatures.
-inline constexpr float seconds_to_give_back = 15.0F;
+inline constexpr float give_back_interval = 15.0F;
 void give_back(SpellPool& pool, const formats::MonsterRecord& kind);
 bool can_pay(const SpellPool& pool, const data::Spell& spell);
 void pay(SpellPool& pool, const data::Spell& spell);
@@ -184,7 +184,7 @@ struct ChosenSpell {
     std::uint16_t spell = 0;
     // It casts the spell on who is hurt: the one with the highest `need_of_healing`, or for `blessed_spirit` the
     // player character that has lost the most hit points. Otherwise on its target.
-    bool on_who_is_hurt = false;
+    bool targets_wounded = false;
 
     bool operator==(const ChosenSpell&) const = default;
 };

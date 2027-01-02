@@ -15,7 +15,7 @@ namespace {
 const model::AnimationSet no_animations;
 
 // Steam `00427eb0`.
-constexpr float time_until_searched = 2.0F;
+constexpr float search_delay = 2.0F;
 
 constexpr std::uint16_t shoots_magic = 3;
 
@@ -35,7 +35,7 @@ std::int32_t hit_points_of(const formats::MonsterRecord& kind, std::minstd_rand&
     return rolled < beyond_counting ? rolled : instead + static_cast<std::int32_t>(random_below(random, 500));
 }
 
-std::set<std::uint8_t> animations_of(const level::Creature& creature, bool lands_and_flies,
+std::set<std::uint8_t> animations_of(const level::Creature& creature, bool walks_and_flies,
                                      const std::optional<NpcScript>& script, const data::ActionTable& table) {
     namespace action = level::creature_action;
     std::set<std::size_t> actions{action::stand,       action::walk,      action::run,
@@ -44,12 +44,12 @@ std::set<std::uint8_t> animations_of(const level::Creature& creature, bool lands
     if (script) {
         actions.merge(script->actions());
     }
-    if (lands_and_flies) {
+    if (walks_and_flies) {
         actions.insert(action::fly);
     }
     auto numbers = simulation::animations_of(actions, creature.body_type, table);
     numbers.insert(creature_stance::fighting);
-    if (lands_and_flies) {
+    if (walks_and_flies) {
         numbers.insert(creature_stance::hovering);
     }
     return numbers;
@@ -77,7 +77,7 @@ void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRe
                 const data::ItemRecord* weapon, const data::ItemTable& items, int stronger,
                 const data::SpellTable* spells) {
     constexpr std::uint16_t melee = 0;
-    const float strength = combat_rules.strength_of_a_creature(random_, stronger);
+    const float strength = combat_rules.roll_creature_strength(random_, stronger);
     fighter_ = combat_rules.creature(kind, strength, random_);
     fighter_.kind = creature.kind;
     fighter_.body_type = creature.body_type;
@@ -89,7 +89,7 @@ void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRe
     hit_points_ = max_hit_points_ = combat_rules.hit_points(kind, hit_points_, strength);
     fighter_.shield = creature.shield;
     if (const auto shield = level::shield_of(creature.worn, items);
-        shield != 0 && rules::wears_out_its_shield(creature.body_type)) {
+        shield != 0 && rules::has_shield_wear(creature.body_type)) {
         shield_ = &items.item(shield);
         shield_item_ = shield;
     }
@@ -132,12 +132,12 @@ void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRe
     life.set_step_chances(kind.chances.step_aside, kind.chances.step_back);
     std::vector<rules::Attacker> variants{who};
     if (second) {
-        auto with_it = who;
-        with_it.weapon = second->weapon;
-        with_it.stance = second->stance;
-        with_it.claws = second->claws;
-        with_it.bites = second->bites;
-        variants.push_back(with_it);
+        auto with_second = who;
+        with_second.weapon = second->weapon;
+        with_second.stance = second->stance;
+        with_second.claws = second->claws;
+        with_second.bites = second->bites;
+        variants.push_back(with_second);
     }
     std::set<std::size_t> shown{level::creature_action::step_right, level::creature_action::step_left};
     if (kind.chances.steal > 0) {
@@ -146,16 +146,16 @@ void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRe
     }
     if (kind.chances.leap > 0) {
         life.set_leap(kind.chances.leap, rules::leap_of(creature.body_type, combat_rules.is_steam_version()));
-        for (auto in_the_air : std::vector(variants)) {
-            in_the_air.leaps = true;
-            variants.push_back(in_the_air);
+        for (auto airborne_variant : std::vector(variants)) {
+            airborne_variant.leaps = true;
+            variants.push_back(airborne_variant);
         }
         shown.insert({level::creature_action::jump, level::creature_action::land});
     }
     if ((kind.flags & formats::MonsterRecord::LandsAndFlies) != 0) {
-        for (auto in_flight : std::vector(variants)) {
-            in_flight.flies = true;
-            variants.push_back(in_flight);
+        for (auto flying_variant : std::vector(variants)) {
+            flying_variant.flies = true;
+            variants.push_back(flying_variant);
         }
     }
     for (const auto& variant : variants) {
@@ -170,7 +170,7 @@ void Actor::learn_to_cast(const rules::CombatRules& combat_rules, const data::Sp
     status_rules_ = rules::StatusRules(combat_rules.is_steam_version());
     life.set_status_rules(status_rules_);
     pool = kind_.magic;
-    delay_of_a_cast_ = combat_rules.attack_delay(kind_, strength) - attack_base_delay;
+    cast_delay_ = combat_rules.attack_delay(kind_, strength) - attack_base_delay;
     auto shown = rules::cast_actions_of(
         kind_, spells, {.steam_version = combat_rules.is_steam_version(), .body_type = creature.body_type});
     shown.insert({rules::action::frozen, rules::action::paralysed, rules::action::stunned, rules::action::asleep});
@@ -180,20 +180,20 @@ void Actor::learn_to_cast(const rules::CombatRules& combat_rules, const data::Sp
 // 1.5C `0042bd10`, Steam `00437a40`.
 // shortcut: its charges never run out; count them once a creature is seen to use up all that its weapon holds.
 void Actor::take_magic_weapon(const data::ItemRecord& weapon) {
-    constexpr float without_ammunition = 0.2F;
-    const auto cast = rules::cast_of_a_weapon(weapon.charge_type, {.body_type = creature.body_type});
+    constexpr float default_use_seconds = 0.2F;
+    const auto cast = rules::weapon_cast(weapon.charge_type, {.body_type = creature.body_type});
     if (!casts_ || !cast) {
         return;
     }
     magic_weapon_ = weapon.charge_type;
     const float takes =
-        weapon.ammunition_kind != 0 ? static_cast<float>(weapon.use_time_ms) / 1000.0F : without_ammunition;
+        weapon.ammunition_kind != 0 ? static_cast<float>(weapon.use_time_ms) / 1000.0F : default_use_seconds;
     const float min_range =
         weapon.has(data::ItemRecord::MagicWeaponUsableInMelee) ? 0.0F : static_cast<float>(weapon.reach);
     const rules::Shot shot{.action = cast->action.value_or(level::creature_action::stand),
                            .ready = true,
-                           .appears_again = 0.0F};
-    life.set_ranged_attack({shot, min_range, static_cast<float>(weapon.range), takes + delay_of_a_cast_});
+                           .reappear_delay = 0.0F};
+    life.set_ranged_attack({shot, min_range, static_cast<float>(weapon.range), takes + cast_delay_});
     numbers_.merge(simulation::animations_of({shot.action}, creature.body_type, *actions_));
 }
 
@@ -236,19 +236,19 @@ void Actor::show(std::uint16_t item, bool shown) {
 
 void Actor::hold() {
     const auto ranged = creature.ranged_weapon;
-    const auto is_in_the_weapon_hand = [&](const level::Attachment& one) {
+    const auto is_in_weapon_hand = [&](const level::Attachment& one) {
         return one.item == ranged && one.socket == level::RightHand;
     };
-    const bool in_the_weapon_hand = std::ranges::any_of(creature.gear, is_in_the_weapon_hand) ||
-                                    std::ranges::any_of(creature.put_away, is_in_the_weapon_hand);
+    const bool has_weapon_in_hand = std::ranges::any_of(creature.gear, is_in_weapon_hand) ||
+                                    std::ranges::any_of(creature.put_away, is_in_weapon_hand);
     const bool in_hand = life.holds_ranged();
     if (missile_ == ranged) {
-        show(ranged, life.holds_missile() && (in_hand || !in_the_weapon_hand));
+        show(ranged, life.holds_missile() && (in_hand || !has_weapon_in_hand));
     } else {
         show(ranged, in_hand);
         show(missile_, life.holds_missile());
     }
-    show(creature.weapon, !in_hand || !in_the_weapon_hand);
+    show(creature.weapon, !in_hand || !has_weapon_in_hand);
 }
 
 
@@ -305,31 +305,31 @@ void Actor::resume(const data::CreatureState& was) {
 
 std::optional<rules::AttackResult> Actor::be_struck(const rules::CombatRules& combat_rules,
                                                     const rules::Fighter& attacker, const rules::Weapon& weapon,
-                                                    const rules::Fighter& as_it_is, const std::optional<float>& beyond,
+                                                    const rules::Fighter& defender, const std::optional<float>& beyond,
                                                     std::uint32_t by) {
     const bool spared = life.script() != nullptr && !life.script()->can_be_struck();
     if (!life.be_struck(by)) {
         return spared ? std::nullopt : std::optional(rules::AttackResult{rules::AttackResult::Outcome::Absorbed});
     }
-    const auto result = beyond ? combat_rules.resolve_missile(attacker, weapon, as_it_is, *beyond, random_)
-                               : combat_rules.resolve_attack(attacker, weapon, as_it_is, random_);
+    const auto result = beyond ? combat_rules.resolve_missile(attacker, weapon, defender, *beyond, random_)
+                               : combat_rules.resolve_attack(attacker, weapon, defender, random_);
     // A missile wears a shield in the Steam release alone (`0042d9b0`; 1.5C `00428ba0` wears none).
     if (!beyond || combat_rules.is_steam_version()) {
         wear_shield(result);
     }
-    const bool from_a_big_body_type =
-        !attacker.is_player && !beyond && rules::is_felt_though_stopped(attacker.body_type);
+    const bool is_from_big_body =
+        !attacker.is_player && !beyond && rules::is_felt_when_stopped(attacker.body_type);
     if (result.damage > 0) {
-        hurt_by_a_player_ = hurt_by_a_player_ || attacker.is_player;
-        lose(result.damage, from_a_big_body_type);
-    } else if (from_a_big_body_type && result.throws_sparks()) {
-        in_pain_ = true;
+        was_hurt_by_player_ = was_hurt_by_player_ || attacker.is_player;
+        lose(result.damage, is_from_big_body);
+    } else if (is_from_big_body && result.has_sparks()) {
+        is_in_pain_ = true;
         if (const auto stagger =
                 combat_rules.stagger({0, hit_points_, max_hit_points_}, false, creature.body_type, random_)) {
             life.stagger(stagger->seconds, stagger->severity);
         }
     }
-    if (combat_rules.counters_at_once(result, random_)) {
+    if (combat_rules.roll_instant_counter(result, random_)) {
         life.counter();
     }
     return result;
@@ -341,33 +341,33 @@ int Actor::crush(bool heavy) {
 
 void Actor::die() {
     life.die();
-    life.attack_sounds.start(rules::sounds_of_a_fall(creature.body_type));
+    life.attack_sounds.start(rules::fall_sounds(creature.body_type));
     status_rules_.die(life.status_effects);
     life.set_corpse_time(rules::corpse_duration(steam_loot_));
-    until_searched_ = time_until_searched;
+    search_timer_ = search_delay;
     died_ = true;
     moved = true;
 }
 
-int Actor::lose(std::int32_t hit_points, bool from_a_big_body_type) {
-    hit_points = status_rules_.past_the_aura(life.status_effects, hit_points);
+int Actor::lose(std::int32_t hit_points, bool is_from_big_body) {
+    hit_points = status_rules_.absorb_with_aura(life.status_effects, hit_points);
     if (hit_points <= 0) {
         return 0;
     }
     hit_points_ -= hit_points;
     hurt_ = true;
-    in_pain_ = true;
+    is_in_pain_ = true;
     if (hit_points_ <= 0) {
         die();
         return hit_points;
     }
     status_rules_.wake(life.status_effects);
     if (life.casting().bears(hit_points, max_hit_points_)) {
-        until_steady_ = rules_.seconds_recently_hurt();
+        steady_timer_ = rules_.seconds_recently_hurt();
         return hit_points;
     }
     const bool recently_hurt =
-        std::exchange(until_steady_, rules_.seconds_recently_hurt()) > 0.0F && !from_a_big_body_type;
+        std::exchange(steady_timer_, rules_.seconds_recently_hurt()) > 0.0F && !is_from_big_body;
     const auto reaction =
         rules_.hit_reaction({hit_points, hit_points_, max_hit_points_}, recently_hurt, creature.body_type, random_);
     if (reaction.stagger) {
@@ -381,11 +381,11 @@ int Actor::lose(std::int32_t hit_points, bool from_a_big_body_type) {
     return hit_points;
 }
 
-int Actor::be_hurt(std::int32_t damage, bool by_a_player, bool felt, bool bleeds) {
+int Actor::be_hurt(std::int32_t damage, bool is_by_player, bool felt, bool bleeds) {
     if (damage <= 0 || !life.can_be_hurt()) {
         return 0;
     }
-    hurt_by_a_player_ = hurt_by_a_player_ || by_a_player;
+    was_hurt_by_player_ = was_hurt_by_player_ || is_by_player;
     const bool bled = hurt_;
     const int lost = lose(damage, felt);
     hurt_ = bled || (bleeds && lost > 0);
@@ -393,7 +393,7 @@ int Actor::be_hurt(std::int32_t damage, bool by_a_player, bool felt, bool bleeds
 }
 
 void Actor::wear_shield(const rules::AttackResult& result) {
-    if (shield_ != nullptr && result.meets_shield() && !rules::has_magic_shield(life.status_effects)) {
+    if (shield_ != nullptr && result.has_hit_shield() && !rules::has_magic_shield(life.status_effects)) {
         wear_shield(
             rules_.condition_after(result, {*shield_, rules::condition_of(*shield_, shield_condition_)}, random_));
     }
@@ -431,9 +431,9 @@ bool Actor::is_started() const {
 void Actor::start(const model::AnimationSet& animations, float radius, double now) {
     animations_ = &animations;
     life.set_radius(radius);
-    as_made_.play(animations, creature_stance::at_ease, 0.0);
+    initial_playback_.play(animations, creature_stance::at_ease, 0.0);
     if (action_ == level::creature_action::stand) {
-        playback_ = as_made_;
+        playback_ = initial_playback_;
         return;
     }
     // Start the animation in the past, so that it is already in the pose: the blend-in is over, and so is the fall of
@@ -442,13 +442,13 @@ void Actor::start(const model::AnimationSet& animations, float radius, double no
     act(playback_, animations, *actions_, action_, {creature.body_type, creature.mirrored}, now - already);
 }
 
-Fellow Actor::as_others_see_it() const {
+Fellow Actor::to_fellow() const {
     const auto& behaviour = life.behaviour();
     return {creature.number,           creature.kind,      life.position(), life.body_height(), hit_points_,
             is_seen() && !life.dead(), behaviour.provoked, behaviour.ally,  life.body().radius, life.gone()};
 }
 
-Target Actor::as_a_target() const {
+Target Actor::to_target() const {
     return {.feet = life.position(),
             .body = {life.body().radius, life.body_height()},
             .strikes = life.strikes(),
@@ -462,8 +462,8 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
                    const std::optional<Target>& untargeted_player, bool held) {
     const bool was_seen = is_seen();
     crushing_.update(seconds);
-    until_steady_ -= seconds;
-    until_searched_ -= seconds;
+    steady_timer_ -= seconds;
+    search_timer_ -= seconds;
     if (life.dead() && !holds.empty()) {
         life.set_corpse_time(rules::corpse_duration(steam_loot_));
     }
@@ -483,7 +483,7 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
     if (const auto next = life.take_action()) {
         action_ = *next;
         if (action_ == level::creature_action::die) {
-            playback_.let_go(now, ease_of_letting_go);
+            playback_.let_go(now, release_ease);
         }
         const auto does = [&](std::size_t number) {
             const float chance = static_cast<float>(random_below(random_, 100)) / 100.0F;
@@ -511,7 +511,7 @@ formats::Vec3 Actor::middle() const {
     return creature.position + formats::Vec3{0.0F, life.body().height / 2.0F, 0.0F};
 }
 
-void Actor::stand_in_the_way(Obstacles& obstacles) const {
+void Actor::add_to_obstacles(Obstacles& obstacles) const {
     if (is_seen() && !life.dead()) {
         obstacles.set_creature(creature.number, life.body(), creature.position);
     } else {

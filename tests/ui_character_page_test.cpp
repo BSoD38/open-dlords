@@ -239,8 +239,8 @@ TEST_CASE("the character page is scaled by the height of the screen, and its rig
     // 1,920 over 1.8 is 1,066 and two thirds.
     CHECK(halves[0].target.x == doctest::Approx((1066 - 407) * 1.8F));
 
-    const auto on_the_cross = made.pressed(state(), (1066 - 407 + 380) * 1.8F, 30 * 1.8F, 1920, 1080);
-    CHECK(on_the_cross == Spot{Kind::Cross});
+    const auto on_cross = made.pressed(state(), (1066 - 407 + 380) * 1.8F, 30 * 1.8F, 1920, 1080);
+    CHECK(on_cross == Spot{Kind::Cross});
     CHECK(!made.pressed(state(), right + 380, 30, 1920, 1080));
 }
 
@@ -279,19 +279,19 @@ TEST_CASE("the character page describes what is under the pointer, with the pric
     const auto frame = description();
     CHECK(with_texture(sprites_of(made, shown), title_plate).empty());
     // Beside the left half, at the height of the row.
-    const auto of_attribute = sprites_of(made, shown, 100, 140);
-    CHECK(shows(of_attribute, frame.text_font, "lifts what is heavy", 201 + 16 + 78 - 57, 134 + 22));
-    CHECK(with_texture(of_attribute, cost_bar).size() == 1);
-    CHECK(shows(of_attribute, frame.text_font, "900", 201 + 16 + 78 - 10 + 102 - 9, 134 + 22 + 16 + 5));
+    const auto attribute_sprites = sprites_of(made, shown, 100, 140);
+    CHECK(shows(attribute_sprites, frame.text_font, "lifts what is heavy", 201 + 16 + 78 - 57, 134 + 22));
+    CHECK(with_texture(attribute_sprites, cost_bar).size() == 1);
+    CHECK(shows(attribute_sprites, frame.text_font, "900", 201 + 16 + 78 - 10 + 102 - 9, 134 + 22 + 16 + 5));
     // A heraldry has no price. A line with a colon ends its first part where the others do.
-    const auto of_heraldry = sprites_of(made, shown, 30, 285);
-    CHECK(shows(of_heraldry, frame.text_font, "WARMTH: +2%", 201 + 16, 281 + 22));
-    CHECK(with_texture(of_heraldry, cost_bar).empty());
+    const auto heraldry_sprites = sprites_of(made, shown, 30, 285);
+    CHECK(shows(heraldry_sprites, frame.text_font, "WARMTH: +2%", 201 + 16, 281 + 22));
+    CHECK(with_texture(heraldry_sprites, cost_bar).empty());
     // Those of the classes and the skills are over the lower edge of the right half.
-    const auto of_class = sprites_of(made, shown, right + 90, 70);
-    CHECK(shows(of_class, frame.text_font, "Baker", 419 + 16 + 78 - 15, 490 - 3));
-    const auto of_skill = sprites_of(made, shown, right + 25, 150);
-    CHECK(shows(of_skill, frame.text_font, "300", 419 + 16 + 78 - 10 + 102 - 9, 490 + 22 + 16 + 5));
+    const auto class_sprites = sprites_of(made, shown, right + 90, 70);
+    CHECK(shows(class_sprites, frame.text_font, "Baker", 419 + 16 + 78 - 15, 490 - 3));
+    const auto skill_sprites = sprites_of(made, shown, right + 25, 150);
+    CHECK(shows(skill_sprites, frame.text_font, "300", 419 + 16 + 78 - 10 + 102 - 9, 490 + 22 + 16 + 5));
     CHECK(shows(sprites_of(made, shown, 10, 10), frame.text_font, "SPELL: 35% (10%)", 12 + 16, 202 + 22));
     CHECK(shows(sprites_of(made, shown, right + 380, 30), whole(lit_cross, right + 374, 26, 20, 20)));
     // The skill 4 has no description.

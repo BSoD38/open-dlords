@@ -15,7 +15,7 @@ const model::Pose* OwnPoses::at(const model::Drawable& drawable, const model::An
         found = std::prev(poses_.end());
     }
     auto& own = **found;
-    if (!own.posed_at || (*own.posed_at != now && !playback.holds_still(animations))) {
+    if (!own.posed_at || (*own.posed_at != now && !playback.is_pose_constant(animations))) {
         own.pose = model::pose_at(drawable, animations, playback, now);
         own.posed_at = now;
     }

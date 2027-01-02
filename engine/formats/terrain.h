@@ -116,7 +116,7 @@ struct TerrainQuadtree {
     std::array<std::vector<Node>, level_count> levels;
     std::vector<Tile> tiles;
     // One flag per node of level 1. The game draws a flagged node as its four tiles at any distance.
-    std::vector<bool> always_tiles;
+    std::vector<bool> forced_tile_nodes;
 
     static TerrainQuadtree parse(std::span<const std::byte> block);
 

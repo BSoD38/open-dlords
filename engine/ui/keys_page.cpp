@@ -29,8 +29,8 @@ constexpr float box_middle = 403.0F;
 constexpr float command_y = 305.0F;
 constexpr std::array<float, 3> request_tops{344.0F, 358.0F, 372.0F};
 
-const Column& column_of(std::size_t row) { return columns.at(row / KeysPage::rows_in_a_column); }
-float row_y(std::size_t row) { return first_row_y + row_step * static_cast<float>(row % KeysPage::rows_in_a_column); }
+const Column& column_of(std::size_t row) { return columns.at(row / KeysPage::rows_per_column); }
+float row_y(std::size_t row) { return first_row_y + row_step * static_cast<float>(row % KeysPage::rows_per_column); }
 
 } // namespace
 

@@ -15,7 +15,7 @@
 namespace odl::data {
 
 enum PoolKind : std::uint8_t { PoolHeals, PoolHurts, PoolPoisons, pool_kinds };
-enum FireKind : std::uint8_t { FireBurns, FireHeals, FireBurnsAtAnyDistance, FirePoisons, FireKills, fire_kinds };
+enum FireKind : std::uint8_t { FireBurns, FireHeals, UnlimitedFireRange, FirePoisons, FireKills, fire_kinds };
 
 // A damaging or healing area effect that an event applies to a player character standing in it.
 struct Hazard {
@@ -68,9 +68,9 @@ struct Ladder {
     formats::Vec3 bottom;
     formats::Vec3 top;
     // Where the player stands once it has left the ladder at its top.
-    formats::Vec3 beside_the_top;
+    formats::Vec3 top_exit;
 
-    bool makes_sense() const;
+    bool is_plausible() const;
     bool operator==(const Ladder&) const = default;
 };
 
@@ -82,7 +82,7 @@ struct Passage {
     // Of D6STRING.DAT.
     std::uint16_t string = 0;
 
-    bool makes_sense() const;
+    bool is_plausible() const;
     bool operator==(const Passage&) const = default;
 };
 

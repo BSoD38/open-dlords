@@ -8,7 +8,7 @@ namespace odl::formats::gr2 {
 
 namespace {
 
-constexpr std::uint32_t lengths_in_a_group = 16;
+constexpr std::uint32_t lengths_per_group = 16;
 constexpr std::uint32_t length_groups = 4;
 constexpr std::uint32_t first_long_length = 61;
 constexpr std::array<std::uint32_t, 4> long_lengths{128, 192, 256, 512};
@@ -16,7 +16,7 @@ constexpr std::array<std::uint32_t, 4> long_lengths{128, 192, 256, 512};
 } // namespace
 
 std::uint32_t RunSettings::distinct_lengths_after(std::uint32_t length_symbol) const {
-    const std::uint32_t group = std::min(length_symbol / lengths_in_a_group, length_groups - 1);
+    const std::uint32_t group = std::min(length_symbol / lengths_per_group, length_groups - 1);
     return (distinct_lengths >> ((length_groups - 1 - group) * 8)) & 0xFF;
 }
 

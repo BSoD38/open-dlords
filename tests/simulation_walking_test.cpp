@@ -21,18 +21,18 @@ namespace {
 
 constexpr float units = formats::world_units_per_level_unit;
 constexpr float frame = 1.0F / 30.0F;
-constexpr std::uint16_t behind_a_door = 0x01;
+constexpr std::uint16_t behind_door = 0x01;
 constexpr std::uint16_t hazard = 0x02;
-constexpr std::uint16_t kept_to_when_dry = 0x08;
+constexpr std::uint16_t route_stop_when_dry = 0x08;
 constexpr std::uint16_t not_picked = 0x10;
 
-constexpr float height_of_the_floor = level::rest_before_a_plane * units;
+constexpr float floor_height = level::plane_rest_distance * units;
 
-Vec3 on_the_floor(float x, float z) { return {x * units, height_of_the_floor, z * units}; }
+Vec3 on_floor(float x, float z) { return {x * units, floor_height, z * units}; }
 
 Walk walker_at(float x, float z) {
     Walk walk;
-    walk.position = on_the_floor(x, z);
+    walk.position = on_floor(x, z);
     walk.heading = 256.0F;
     walk.speed = 64.0F;
     walk.radius = 300.0F;
@@ -43,7 +43,7 @@ Walk walker_at(float x, float z) {
 // Updates `walk` until it arrives or a minute has passed, and returns the positions it went through.
 std::vector<Vec3> walked_path(Walk& walk, const simulation::Paths& paths) {
     std::vector<Vec3> path{walk.position};
-    for (int i = 0; i < 1800 && walk.on_its_way(); ++i) {
+    for (int i = 0; i < 1800 && walk.has_destination(); ++i) {
         walk.update(frame, paths);
         path.push_back(walk.position);
     }
@@ -76,7 +76,7 @@ TEST_CASE("a creature starts from the first of the three nearest waypoints that 
 
 TEST_CASE("a waypoint is found by its id") {
     const auto bsp = walled_level();
-    const simulation::Paths paths(bsp, round_the_wall());
+    const simulation::Paths paths(bsp, round_wall());
     CHECK(paths.with_id(102) == 2);
     CHECK(paths.with_id(2) == std::nullopt);
     CHECK(paths.position(2) == Vec3{200 * units, 64 * units, 200 * units});
@@ -85,16 +85,16 @@ TEST_CASE("a waypoint is found by its id") {
 TEST_CASE("a route is the shortest that the waypoints' flags allow") {
     const auto bsp = walled_level();
     // Two routes from 0 to 3: via 1, and via 2, which is longer.
-    const auto routes = [&](std::uint16_t start, std::uint16_t on_the_short_path) {
+    const auto routes = [&](std::uint16_t start, std::uint16_t on_short_path) {
         return simulation::Paths(bsp, waypoints_at({{{0, 64, 200}, {2, 1}, start},
-                                                    {{100, 64, 210}, {0, 3}, on_the_short_path},
+                                                    {{100, 64, 210}, {0, 3}, on_short_path},
                                                     {{100, 64, 400}, {0, 3}},
                                                     {{200, 64, 200}, {1, 2}}}));
     };
     CHECK(routes(0, 0).route(0, 3, Medium::Land) == Route({3, 1}));
     CHECK(routes(0, 0).route(3, 0, Medium::Both) == Route({0, 1}));
     CHECK(routes(0, not_picked).route(0, 3, Medium::Land) == Route({3, 1}));
-    CHECK(routes(0, behind_a_door).route(0, 3, Medium::Land) == Route({3, 2}));
+    CHECK(routes(0, behind_door).route(0, 3, Medium::Land) == Route({3, 2}));
     CHECK(routes(0, hazard).route(0, 3, Medium::Land) == Route({3, 2}));
     CHECK(routes(hazard, hazard).route(0, 3, Medium::Land) == Route({3, 1}));
     CHECK(routes(0, 0).route(2, 2, Medium::Land) == Route(std::vector<std::size_t>{}));
@@ -132,32 +132,32 @@ TEST_CASE("a shut door is in the way of creatures and of what they see, and an o
     bsp.models.push_back(door);
 
     simulation::Obstacles obstacles;
-    simulation::Paths paths(bsp, waypoints_at({{{-200, 64, 200}, {1}}, {{0, 64, 200}, {0, 2}, behind_a_door},
+    simulation::Paths paths(bsp, waypoints_at({{{-200, 64, 200}, {1}}, {{0, 64, 200}, {0, 2}, behind_door},
                                                {{200, 64, 200}, {1}}}), obstacles);
-    const auto here = on_the_floor(-200, 200);
-    const auto there = on_the_floor(200, 200);
-    const auto gets_there = [&] {
+    const auto here = on_floor(-200, 200);
+    const auto there = on_floor(200, 200);
+    const auto reaches_goal = [&] {
         auto walk = walker_at(-200, 200);
         walk.go_to({there.x, there.y + Walk::eye_height, there.z}, paths);
         return walked_path(walk, paths).back().x > there.x - 2.0F * Walk::arrival;
     };
     CHECK(!paths.sees(here, 1600.0F, there, 1600.0F));
     CHECK(paths.route(0, 2, Medium::Land) == std::nullopt);
-    CHECK(!gets_there());
+    CHECK(!reaches_goal());
 
     // The door has slid far along the wall.
     obstacles.set_doors({level::ModelPlacement{}, level::ModelPlacement{.translation = {0, 0, 5000}}});
     paths.open_doors(true);
     CHECK(paths.sees(here, 1600.0F, there, 1600.0F));
     CHECK(paths.route(0, 2, Medium::Land) == Route({2, 1}));
-    CHECK(gets_there());
+    CHECK(reaches_goal());
 }
 
 TEST_CASE("what one creature sees of another is its middle or its top") {
     const auto bsp = walled_level();
-    const simulation::Paths paths(bsp, round_the_wall());
-    CHECK(paths.sees(on_the_floor(-200, 0), 1600.0F, on_the_floor(-500, 0), 1600.0F));
-    CHECK(!paths.sees(on_the_floor(-200, 0), 1600.0F, on_the_floor(200, 0), 1600.0F));
+    const simulation::Paths paths(bsp, round_wall());
+    CHECK(paths.sees(on_floor(-200, 0), 1600.0F, on_floor(-500, 0), 1600.0F));
+    CHECK(!paths.sees(on_floor(-200, 0), 1600.0F, on_floor(200, 0), 1600.0F));
 
     // The ground of the overworld has a ridge that is 1000 high.
     const simulation::Paths open([](const Vec3& at, const auto&) { return std::abs(at.x) < 500.0F ? 1000.0F : 0.0F; });
@@ -192,15 +192,15 @@ TEST_CASE("a waypoint is kept to by either of two flags, one of which the water 
     bsp.leaves.resize(3);
     bsp.leaves[2].contents = -3;
     bsp.nodes[0].children[0] = -3;
-    const simulation::Paths paths(bsp, waypoints_at({{{-100, 64, 200}, {}, kept_to_when_dry},
-                                                     {{100, 64, 200}, {}, kept_to_when_dry},
+    const simulation::Paths paths(bsp, waypoints_at({{{-100, 64, 200}, {}, route_stop_when_dry},
+                                                     {{100, 64, 200}, {}, route_stop_when_dry},
                                                      {{100, 64, 200}, {}, not_picked},
-                                                     {{-100, 64, 200}, {}, behind_a_door | hazard}}));
-    CHECK(paths.kept_to(0));
-    CHECK(!paths.kept_to(1));
-    CHECK(paths.kept_to(2));
-    CHECK(!paths.kept_to(3));
-    CHECK(!paths.kept_to(4));
+                                                     {{-100, 64, 200}, {}, behind_door | hazard}}));
+    CHECK(paths.is_route_stop(0));
+    CHECK(!paths.is_route_stop(1));
+    CHECK(paths.is_route_stop(2));
+    CHECK(!paths.is_route_stop(3));
+    CHECK(!paths.is_route_stop(4));
 }
 
 TEST_CASE("wandering goes from link to link, and ends where it is far enough or cannot go on") {
@@ -220,14 +220,14 @@ TEST_CASE("wandering goes from link to link, and ends where it is far enough or 
                                        {{100, 64, 300}, {1, 4}}, {{100, 64, 400}, {3}}};
     CHECK(ends_of(fork) == Ends{2, 4});
     CHECK(ends_of(fork, 4) == Ends{0, 2});
-    for (const auto flags : {behind_a_door, hazard, not_picked, std::uint16_t{0x20}}) {
+    for (const auto flags : {behind_door, hazard, not_picked, std::uint16_t{0x20}}) {
         CAPTURE(flags);
         auto barred = fork;
         barred[2].flags = flags;
         CHECK(ends_of(barred) == Ends{4});
     }
     auto shut_in = fork;
-    shut_in[0].flags = behind_a_door;
+    shut_in[0].flags = behind_door;
     CHECK(ends_of(shut_in) == Ends{std::nullopt});
     auto in_lava = fork;
     in_lava[0].flags = in_lava[2].flags = hazard;
@@ -248,127 +248,127 @@ TEST_CASE("wandering goes from link to link, and ends where it is far enough or 
 
 TEST_CASE("a creature walks to where it sees and has a floor, and round what is in between by the waypoints") {
     const auto bsp = walled_level();
-    const simulation::Paths paths(bsp, round_the_wall());
+    const simulation::Paths paths(bsp, round_wall());
 
     SUBCASE("straight on") {
         // The walk does not stop at the waypoint near its path.
         auto walk = walker_at(-300, -100);
-        REQUIRE(walk.go_to(on_the_floor(-100, -100), paths));
+        REQUIRE(walk.go_to(on_floor(-100, -100), paths));
         CHECK(walk.left_to_go() == 200 * units);
         const auto path = walked_path(walk, paths);
-        CHECK(!walk.on_its_way());
+        CHECK(!walk.has_destination());
         CHECK(walk.left_to_go() == 0.0F);
-        CHECK(walk.distance_to(on_the_floor(-100, -100)) <= Walk::arrival);
+        CHECK(walk.distance_to(on_floor(-100, -100)) <= Walk::arrival);
         // 64 times 28 world units a second.
         CHECK(steps_of(path) == doctest::Approx(200 * units / (64 * 28 * frame)).epsilon(0.03));
         CHECK(std::ranges::all_of(path,
-                                  [](const Vec3& at) { return at.z == -100 * units && at.y == height_of_the_floor; }));
+                                  [](const Vec3& at) { return at.z == -100 * units && at.y == floor_height; }));
     }
     SUBCASE("until it is near enough") {
         auto walk = walker_at(-300, 0);
-        REQUIRE(walk.go_to(on_the_floor(-298, 0), paths));
+        REQUIRE(walk.go_to(on_floor(-298, 0), paths));
         walk.update(frame, paths);
-        CHECK(!walk.on_its_way());
-        CHECK(walk.position == on_the_floor(-300, 0));
-        REQUIRE(walk.go_to(on_the_floor(-297, 0), paths));
+        CHECK(!walk.has_destination());
+        CHECK(walk.position == on_floor(-300, 0));
+        REQUIRE(walk.go_to(on_floor(-297, 0), paths));
         walk.update(frame, paths);
-        CHECK(walk.on_its_way());
-        CHECK(walk.position != on_the_floor(-300, 0));
+        CHECK(walk.has_destination());
+        CHECK(walk.position != on_floor(-300, 0));
     }
     SUBCASE("faster when it runs") {
         auto walk = walker_at(-300, 0);
         walk.runs = true;
-        REQUIRE(walk.go_to(on_the_floor(-100, 0), paths));
+        REQUIRE(walk.go_to(on_floor(-100, 0), paths));
         CHECK(steps_of(walked_path(walk, paths)) ==
               doctest::Approx(200 * units / (64 * 28 * 1.75F * frame)).epsilon(0.03));
     }
     SUBCASE("round the wall") {
         auto walk = walker_at(-200, 20);
-        REQUIRE(walk.go_to(on_the_floor(200, 20), paths));
+        REQUIRE(walk.go_to(on_floor(200, 20), paths));
         const auto path = walked_path(walk, paths);
-        CHECK(walk.distance_to(on_the_floor(200, 20)) <= Walk::arrival);
+        CHECK(walk.distance_to(on_floor(200, 20)) <= Walk::arrival);
         for (const auto& at : path) {
             CHECK((std::abs(at.x) > 10 * units || at.z > 100 * units));
         }
     }
     SUBCASE("round each waypoint at a distance that grows with its radius") {
-        const auto nearest_to_the_corner = [&](float radius) {
+        const auto nearest_to_corner = [&](float radius) {
             auto walk = walker_at(-200, 20);
             walk.radius = radius;
-            REQUIRE(walk.go_to(on_the_floor(200, 20), paths));
+            REQUIRE(walk.go_to(on_floor(200, 20), paths));
             float nearest = 1000 * units;
             for (const auto& at : walked_path(walk, paths)) {
                 nearest = std::min(nearest, std::hypot(at.x + 200 * units, at.z - 200 * units));
             }
             return nearest;
         };
-        const float with_a_radius = nearest_to_the_corner(300.0F);
-        CHECK(with_a_radius > 700.0F);
-        CHECK(with_a_radius <= 812.0F);
-        const float without = nearest_to_the_corner(-300.0F);
+        const float with_radius = nearest_to_corner(300.0F);
+        CHECK(with_radius > 700.0F);
+        CHECK(with_radius <= 812.0F);
+        const float without = nearest_to_corner(-300.0F);
         CHECK(without > 300.0F);
         CHECK(without <= 384.0F);
     }
     SUBCASE("by the nearest waypoint only when it cannot go straight to the one after") {
         auto walk = walker_at(-200, 90);
-        REQUIRE(walk.go_to(on_the_floor(200, 20), paths));
+        REQUIRE(walk.go_to(on_floor(200, 20), paths));
         CHECK(std::ranges::all_of(walked_path(walk, paths),
                                   [](const Vec3& at) { return at.x > 0.0F || at.z >= 90 * units; }));
 
-        const simulation::Paths by_the_end(
+        const simulation::Paths are_at_end(
             bsp, waypoints_at({{{-200, 64, 200}, {1}}, {{200, 64, 200}, {0, 2}}, {{200, 64, 0}, {1}}}));
         walk = walker_at(-200, -100);
-        REQUIRE(walk.go_to(on_the_floor(200, 20), by_the_end));
-        CHECK(std::ranges::all_of(walked_path(walk, by_the_end),
+        REQUIRE(walk.go_to(on_floor(200, 20), are_at_end));
+        CHECK(std::ranges::all_of(walked_path(walk, are_at_end),
                                   [](const Vec3& at) { return std::abs(at.x) > 10 * units || at.z > 100 * units; }));
-        CHECK(!walk.on_its_way());
+        CHECK(!walk.has_destination());
     }
     SUBCASE("by the nearest waypoint all the same when that one is kept to") {
-        auto kept = round_the_wall();
-        kept.nodes[0].flags = kept_to_when_dry;
+        auto kept = round_wall();
+        kept.nodes[0].flags = route_stop_when_dry;
         const simulation::Paths keeping(bsp, kept);
         auto walk = walker_at(-200, 90);
-        REQUIRE(walk.go_to(on_the_floor(200, 20), keeping));
+        REQUIRE(walk.go_to(on_floor(200, 20), keeping));
         CHECK(std::ranges::any_of(walked_path(walk, keeping),
                                   [](const Vec3& at) { return at.x < 0.0F && at.z < 60 * units; }));
-        CHECK(!walk.on_its_way());
+        CHECK(!walk.has_destination());
     }
     SUBCASE("on to a waypoint that is kept to, even once it could go straight") {
-        const auto farthest_along_the_wall = [&](std::uint16_t flags) {
-            auto kept = round_the_wall();
+        const auto farthest_along_wall = [&](std::uint16_t flags) {
+            auto kept = round_wall();
             kept.nodes[1].flags = flags;
             const simulation::Paths keeping(bsp, kept);
             auto walk = walker_at(-200, 20);
-            REQUIRE(walk.go_to(on_the_floor(200, 20), keeping));
+            REQUIRE(walk.go_to(on_floor(200, 20), keeping));
             walk.update(frame, keeping);
-            REQUIRE(walk.go_to(on_the_floor(-100, 20), keeping));
+            REQUIRE(walk.go_to(on_floor(-100, 20), keeping));
             float farthest = 0.0F;
             for (const auto& at : walked_path(walk, keeping)) {
                 farthest = std::max(farthest, at.z);
             }
-            CHECK(walk.distance_to(on_the_floor(-100, 20)) <= Walk::arrival);
+            CHECK(walk.distance_to(on_floor(-100, 20)) <= Walk::arrival);
             return farthest;
         };
-        CHECK(farthest_along_the_wall(0) < 30 * units);
-        CHECK(farthest_along_the_wall(kept_to_when_dry) > 140 * units);
-        CHECK(farthest_along_the_wall(not_picked) > 140 * units);
+        CHECK(farthest_along_wall(0) < 30 * units);
+        CHECK(farthest_along_wall(route_stop_when_dry) > 140 * units);
+        CHECK(farthest_along_wall(not_picked) > 140 * units);
     }
     SUBCASE("not at all without a path, and it forgets where it was going") {
         const simulation::Paths apart(bsp, waypoints_at({{{-200, 64, 0}, {}}, {{200, 64, 0}, {}}}));
         auto walk = walker_at(-200, 20);
-        REQUIRE(walk.go_to(on_the_floor(-100, 20), apart));
-        CHECK(!walk.go_to(on_the_floor(200, 20), apart));
-        CHECK(!walk.on_its_way());
+        REQUIRE(walk.go_to(on_floor(-100, 20), apart));
+        CHECK(!walk.go_to(on_floor(200, 20), apart));
+        CHECK(!walk.has_destination());
         walk.update(frame, apart);
-        CHECK(walk.position == on_the_floor(-200, 20));
-        CHECK(!walk.go_to(on_the_floor(200, 20), simulation::Paths(bsp, {})));
+        CHECK(walk.position == on_floor(-200, 20));
+        CHECK(!walk.go_to(on_floor(200, 20), simulation::Paths(bsp, {})));
     }
     SUBCASE("nowhere without speed") {
         auto walk = walker_at(-300, 0);
         walk.speed = 0.0F;
-        REQUIRE(walk.go_to(on_the_floor(-100, 0), paths));
+        REQUIRE(walk.go_to(on_floor(-100, 0), paths));
         walk.update(frame, paths);
-        CHECK(walk.position == on_the_floor(-300, 0));
+        CHECK(walk.position == on_floor(-300, 0));
     }
 }
 
@@ -378,13 +378,13 @@ TEST_CASE("a creature crosses a pit on the bridge that its waypoints stand for, 
     const simulation::Paths paths(bsp, waypoints_at({{{300, 64, 0}, {1}}, {{400, 64, 300}, {0, 2}},
                                                      {{500, 84, 300}, {1, 3}}, {{600, 64, 300}, {2, 4}},
                                                      {{700, 64, 0}, {3}}}));
-    CHECK(paths.walkable(on_the_floor(200, 0), on_the_floor(380, 0)));
-    CHECK(!paths.walkable(on_the_floor(300, 0), on_the_floor(700, 0)));
-    CHECK(paths.standing_height(paths.position(0)) == height_of_the_floor);
+    CHECK(paths.walkable(on_floor(200, 0), on_floor(380, 0)));
+    CHECK(!paths.walkable(on_floor(300, 0), on_floor(700, 0)));
+    CHECK(paths.standing_height(paths.position(0)) == floor_height);
     CHECK(paths.standing_height(paths.position(2)) == 20 * units);
 
     auto walk = walker_at(300, 0);
-    REQUIRE(walk.go_to(on_the_floor(700, 0), paths));
+    REQUIRE(walk.go_to(on_floor(700, 0), paths));
     float highest = 0.0F;
     float lowest = 0.0F;
     float nearest_to_z_0 = 1000 * units;
@@ -395,8 +395,8 @@ TEST_CASE("a creature crosses a pit on the bridge that its waypoints stand for, 
             nearest_to_z_0 = std::min(nearest_to_z_0, at.z);
         }
     }
-    CHECK(walk.distance_to(on_the_floor(700, 0)) <= Walk::arrival);
-    CHECK(walk.position.y == height_of_the_floor);
+    CHECK(walk.distance_to(on_floor(700, 0)) <= Walk::arrival);
+    CHECK(walk.position.y == floor_height);
     CHECK(highest > 10 * units);
     CHECK(highest <= 20 * units);
     CHECK(lowest >= 0.0F);
@@ -416,7 +416,7 @@ TEST_CASE("a creature sees over what it can step onto") {
     bsp.nodes[3].plane = 7;
     bsp.nodes[3].children = {-2, -1};
     const simulation::Paths paths(bsp, {});
-    CHECK(paths.walkable(on_the_floor(-200, 0), on_the_floor(200, 0) + Vec3{0, Walk::eye_height, 0}));
+    CHECK(paths.walkable(on_floor(-200, 0), on_floor(200, 0) + Vec3{0, Walk::eye_height, 0}));
 }
 
 TEST_CASE("a creature stays under what is low over it") {
@@ -428,12 +428,12 @@ TEST_CASE("a creature stays under what is low over it") {
     bsp.clip_nodes[4].children[0] = 7;
     bsp.clip_nodes.push_back({7, {LevelBsp::ClipNode::empty, 8}});
     bsp.clip_nodes.push_back({8, {LevelBsp::ClipNode::solid, LevelBsp::ClipNode::empty}});
-    CHECK(simulation::Paths(bsp, {}).footing(on_the_floor(100, 0)) == on_the_floor(100, 0));
+    CHECK(simulation::Paths(bsp, {}).footing(on_floor(100, 0)) == on_floor(100, 0));
 }
 
 TEST_CASE("a creature turns the shorter way, ever faster for a second, and steps once it nearly faces its way") {
     const auto bsp = walled_level();
-    const simulation::Paths paths(bsp, round_the_wall());
+    const simulation::Paths paths(bsp, round_wall());
 
     Walk walk = walker_at(-300, 0);
     walk.heading = 1000.0F;
@@ -461,8 +461,8 @@ TEST_CASE("a creature turns the shorter way, ever faster for a second, and steps
     // The path has a heading of 256, along x.
     walk = walker_at(-300, 0);
     walk.heading = 768.0F;
-    REQUIRE(walk.go_to(on_the_floor(-100, 0), paths));
-    while (walk.position == on_the_floor(-300, 0)) {
+    REQUIRE(walk.go_to(on_floor(-100, 0), paths));
+    while (walk.position == on_floor(-300, 0)) {
         CHECK(std::abs(std::remainder(walk.heading - 256.0F, 1024.0F)) > 100.0F);
         walk.update(frame, paths);
     }
@@ -493,7 +493,7 @@ TEST_CASE("on the overworld a creature walks straight to where it goes, on the f
     walk.position = {0, 500, 100};
     REQUIRE(walk.go_to({8000, -77, 100}, paths));
     const auto path = walked_path(walk, paths);
-    CHECK(!walk.on_its_way());
+    CHECK(!walk.has_destination());
     CHECK(walk.distance_to({8000, 0, 100}) <= Walk::arrival);
     CHECK(steps_of(path) == doctest::Approx(8000 / (64 * 28 * frame)).epsilon(0.03));
     CHECK(std::ranges::all_of(path, [](const Vec3& at) { return at.z == 100.0F && at.y == 500.0F + at.x / 4.0F; }));

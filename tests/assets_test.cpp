@@ -275,7 +275,7 @@ TEST_CASE("the models of the sky are read once each, and one that cannot be read
     tables.sky_models.files = {"missing.gr2", "broken.gr2", "missing.gr2", "broken.gr2"};
     const auto sky = ModelLibrary(install, tables).load_sky_models();
     CHECK(sky.models.empty());
-    CHECK(sky.of_file == std::vector<std::optional<std::size_t>>(4));
+    CHECK(sky.model_by_file == std::vector<std::optional<std::size_t>>(4));
     CHECK(game.reports.size() == 2);
 }
 

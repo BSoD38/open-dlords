@@ -36,11 +36,11 @@ void require_valid(const BodyTextureTable& table) {
         table.player_bodies.size() > BodyTextureTable::max_body_types) {
         throw FormatError("body texture table: more than the table takes");
     }
-    const auto has_its_set = [&table](std::uint16_t set) { return set < table.armour_sets.size(); };
+    const auto has_armour_set = [&table](std::uint16_t set) { return set < table.armour_sets.size(); };
     const bool no_armour = table.armour_sets.empty() && table.armour_set_of.empty() &&
                            table.armour_set_of_other_body_types == 0;
-    if (!no_armour && (!has_its_set(table.armour_set_of_other_body_types) ||
-                       !std::all_of(table.armour_set_of.begin(), table.armour_set_of.end(), has_its_set))) {
+    if (!no_armour && (!has_armour_set(table.armour_set_of_other_body_types) ||
+                       !std::all_of(table.armour_set_of.begin(), table.armour_set_of.end(), has_armour_set))) {
         throw FormatError("body texture table: a body type with armour that the table does not have");
     }
     for (const auto& set : table.armour_sets) {
@@ -126,10 +126,10 @@ const BodyTextureTable::PlayerBody* BodyTextureTable::player_body(std::int32_t b
 
 std::optional<TextureSwap> BodyTextureTable::variant(std::int32_t body_type, VariantSlot slot,
                                                      std::size_t variant) const {
-    const auto found = std::find_if(variants.begin(), variants.end(), [body_type](const Variants& of_a_body_type) {
-        return of_a_body_type.body_type == body_type;
+    const auto found = std::find_if(variants.begin(), variants.end(), [body_type](const Variants& body_type_variants) {
+        return body_type_variants.body_type == body_type;
     });
-    if (found == variants.end() || slot >= variant_slots || variant < 1 || variant > variants_of_a_slot) {
+    if (found == variants.end() || slot >= variant_slots || variant < 1 || variant > variants_per_slot) {
         return std::nullopt;
     }
     const auto& names = found->slots[slot];
@@ -231,9 +231,9 @@ std::vector<std::byte> BodyTextureTable::serialize() const {
     }
     append_text(file, variant_folder);
     append(file, variants.size(), 4);
-    for (const auto& of_a_body_type : variants) {
-        append(file, static_cast<std::uint32_t>(of_a_body_type.body_type), 4);
-        for (const auto& slot : of_a_body_type.slots) {
+    for (const auto& body_type_variants : variants) {
+        append(file, static_cast<std::uint32_t>(body_type_variants.body_type), 4);
+        for (const auto& slot : body_type_variants.slots) {
             append_text(file, slot.original);
             for (const auto& substitute : slot.substitutes) {
                 append_text(file, substitute);

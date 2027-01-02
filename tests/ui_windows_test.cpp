@@ -43,17 +43,17 @@ TEST_CASE("every window of the Collector's Edition is a page, and of those of St
         CAPTURE(steam);
         OpenWindows windows;
         windows.set_steam_parts(steam, steam);
-        CHECK(!windows.has_a_page(steam));
+        CHECK(!windows.has_page(steam));
         for (const auto window : {Role::Quests, Role::Inventory, Role::Spells, Role::Character}) {
             CAPTURE(static_cast<int>(window));
             windows.open(window);
             REQUIRE(windows.any());
-            CHECK(windows.has_a_page(steam) != steam);
+            CHECK(windows.has_page(steam) != steam);
             windows.escape();
         }
         for (const auto window : {Role::SavedGames, Role::NewCharacter, Role::MainMenu}) {
             windows.open(window);
-            CHECK(windows.has_a_page(steam));
+            CHECK(windows.has_page(steam));
             windows.close();
         }
     }
@@ -77,7 +77,7 @@ TEST_CASE("the page of the mouse and the help take the place of a window, and no
         CHECK(windows.collectors_page() == page);
         CHECK(!windows.window());
         CHECK(windows.any());
-        CHECK(windows.has_a_page(false));
+        CHECK(windows.has_page(false));
         CHECK(!windows.toggle(Role::Inventory));
         CHECK(windows.collectors_page() == page);
         CHECK(windows.escape());
@@ -88,16 +88,16 @@ TEST_CASE("the page of the mouse and the help take the place of a window, and no
 TEST_CASE("Esc leads from the new character, the options and the saved games before a game to the main menu, which it "
           "does not close") {
     OpenWindows windows;
-    CHECK(!windows.in_the_menu());
+    CHECK(!windows.is_in_menu());
     for (const auto window : {Role::MainMenu, Role::NewCharacter, Role::Options, Role::SavedGames}) {
-        windows.open(window, window == Role::SavedGames ? OpenWindows::list_before_a_game : 0);
-        CHECK(windows.in_the_menu());
+        windows.open(window, window == Role::SavedGames ? OpenWindows::main_menu_list : 0);
+        CHECK(windows.is_in_menu());
         CHECK(windows.escape());
         CHECK(windows.window() == Role::MainMenu);
     }
     for (const auto page : {OpenWindows::list_to_load, OpenWindows::menu_in_play}) {
         windows.open(Role::SavedGames, page);
-        CHECK(!windows.in_the_menu());
+        CHECK(!windows.is_in_menu());
         CHECK(windows.escape());
         CHECK(!windows.any());
     }
@@ -182,7 +182,7 @@ TEST_CASE("a text is a page in place of the window, which Escape closes before t
     CHECK(windows.text() == letter);
     CHECK(!windows.window());
     CHECK(windows.any());
-    CHECK(windows.has_a_page(false));
+    CHECK(windows.has_page(false));
     CHECK(!windows.toggle(Role::Quests));
     CHECK(!windows.toggle(Role::Inventory));
     CHECK(windows.text() == letter);
@@ -194,13 +194,13 @@ TEST_CASE("a text is a page in place of the window, which Escape closes before t
     CHECK(windows.toggle(Role::Quests));
     CHECK(!windows.any());
 
-    OpenWindows with_a_bag;
-    with_a_bag.set_steam_parts(true, true);
-    with_a_bag.toggle_bag(5);
-    with_a_bag.open_text(letter);
-    CHECK(with_a_bag.escape());
-    CHECK(!with_a_bag.text());
-    CHECK(bags_of(with_a_bag) == Bags{5});
+    OpenWindows with_bag;
+    with_bag.set_steam_parts(true, true);
+    with_bag.toggle_bag(5);
+    with_bag.open_text(letter);
+    CHECK(with_bag.escape());
+    CHECK(!with_bag.text());
+    CHECK(bags_of(with_bag) == Bags{5});
 }
 
 TEST_CASE("with Steam's part a text lies over the windows and takes no key but Escape and that of the quest log") {
@@ -210,8 +210,8 @@ TEST_CASE("with Steam's part a text lies over the windows and takes no key but E
     windows.set_steam_texts(true);
     windows.open_text(letter);
     CHECK(!windows.any());
-    CHECK(!windows.has_a_page(true));
-    CHECK(!windows.has_a_page(false));
+    CHECK(!windows.has_page(true));
+    CHECK(!windows.has_page(false));
     CHECK(windows.toggle(Role::Character));
     CHECK(windows.toggle(Role::Inventory));
     CHECK(windows.text() == letter);
@@ -242,8 +242,8 @@ TEST_CASE("whoever opens the message box gets the first answer, once the box has
     windows.advance(100.0F);
     CHECK(windows.box() != nullptr);
 
-    CHECK(windows.answer_the_box(Answer::No, 0.5F));
-    CHECK(!windows.answer_the_box(Answer::Yes, 0.5F));
+    CHECK(windows.answer_message_box(Answer::No, 0.5F));
+    CHECK(!windows.answer_message_box(Answer::Yes, 0.5F));
     windows.advance(0.25F);
     CHECK(windows.box() != nullptr);
     CHECK(!answer);
@@ -252,7 +252,7 @@ TEST_CASE("whoever opens the message box gets the first answer, once the box has
     CHECK(answer == Answer::No);
 
     ask();
-    CHECK(windows.answer_the_box(Answer::Yes));
+    CHECK(windows.answer_message_box(Answer::Yes));
     windows.advance(0.0F);
     CHECK(windows.box() == nullptr);
     CHECK(answer == Answer::Yes);
@@ -265,7 +265,7 @@ TEST_CASE("one message box is open at a time, and an answer can open the next on
     for (const auto* const text : {"first", "second", "third"}) {
         REQUIRE(windows.box() != nullptr);
         CHECK(windows.box()->text == text);
-        windows.answer_the_box(Answer::Yes);
+        windows.answer_message_box(Answer::Yes);
         windows.advance(0.0F);
     }
     CHECK(windows.box() == nullptr);
@@ -276,13 +276,13 @@ TEST_CASE("the message box is a page over the window that is open, which stays")
         CAPTURE(steam);
         OpenWindows windows;
         windows.ask({.text = "Hot"});
-        CHECK(windows.has_a_page(steam));
+        CHECK(windows.has_page(steam));
         CHECK(!windows.any());
         windows.open(Role::Quests);
-        windows.answer_the_box(Answer::Yes);
+        windows.answer_message_box(Answer::Yes);
         windows.advance(0.0F);
         CHECK(windows.window() == Role::Quests);
-        CHECK(windows.has_a_page(steam) != steam);
+        CHECK(windows.has_page(steam) != steam);
     }
 }
 

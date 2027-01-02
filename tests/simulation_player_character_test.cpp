@@ -24,7 +24,7 @@ using Motion = PlayerMovement::Motion;
 namespace {
 
 constexpr float units = formats::world_units_per_level_unit;
-constexpr float rest = level::rest_before_a_plane * units;
+constexpr float rest = level::plane_rest_distance * units;
 constexpr float frame = 1.0F / 60.0F;
 constexpr float height = 1648.0F;
 
@@ -36,7 +36,7 @@ struct World {
 
     PlayerMovement player_at(const Vec3& feet, float heading = 0.0F, bool steam_version = false) const {
         PlayerMovement player(feet, heading, simulation::target_at(feet).body);
-        player.move_as_in(steam_version);
+        player.set_steam_movement(steam_version);
         return player;
     }
 
@@ -52,7 +52,7 @@ void run(PlayerMovement& player, const Steering& steering, const simulation::Pat
     }
 }
 
-float speed_over_a_second(PlayerMovement player, const Steering& steering, const simulation::Paths& paths) {
+float speed_over_second(PlayerMovement player, const Steering& steering, const simulation::Paths& paths) {
     run(player, steering, paths, 2.0F);
     const auto from = player.feet();
     run(player, steering, paths, 1.0F);
@@ -81,7 +81,7 @@ Flight jump(PlayerMovement& player, Steering steering, const simulation::Paths& 
         steering.jumps = false;
         flight.highest = std::max(flight.highest, player.feet().y - from.y);
         flight.seconds += frame;
-    } while (player.in_the_air() && flight.seconds < 5.0F);
+    } while (player.is_airborne() && flight.seconds < 5.0F);
     flight.covered = std::hypot(player.feet().x - from.x, player.feet().z - from.z);
     return flight;
 }
@@ -92,17 +92,17 @@ TEST_CASE("a player character goes as fast as in the game, whichever way it face
     const World world({ground});
     const auto player = world.player_at({0, rest, 0});
     Steering steering;
-    CHECK(speed_over_a_second(player, steering, world.paths) == 0.0F);
-    CHECK(speed_over_a_second(player, forward(), world.paths) == doctest::Approx(2688.0F).epsilon(0.01));
-    CHECK(speed_over_a_second(player, forward(true), world.paths) == doctest::Approx(4704.0F).epsilon(0.01));
+    CHECK(speed_over_second(player, steering, world.paths) == 0.0F);
+    CHECK(speed_over_second(player, forward(), world.paths) == doctest::Approx(2688.0F).epsilon(0.01));
+    CHECK(speed_over_second(player, forward(true), world.paths) == doctest::Approx(4704.0F).epsilon(0.01));
     steering.back = true;
     steering.runs = true;
-    CHECK(speed_over_a_second(player, steering, world.paths) == doctest::Approx(1056.0F).epsilon(0.01));
+    CHECK(speed_over_second(player, steering, world.paths) == doctest::Approx(1056.0F).epsilon(0.01));
     steering = {};
     steering.left = true;
-    CHECK(speed_over_a_second(player, steering, world.paths) == doctest::Approx(1650.0F).epsilon(0.01));
+    CHECK(speed_over_second(player, steering, world.paths) == doctest::Approx(1650.0F).epsilon(0.01));
     steering.forward = true;
-    CHECK(speed_over_a_second(player, steering, world.paths) ==
+    CHECK(speed_over_second(player, steering, world.paths) ==
           doctest::Approx(std::hypot(2688.0F, 750.0F)).epsilon(0.003));
 
     // A quarter of a turn to the right it faces along x, and its left is along z.
@@ -154,7 +154,7 @@ TEST_CASE("the body of a player turns to the side that it goes to") {
     player.update(frame, steering, world.paths);
     steering.jumps = false;
     run(player, steering, world.paths, 0.25F);
-    REQUIRE(player.in_the_air());
+    REQUIRE(player.is_airborne());
     CHECK(player.body_turn() == 0.0F);
 }
 
@@ -162,7 +162,7 @@ TEST_CASE("a player that is to run diagonally goes at 45 degrees, and steps asid
     const World world({ground});
     auto steering = forward(true);
     steering.right = true;
-    steering.runs_diagonally = true;
+    steering.is_running_diagonally = true;
     auto player = world.player_at({0, rest, 0});
     run(player, steering, world.paths, 0.1F);
     CHECK(player.body_turn() > 64.0F);
@@ -177,16 +177,16 @@ TEST_CASE("a player that is to run diagonally goes at 45 degrees, and steps asid
     CHECK(player.body_turn() == 128.0F);
     CHECK(player.motion() == Motion::Runs);
     steering.runs = false;
-    CHECK(speed_over_a_second(player, steering, world.paths) == doctest::Approx(0.9F * 2688.0F).epsilon(0.003));
+    CHECK(speed_over_second(player, steering, world.paths) == doctest::Approx(0.9F * 2688.0F).epsilon(0.003));
 
     steering.forward = false;
-    CHECK(speed_over_a_second(player, steering, world.paths) == doctest::Approx(1650.0F).epsilon(0.003));
+    CHECK(speed_over_second(player, steering, world.paths) == doctest::Approx(1650.0F).epsilon(0.003));
     run(player, steering, world.paths, 1.0F);
     CHECK(player.body_turn() == 0.0F);
     CHECK(player.motion() == Motion::StepsRight);
 
     steering.back = true;
-    CHECK(speed_over_a_second(player, steering, world.paths) ==
+    CHECK(speed_over_second(player, steering, world.paths) ==
           doctest::Approx(std::hypot(1056.0F, 750.0F)).epsilon(0.003));
     run(player, steering, world.paths, 1.0F);
     CHECK(player.body_turn() == -64.0F);
@@ -221,7 +221,7 @@ TEST_CASE("jumps rise, last and carry as in the game") {
     CHECK(running.highest == doctest::Approx(1169.0F).epsilon(0.02));
     CHECK(running.seconds == doctest::Approx(0.95F).epsilon(0.04));
     CHECK(running.covered > 2.0F * standing.covered);
-    CHECK(player.landed_after());
+    CHECK(player.landed_fall());
 }
 
 TEST_CASE("Athletics makes a player step back and aside faster, up to half as fast again") {
@@ -234,8 +234,8 @@ TEST_CASE("Athletics makes a player step back and aside faster, up to half as fa
         Steering left;
         left.left = true;
         left.agility = agility;
-        return std::array{speed_over_a_second(player, back, world.paths),
-                          speed_over_a_second(player, left, world.paths)};
+        return std::array{speed_over_second(player, back, world.paths),
+                          speed_over_second(player, left, world.paths)};
     };
     CHECK(speeds({2})[0] == doctest::Approx(960.0F * 1.3F).epsilon(0.003));
     CHECK(speeds({2})[1] == doctest::Approx(1500.0F * 1.3F).epsilon(0.003));
@@ -259,7 +259,7 @@ TEST_CASE("a jump to a side is a low hop and one backwards a flip, for a player 
         player.update(frame, jumps, world.paths);
         const auto motion = player.motion();
         float highest = 0.0F;
-        while (player.in_the_air()) {
+        while (player.is_airborne()) {
             player.update(frame, steering, world.paths);
             highest = std::max(highest, player.feet().y - from.y);
         }
@@ -274,15 +274,15 @@ TEST_CASE("a jump to a side is a low hop and one backwards a flip, for a player 
 
     CHECK(std::get<Motion>(leaps(right)) == Motion::StepsRight);
     right.agility.athletics = left.agility.athletics = 1;
-    const auto [hops_right, to_the_right, low] = leaps(right);
+    const auto [hops_right, to_right, low] = leaps(right);
     CHECK(hops_right == Motion::HopsRight);
-    CHECK(to_the_right.x > 1000.0F);
-    CHECK(to_the_right.x < 1600.0F);
-    CHECK(std::abs(to_the_right.z) < 1.0F);
+    CHECK(to_right.x > 1000.0F);
+    CHECK(to_right.x < 1600.0F);
+    CHECK(std::abs(to_right.z) < 1.0F);
     CHECK(low == doctest::Approx(95.0F).epsilon(0.05));
-    const auto [hops_left, to_the_left, _] = leaps(left);
+    const auto [hops_left, left_offset, _] = leaps(left);
     CHECK(hops_left == Motion::HopsLeft);
-    CHECK(to_the_left.x == doctest::Approx(-to_the_right.x));
+    CHECK(left_offset.x == doctest::Approx(-to_right.x));
 
     back.agility.athletics = 3;
     CHECK(std::get<Motion>(leaps(back)) == Motion::StepsBack);
@@ -300,7 +300,7 @@ TEST_CASE("a jump to a side is a low hop and one backwards a flip, for a player 
 TEST_CASE("a player of the Steam release has speeds of its own") {
     const World world({ground});
     const auto player = world.player_at({0, rest, 0}, 0.0F, true);
-    const auto speed = [&](const Steering& steering) { return speed_over_a_second(player, steering, world.paths); };
+    const auto speed = [&](const Steering& steering) { return speed_over_second(player, steering, world.paths); };
     const auto is = [](float expected) { return doctest::Approx(expected).epsilon(0.003); };
     CHECK(speed(forward()) == is(3072.0F));
     CHECK(speed(forward(true)) == is(3072.0F * 1.685F));
@@ -379,7 +379,7 @@ TEST_CASE("a player of the Steam release leaps to a side as from a run, and fall
     CHECK(player.motion() == Motion::Jumps);
     right.jumps = false;
     run(player, right, world.paths, 0.5F);
-    CHECK(player.in_the_air());
+    CHECK(player.is_airborne());
     CHECK(player.body_turn() == doctest::Approx(256.0F).epsilon(0.02));
 
     Steering back;
@@ -416,11 +416,11 @@ TEST_CASE("a player of the Steam release leaps to a side as from a run, and fall
         run(falling, {}, paths, 0.3F);
         return left_at - falling.feet().y;
     };
-    const Vec3 in_the_level{0, 3000, 0};
+    const Vec3 in_level{0, 3000, 0};
     const Vec3 outdoors{20000, 3000, 20000};
-    CHECK(falls(true, in_the_level, world.paths) == doctest::Approx(4.0F / 3.0F * 8192.0F * 0.027F).epsilon(0.02));
+    CHECK(falls(true, in_level, world.paths) == doctest::Approx(4.0F / 3.0F * 8192.0F * 0.027F).epsilon(0.02));
     CHECK(falls(true, outdoors, overworld) == doctest::Approx(4.0F / 3.0F * 2048.0F * 0.027F).epsilon(0.02));
-    CHECK(falls(false, outdoors, overworld) == doctest::Approx(falls(false, in_the_level, world.paths)));
+    CHECK(falls(false, outdoors, overworld) == doctest::Approx(falls(false, in_level, world.paths)));
 }
 
 TEST_CASE("a player with the Athletics for it rolls for a second, and nothing pushes it meanwhile") {
@@ -481,7 +481,7 @@ World ledge(float top, const std::vector<Planes>& above = {}) {
 struct Climbed {
     std::vector<Motion> motions;
     PlayerMovement player;
-    float seconds_on_the_ledge = 0;
+    float seconds_on_ledge = 0;
 };
 
 // Jumps at what is ahead, with forward held until it is down again.
@@ -495,8 +495,8 @@ Climbed jump_at(const World& world, bool runs = false, bool steam_version = fals
         if (climbed.motions.empty() || climbed.motions.back() != climbed.player.motion()) {
             climbed.motions.push_back(climbed.player.motion());
         }
-        climbed.seconds_on_the_ledge += climbed.player.climb() ? frame : 0.0F;
-        if (!climbed.player.in_the_air()) {
+        climbed.seconds_on_ledge += climbed.player.climb() ? frame : 0.0F;
+        if (!climbed.player.is_airborne()) {
             break;
         }
     }
@@ -513,8 +513,8 @@ TEST_CASE("a player that jumps at a wall climbs the ledge on it, if its hands re
         CHECK(climbed.motions == std::vector{Motion::Jumps, Motion::Climbs, Motion::Walks});
         CHECK(climbed.player.feet().y == doctest::Approx(top * units + rest));
         CHECK(climbed.player.feet().z == doctest::Approx(40.0F * units + 704.0F).epsilon(0.02));
-        CHECK(climbed.seconds_on_the_ledge == doctest::Approx(1.8667F).epsilon(0.02));
-        CHECK(!climbed.player.landed_after());
+        CHECK(climbed.seconds_on_ledge == doctest::Approx(1.8667F).epsilon(0.02));
+        CHECK(!climbed.player.landed_fall());
         auto after = climbed.player;
         run(after, {}, world.paths, 0.5F);
         CHECK(after.feet().y == doctest::Approx(top * units + rest));
@@ -564,7 +564,7 @@ TEST_CASE("nothing moves a player that climbs until it lets go, and then it fall
     auto player = climbing(0.3F);
     CHECK(player.heading() == 0.0F);
     CHECK(!player.can_turn());
-    CHECK(player.in_the_air());
+    CHECK(player.is_airborne());
     const auto from = player.feet();
     CHECK(from.x == 0.0F);
     player.push({0, 0, -8000});
@@ -578,7 +578,7 @@ TEST_CASE("nothing moves a player that climbs until it lets go, and then it fall
         run(let_go, {}, world.paths, frame);
         CHECK(let_go.motion() == Motion::Stands);
         run(let_go, {}, world.paths, 2.0F);
-        CHECK(!let_go.in_the_air());
+        CHECK(!let_go.is_airborne());
         const float at = seconds < 1.2F ? 0.0F : 140.0F * units;
         CHECK(let_go.feet().y == doctest::Approx(at + rest));
     }
@@ -592,12 +592,12 @@ namespace {
 
 constexpr float high_up = 600.0F * units + rest;
 constexpr float in_reach = 500.0F;
-const simulation::Ladder ladder_on_the_wall{{0, rest, 200}, {0, high_up, 200}, {0, high_up, 1344}, 0.0F};
+const simulation::Ladder ladder_on_wall{{0, rest, 200}, {0, high_up, 200}, {0, high_up, 1344}, 0.0F};
 
 // Updates the player until it is off the ladder. Returns the seconds that takes.
 float climb(PlayerMovement& player, const World& world, const Steering& steering = {}) {
     float seconds = 0.0F;
-    for (; player.is_on_a_ladder() && seconds < 10.0F; seconds += frame) {
+    for (; player.is_on_ladder() && seconds < 10.0F; seconds += frame) {
         player.update(frame, steering, world.paths);
     }
     return seconds;
@@ -607,7 +607,7 @@ float climb(PlayerMovement& player, const World& world, const Steering& steering
 
 TEST_CASE("a player climbs a ladder to the place beside its top, and from there down to its bottom") {
     const auto world = ledge(600.0F);
-    const auto& ladder = ladder_on_the_wall;
+    const auto& ladder = ladder_on_wall;
     auto player = world.player_at({0, rest, 0}, 300.0F);
     REQUIRE(player.can_climb(ladder, in_reach));
     player.climb(ladder);
@@ -619,10 +619,10 @@ TEST_CASE("a player climbs a ladder to the place beside its top, and from there 
     steering.rolls = simulation::Roll::Forward;
     player.push({4000, 0, -4000});
     run(player, steering, world.paths, 0.1F);
-    CHECK(player.motion() == Motion::ClimbsALadder);
+    CHECK(player.motion() == Motion::ClimbsLadder);
     const float up = 0.1F + climb(player, world, steering);
     CHECK(up == doctest::Approx((200.0F + 1144.0F) / 2688.0F + 600.0F * units / 2560.0F).epsilon(0.03));
-    CHECK(player.feet() == ladder.beside_the_top);
+    CHECK(player.feet() == ladder.top_exit);
     CHECK(std::abs(std::remainder(player.heading(), 1024.0F)) < 1.0F);
     run(player, {}, world.paths, frame);
     CHECK(player.motion() == Motion::Stands);
@@ -633,14 +633,14 @@ TEST_CASE("a player climbs a ladder to the place beside its top, and from there 
     CHECK(player.feet().x == 0.0F);
     CHECK(player.feet().y == doctest::Approx(rest).epsilon(0.01));
     CHECK(player.feet().z == ladder.bottom.z);
-    CHECK(!player.in_the_air());
-    CHECK(!player.landed_after());
+    CHECK(!player.is_airborne());
+    CHECK(!player.landed_fall());
 }
 
 TEST_CASE("a player gets onto a ladder at either end, unless it is too far away, over it or under it") {
     const auto world = ledge(600.0F);
     const auto can_climb = [&](const Vec3& from) {
-        return world.player_at(from).can_climb(ladder_on_the_wall, in_reach);
+        return world.player_at(from).can_climb(ladder_on_wall, in_reach);
     };
     CHECK(can_climb({400, rest, 200}));
     CHECK(!can_climb({600, rest, 200}));
@@ -657,16 +657,16 @@ TEST_CASE("a player on a ladder turns back when it climbs again, and falls when 
     const auto world = ledge(600.0F);
     const auto halfway = [&] {
         auto player = world.player_at({0, rest, 200});
-        player.climb(ladder_on_the_wall);
+        player.climb(ladder_on_wall);
         run(player, {}, world.paths, 2.0F);
         REQUIRE(player.feet().y == doctest::Approx(2.0F * 2560.0F).epsilon(0.03));
         return player;
     };
     auto back = halfway();
-    back.climb(ladder_on_the_wall);
+    back.climb(ladder_on_wall);
     climb(back, world);
     CHECK(back.feet().y == doctest::Approx(rest).epsilon(0.01));
-    CHECK(!back.landed_after());
+    CHECK(!back.landed_fall());
 
     auto keeps_on = halfway();
     climb(keeps_on, world, forward());
@@ -678,44 +678,44 @@ TEST_CASE("a player on a ladder turns back when it climbs again, and falls when 
         Steering steering;
         steering.*to = true;
         lets_go.update(frame, steering, world.paths);
-        CHECK(!lets_go.is_on_a_ladder());
-        CHECK(lets_go.in_the_air());
+        CHECK(!lets_go.is_on_ladder());
+        CHECK(lets_go.is_airborne());
         std::optional<float> fell;
         for (int i = 0; i < 180 && !fell; ++i) {
             lets_go.update(frame, {}, world.paths);
-            fell = lets_go.landed_after();
+            fell = lets_go.landed_fall();
         }
         REQUIRE(fell);
         CHECK(*fell == doctest::Approx(from - rest).epsilon(0.02));
     }
     auto carried = halfway();
     carried.set_position({0, rest, -2000});
-    CHECK(!carried.is_on_a_ladder());
+    CHECK(!carried.is_on_ladder());
 }
 
 TEST_CASE("a closed hatch stops a player on a ladder, who can still go back down") {
     auto world = World({ground, box({-4000, 0, 40}, {4000, 600, 400}), box({-4000, 200, -400}, {4000, 210, 40})});
     auto player = world.player_at({0, rest, 200});
-    player.climb(ladder_on_the_wall);
+    player.climb(ladder_on_wall);
     run(player, {}, world.paths, 5.0F);
-    CHECK(player.is_on_a_ladder());
+    CHECK(player.is_on_ladder());
     CHECK(player.feet().y == doctest::Approx(200.0F * units - height).epsilon(0.02));
-    player.climb(ladder_on_the_wall);
+    player.climb(ladder_on_wall);
     climb(player, world);
     CHECK(player.feet().y == doctest::Approx(rest).epsilon(0.01));
 }
 
 TEST_CASE("a player climbs on down from the lower end of a ladder to a floor close under it, and else falls") {
     const auto world = ledge(600.0F);
-    for (const float over_the_floor : {1000.0F, 3000.0F}) {
-        CAPTURE(over_the_floor);
-        auto ladder = ladder_on_the_wall;
-        ladder.bottom.y += over_the_floor;
+    for (const float floor_clearance : {1000.0F, 3000.0F}) {
+        CAPTURE(floor_clearance);
+        auto ladder = ladder_on_wall;
+        ladder.bottom.y += floor_clearance;
         auto player = world.player_at({0, high_up, 1344});
         player.climb(ladder);
         climb(player, world);
-        const bool falls = over_the_floor > height;
-        CHECK(player.in_the_air() == falls);
+        const bool falls = floor_clearance > height;
+        CHECK(player.is_airborne() == falls);
         CHECK(player.feet().y == doctest::Approx(falls ? ladder.bottom.y : rest).epsilon(0.03));
     }
 }
@@ -724,7 +724,7 @@ TEST_CASE("a player on a ladder plays its animation without a guard, and a hold 
     using PlaybackMode = data::ActionTable::PlaybackMode;
     data::ActionTable table;
     table.actions.resize(200);
-    table.actions[level::creature_action::climb_a_ladder].plays = {
+    table.actions[level::creature_action::climb_ladder].plays = {
         {PlaybackMode::Loop, 81, 81, std::nullopt, 0.0F, 0.0F}};
     const auto world = ledge(600.0F);
     const rules::CombatRules combat_rules(false);
@@ -739,7 +739,7 @@ TEST_CASE("a player on a ladder plays its animation without a guard, and a hold 
     }
     double now = 0.0;
     player.start(set, now);
-    const auto rises_in_a_tenth = [&](const Steering& steering = {}) {
+    const auto rises_in_tenth = [&](const Steering& steering = {}) {
         const float from = player.movement.feet().y;
         for (int i = 0; i < 6; ++i) {
             now += frame;
@@ -747,29 +747,29 @@ TEST_CASE("a player on a ladder plays its animation without a guard, and a hold 
         }
         return player.movement.feet().y - from;
     };
-    REQUIRE(player.can_climb(ladder_on_the_wall, in_reach));
-    player.movement.climb(ladder_on_the_wall);
-    rises_in_a_tenth();
+    REQUIRE(player.can_climb(ladder_on_wall, in_reach));
+    player.movement.climb(ladder_on_wall);
+    rises_in_tenth();
     Steering blocks;
     blocks.blocks = true;
-    CHECK(rises_in_a_tenth(blocks) == doctest::Approx(256.0F).epsilon(0.01));
+    CHECK(rises_in_tenth(blocks) == doctest::Approx(256.0F).epsilon(0.01));
     CHECK(!player.guards());
     CHECK(player.playing().find(model::Playback::Role::Base)->number == 81);
     player.lose(500, combat_rules);
-    CHECK(rises_in_a_tenth() == doctest::Approx(256.0F).epsilon(0.01));
+    CHECK(rises_in_tenth() == doctest::Approx(256.0F).epsilon(0.01));
 
     character.status_effects.held = character.status_effects.rooted = 1.0F;
-    rises_in_a_tenth();
-    CHECK(rises_in_a_tenth() == 0.0F);
-    CHECK(player.movement.is_on_a_ladder());
-    CHECK(!player.can_climb(ladder_on_the_wall, in_reach));
+    rises_in_tenth();
+    CHECK(rises_in_tenth() == 0.0F);
+    CHECK(player.movement.is_on_ladder());
+    CHECK(!player.can_climb(ladder_on_wall, in_reach));
     character.status_effects = {};
-    rises_in_a_tenth();
-    CHECK(rises_in_a_tenth() == doctest::Approx(256.0F).epsilon(0.01));
+    rises_in_tenth();
+    CHECK(rises_in_tenth() == doctest::Approx(256.0F).epsilon(0.01));
 
     character.hit_points = 0;
-    rises_in_a_tenth();
-    CHECK(!player.movement.is_on_a_ladder());
+    rises_in_tenth();
+    CHECK(!player.movement.is_on_ladder());
 }
 
 TEST_CASE("a player climbs out of the water onto a bank with a jump") {
@@ -830,12 +830,12 @@ TEST_CASE("a push throws a player back until a wall or its own end stops it, on 
     run(twice, {}, world.paths, 3.0F);
     CHECK(twice.feet().x == doctest::Approx((8192.0F - 480.0F) / 2.0F).epsilon(0.02));
 
-    const auto at_the_wall = pushed_by({0, 0, -20000}, frame);
-    CHECK(at_the_wall.z < 0.0F);
-    CHECK(at_the_wall.z > -300.0F * units);
-    const auto on_its_way = pushed_by({3360, 0, 0}, frame, forward());
-    CHECK(on_its_way.x == doctest::Approx(distance).epsilon(0.02));
-    CHECK(on_its_way.z > 7000.0F);
+    const auto at_wall = pushed_by({0, 0, -20000}, frame);
+    CHECK(at_wall.z < 0.0F);
+    CHECK(at_wall.z > -300.0F * units);
+    const auto moving_push = pushed_by({3360, 0, 0}, frame, forward());
+    CHECK(moving_push.x == doctest::Approx(distance).epsilon(0.02));
+    CHECK(moving_push.z > 7000.0F);
 
     // It stands while it is pushed.
     auto player = world.player_at(start);
@@ -879,7 +879,7 @@ TEST_CASE("a player goes up and down steps, and falls off what is higher") {
         if (seen.empty() || seen.back() != player.motion()) {
             seen.push_back(player.motion());
         }
-        fallen = player.landed_after() ? player.landed_after() : fallen;
+        fallen = player.landed_fall() ? player.landed_fall() : fallen;
     }
     CHECK(seen == std::vector{Motion::Walks, Motion::Falls, Motion::Walks});
     REQUIRE(fallen);
@@ -905,7 +905,7 @@ TEST_CASE("a player keeps to a slope at its own pace, and slides down one that i
     player.update(frame, turn, gentle.paths);
     for (int i = 0; i < 60; ++i) {
         player.update(frame, forward(true), gentle.paths);
-        CHECK(!player.in_the_air());
+        CHECK(!player.is_airborne());
     }
     run(player, {}, gentle.paths, 2.0F);
     const auto stands = player.feet();
@@ -937,7 +937,7 @@ TEST_CASE("a player swims with its head over the water, dives where it looks and
     run(diver, down, world.paths, 1.0F);
     CHECK(diver.motion() == Motion::Swims);
     CHECK(diver.feet().y < floats_at - 800.0F);
-    CHECK(speed_over_a_second(world.player_at({-3000 * units, floats_at, 0}, 256.0F), forward(), world.paths) ==
+    CHECK(speed_over_second(world.player_at({-3000 * units, floats_at, 0}, 256.0F), forward(), world.paths) ==
           doctest::Approx(2688.0F * 0.66F).epsilon(0.05));
 
     // The shore is too high to step onto: a jump in the water lifts it far enough.
@@ -964,7 +964,7 @@ TEST_CASE("a player falls into water or lava from 512 units over it, and jumps i
             int falls = 0;
             for (int i = 0; i < 120; ++i) {
                 player.update(frame, {}, world.paths);
-                falls += player.fell_into_a_liquid() ? 1 : 0;
+                falls += player.landed_in_liquid() ? 1 : 0;
             }
             CHECK(player.swims() == (contents == -3));
             CHECK(falls == (from < 512.0F ? 0 : 1));
@@ -1026,7 +1026,7 @@ TEST_CASE("the body of a player under water leans to where it looks") {
     CHECK(tilt_at(100.0F, {}) == 0.0F);
 
     Steering hovers;
-    hovers.tilts_under_water = true;
+    hovers.has_underwater_tilt = true;
     CHECK(tilt_at(100.0F, hovers) == 100.0F);
     CHECK(tilt_at(-150.0F, hovers) == -150.0F);
 
@@ -1052,7 +1052,7 @@ TEST_CASE("a player does not run in water, however deep, and jumps from it as fr
     };
     const World shallow = lake(-30.0F);
     auto player = shallow.player_at({0, -30.0F * units + rest, 0});
-    CHECK(speed_over_a_second(player, forward(true), shallow.paths) == doctest::Approx(2688.0F).epsilon(0.003));
+    CHECK(speed_over_second(player, forward(true), shallow.paths) == doctest::Approx(2688.0F).epsilon(0.003));
     run(player, forward(true), shallow.paths, 1.0F);
     CHECK(player.wades());
     CHECK(player.motion() == Motion::Walks);
@@ -1060,7 +1060,7 @@ TEST_CASE("a player does not run in water, however deep, and jumps from it as fr
 
     const World deep = lake(-1000.0F);
     auto swimmer = deep.player_at({0, -0.8F * height, 0});
-    CHECK(speed_over_a_second(swimmer, forward(true), deep.paths) == doctest::Approx(2688.0F * 0.66F).epsilon(0.05));
+    CHECK(speed_over_second(swimmer, forward(true), deep.paths) == doctest::Approx(2688.0F * 0.66F).epsilon(0.05));
     run(swimmer, forward(true), deep.paths, 1.0F);
     CHECK(!swimmer.wades());
 
@@ -1098,7 +1098,7 @@ TEST_CASE("one just over the ground can still jump, and one that falls out of th
     for (const float height_over_ground : {200.0F, 900.0F}) {
         auto player = world.player_at({-100 * units, height_over_ground, 0});
         player.update(frame, {}, world.paths);
-        CHECK(player.in_the_air());
+        CHECK(player.is_airborne());
         Steering jumps;
         jumps.jumps = true;
         player.update(frame, jumps, world.paths);
@@ -1144,12 +1144,12 @@ TEST_CASE("a player gets about on the overworld, and no further than its edge") 
     run(player, forward(), paths, 1.0F);
     CHECK(player.feet().y == doctest::Approx(player.feet().x * 0.5F));
     CHECK(player.motion() == Motion::Walks);
-    PlayerMovement at_the_edge({1000, 500, 20000}, 768.0F, simulation::target_at({}).body);
-    run(at_the_edge, forward(), paths, 2.0F);
-    CHECK(at_the_edge.feet().x == 256.0F);
-    PlayerMovement in_the_lake({20000, 10000, 60000}, 0.0F, simulation::target_at({}).body);
-    run(in_the_lake, {}, paths, 1.0F);
-    CHECK(in_the_lake.swims());
+    PlayerMovement edge_player({1000, 500, 20000}, 768.0F, simulation::target_at({}).body);
+    run(edge_player, forward(), paths, 2.0F);
+    CHECK(edge_player.feet().x == 256.0F);
+    PlayerMovement in_lake({20000, 10000, 60000}, 0.0F, simulation::target_at({}).body);
+    run(in_lake, {}, paths, 1.0F);
+    CHECK(in_lake.swims());
 }
 
 TEST_CASE("a player swings in the combo of its weapon stance, and each hit lands after its time") {
@@ -1282,9 +1282,9 @@ TEST_CASE("a player strikes in the air as it leaps there, a quarter harder while
     CHECK(landing->style == 1);
     CHECK(landing->bonus.damage_bonus_percent == 0);
 
-    auto to_the_left = jumps;
-    to_the_left.left = true;
-    landing = hit(to_the_left, frame);
+    auto left_offset = jumps;
+    left_offset.left = true;
+    landing = hit(left_offset, frame);
     REQUIRE(landing);
     CHECK(landing->style == 0x1B);
     auto backwards = jumps;
@@ -1340,7 +1340,7 @@ TEST_CASE("the move that ends a combo roots a player and lands more than once, a
     };
     const rules::PlayerAttacker skilled{.steam_version = true, .skilled = true};
     Steering holds;
-    holds.holds_strike = true;
+    holds.is_strike_held = true;
 
     SUBCASE("a button held for 0.4 seconds after a move starts the last one, and roots the player for 1.4") {
         auto character = made(one_weapon);
@@ -1460,7 +1460,7 @@ TEST_CASE("a light stagger keeps a player from attacking and shows over what it 
     }
     double now = 0.0;
     player.start(set, now);
-    const auto hit_lands_within = [&](float seconds, const Steering& steering = {}) {
+    const auto is_hit_within = [&](float seconds, const Steering& steering = {}) {
         bool lands = false;
         for (float left = seconds; left > frame / 2.0F; left -= frame) {
             now += frame;
@@ -1477,49 +1477,49 @@ TEST_CASE("a light stagger keeps a player from attacking and shows over what it 
     // A fist swing lands after 0.65 seconds, unless damage comes first. This damage can be divided by 3 once before
     // it reaches 0, and the player keeps walking.
     player.strike(wait, 1.0F);
-    CHECK(!hit_lands_within(0.3F));
+    CHECK(!is_hit_within(0.3F));
     player.lose(2, combat_rules);
     CHECK(character.hit_points == 998);
     auto from = player.movement.feet();
-    CHECK(!hit_lands_within(0.1F, forward()));
+    CHECK(!is_hit_within(0.1F, forward()));
     CHECK(plays(Role::Overlay) == 42);
     CHECK(plays(Role::Base) == 1);
     CHECK(length(player.movement.feet() - from) > 10.0F);
-    CHECK(!hit_lands_within(1.0F));
+    CHECK(!is_hit_within(1.0F));
 
     // A player that rolls loses hit points without a stagger, and starts no attack.
-    hit_lands_within(3.0F);
+    is_hit_within(3.0F);
     Steering rolls;
     rolls.rolls = simulation::Roll::Forward;
     rolls.agility.athletics = 2;
-    CHECK(!hit_lands_within(frame, rolls));
+    CHECK(!is_hit_within(frame, rolls));
     player.lose(27, combat_rules);
     player.strike(wait, 1.0F);
-    CHECK(!hit_lands_within(0.8F));
+    CHECK(!is_hit_within(0.8F));
     CHECK(plays(Role::Overlay) == -1);
     CHECK(player.movement.motion() == Motion::RollsForward);
     character.hit_points = 998;
 
     // For 0.2 seconds after such a hit it does not swing.
-    hit_lands_within(3.0F);
+    is_hit_within(3.0F);
     player.lose(2, combat_rules);
     player.strike(wait, 1.0F);
-    CHECK(!hit_lands_within(1.0F));
+    CHECK(!is_hit_within(1.0F));
     player.strike(wait, 1.0F);
-    CHECK(hit_lands_within(0.7F));
+    CHECK(is_hit_within(0.7F));
 
     // Damage that can be divided by 3 four times before it reaches 0 stops the player for 1.3 seconds.
-    hit_lands_within(3.0F);
+    is_hit_within(3.0F);
     player.strike(wait, 1.0F);
-    CHECK(!hit_lands_within(0.3F));
+    CHECK(!is_hit_within(0.3F));
     player.lose(27, combat_rules);
     from = player.movement.feet();
-    CHECK(!hit_lands_within(frame, forward()));
+    CHECK(!is_hit_within(frame, forward()));
     CHECK(plays(Role::Base) == 43);
     player.strike(wait, 1.0F);
-    CHECK(!hit_lands_within(1.2F, forward()));
+    CHECK(!is_hit_within(1.2F, forward()));
     CHECK(length(player.movement.feet() - from) < 1.0F);
-    hit_lands_within(0.3F, forward());
+    is_hit_within(0.3F, forward());
     CHECK(length(player.movement.feet() - from) > 10.0F);
 }
 
@@ -1538,8 +1538,8 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
     loops(action::run, 2);
     loops(action::jump, 7);
     loops(action::guard, 21);
-    loops(action::guard_to_the_left, 27);
-    loops(action::guard_to_the_right, 28);
+    loops(action::guard_left, 27);
+    loops(action::guard_right, 28);
     loops(action::guard_back, 29);
     loops(action::guard_forward, 45);
     table.actions[101].plays = {{PlaybackMode::Overlay, 175, 175, std::nullopt, 0.0F, 0.0F}};
@@ -1641,7 +1641,7 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
         fighting.live(1.0F, rules, blocks);
         CHECK(fighting.plays() == 21);
         fighting.live(frame, rules, going(&Steering::jumps));
-        CHECK(!player.movement.in_the_air());
+        CHECK(!player.movement.is_airborne());
         // Nor does it roll.
         auto rolls = blocks;
         rolls.rolls = simulation::Roll::Forward;
@@ -1718,11 +1718,11 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
 
         // The player can jump with the guard up.
         fighting.live(frame, rules, going(&Steering::jumps));
-        CHECK(player.movement.in_the_air());
+        CHECK(player.movement.is_airborne());
         CHECK(player.guards());
         CHECK(fighting.plays() == 7);
         fighting.live(2.0F, rules, blocks);
-        CHECK(!player.movement.in_the_air());
+        CHECK(!player.movement.is_airborne());
         CHECK(fighting.plays() == 21);
         // It rolls behind it as well.
         auto rolls = blocks;
@@ -1801,13 +1801,13 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
     }
 
     SUBCASE("at work at a prop it bends over the prop and does nothing else, until it is let go or a hit stops it") {
-        loops(action::work_at_a_prop, 115);
+        loops(action::work_at_prop, 115);
         table.actions[action::stagger_heavy].plays = {{PlaybackMode::Once, 43, 43, std::uint8_t{0}, 0.0F, 0.0F}};
         Fighting fighting(table, world);
         auto& player = fighting.player;
         CHECK(player.animations().contains(115));
         fighting.live(1.0F, collectors.guard());
-        player.work_at_a_prop(true);
+        player.set_working_at_prop(true);
         fighting.live(frame, collectors.guard());
         CHECK(fighting.plays() == 115);
         const auto from = player.movement.feet();
@@ -1823,7 +1823,7 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
         CHECK(!player.guards());
         CHECK(fighting.plays() == 115);
 
-        player.work_at_a_prop(false);
+        player.set_working_at_prop(false);
         fighting.live(frame, collectors.guard());
         CHECK(fighting.plays() == 0);
         fighting.live(0.5F, collectors.guard(), forward());
@@ -1831,12 +1831,12 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
         CHECK(length(player.movement.feet() - from) > 10.0F);
 
         // A heavy stagger ends the work: the player stands when it has recovered.
-        player.work_at_a_prop(true);
+        player.set_working_at_prop(true);
         fighting.live(0.5F, collectors.guard());
         CHECK(fighting.plays() == 115);
         player.lose(27, collectors);
         fighting.live(frame, collectors.guard());
-        CHECK(!player.works_at_a_prop());
+        CHECK(!player.is_working_at_prop());
         CHECK(fighting.plays() == 43);
         fighting.live(1.5F, collectors.guard());
         CHECK(fighting.plays() == 0);
@@ -1860,7 +1860,7 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
         player.start(fighting.set, fighting.now);
         CHECK(fighting.plays(Role::Overlay) == 175);
 
-        player.dress_again(player.style(), false);
+        player.redress(player.style(), false);
         CHECK(player.playing().layers.empty());
         player.start(fighting.set, fighting.now);
         REQUIRE(player.playing().layers.size() == 1);
@@ -1873,7 +1873,7 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
 
         SUBCASE("a right-handed one is mirrored, and so are its animations") {
             CHECK(!player.drawn().mirrored);
-            player.dress_again(player.style(), true);
+            player.redress(player.style(), true);
             player.start(fighting.set, fighting.now);
             CHECK(fighting.plays() == 43);
             CHECK(player.drawn().mirrored);
@@ -1881,7 +1881,7 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
 
         SUBCASE("another weapon stance breaks its swing off as well") {
             swings();
-            player.dress_again(5, false);
+            player.redress(5, false);
             CHECK(player.style() == 5);
             player.start(fighting.set, fighting.now);
             CHECK(fighting.plays(Role::Overlay) == -1);
@@ -1916,13 +1916,13 @@ TEST_CASE("a player coughs without a break for as long as it is ill, and no long
             player.update(frame, now, {}, world.paths);
         }
     };
-    const auto shows_a_cough = [&] {
+    const auto shows_cough = [&] {
         const auto& layers = player.playing().layers;
         return std::any_of(layers.begin(), layers.end(), [](const auto& layer) { return layer.number == 81; });
     };
-    auto& ill_for = character.status_effects.conditions[static_cast<std::size_t>(data::Condition::Ill)];
+    auto& illness_seconds = character.status_effects.conditions[static_cast<std::size_t>(data::Condition::Ill)];
 
-    ill_for = 5.0F;
+    illness_seconds = 5.0F;
     pass(frame);
     REQUIRE(player.playing().find(Role::OverlayLoop) != nullptr);
     const auto cough = *player.playing().find(Role::OverlayLoop);
@@ -1931,18 +1931,18 @@ TEST_CASE("a player coughs without a break for as long as it is ill, and no long
     REQUIRE(player.playing().find(Role::OverlayLoop) != nullptr);
     CHECK(player.playing().find(Role::OverlayLoop)->started == cough.started);
 
-    ill_for = 0.0F;
+    illness_seconds = 0.0F;
     pass(frame);
     CHECK(player.playing().find(Role::OverlayLoop) == nullptr);
     pass(0.5F);
-    CHECK(!shows_a_cough());
+    CHECK(!shows_cough());
 
-    ill_for = 5.0F;
+    illness_seconds = 5.0F;
     pass(1.0F);
-    CHECK(shows_a_cough());
+    CHECK(shows_cough());
     character.hit_points = 0;
     pass(0.5F);
-    CHECK(!shows_a_cough());
+    CHECK(!shows_cough());
 }
 
 TEST_CASE("a player gets up before a hold ends, falls again when it is held anew, and dies even while it is frozen") {
@@ -1958,9 +1958,9 @@ TEST_CASE("a player gets up before a hold ends, falls again when it is held anew
     once(action::die, 50, 55);
     once(action::stagger_heavy, 43, 0);
     once(rules::action::paralysed, 230, 231);
-    once(rules::action::gets_up_from_paralysis, 232, 0);
+    once(rules::action::rise_from_paralysis, 232, 0);
     once(rules::action::stunned, 236, 237);
-    once(rules::action::gets_up_from_stun, 239, 0);
+    once(rules::action::rise_from_stun, 239, 0);
     const World world({ground});
     data::Character character;
     character.hit_points = 1000;
@@ -2088,12 +2088,12 @@ TEST_CASE("what a player plays follows from how it moves") {
     climber.start(set, 0.0);
     auto jumps_ahead = forward();
     jumps_ahead.jumps = true;
-    std::vector<std::string_view> holds_on_with;
+    std::vector<std::string_view> ledge_grip_bones;
     float climbs_for = 0.0F;
     for (int i = 1; i <= 300; ++i) {
         climber.update(frame, static_cast<double>(i) * frame, jumps_ahead, high.paths);
         jumps_ahead = climber.movement.climb() ? Steering{} : forward();
-        const auto bone = climber.holds_on_with();
+        const auto bone = climber.ledge_grip_bone();
         CHECK(bone.has_value() == climber.movement.climb().has_value());
         if (!bone) {
             if (climbs_for > 0.0F) {
@@ -2105,11 +2105,11 @@ TEST_CASE("what a player plays follows from how it moves") {
         CHECK(!climber.can_use_items());
         CHECK(climber.playing().find(model::Playback::Role::Base)->number == 80);
         CHECK(climber.drawn().position == climber.movement.climb()->stands);
-        if (holds_on_with.empty() || holds_on_with.back() != *bone) {
-            holds_on_with.push_back(*bone);
+        if (ledge_grip_bones.empty() || ledge_grip_bones.back() != *bone) {
+            ledge_grip_bones.push_back(*bone);
         }
     }
-    CHECK(holds_on_with == std::vector<std::string_view>{"Bip01 L Hand", "Bip01 R Calf", "Bip01 L Toe0"});
+    CHECK(ledge_grip_bones == std::vector<std::string_view>{"Bip01 L Hand", "Bip01 R Calf", "Bip01 L Toe0"});
     CHECK(climber.movement.motion() == Motion::Stands);
     CHECK(climber.drawn().position.y == doctest::Approx(110.0F * units + rest));
     CHECK(climber.playing().find(model::Playback::Role::Base)->number == 80);
@@ -2136,12 +2136,12 @@ TEST_CASE("what a player plays follows from how it moves") {
     // A player who holds something also plays an idle animation that needs a full hand.
     simulation::PlayerCharacter armed(30, {0, rest, 0}, 0.0F, table, 1);
     armed.start(set, 0.0);
-    std::set<int> of_the_armed;
+    std::set<int> armed_actions;
     for (double then = frame; then < 30.0; then += frame) {
         armed.update(frame, then, {}, world.paths);
-        of_the_armed.insert(armed.playing().find(model::Playback::Role::Base)->number);
+        armed_actions.insert(armed.playing().find(model::Playback::Role::Base)->number);
     }
-    CHECK(of_the_armed.contains(137));
+    CHECK(armed_actions.contains(137));
 
     CHECK(player.drawn().body_type == 30);
     CHECK(player.drawn().position == player.movement.feet());
@@ -2153,21 +2153,21 @@ TEST_CASE("what a player plays follows from how it moves") {
     CHECK(plays_after({}, 1.5F) == 0);
 
     // In the Steam release it runs to a side, and what it plays goes at the pace of its feet.
-    simulation::PlayerCharacter of_steam(30, {0, rest, 0}, 0.0F, table);
-    of_steam.movement.move_as_in(true);
-    of_steam.start(set, now);
+    simulation::PlayerCharacter steam_player(30, {0, rest, 0}, 0.0F, table);
+    steam_player.movement.set_steam_movement(true);
+    steam_player.start(set, now);
     const auto plays = [&](const Steering& steering) {
         for (int i = 0; i < 30; ++i) {
             now += frame;
-            of_steam.update(frame, now, steering, world.paths);
+            steam_player.update(frame, now, steering, world.paths);
         }
-        const auto* base = of_steam.playing().find(model::Playback::Role::Base);
+        const auto* base = steam_player.playing().find(model::Playback::Role::Base);
         REQUIRE(base != nullptr);
         return std::pair{static_cast<int>(base->number), base->speed};
     };
-    Steering to_the_right;
-    to_the_right.right = true;
-    CHECK(plays(to_the_right) == std::pair{2, 1.0F});
+    Steering to_right;
+    to_right.right = true;
+    CHECK(plays(to_right) == std::pair{2, 1.0F});
     CHECK(plays(forward(true)) == std::pair{2, 1.35F});
     auto slowly = forward(true);
     slowly.pace = 0.5F;

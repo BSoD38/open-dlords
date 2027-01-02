@@ -46,9 +46,9 @@ public:
     void update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
                 const std::optional<Target>& target, std::span<const Fellow> others = {},
                 const std::optional<Target>& untargeted_player = std::nullopt, bool held = false);
-    Fellow as_others_see_it() const;
+    Fellow to_fellow() const;
     // As the target of another creature.
-    Target as_a_target() const;
+    Target to_target() const;
 
     // Sets up its combat stats by the rules of a release, and its weapon: null for none. The items must outlive it.
     // `stronger` is what a random encounter adds to the strength of its creature, in tenths. `spells`: null for a
@@ -57,7 +57,7 @@ public:
              const data::ItemTable& items, int stronger = 0, const data::SpellTable* spells = nullptr);
     // Has what it leaves when it dies go by the rules of the Steam version or of the Collector's Edition, in place of
     // those that `arm` took.
-    void leave_loot_as_in(bool steam_version) { steam_loot_ = steam_version; }
+    void set_steam_loot(bool steam_version) { steam_loot_ = steam_version; }
     // Saving and restoring. Call `resume` after `arm` and before `start`.
     data::CreatureState state() const;
     void resume(const data::CreatureState& was);
@@ -66,16 +66,16 @@ public:
     // once.
     std::uint16_t missile() const { return missile_; }
     bool take_shot() { return life.take_shot(); }
-    // An attack hits it: that of a player, which provokes it, or of the creature with the number `by`. `as_it_is`: its
+    // An attack hits it: that of a player, which provokes it, or of the creature with the number `by`. `defender`: its
     // `fighter()` with its guard and what its status effects change. `beyond`: the attack is a missile, which met it
     // this far past its range, in world units. Nothing when it cannot be hit.
     std::optional<rules::AttackResult> be_struck(const rules::CombatRules& combat_rules, const rules::Fighter& attacker,
-                                                 const rules::Weapon& weapon, const rules::Fighter& as_it_is,
+                                                 const rules::Weapon& weapon, const rules::Fighter& defender,
                                                  const std::optional<float>& beyond = std::nullopt,
                                                  std::uint32_t by = level::player_number);
     // Takes damage that a guard cannot block, as from a spell or a fire. Returns the hit points lost. `felt`: it
     // staggers as if nothing had hurt it a moment ago.
-    int be_hurt(std::int32_t damage, bool by_a_player, bool felt = false, bool bleeds = true);
+    int be_hurt(std::int32_t damage, bool is_by_player, bool felt = false, bool bleeds = true);
     // Wears its shield, if it has one that wears.
     void wear_shield(const rules::AttackResult& result);
     // Wears the weapon of this attack, by the rule of `rules::CombatRules::weapon_after`.
@@ -88,8 +88,8 @@ public:
     const rules::Fighter& fighter() const { return fighter_; }
     const formats::MonsterRecord& kind() const { return kind_; }
     // Seconds that its record and its strength add to the time of a cast.
-    float delay_of_a_cast() const { return delay_of_a_cast_; }
-    // What it shoots magic with, 4 to 12 (`rules::cast_of_a_weapon`), or 0.
+    float cast_delay() const { return cast_delay_; }
+    // What it shoots magic with, 4 to 12 (`rules::weapon_cast`), or 0.
     int magic_weapon() const { return magic_weapon_; }
     // What it strikes with, null for nothing. `second`: the weapon of its second hand.
     const data::ItemRecord* weapon_item(bool second = false) const {
@@ -103,7 +103,7 @@ public:
     // it (1.5C `0041ba50`, Steam `00427eb0`).
     // shortcut: whether a player has hurt it is not saved; save it once allies finish off what a player has struck
     // before it saved the game.
-    std::int32_t take_worth() { return life.dead() && hurt_by_a_player_ ? std::exchange(worth_, 0) : 0; }
+    std::int32_t take_worth() { return life.dead() && was_hurt_by_player_ ? std::exchange(worth_, 0) : 0; }
     // Whether no creature takes it for its target.
     bool is_bystander() const { return bystander_; }
     // The first record of its treasure.
@@ -111,23 +111,23 @@ public:
     // Whether it has died since the last call.
     bool take_death() { return std::exchange(died_, false); }
     bool can_be_searched() const {
-        return life.dead() && !holds.empty() && is_seen() && until_searched_ <= 0.0F;
+        return life.dead() && !holds.empty() && is_seen() && search_timer_ <= 0.0F;
     }
     // A door crushes it.
     int crush(bool heavy);
     // The blood effect for damage taken since the last call. Nothing when it took none, or its kind shows none.
     std::optional<std::uint8_t> take_blood() { return std::exchange(hurt_, false) ? blood_ : std::nullopt; }
     // Whether damage has hurt it since the last call, or an attack that did none has staggered it.
-    bool take_pain() { return std::exchange(in_pain_, false); }
+    bool take_pain() { return std::exchange(is_in_pain_, false); }
 
     const std::set<std::uint8_t>& animations() const { return numbers_; }
     // Null while it is in the default pose of its model, as creatures that only stand are.
-    const model::Playback* playing() const { return playback_ == as_made_ ? nullptr : &playback_; }
+    const model::Playback* playing() const { return playback_ == initial_playback_ ? nullptr : &playback_; }
     const model::AnimationSet& animation_set() const { return *animations_; }
     bool is_seen() const { return !life.hidden() && !life.gone(); }
     formats::Vec3 middle() const;
     // Adds it to the obstacles at its position, or removes it from them.
-    void stand_in_the_way(Obstacles& obstacles) const;
+    void add_to_obstacles(Obstacles& obstacles) const;
 
     level::Creature creature;
     ActingCreature life;
@@ -139,13 +139,13 @@ public:
     // Whom its last cast is on, if that is somebody on its side.
     std::optional<std::uint32_t> casts_on;
     // The seconds until it may cast one of `rules::has_shared_cooldown` again.
-    float until_shared_cooldown_ends = 0;
+    float shared_cooldown_timer = 0;
     // Set when it moves, appears or vanishes, until the caller clears it.
     bool moved = false;
 
 private:
-    // `from_a_big_body_type`: see `PlayerCharacter::lose`. Returns what it lost.
-    int lose(std::int32_t hit_points, bool from_a_big_body_type = false);
+    // `is_from_big_body`: see `PlayerCharacter::lose`. Returns what it lost.
+    int lose(std::int32_t hit_points, bool is_from_big_body = false);
     void die();
     void learn_to_cast(const rules::CombatRules& combat_rules, const data::SpellTable& spells, float strength);
     void wear_shield(std::int32_t condition);
@@ -163,7 +163,7 @@ private:
     formats::MonsterRecord kind_;
     // Whether anybody casts in this game.
     bool casts_ = false;
-    float delay_of_a_cast_ = 0;
+    float cast_delay_ = 0;
     int magic_weapon_ = 0;
     const data::ItemRecord* weapon_item_ = nullptr;
     std::set<std::uint8_t> numbers_;
@@ -171,21 +171,21 @@ private:
     std::size_t action_ = 0;
     std::optional<double> done_at_;
     model::Playback playback_;
-    model::Playback as_made_;
+    model::Playback initial_playback_;
     std::minstd_rand random_;
     std::int32_t hit_points_ = 1;
     std::int32_t max_hit_points_ = 1;
     std::optional<std::uint8_t> blood_;
     bool hurt_ = false;
-    bool in_pain_ = false;
+    bool is_in_pain_ = false;
     std::int32_t worth_ = 0;
-    bool hurt_by_a_player_ = false;
+    bool was_hurt_by_player_ = false;
     bool bystander_ = false;
     std::int16_t treasure_ = 0;
     bool died_ = false;
     bool steam_loot_ = false;
     // The seconds until its corpse can be searched.
-    float until_searched_ = 0;
+    float search_timer_ = 0;
     rules::CombatRules rules_{false};
     rules::StatusRules status_rules_{false};
     rules::Fighter fighter_;
@@ -202,7 +202,7 @@ private:
     std::optional<std::int32_t> second_weapon_condition_;
     Crushing crushing_;
     // The seconds until it has recovered from the last damage.
-    float until_steady_ = 0;
+    float steady_timer_ = 0;
 };
 
 } // namespace odl::simulation

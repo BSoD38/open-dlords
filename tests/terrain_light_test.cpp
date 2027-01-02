@@ -142,13 +142,13 @@ TEST_CASE("the Steam release tints the ground a pale blue where a light source r
 }
 
 TEST_CASE("an hour has nothing of the day at midnight and half of it at noon") {
-    CHECK(terrain::share_of_the_day(0.0F) == 0.0F);
-    CHECK(terrain::share_of_the_day(6.0F) == 0.25F);
-    CHECK(terrain::share_of_the_day(12.0F) == 0.5F);
-    CHECK(terrain::share_of_the_day(18.0F) == 0.25F);
-    CHECK(terrain::share_of_the_day(24.0F) == 0.0F);
-    CHECK(terrain::share_of_the_day(-3.0F) == 0.0F);
-    CHECK(terrain::share_of_the_day(30.0F) == 0.0F);
+    CHECK(terrain::day_fraction(0.0F) == 0.0F);
+    CHECK(terrain::day_fraction(6.0F) == 0.25F);
+    CHECK(terrain::day_fraction(12.0F) == 0.5F);
+    CHECK(terrain::day_fraction(18.0F) == 0.25F);
+    CHECK(terrain::day_fraction(24.0F) == 0.0F);
+    CHECK(terrain::day_fraction(-3.0F) == 0.0F);
+    CHECK(terrain::day_fraction(30.0F) == 0.0F);
 }
 
 TEST_CASE("the player's light on the ground of the overworld is ahead of the player and over the ground") {
@@ -187,9 +187,9 @@ TEST_CASE("the player's light on the objects of the overworld is over the player
     check_colour(light.colour, {1.0F, 224.0F / 255.0F, 180.0F / 255.0F});
 
     SUBCASE("clockwise of the direction to the camera, seen from above") {
-        const auto from_the_east = terrain::collectors_player_light.on_objects(feet, {9000.0F, 0.0F, 3000.0F}, 3.0F);
-        CHECK(from_the_east.position.x == doctest::Approx(1000.0F + step_z));
-        CHECK(from_the_east.position.z == doctest::Approx(3000.0F - step_x));
+        const auto from_east = terrain::collectors_player_light.on_objects(feet, {9000.0F, 0.0F, 3000.0F}, 3.0F);
+        CHECK(from_east.position.x == doctest::Approx(1000.0F + step_z));
+        CHECK(from_east.position.z == doctest::Approx(3000.0F - step_x));
     }
     SUBCASE("a camera straight overhead counts as one to the north") {
         const auto overhead = terrain::collectors_player_light.on_objects(feet, {1000.0F, 9000.0F, 3000.0F}, 3.0F);
@@ -212,7 +212,7 @@ TEST_CASE("an object of the overworld takes every light that reaches it besides 
     const ObjectLight weak{{0.0F, 0.0F, 50.0F}, 100.0F, {0.2F, 0.2F, 0.2F}};
 
     const std::vector<ObjectLight> lights{weak, middling, strong};
-    const auto beside = terrain::lights_beside_the_sun(lights, {}, 0.0F, usual);
+    const auto beside = terrain::extra_lights(lights, {}, 0.0F, usual);
     REQUIRE(beside.lights.size() == 3);
     CHECK(beside.lights[0].source == 0);
     CHECK(beside.lights[0].range == 100.0F);
@@ -228,8 +228,8 @@ TEST_CASE("an object of the overworld takes every light that reaches it besides 
 
     SUBCASE("a special light is the main light") {
         const ObjectLight special{{0.0F, 0.0F, -200.0F}, 1000.0F, {1.0F, 0.8F, 0.6F}, true};
-        const std::vector<ObjectLight> with_it{weak, special, middling, strong};
-        const auto lit = terrain::lights_beside_the_sun(with_it, {}, 0.0F, usual);
+        const std::vector<ObjectLight> with_special{weak, special, middling, strong};
+        const auto lit = terrain::extra_lights(with_special, {}, 0.0F, usual);
         REQUIRE(lit.lights.size() == 4);
         CHECK(lit.special_main);
         CHECK(lit.lights[0].source == 1);
@@ -244,7 +244,7 @@ TEST_CASE("an object of the overworld takes every light that reaches it besides 
         check_colour(lit.specular, {0.4F, 0.32F, 0.24F});
 
         // The player character takes 0.7 of the light itself, and its ambient light without the 0.7.
-        const auto leading = terrain::lights_beside_the_sun(with_it, {}, 0.0F, usual, true);
+        const auto leading = terrain::extra_lights(with_special, {}, 0.0F, usual, true);
         REQUIRE(leading.lights.size() == 4);
         CHECK(leading.lights[0].source == 1);
         check_colour(leading.lights[0].colour, {0.931F, 0.7448F, 0.5586F});
@@ -252,12 +252,12 @@ TEST_CASE("an object of the overworld takes every light that reaches it besides 
         check_colour(leading.ambient, {0.8F * 0.165F, 0.64F * 0.165F, 0.48F * 0.165F});
         CHECK(leading.specular == lit.specular);
         // Without a special light it is lit as any object.
-        CHECK(terrain::lights_beside_the_sun(lights, {}, 0.0F, usual, true) == beside);
+        CHECK(terrain::extra_lights(lights, {}, 0.0F, usual, true) == beside);
     }
     SUBCASE("however dim the special light is at the centre") {
         const ObjectLight far_special{{0.0F, 0.0F, -990.0F}, 1000.0F, {1.0F, 1.0F, 1.0F}, true};
-        const std::vector<ObjectLight> with_it{strong, middling, far_special};
-        const auto lit = terrain::lights_beside_the_sun(with_it, {}, 0.0F, usual);
+        const std::vector<ObjectLight> with_special{strong, middling, far_special};
+        const auto lit = terrain::extra_lights(with_special, {}, 0.0F, usual);
         REQUIRE(lit.lights.size() == 3);
         CHECK(lit.special_main);
         CHECK(lit.lights[0].source == 2);
@@ -267,54 +267,54 @@ TEST_CASE("an object of the overworld takes every light that reaches it besides 
     SUBCASE("of two special lights the more intense is the main light") {
         const ObjectLight near_special{{0.0F, 0.0F, -200.0F}, 1000.0F, {1.0F, 1.0F, 1.0F}, true};
         const ObjectLight far_special{{0.0F, 0.0F, -800.0F}, 1000.0F, {1.0F, 1.0F, 1.0F}, true};
-        const std::vector<ObjectLight> with_them{far_special, near_special};
-        const auto lit = terrain::lights_beside_the_sun(with_them, {}, 0.0F, usual);
+        const std::vector<ObjectLight> with_far_special{far_special, near_special};
+        const auto lit = terrain::extra_lights(with_far_special, {}, 0.0F, usual);
         REQUIRE(lit.lights.size() == 2);
         CHECK(lit.special_main);
         CHECK(lit.lights[0].source == 1);
         CHECK(lit.lights[1].source == 0);
         check_colour(lit.specular, {0.4F, 0.4F, 0.4F});
         const std::vector<ObjectLight> other_way_round{near_special, far_special};
-        CHECK(terrain::lights_beside_the_sun(other_way_round, {}, 0.0F, usual).lights[0].source == 0);
+        CHECK(terrain::extra_lights(other_way_round, {}, 0.0F, usual).lights[0].source == 0);
     }
     SUBCASE("a special light that reaches only the bounding sphere is the main light, without a highlight") {
-        const ObjectLight at_the_edge{{0.0F, 0.0F, -1050.0F}, 1000.0F, {1.0F, 1.0F, 1.0F}, true};
-        const std::vector<ObjectLight> with_it{strong, at_the_edge};
-        const auto lit = terrain::lights_beside_the_sun(with_it, {}, 100.0F, usual);
+        const ObjectLight edge_light{{0.0F, 0.0F, -1050.0F}, 1000.0F, {1.0F, 1.0F, 1.0F}, true};
+        const std::vector<ObjectLight> with_special{strong, edge_light};
+        const auto lit = terrain::extra_lights(with_special, {}, 100.0F, usual);
         CHECK(lit.special_main);
         CHECK(lit.lights[0].source == 1);
         CHECK(lit.specular == level::Colour{});
     }
     SUBCASE("a light reaches an object whose bounding sphere it reaches") {
         const std::vector<ObjectLight> one{{{500.0F, 0.0F, 0.0F}, 400.0F, {1.0F, 1.0F, 1.0F}}};
-        CHECK(terrain::lights_beside_the_sun(one, {}, 0.0F, usual).lights.empty());
-        CHECK(terrain::lights_beside_the_sun(one, {}, 100.0F, usual).lights.empty());
-        const auto reached = terrain::lights_beside_the_sun(one, {}, 150.0F, usual);
+        CHECK(terrain::extra_lights(one, {}, 0.0F, usual).lights.empty());
+        CHECK(terrain::extra_lights(one, {}, 100.0F, usual).lights.empty());
+        const auto reached = terrain::extra_lights(one, {}, 150.0F, usual);
         REQUIRE(reached.lights.size() == 1);
         CHECK(reached.lights[0].range == 400.0F);
     }
     SUBCASE("a range below one world unit counts as one") {
         const std::vector<ObjectLight> tiny{{{0.0F, 0.0F, 0.25F}, 0.5F, {1.0F, 1.0F, 1.0F}}};
-        const auto lit = terrain::lights_beside_the_sun(tiny, {}, 0.0F, usual);
+        const auto lit = terrain::extra_lights(tiny, {}, 0.0F, usual);
         REQUIRE(lit.lights.size() == 1);
         CHECK(lit.lights[0].range == 1.0F);
     }
     SUBCASE("the centre is where the object is") {
-        const auto moved = terrain::lights_beside_the_sun(lights, {0.0F, 300.0F, 0.0F}, 0.0F, usual);
+        const auto moved = terrain::extra_lights(lights, {0.0F, 300.0F, 0.0F}, 0.0F, usual);
         REQUIRE(moved.lights.size() == 2);
         CHECK(moved.lights[0].source == 1);
         CHECK(moved.lights[1].source == 2);
     }
     SUBCASE("the object's factors scale what it takes") {
         const ObjectLight special{{0.0F, 0.0F, -200.0F}, 1000.0F, {1.0F, 0.8F, 0.6F}, true};
-        const std::vector<ObjectLight> with_it{special, strong};
-        const auto lit = terrain::lights_beside_the_sun(with_it, {}, 0.0F, {2.0F, 0.0F, 1.0F});
+        const std::vector<ObjectLight> with_special{special, strong};
+        const auto lit = terrain::extra_lights(with_special, {}, 0.0F, {2.0F, 0.0F, 1.0F});
         check_colour(lit.lights[0].colour, {2.0F, 1.6F, 1.2F});
         check_colour(lit.lights[1].colour, {2.0F, 1.0F, 0.5F});
         check_colour(lit.ambient, {0.8F * 0.231F, 0.64F * 0.231F, 0.48F * 0.231F});
         CHECK(lit.specular == level::Colour{});
     }
     SUBCASE("without lights there is nothing beside the sun") {
-        CHECK(terrain::lights_beside_the_sun({}, {}, 100.0F, usual) == terrain::BesideTheSun{});
+        CHECK(terrain::extra_lights({}, {}, 100.0F, usual) == terrain::ExtraLights{});
     }
 }

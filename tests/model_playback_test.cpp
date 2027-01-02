@@ -123,9 +123,9 @@ TEST_CASE("Animation::still tells an animation that holds one pose from one that
         CHECK(bound(as_large).still());
     }
     SUBCASE("an animation without a track for any bone is still") {
-        auto of_another_bone = moving({3, 4});
-        of_another_bone.track_groups[0].transform_tracks[0].name = "another bone";
-        CHECK(bound(of_another_bone).still());
+        auto other_bone = moving({3, 4});
+        other_bone.track_groups[0].transform_tracks[0].name = "another bone";
+        CHECK(bound(other_bone).still());
         CHECK(model::Animation{}.still());
     }
 }
@@ -212,10 +212,10 @@ TEST_CASE("bind_starting_animation leaves a model in the first animation that th
             CHECK_FALSE(without.animation);
             CHECK(x_of(without, without.initial_pose()) == doctest::Approx(10.0F));
         }
-        auto without_a_source = drawable;
+        auto without_source = drawable;
         entry.animations = {{100, "off.gr2"}};
-        model::bind_starting_animation(without_a_source, entry, nullptr);
-        CHECK_FALSE(without_a_source.animation);
+        model::bind_starting_animation(without_source, entry, nullptr);
+        CHECK_FALSE(without_source.animation);
     }
 }
 
@@ -237,12 +237,12 @@ TEST_CASE("Playback plays one animation of a set and queues the one that loops a
     CHECK_FALSE(playback.hold_over(set, 99, 1.0));
     playback.let_go(1.0, 0.5F);
     CHECK(playback == Playback{});
-    CHECK(playback.holds_still(set));
+    CHECK(playback.is_pose_constant(set));
 
     REQUIRE(playback.play(set, 101, 1.0, 1));
     CHECK(playback == Playback{{Layer{Role::Base, 101, 1.0, 4.0, 1}}});
     CHECK(updated(playback, 3.99) == playback);
-    CHECK_FALSE(playback.holds_still(set));
+    CHECK_FALSE(playback.is_pose_constant(set));
 
     SUBCASE("the queued animation starts when the other has been played as often as asked") {
         REQUIRE(playback.queue(set, 102, 1.5));
@@ -251,7 +251,7 @@ TEST_CASE("Playback plays one animation of a set and queues the one that loops a
         CHECK(updated(playback, 3.99) == playback);
         CHECK(updated(playback, 4.0) == Playback{{Layer{Role::Base, 102, 4.0}}});
         CHECK(updated(playback, 50.0) == Playback{{Layer{Role::Base, 102, 4.0}}});
-        CHECK(updated(playback, 50.0).holds_still(set));
+        CHECK(updated(playback, 50.0).is_pose_constant(set));
 
         REQUIRE(playback.play(set, 101, 1.0, 2));
         CHECK_FALSE(playback.find(Role::Next));
@@ -273,9 +273,9 @@ TEST_CASE("Playback plays one animation of a set and queues the one that loops a
         CHECK(*playback.find(Role::Next) == Layer{Role::Next, 102, Playback::never});
         CHECK(updated(playback, 1e12) == playback);
         CHECK(playback.find(Role::Next)->weight_at(1e12) == 0.0F);
-        CHECK(playback.holds_still(set));
+        CHECK(playback.is_pose_constant(set));
         REQUIRE(playback.queue(set, 101, 3.0));
-        CHECK(playback.holds_still(set));
+        CHECK(playback.is_pose_constant(set));
     }
     SUBCASE("a number that the set lacks changes nothing") {
         REQUIRE(playback.queue(set, 102, 1.5));
@@ -357,9 +357,9 @@ TEST_CASE("Playback eases what it plays in and what that replaces out") {
     SUBCASE("which keeps a still animation from holding still") {
         playback.stop();
         REQUIRE(playback.play(set, 11, 1.0, 0, 0.5F));
-        CHECK_FALSE(playback.holds_still(set));
+        CHECK_FALSE(playback.is_pose_constant(set));
         playback.update(1.5);
-        CHECK(playback.holds_still(set));
+        CHECK(playback.is_pose_constant(set));
     }
     SUBCASE("one that is replaced while it is eased in leaves from where it was") {
         REQUIRE(playback.play(set, 10, 1.0, 0, 0.5F));
@@ -368,7 +368,7 @@ TEST_CASE("Playback eases what it plays in and what that replaces out") {
         CHECK(playback.layers[1].number == 10);
         CHECK(playback.layers[1].weight_at(1.25) == doctest::Approx(0.5F));
         CHECK(playback.layers[1].weight_at(1.5) == doctest::Approx(0.06625F));
-        CHECK_FALSE(playback.holds_still(set));
+        CHECK_FALSE(playback.is_pose_constant(set));
         playback.update(1.75);
         CHECK(playback == Playback{{Layer{Role::Base, 0, 1.25}}});
     }

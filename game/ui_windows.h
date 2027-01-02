@@ -28,7 +28,7 @@ public:
     // Those of `Role::SavedGames`.
     static constexpr std::size_t list_to_load = 0;
     static constexpr std::size_t menu_in_play = 1;
-    static constexpr std::size_t list_before_a_game = 2;
+    static constexpr std::size_t main_menu_list = 2;
 
     // The text of an item, by its number in the text pak, or a quest that an NPC has just given.
     struct Text {
@@ -46,9 +46,9 @@ public:
     std::optional<Role> window() const { return window_; }
     std::optional<CollectorsPage> collectors_page() const { return collectors_page_; }
     // Whether the main menu is open, or a screen that leads back to it.
-    bool in_the_menu() const {
+    bool is_in_menu() const {
         return window_ == Role::MainMenu || window_ == Role::NewCharacter || window_ == Role::Options ||
-               (window_ == Role::SavedGames && page_ == list_before_a_game);
+               (window_ == Role::SavedGames && page_ == main_menu_list);
     }
     std::size_t page() const { return page_; }
     // The place in `Character::carried` of the item that the quantity box is open for.
@@ -62,10 +62,10 @@ public:
     // Whether the window is a full page of the game or stands in for one, or a message box is open. Of a game of Steam
     // only the menus, the saved games and the new character are pages. A text in Steam's part is none in either
     // version.
-    bool has_a_page(bool steam_version) const { return box() != nullptr || has_a_page_below_the_box(steam_version); }
-    bool has_a_page_below_the_box(bool steam_version) const {
+    bool has_page(bool steam_version) const { return box() != nullptr || has_page_below_box(steam_version); }
+    bool has_page_below_box(bool steam_version) const {
         return collectors_page_ || (text_ && !steam_version && !steam_texts_) ||
-               (window_ && (!steam_version || window_ == Role::SavedGames || in_the_menu()));
+               (window_ && (!steam_version || window_ == Role::SavedGames || is_in_menu()));
     }
 
     // Opens the message box, after any that is open. Once it has closed, `answered` gets the answer.
@@ -75,7 +75,7 @@ public:
     // What the message box shows, or null when none is open.
     const Message* box() const { return boxes_.empty() ? nullptr : &boxes_.front().message; }
     // Closes the message box at the next `advance`, or after `seconds`. Returns false when it already has an answer.
-    bool answer_the_box(Answer answer, float seconds = 0) {
+    bool answer_message_box(Answer answer, float seconds = 0) {
         auto& box = boxes_.front();
         if (box.answer) {
             return false;
@@ -158,9 +158,9 @@ public:
     }
     // The same as the player closes it: what belongs to the main menu leads back to it, and nothing closes that.
     void go_back() {
-        const bool leads_to_the_menu = in_the_menu();
+        const bool was_in_menu = is_in_menu();
         close();
-        if (leads_to_the_menu) {
+        if (was_in_menu) {
             open(Role::MainMenu);
         }
     }
@@ -187,8 +187,8 @@ public:
         if (window == Role::Quests) {
             close_text();
         }
-        const bool in_a_menu = in_the_menu() || window_ == Role::SavedGames;
-        if (in_a_menu || collectors_page_ || !has(window, page)) {
+        const bool is_in_any_menu = is_in_menu() || window_ == Role::SavedGames;
+        if (is_in_any_menu || collectors_page_ || !has(window, page)) {
             return false;
         }
         if (window == Role::Inventory && !bags_.empty()) {
@@ -196,7 +196,7 @@ public:
         } else if (window_ != window || (window == Role::Character && page_ != page)) {
             open(window, page);
         } else {
-            close_by_a_key();
+            close_by_key();
         }
         return true;
     }
@@ -207,7 +207,7 @@ public:
             return true;
         }
         const bool was_open = any();
-        close_by_a_key();
+        close_by_key();
         bags_.clear();
         return was_open;
     }
@@ -221,7 +221,7 @@ private:
     };
 
     // No key closes a page of the Collector's Edition while its quantity box is open (1.5C `004e3480`).
-    void close_by_a_key() {
+    void close_by_key() {
         if (!quantity_of_) {
             go_back();
         }

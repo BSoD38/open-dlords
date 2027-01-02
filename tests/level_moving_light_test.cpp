@@ -65,21 +65,21 @@ constexpr data::LightFactors usual{1.33F, 0.5F, 0.5F};
 } // namespace
 
 TEST_CASE("a moving light on a wall falls off linearly from its foot, by the game's metric along the lightmap's axes") {
-    const MovingLight on_the_wall{{0, 0, 0}, 100.0F, 0.0F, warm};
+    const MovingLight wall_light{{0, 0, 0}, 100.0F, 0.0F, warm};
 
-    check_colour(on_the_wall.on(wall, along_x_and_y, {0, 0, 0}), warm);
-    check_colour(on_the_wall.on(wall, along_x_and_y, {50, 0, 0}), times(warm, 0.5F));
-    check_colour(on_the_wall.on(wall, along_x_and_y, {0, -25, 0}), times(warm, 0.75F));
+    check_colour(wall_light.on(wall, along_x_and_y, {0, 0, 0}), warm);
+    check_colour(wall_light.on(wall, along_x_and_y, {50, 0, 0}), times(warm, 0.5F));
+    check_colour(wall_light.on(wall, along_x_and_y, {0, -25, 0}), times(warm, 0.75F));
     // The longer of the two steps and half the shorter.
-    check_colour(on_the_wall.on(wall, along_x_and_y, {40, 20, 0}), times(warm, 0.5F));
-    check_colour(on_the_wall.on(wall, along_x_and_y, {-20, 40, 0}), times(warm, 0.5F));
-    CHECK(on_the_wall.on(wall, along_x_and_y, {100, 0, 0}) == level::Colour{});
-    CHECK(on_the_wall.on(wall, along_x_and_y, {80, 40, 0}) == level::Colour{});
+    check_colour(wall_light.on(wall, along_x_and_y, {40, 20, 0}), times(warm, 0.5F));
+    check_colour(wall_light.on(wall, along_x_and_y, {-20, 40, 0}), times(warm, 0.5F));
+    CHECK(wall_light.on(wall, along_x_and_y, {100, 0, 0}) == level::Colour{});
+    CHECK(wall_light.on(wall, along_x_and_y, {80, 40, 0}) == level::Colour{});
 
     SUBCASE("the axes are those of the wall's lightmap, whichever way the wall faces") {
         const LevelBsp::Plane floor{{0, 1, 0}, 0.0F, 1};
-        check_colour(on_the_wall.on(floor, {0, 2}, {40, 0, 20}), times(warm, 0.5F));
-        check_colour(on_the_wall.on(floor, {0, 2}, {0, 0, -90}), times(warm, 0.1F));
+        check_colour(wall_light.on(floor, {0, 2}, {40, 0, 20}), times(warm, 0.5F));
+        check_colour(wall_light.on(floor, {0, 2}, {0, 0, -90}), times(warm, 0.1F));
     }
     SUBCASE("a light off the wall has a shorter range on it, from either side") {
         for (const float z : {30.0F, -30.0F}) {
@@ -90,8 +90,8 @@ TEST_CASE("a moving light on a wall falls off linearly from its foot, by the gam
         }
     }
     SUBCASE("the extra gives back some of that, and no more than the light's radius") {
-        const MovingLight a_little{{0, 0, 30}, 100.0F, 20.0F, warm};
-        check_colour(a_little.on(wall, along_x_and_y, {0, 0, 0}), times(warm, 0.9F));
+        const MovingLight small_light{{0, 0, 30}, 100.0F, 20.0F, warm};
+        check_colour(small_light.on(wall, along_x_and_y, {0, 0, 0}), times(warm, 0.9F));
         check_colour(MovingLight{{0, 0, 30}, 100.0F, 50.0F, warm}.on(wall, along_x_and_y, {0, 0, 0}), warm);
         const MovingLight widened{{0, 0, 0}, 100.0F, 50.0F, warm};
         check_colour(widened.on(wall, along_x_and_y, {50, 0, 0}), times(warm, 0.5F));
@@ -99,8 +99,8 @@ TEST_CASE("a moving light on a wall falls off linearly from its foot, by the gam
     SUBCASE("a wall that the light reaches by less than one unit takes nothing") {
         CHECK(MovingLight{{0, 0, 99.5F}, 100.0F, 0.0F, warm}.on(wall, along_x_and_y, {0, 0, 0}) == level::Colour{});
         CHECK(MovingLight{{0, 0, 300}, 100.0F, 32.0F, warm}.on(wall, along_x_and_y, {0, 0, 0}) == level::Colour{});
-        const MovingLight just_within{{0, 0, 98}, 100.0F, 0.0F, warm};
-        check_colour(just_within.on(wall, along_x_and_y, {0, 0, 0}), times(warm, 0.02F));
+        const MovingLight near_edge{{0, 0, 98}, 100.0F, 0.0F, warm};
+        check_colour(near_edge.on(wall, along_x_and_y, {0, 0, 0}), times(warm, 0.02F));
     }
     SUBCASE("a radius below one counts as one") {
         check_colour(MovingLight{{0, 0, 0}, 0.0F, 0.0F, warm}.on(wall, along_x_and_y, {0.5F, 0, 0}), times(warm, 0.5F));
@@ -150,8 +150,8 @@ TEST_CASE("the player's light on objects is special, above the player's head and
     CHECK(seen_from_ahead.special);
     CHECK_FALSE(seen_from_ahead.occluded_by_walls);
 
-    const auto seen_from_the_side = players.on_objects(open, {10, 20, 30}, {500, 0, 30});
-    check_position(seen_from_the_side.position, {10 + 32.0F * std::cos(turn), 20 + head, 30 - 32.0F * std::sin(turn)});
+    const auto seen_from_side = players.on_objects(open, {10, 20, 30}, {500, 0, 30});
+    check_position(seen_from_side.position, {10 + 32.0F * std::cos(turn), 20 + head, 30 - 32.0F * std::sin(turn)});
 
     SUBCASE("a camera straight above counts as one along z") {
         check_position(players.on_objects(open, {0, 0, 0}, {0, 144, 0}).position, seen_from_ahead.position);
@@ -243,11 +243,11 @@ TEST_CASE("lighting_of has a special light as the main light, before those that 
     }
     SUBCASE("one that reaches only the object's bounding sphere is the main light with no intensity left") {
         lights.back().position = {0, 0, 420};
-        const auto at_the_edge = level::lighting_of(lights, open, {0, 0, 0}, 50.0F, usual);
-        REQUIRE(at_the_edge.lights.size() == 4);
-        CHECK(at_the_edge.lights[0].source == 3);
-        check_colour(at_the_edge.ambient, {0.975F * share, 0.5F * share, 0.5F * share});
-        CHECK(at_the_edge.specular == level::Colour{});
+        const auto edge_lighting = level::lighting_of(lights, open, {0, 0, 0}, 50.0F, usual);
+        REQUIRE(edge_lighting.lights.size() == 4);
+        CHECK(edge_lighting.lights[0].source == 3);
+        check_colour(edge_lighting.ambient, {0.975F * share, 0.5F * share, 0.5F * share});
+        CHECK(edge_lighting.specular == level::Colour{});
     }
     SUBCASE("of two special lights the more intense is the main one and the other is ranked with the rest") {
         lights.push_back({{0, 0, 100}, 400.0F, warm, false, true});

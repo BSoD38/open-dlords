@@ -318,10 +318,10 @@ RELEASE_TEST_CASE("game data: the body types of player characters stay in memory
             CHECK(keeping.load_body(30).value().textures == read.textures);
         }
         CHECK(shared.meshes.size() == read.meshes.size());
-        const auto of_files = from_files.body_animations(30, 1, read.models.front()).animations;
-        const auto of_memory = resident.body_animations(30, 1, shared.models.front()).animations;
-        CHECK(!of_files.empty());
-        CHECK(std::ranges::equal(of_files, of_memory, [](const auto& a, const auto& b) {
+        const auto file_animations = from_files.body_animations(30, 1, read.models.front()).animations;
+        const auto resident_animations = resident.body_animations(30, 1, shared.models.front()).animations;
+        CHECK(!file_animations.empty());
+        CHECK(std::ranges::equal(file_animations, resident_animations, [](const auto& a, const auto& b) {
             return a.first == b.first && a.second.duration == b.second.duration;
         }));
     }
@@ -357,8 +357,9 @@ RELEASE_TEST_CASE("game data: the models of the tables that the game has files f
             return library.load_body(body_type).has_value() == has_file(body_types[body_type].model.file);
         }));
         const auto sky = library.load_sky_models();
-        CHECK(sky.of_file.size() == game.tables.sky_models.files.size());
-        CHECK(std::ranges::all_of(sky.of_file, [&](const auto& index) { return index && *index < sky.models.size(); }));
+        CHECK(sky.model_by_file.size() == game.tables.sky_models.files.size());
+        CHECK(std::ranges::all_of(sky.model_by_file,
+                                  [&](const auto& index) { return index && *index < sky.models.size(); }));
         CHECK(sky.models.empty() == !is_steam_edition(root));
     }
 }

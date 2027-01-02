@@ -63,8 +63,8 @@ struct SteamBags {
     std::array<std::string, bag_count> titles;
     std::string gold_word;
 
-    // The place of slot `slot` of the bag that was opened after `opened_before` others, in pixels of Steam's layout.
-    static Rect slot_place(std::size_t opened_before, std::size_t slot);
+    // The place of slot `slot` of the bag that was opened after `bag_index` others, in pixels of Steam's layout.
+    static Rect slot_place(std::size_t bag_index, std::size_t slot);
 
     // Adds its sprites for a screen of `screen_width` by `screen_height` pixels. `bags` are in the order in which they
     // were opened, and the first has `gold` under it. `lit` is what the pointer is over, as `pressed` says it.
@@ -78,7 +78,7 @@ struct SteamBags {
 };
 
 // Adds what the pointer at `x`, `y` holds, with its top left corner there, in pixels of the screen.
-void add_on_the_pointer(std::vector<Sprite>& sprites, const Region& held, float x, float y, float screen_width,
-                        float screen_height);
+void add_held_icon(std::vector<Sprite>& sprites, const Region& held, float x, float y, float screen_width,
+                   float screen_height);
 
 } // namespace odl::ui

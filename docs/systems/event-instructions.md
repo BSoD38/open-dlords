@@ -474,9 +474,9 @@ drawn. Not as in the game:
 - Both would go with their props. No trigger moves those props.
 - A beam joins only the sockets 7 and 20, the two that the triggers name.
 
-`Simulation::apply_hazard_to_the_player` does the pools and the fires, by the rows that the importer has
+`Simulation::apply_hazard_to_player` does the pools and the fires, by the rows that the importer has
 [read](../formats/tables/scene-tables.md#tables-of-the-executable). `Simulation::push_away` does the blast, and
-`Simulation::fully_heal_the_player` does the healing of a gift. Opcode 109 stops `Simulation::heal` and the cures of a
+`Simulation::fully_heal_player` does the healing of a gift. Opcode 109 stops `Simulation::heal` and the cures of a
 player. Not as in the game:
 
 - A pool of kind 0 does not bring back the dead, and a player who dies of the burning

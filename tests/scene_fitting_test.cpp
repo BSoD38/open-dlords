@@ -44,9 +44,9 @@ struct Wardrobe {
                 }
                 return wanted;
             },
-            [&](std::uint8_t of_style, const scene::SpawnedCreatureModels& brought) {
+            [&](std::uint8_t player_style, const scene::SpawnedCreatureModels& brought) {
                 for (const auto& held : brought.held) {
-                    taken.emplace_back(of_style, held.first);
+                    taken.emplace_back(player_style, held.first);
                     has.insert(held.first);
                 }
             });

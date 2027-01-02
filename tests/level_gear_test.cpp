@@ -421,12 +421,12 @@ TEST_CASE("a monster of a body type that the game dresses as the player has the 
         CHECK(shown(made, {}, 82).empty());
         CHECK(shown(made, {}, 0).empty());
         CHECK(shown(made, {}, 25).empty());
-        CHECK(level::dressed_as_a_player(78));
-        CHECK(level::dressed_as_a_player(80));
-        CHECK(level::dressed_as_a_player(81));
-        CHECK(level::dressed_as_a_player(82));
-        CHECK(!level::dressed_as_a_player(79));
-        CHECK(!level::dressed_as_a_player(25));
+        CHECK(level::uses_player_dress(78));
+        CHECK(level::uses_player_dress(80));
+        CHECK(level::uses_player_dress(81));
+        CHECK(level::uses_player_dress(82));
+        CHECK(!level::uses_player_dress(79));
+        CHECK(!level::uses_player_dress(25));
     }
     SUBCASE("none that is no item, has no model or has no socket in the table") {
         auto changed = made;
@@ -446,22 +446,22 @@ TEST_CASE("a player character has the hair of its looks") {
     auto made = wardrobe();
     AttachmentTable::PickedHair picked;
     picked.body_type = 78;
-    picked.of_a_look.fill(made.attachments.body_types[78].hair);
-    picked.of_a_look[data::Look{1, 2, 3}.number()] = {Braids, 0, Locks, 0, 0, Mark + 1};
+    picked.hair_by_look.fill(made.attachments.body_types[78].hair);
+    picked.hair_by_look[data::Look{1, 2, 3}.number()] = {Braids, 0, Locks, 0, 0, Mark + 1};
     made.attachments.picked_hair = {picked};
     const auto gear = made.gear();
     const std::optional<Attachment> in_place = Attachment{Braids, 4, std::nullopt};
-    const std::optional<Attachment> at_the_socket = Attachment{Locks, 5, level::Hair};
+    const std::optional<Attachment> at_socket = Attachment{Locks, 5, level::Hair};
 
     CHECK(level::hair_of(78, {1, 2, 3}, 0, gear) == in_place);
-    CHECK(level::hair_of(78, {1, 2, 3}, 2, gear) == at_the_socket);
+    CHECK(level::hair_of(78, {1, 2, 3}, 2, gear) == at_socket);
     CHECK(level::hair_of(78, {1, 2, 3}, 1, gear) == std::nullopt);
     CHECK(level::hair_of(78, {1, 2, 3}, 5, gear) == std::nullopt);
     CHECK(level::hair_of(78, {1, 2, 3}, 6, gear) == std::nullopt);
-    CHECK(level::hair_of(78, {}, 0, gear) == at_the_socket);
+    CHECK(level::hair_of(78, {}, 0, gear) == at_socket);
     CHECK(level::hair_of(78, {1, 2, 2}, 1, gear) == in_place);
     // Looks that the game does not offer, and a body type whose hair does not depend on looks.
-    CHECK(level::hair_of(78, {3, 2, 3}, 0, gear) == at_the_socket);
+    CHECK(level::hair_of(78, {3, 2, 3}, 0, gear) == at_socket);
     CHECK(level::hair_of(81, {1, 2, 3}, 0, gear) == in_place);
     CHECK(level::hair_of(80, {1, 2, 3}, 0, gear) == std::nullopt);
 }
@@ -478,14 +478,14 @@ TEST_CASE("a player character shows what it wears by rules of its own") {
     AttachmentTable::PlayerItemModel helm{3, {}};
     AttachmentTable::PlayerItemModel right{6, {}};
     AttachmentTable::PlayerItemModel left{6, {}};
-    helm.shown_as[2] = {12, 15};
-    right.shown_as[2] = {13, 13};
-    left.shown_as[2] = {14, 14};
+    helm.shown_model[2] = {12, 15};
+    right.shown_model[2] = {13, 13};
+    left.shown_model[2] = {14, 14};
     made.attachments.player_helms = {helm};
     made.attachments.player_right_shoulders = {right};
     made.attachments.player_left_shoulders = {left};
     AttachmentTable::PickedHair picked{0, {}};
-    picked.of_a_look[0] = {0, 0, 5, 0, 0, 0};
+    picked.hair_by_look[0] = {0, 0, 5, 0, 0, 0};
     made.attachments.picked_hair = {picked};
     for (std::size_t i = made.attachments.sockets.size(); i <= level::Hair; ++i) {
         made.attachments.sockets.push_back("Socket" + std::to_string(i));
@@ -561,7 +561,7 @@ TEST_CASE("a player character swaps textures on its body by its looks and its ar
     made.textures.player_bodies = {player_body};
 
     SUBCASE("the later of the game's first, with the eyes of two body types by the names of their textures") {
-        const auto swaps = level::texture_swaps_of_player(30, {1, 6, 2}, {2, 0, 19, 18, 1}, made.textures);
+        const auto swaps = level::player_texture_swaps(30, {1, 6, 2}, {2, 0, 19, 18, 1}, made.textures);
         CHECK(swaps == std::vector<TextureSwap>{{"face", "heads/", "later"},
                                                 {"pchf_default_eyes_o", "heads/", "other"},
                                                 {"PCUM_DEFAULT_FACEA_EYES_", "heads/", "tusked"},
@@ -574,16 +574,16 @@ TEST_CASE("a player character swaps textures on its body by its looks and its ar
                                                 {"part0", "skin1/", "kind2"}});
     }
     SUBCASE("of a head that takes no textures, those of its armour alone") {
-        const auto swaps = level::texture_swaps_of_player(30, {}, {}, made.textures);
+        const auto swaps = level::player_texture_swaps(30, {}, {}, made.textures);
         REQUIRE(swaps.size() == 5);
         CHECK(swaps[0] == TextureSwap{"part4", "skin0/", "kind0"});
         CHECK(swaps[4] == TextureSwap{"part0", "skin0/", "kind0"});
     }
     SUBCASE("none for a body type that no player has, and none for looks that the game does not offer") {
-        CHECK(level::texture_swaps_of_player(31, {1, 0, 2}, {}, made.textures).empty());
-        CHECK(level::texture_swaps_of_player(30, {3, 0, 0}, {}, made.textures).empty());
-        CHECK(level::texture_swaps_of_player(30, {0, 7, 0}, {}, made.textures).empty());
-        CHECK(level::texture_swaps_of_player(30, {0, 0, 4}, {}, made.textures).empty());
+        CHECK(level::player_texture_swaps(31, {1, 0, 2}, {}, made.textures).empty());
+        CHECK(level::player_texture_swaps(30, {3, 0, 0}, {}, made.textures).empty());
+        CHECK(level::player_texture_swaps(30, {0, 7, 0}, {}, made.textures).empty());
+        CHECK(level::player_texture_swaps(30, {0, 0, 4}, {}, made.textures).empty());
     }
 }
 
@@ -625,10 +625,10 @@ TEST_CASE("a monster swaps textures on its body by what it wears") {
     SUBCASE("none on any other body type") {
         CHECK(swaps(made, {Mane, Jerkin, Sash}, 24).empty());
         CHECK(swaps(made, {Mane, Jerkin, Sash}, 0).empty());
-        auto with_others = made;
-        with_others.textures.variants.front().body_type = 26;
-        CHECK(swaps(with_others, {Mane}, 26).empty());
-        CHECK(swaps(with_others, {Mane}, 25).empty());
+        auto with_other_gear = made;
+        with_other_gear.textures.variants.front().body_type = 26;
+        CHECK(swaps(with_other_gear, {Mane}, 26).empty());
+        CHECK(swaps(with_other_gear, {Mane}, 25).empty());
     }
     SUBCASE("those of its mark before the others, by whom it talks as or by its record") {
         const Swaps scarred{{"PCEM_Emindor_Face", "textures/monster/", "PCEM_Emindor_FaceScarred"},
@@ -655,9 +655,9 @@ TEST_CASE("a monster swaps textures on its body by what it wears") {
         auto another_thing = made;
         another_thing.items.items[Mark - 1U].category = ItemRecord::Food;
         CHECK(swaps(another_thing, {Mark}, 60, 607, 99).empty());
-        auto a_key = made;
-        a_key.items.items[Mark - 1U].category = ItemRecord::Key;
-        CHECK(swaps(a_key, {Mark}, 60, 607, 99).size() == 2);
+        auto new_key = made;
+        new_key.items.items[Mark - 1U].category = ItemRecord::Key;
+        CHECK(swaps(new_key, {Mark}, 60, 607, 99).size() == 2);
     }
 }
 
@@ -697,10 +697,10 @@ TEST_CASE("a monster is made with its number, mirrored and dressed where the gea
         REQUIRE(creature);
         CHECK(creature->mirrored);
         CHECK(creature->transform == model::mirrored(model::world_transform(place, turned, 2.0F)));
-        const auto left_as_it_is = level::spawned({2, place, turned, 0, 13}, monsters, bodies, false, nowhere, &gear);
-        CHECK(!left_as_it_is->mirrored);
-        CHECK(left_as_it_is->transform == model::world_transform(place, turned, 3.0F));
-        CHECK(left_as_it_is->gear == std::vector<Attachment>{{Sword, 11, level::RightHand}});
+        const auto unchanged = level::spawned({2, place, turned, 0, 13}, monsters, bodies, false, nowhere, &gear);
+        CHECK(!unchanged->mirrored);
+        CHECK(unchanged->transform == model::world_transform(place, turned, 3.0F));
+        CHECK(unchanged->gear == std::vector<Attachment>{{Sword, 11, level::RightHand}});
     }
     SUBCASE("dressed the same each time it is made") {
         const auto by_chance = monsters_of({{0, 0, 0, 0, {{1, 50, Sword}, {4, 50, Buckler}, {7, 50, Helmet}}}});

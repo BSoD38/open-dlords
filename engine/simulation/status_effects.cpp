@@ -71,11 +71,11 @@ rules::Being Simulation::being_of(Combatant who) const {
     return being;
 }
 
-rules::Fighter Simulation::fighter_of(Combatant who, const Vec3& struck_from, float half_the_arc) const {
+rules::Fighter Simulation::fighter_of(Combatant who, const Vec3& hit_origin, float half_arc) const {
     auto fighter =
         who.actor != nullptr ? who.actor->fighter() : combat_rules_->player_fighter(*player_->character, *items_);
     fighter.guards = (who.actor != nullptr ? who.actor->life.guards() : player_->guards()) &&
-                     is_at_the_guard_of(side(who), struck_from, half_the_arc);
+                     is_within_guard(side(who), hit_origin, half_arc);
     return fighter;
 }
 
@@ -83,11 +83,11 @@ Simulation::Attack Simulation::adjusted_by_statuses(Attack attack) {
     if (!status_rules_) {
         return attack;
     }
-    const auto& of_attacker = statuses_of(attack.by);
-    const auto& of_target = statuses_of(attack.on);
-    status_rules_->weigh(attack.attacker, of_attacker, attack.target, of_target, attack.missile, random_);
-    attack.avenged = of_target.has(Status::Vengeance);
-    if (const auto touch = attack.missile ? std::nullopt : status_rules_->touch_weapon(of_attacker)) {
+    const auto& attacker_statuses = statuses_of(attack.by);
+    const auto& target_statuses = statuses_of(attack.on);
+    status_rules_->weigh(attack.attacker, attacker_statuses, attack.target, target_statuses, attack.missile, random_);
+    attack.avenged = target_statuses.has(Status::Vengeance);
+    if (const auto touch = attack.missile ? std::nullopt : status_rules_->touch_weapon(attacker_statuses)) {
         auto effect = spell_rules_->effect(touch->spell);
         effect.scales = true;
         const int damage =
@@ -105,7 +105,7 @@ std::optional<rules::AttackResult> Simulation::resolve(const Attack& attack, con
     if (result) {
         result->lost = before - target.hit_points();
         if (result->lost > 0) {
-            clear_target_after_a_kill(attack.by, target);
+            clear_target_after_kill(attack.by, target);
         }
     }
     return result;
@@ -119,19 +119,19 @@ rules::Touch Simulation::touch_of(Combatant who) {
         effect.skill = combat_rules_->is_steam_version() ? 18 : 30;
         return spell_rules_->scaled(growth.value, effect, spell_caster(who, effect));
     };
-    return {.chill = scaled(rules::chill_of_a_touch),
-            .burn = scaled(rules::burn_of_a_touch),
-            .strength = scaled(rules::strength_of_a_touch)};
+    return {.chill = scaled(rules::touch_chill),
+            .burn = scaled(rules::touch_burn),
+            .strength = scaled(rules::touch_strength)};
 }
 
 void Simulation::apply_side_effects(const Attack& attack, const rules::AttackResult& result) {
     const auto by = side(attack.by);
     const auto on = side(attack.on);
-    if (result.throws_sparks()) {
-        effect_launches_.push_back(sparks_between(by, on, result.meets_shield()));
+    if (result.has_sparks()) {
+        effect_launches_.push_back(sparks_between(by, on, result.has_hit_shield()));
     }
     if (!status_rules_) {
-        if (const auto kind = rules::hit_effect_of(attack.item, attack.attacker); kind && result.shows_hit_effect()) {
+        if (const auto kind = rules::hit_effect_of(attack.item, attack.attacker); kind && result.has_hit_effect()) {
             effect_launches_.push_back(hit_effect_between(by, on, *kind));
         }
         play_impact(attack, result, rules::hit_effect_of(attack.item, attack.attacker).has_value());
@@ -139,17 +139,18 @@ void Simulation::apply_side_effects(const Attack& attack, const rules::AttackRes
         return;
     }
     bool killed = false;
-    auto& of_attacker = statuses_of(attack.by);
-    auto& of_target = statuses_of(attack.on);
+    auto& attacker_statuses = statuses_of(attack.by);
+    auto& target_statuses = statuses_of(attack.on);
     auto effect = rules::strike_effect_of(
         attack.item, attack.attacker,
-        attack.missile ? rules::StrikeEffect{} : status_rules_->weapon_spell(of_attacker.enchantment.spell).effect);
+        attack.missile ? rules::StrikeEffect{}
+                       : status_rules_->weapon_spell(attacker_statuses.enchantment.spell).effect);
     play_impact(attack, result, effect != rules::StrikeEffect{});
     if (result.damage > 0) {
         const bool heals = combat_rules_->is_steam_version() && attack.attacker.is_player && !attack.missile &&
-                           of_attacker.has(Status::Bloodlust);
+                           attacker_statuses.has(Status::Bloodlust);
         const auto taken = status_rules_->hit(
-            of_target, being_of(attack.on), of_attacker, being_of(attack.by),
+            target_statuses, being_of(attack.on), attacker_statuses, being_of(attack.by),
             {attack.item, effect, result.force, attack.missile, attack.missile ? rules::Touch{} : touch_of(attack.by)},
             random_);
         effect = taken.shown;
@@ -161,14 +162,14 @@ void Simulation::apply_side_effects(const Attack& attack, const rules::AttackRes
             killed = !lives(attack.on);
         }
     }
-    if (const auto kind = rules::effect_kind_of(effect); kind && result.shows_hit_effect()) {
+    if (const auto kind = rules::effect_kind_of(effect); kind && result.has_hit_effect()) {
         effect_launches_.push_back(hit_effect_between(by, on, *kind));
     }
     if (attack.on.actor != nullptr && attack.on.actor->life.script() == nullptr) {
-        of_target.flees = 0;
+        target_statuses.flees = 0;
     }
-    if (result.meets_shield() && !attack.missile && of_target.has(Status::SpittingShield)) {
-        spit_at(attack);
+    if (result.has_hit_shield() && !attack.missile && target_statuses.has(Status::SpittingShield)) {
+        spit_acid_at(attack);
     }
     if (attack.avenged && result.damage > 0) {
         hurt(attack.by, status_rules_->vengeance_damage(result.damage, random_), std::nullopt);
@@ -179,9 +180,9 @@ void Simulation::apply_side_effects(const Attack& attack, const rules::AttackRes
 // 1.5C `004ac060`, Steam `004c6270`.
 void Simulation::report(Combatant by, Combatant on, HitReport::Kind kind, std::int32_t amount, bool critical) {
     const bool is_damage = kind == HitReport::Kind::Damage;
-    const bool by_the_player = by.actor == nullptr;
-    const bool is_shown = combat_rules_->is_steam_version() ? by_the_player || (is_damage && on.actor == nullptr)
-                                                            : by_the_player && is_damage;
+    const bool is_by_player = by.actor == nullptr;
+    const bool is_shown = combat_rules_->is_steam_version() ? is_by_player || (is_damage && on.actor == nullptr)
+                                                            : is_by_player && is_damage;
     if (!is_shown) {
         return;
     }
@@ -206,10 +207,10 @@ void Simulation::report(const Attack& attack, const rules::AttackResult& result,
     }
 }
 
-void Simulation::spit_at(const Attack& attack) {
-    constexpr std::uint16_t of_the_shield = 118;
+void Simulation::spit_acid_at(const Attack& attack) {
+    constexpr std::uint16_t shield_spell = 118;
     constexpr std::uint8_t shown = 95;
-    auto effect = spell_rules_->effect(of_the_shield);
+    auto effect = spell_rules_->effect(shield_spell);
     effect.level = 5;
     effect.scales = combat_rules_->is_steam_version();
     const int damage = spell_rules_->grown(rules::roll(status_rules_->spitting_shield_damage(), random_), effect,
@@ -231,7 +232,7 @@ int Simulation::hurt(Combatant on, std::int32_t damage, std::optional<Combatant>
     if (on.actor != nullptr) {
         lost = on.actor->be_hurt(damage, by && by->actor == nullptr, felt, bleeds);
         if (by && lost > 0) {
-            clear_target_after_a_kill(*by, *on.actor);
+            clear_target_after_kill(*by, *on.actor);
         }
     } else if (damage > 0) {
         lost = player_->lose(damage, *combat_rules_, felt);
@@ -318,7 +319,7 @@ void Simulation::update_statuses(Combatant who, float seconds) {
 }
 
 // The events that stop healing do not stop this in either version.
-void Simulation::heal_the_player_naturally(float seconds) {
+void Simulation::regenerate_player(float seconds) {
     auto& character = *player_->character;
     const bool interrupted = player_->in_combat() || player_->casting().under_way() ||
                              (damage_stops_healing_ && player_->recently_damaged());
@@ -333,16 +334,16 @@ void Simulation::update_all_statuses(float seconds) {
     if (player_ && player_->character != nullptr && !player_->dead()) {
         update_statuses({}, seconds);
         if (!player_->dead()) {
-            heal_the_player_naturally(seconds);
+            regenerate_player(seconds);
         }
     }
-    const bool pools_fill = (until_pools_fill_ -= seconds) <= 0.0F;
-    until_pools_fill_ += pools_fill ? rules::seconds_to_give_back : 0.0F;
+    const bool pools_fill = (regeneration_timer_ -= seconds) <= 0.0F;
+    regeneration_timer_ += pools_fill ? rules::give_back_interval : 0.0F;
     for (auto& actor : actors_) {
         if (actor.life.dead() || actor.life.gone()) {
             continue;
         }
-        actor.until_shared_cooldown_ends -= seconds;
+        actor.shared_cooldown_timer -= seconds;
         if (pools_fill) {
             rules::give_back(actor.pool, actor.kind());
         }

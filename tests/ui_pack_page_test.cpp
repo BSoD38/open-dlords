@@ -140,14 +140,14 @@ TEST_CASE("the cross of the pack is lit under the pointer") {
 TEST_CASE("under the quantity box nothing of the pack answers, and for a lock no tab does") {
     const auto icons = icons_of(1);
     const PackPage::State covered{.icons = icons, .is_covered = true};
-    const PackPage::State for_a_lock{.icons = icons, .for_a_lock = true};
+    const PackPage::State is_for_lock{.icons = icons, .is_for_lock = true};
     CHECK(under(covered, left + 320, 60) == std::nullopt);
     CHECK(under(covered, left + 12, 98) == std::nullopt);
     CHECK(under(covered, left + 104, 90) == std::nullopt);
     CHECK(with_texture(sprites_of(covered, left + 320, 60), 7).empty());
-    CHECK(under(for_a_lock, left + 320, 60) == Spot{Kind::Cross});
-    CHECK(under(for_a_lock, left + 12, 98) == std::nullopt);
-    CHECK(under(for_a_lock, left + 104, 90) == Spot{Kind::Icon, 0});
+    CHECK(under(is_for_lock, left + 320, 60) == Spot{Kind::Cross});
+    CHECK(under(is_for_lock, left + 12, 98) == std::nullopt);
+    CHECK(under(is_for_lock, left + 104, 90) == Spot{Kind::Icon, 0});
 }
 
 TEST_CASE("the scroll bar answers above and below its skull, and lights an arrow that was pressed") {
@@ -202,11 +202,11 @@ TEST_CASE("the pack scrolls by a row from its first to its last") {
         CHECK(scroll.up_lit > 0.0F);
     }
     SUBCASE("the wheel scrolls by its steps and lights nothing") {
-        scroll.turn_the_wheel(-2, 40);
+        scroll.scroll_rows(-2, 40);
         CHECK(scroll.row == 2);
-        scroll.turn_the_wheel(1, 40);
+        scroll.scroll_rows(1, 40);
         CHECK(scroll.row == 1);
-        scroll.turn_the_wheel(9, 40);
+        scroll.scroll_rows(9, 40);
         CHECK(scroll.row == 0);
         CHECK(scroll.up_lit == 0.0F);
         CHECK(scroll.down_lit == 0.0F);

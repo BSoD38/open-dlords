@@ -20,14 +20,14 @@ constexpr float units = 1.0F / world_units_per_level_unit;
 // A surface whose normal has a y below this is too steep to be a floor (1.5C `00406e90`).
 constexpr float min_floor_normal = 0.2F;
 constexpr int max_planes = 6;
-constexpr float next_to_nothing = 0.01F;
+constexpr float negligible_distance = 0.01F;
 // The player stays this far from the edge of the overworld.
 constexpr float edge = 256.0F;
 constexpr float overworld_size =
     formats::Terrain::block_size * static_cast<float>(formats::Terrain::blocks_per_side);
-constexpr float under_everything = -1.0e6F;
+constexpr float lowest_height = -1.0e6F;
 constexpr float max_floor_distance = 65536.0F;
-constexpr float slope_measured_over = 64.0F;
+constexpr float slope_sample_distance = 64.0F;
 constexpr int max_pushes = 4;
 
 Vec3 raised(const Vec3& place, float by) { return {place.x, place.y + by, place.z}; }
@@ -37,14 +37,14 @@ float flat_length(const Vec3& v) { return std::hypot(v.x, v.z); }
 // A wall that leans, or a ceiling, stops the head and the feet as if it stood upright.
 Vec3 upright(const Vec3& normal) {
     const float length = flat_length(normal);
-    return length > next_to_nothing ? Vec3{normal.x / length, 0.0F, normal.z / length} : normal;
+    return length > negligible_distance ? Vec3{normal.x / length, 0.0F, normal.z / length} : normal;
 }
 
 // Clips the movement `offset` against all planes hit so far.
 Vec3 along(const Vec3& offset, const std::array<Vec3, max_planes>& planes, std::size_t count) {
     const auto clear_of_all = [&](const Vec3& next) {
         return std::all_of(planes.begin(), planes.begin() + static_cast<std::ptrdiff_t>(count),
-                           [&](const Vec3& plane) { return dot(next, plane) > -next_to_nothing; });
+                           [&](const Vec3& plane) { return dot(next, plane) > -negligible_distance; });
     };
     for (std::size_t i = count; i-- > 0;) {
         const auto next = offset - planes[i] * dot(offset, planes[i]);
@@ -57,7 +57,7 @@ Vec3 along(const Vec3& offset, const std::array<Vec3, max_planes>& planes, std::
     }
     auto crease = cross(planes[count - 1], planes[count - 2]);
     const float size = length(crease);
-    if (size < next_to_nothing) {
+    if (size < negligible_distance) {
         return {};
     }
     crease = crease * (1.0F / size);
@@ -71,7 +71,7 @@ Vec3 slide_through(const Paths& paths, Vec3 feet, const Vec3& from_feet_to_head,
     const auto doors = paths.obstacles().doors();
     const auto wanted = offset;
     std::array<Vec3, max_planes> planes;
-    for (std::size_t count = 0; count < planes.size() && length(offset) > next_to_nothing * units;) {
+    for (std::size_t count = 0; count < planes.size() && length(offset) > negligible_distance * units;) {
         const auto below = level::sweep(*paths.level(), feet, feet + offset, doors);
         const auto head = feet + from_feet_to_head;
         const auto above = level::sweep(*paths.level(), head, head + offset, doors);
@@ -106,11 +106,11 @@ Vec3 slide(const Paths& paths, const Body& body, const Vec3& feet, const Vec3& b
         const auto moved = slide_through(paths, raised(start, lift), {0.0F, height - lift, 0.0F}, by * units);
         const auto down = level::sweep(*paths.level(), moved, raised(moved, -lift), paths.obstacles().doors());
         const float risen = down.end.y - start.y;
-        const bool stands = risen < next_to_nothing || (down.normal && down.normal->y >= min_floor_normal);
+        const bool stands = risen < negligible_distance || (down.normal && down.normal->y >= min_floor_normal);
         const Vec3 there{down.end.x, start.y, down.end.z};
         if (stands && headroom(paths, body, there * world_units_per_level_unit, risen * world_units_per_level_unit) *
                               units >
-                          risen - next_to_nothing) {
+                          risen - negligible_distance) {
             return down.end * world_units_per_level_unit;
         }
     }
@@ -119,12 +119,12 @@ Vec3 slide(const Paths& paths, const Body& body, const Vec3& feet, const Vec3& b
 
 std::optional<Vec3> ledge_ahead(const Paths& paths, std::uint32_t number, const Body& body, const Vec3& feet,
                                 float heading, float step) {
-    constexpr float reach_over_its_head = 256.0F;
-    constexpr float under_the_ceiling = 16.0F;
+    constexpr float headroom_reach = 256.0F;
+    constexpr float ceiling_margin = 16.0F;
     constexpr float reach_ahead = 768.0F;
-    constexpr float under_the_edge = 16.0F;
+    constexpr float edge_margin = 16.0F;
     // The collision hull of a level is 512 off its walls, and the body stands 192 beyond the edge.
-    constexpr float beyond_the_hull = 512.0F + 192.0F;
+    constexpr float hull_margin = 512.0F + 192.0F;
     constexpr float min_height = 1280.0F;
     // Steeper ground does not hold a player.
     constexpr float min_ledge_normal = 0.7071F;
@@ -134,9 +134,9 @@ std::optional<Vec3> ledge_ahead(const Paths& paths, std::uint32_t number, const 
     const auto sweep = [&](const Vec3& from, const Vec3& to) {
         return level::sweep(*paths.level(), from * units, to * units, paths.obstacles().doors());
     };
-    const float room = headroom(paths, body, feet, reach_over_its_head);
+    const float room = headroom(paths, body, feet, headroom_reach);
     const auto top =
-        raised(feet, body.height + (room < reach_over_its_head ? std::max(room - under_the_ceiling, 0.0F) : room));
+        raised(feet, body.height + (room < headroom_reach ? std::max(room - ceiling_margin, 0.0F) : room));
     const auto ahead = direction_of(heading) * (reach_ahead + step);
     if (sweep(top, top + ahead).normal) {
         return std::nullopt;
@@ -145,12 +145,12 @@ std::optional<Vec3> ledge_ahead(const Paths& paths, std::uint32_t number, const 
     if (!edge.normal) {
         return std::nullopt;
     }
-    const Vec3 under{feet.x, edge.end.y * world_units_per_level_unit - under_the_edge, feet.z};
+    const Vec3 under{feet.x, edge.end.y * world_units_per_level_unit - edge_margin, feet.z};
     const auto wall = sweep(under, under + ahead);
     if (!wall.normal) {
         return std::nullopt;
     }
-    const auto at = wall.end * world_units_per_level_unit + direction_of(heading) * beyond_the_hull;
+    const auto at = wall.end * world_units_per_level_unit + direction_of(heading) * hull_margin;
     const Vec3 over{at.x, top.y, at.z};
     const auto floor = floor_near(paths, over, 0.0F, top.y - feet.y);
     if (!floor || floor->normal.y < min_ledge_normal) {
@@ -159,12 +159,12 @@ std::optional<Vec3> ledge_ahead(const Paths& paths, std::uint32_t number, const 
     const Vec3 stands{at.x, floor->height, at.z};
     const auto below = ground_below(paths, feet, 0.0F);
     const bool is_high = !below || stands.y - *below > min_height;
-    const bool fits = headroom(paths, {body.radius, 0.0F}, stands, body.height) >= body.height - next_to_nothing;
+    const bool fits = headroom(paths, {body.radius, 0.0F}, stands, body.height) >= body.height - negligible_distance;
     if (!is_high || !fits) {
         return std::nullopt;
     }
-    const auto beside = out_of_the_way(paths, number, body, stands, stands, Walk::max_step_height);
-    return beside && flat_length(*beside - stands) < next_to_nothing ? std::optional(stands) : std::nullopt;
+    const auto beside = resolve_overlap(paths, number, body, stands, stands, Walk::max_step_height);
+    return beside && flat_length(*beside - stands) < negligible_distance ? std::optional(stands) : std::nullopt;
 }
 
 float headroom(const Paths& paths, const Body& body, const Vec3& feet, float rise) {
@@ -186,11 +186,11 @@ std::optional<Floor> floor_near(const Paths& paths, const Vec3& feet, float abov
     std::optional<Floor> floor;
     if (paths.level() == nullptr) {
         const auto ground = [&](float x, float z) {
-            return paths.ground({feet.x + x, under_everything, feet.z + z});
+            return paths.ground({feet.x + x, lowest_height, feet.z + z});
         };
         const float height = paths.ground(feet);
         if (feet.y - height <= below) {
-            constexpr float d = slope_measured_over;
+            constexpr float d = slope_sample_distance;
             const Vec3 up{ground(-d, 0.0F) - ground(d, 0.0F), 2.0F * d, ground(0.0F, -d) - ground(0.0F, d)};
             floor = Floor{height, up * (1.0F / length(up))};
         }
@@ -217,7 +217,7 @@ Vec3 fallen(const Paths& paths, const Vec3& feet, float drop) {
 
 std::optional<float> ground_below(const Paths& paths, const Vec3& feet, float above) {
     // The overworld gives a creature over it the creature's own height while the props there are not loaded.
-    const auto from = paths.level() == nullptr ? Vec3{feet.x, under_everything, feet.z} : feet;
+    const auto from = paths.level() == nullptr ? Vec3{feet.x, lowest_height, feet.z} : feet;
     const auto ground = floor_near(paths, from, 0.0F, max_floor_distance);
     const auto prop = paths.obstacles().surface_at(feet.x, feet.z, feet.y + above);
     return prop && (!ground || *prop > ground->height) ? prop
@@ -225,7 +225,7 @@ std::optional<float> ground_below(const Paths& paths, const Vec3& feet, float ab
                                                        : std::nullopt;
 }
 
-bool has_a_drop_under(const Paths& paths, const Vec3& feet) {
+bool is_over_drop(const Paths& paths, const Vec3& feet) {
     constexpr float slack = 1.0F;
     const auto floor = floor_near(paths, feet, Walk::max_step_height, max_floor_distance);
     return floor && feet.y - floor->height > slack;
@@ -257,7 +257,7 @@ Climbed climbed(const Paths& paths, const Body& body, const Vec3& feet, float cl
     constexpr float slack = 1.0F;
     if (climb > 0.0F) {
         const float room = headroom(paths, body, feet, climb);
-        return {.feet = raised(feet, room), .hits_its_head = room < climb - slack};
+        return {.feet = raised(feet, room), .hits_head = room < climb - slack};
     }
     if (const auto floor = floor_near(paths, feet, max_step_height, std::max(-climb, slack))) {
         const float step = floor->height - feet.y;
@@ -276,8 +276,8 @@ bool cross_each_other(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d
     return side(a, b, c) * side(a, b, d) < 0.0F && side(c, d, a) * side(c, d, b) < 0.0F;
 }
 
-std::optional<Vec3> out_of_the_way(const Paths& paths, std::uint32_t number, const Body& body, const Vec3& from,
-                                   const Vec3& to, float max_step_height) {
+std::optional<Vec3> resolve_overlap(const Paths& paths, std::uint32_t number, const Body& body, const Vec3& from,
+                                    const Vec3& to, float max_step_height) {
     const auto obstacles = paths.obstacles().around(number, body, to, max_step_height, body.radius);
     const auto depth_in = [&](const Obstacle& obstacle, const Vec3& place) {
         return body.radius + obstacle.radius - obstacle.distance_to(place);
@@ -287,16 +287,16 @@ std::optional<Vec3> out_of_the_way(const Paths& paths, std::uint32_t number, con
         bool in_one = false;
         for (const auto& obstacle : obstacles) {
             const float depth = depth_in(obstacle, place);
-            if (depth <= next_to_nothing) {
+            if (depth <= negligible_distance) {
                 continue;
             }
             in_one = true;
             auto away = place - obstacle.nearest_to(place);
-            if (flat_length(away) < next_to_nothing) {
+            if (flat_length(away) < negligible_distance) {
                 away = from - to;
             }
             const float length = flat_length(away);
-            if (length >= next_to_nothing) {
+            if (length >= negligible_distance) {
                 place = place + Vec3{away.x, 0.0F, away.z} * (depth / length);
             }
         }
@@ -313,16 +313,16 @@ std::optional<Vec3> out_of_the_way(const Paths& paths, std::uint32_t number, con
         const float before = depth_in(obstacle, from);
         // A body may cross the line of an obstacle only when it is deep inside it, e.g. to get out of a gate that
         // came down on it.
-        const bool through_it =
+        const bool is_through_prop =
             before < body.radius * 0.5F && cross_each_other(from, place, obstacle.from, obstacle.to);
-        return through_it || depth_in(obstacle, place) > std::max(before, 0.0F) + slack;
+        return is_through_prop || depth_in(obstacle, place) > std::max(before, 0.0F) + slack;
     });
     return refused ? std::nullopt : std::optional(place);
 }
 
 std::optional<Vec3> pushed(const Paths& paths, const Body& body, const Vec3& feet, const Vec3& by) {
     if (by.y > 0.0F) {
-        return headroom(paths, body, feet, by.y) > by.y - next_to_nothing ? std::optional(feet + by) : std::nullopt;
+        return headroom(paths, body, feet, by.y) > by.y - negligible_distance ? std::optional(feet + by) : std::nullopt;
     }
     constexpr float slack = 1.0F;
     const auto to = by.y < 0.0F ? fallen(paths, feet, -by.y) : slide(paths, body, feet, by, Walk::max_step_height);

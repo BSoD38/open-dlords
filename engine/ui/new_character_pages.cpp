@@ -22,7 +22,7 @@ constexpr float arrow_y = 383.0F;
 constexpr float arrow_glow_x = 212.0F;
 constexpr float row_step = 23.0F;
 constexpr Rect heraldry_frame{208.0F, 373.0F, 143.0F, 118.0F};
-constexpr std::size_t heraldries_in_a_row = 5;
+constexpr std::size_t heraldries_per_row = 5;
 constexpr float about_heraldry_x = 201.0F;
 constexpr float about_heraldry_y = 300.0F;
 constexpr Rect name_place{54.0F, 6.0F, 120.0F, 10.0F};
@@ -79,15 +79,15 @@ void each_heraldry(const NewCharacterPages& pages, const NewCharacterPages::Stat
     for (std::size_t i = 0; i < state.heraldries.size(); ++i) {
         const auto& icon = pages.page.heraldry_icons.at(state.heraldries[i]).source;
         use(state.heraldries[i],
-            Rect{heraldry_frame.x + 16.0F + 31.0F * static_cast<float>(i % heraldries_in_a_row),
-                 heraldry_frame.y + 15.0F + 40.0F * static_cast<float>(i / heraldries_in_a_row), icon.width,
+            Rect{heraldry_frame.x + 16.0F + 31.0F * static_cast<float>(i % heraldries_per_row),
+                 heraldry_frame.y + 15.0F + 40.0F * static_cast<float>(i / heraldries_per_row), icon.width,
                  icon.height});
     }
 }
 
 // What the two halves tell of the spot.
-std::optional<CharacterPage::Spot> told_by_the_page(const NewCharacterPages::State& state,
-                                                    const std::optional<NewCharacterPages::Spot>& spot) {
+std::optional<CharacterPage::Spot> described_spot(const NewCharacterPages::State& state,
+                                                  const std::optional<NewCharacterPages::Spot>& spot) {
     using Kind = NewCharacterPages::Spot::Kind;
     if (!spot) {
         return std::nullopt;
@@ -139,9 +139,9 @@ std::optional<NewCharacterPages::Spot> NewCharacterPages::under(const State& sta
             }
         });
     }
-    if (const auto on_page = page.under(state.hero, x, y, screen_width, screen_height);
-        !found && on_page && is_lit(state.step, on_page->kind)) {
-        found = Spot{Spot::Kind::Page, 0, *on_page};
+    if (const auto hovered_spot = page.under(state.hero, x, y, screen_width, screen_height);
+        !found && hovered_spot && is_lit(state.step, hovered_spot->kind)) {
+        found = Spot{Spot::Kind::Page, 0, *hovered_spot};
     }
     return found;
 }
@@ -199,7 +199,7 @@ void NewCharacterPages::add(std::vector<Sprite>& sprites, const State& state, co
         });
     }
 
-    const auto told = told_by_the_page(state, lit);
+    const auto told = described_spot(state, lit);
     if (told) {
         page.describe(sprites, *told, state.hero, frame, screen_width, screen_height);
     }
@@ -211,8 +211,8 @@ void NewCharacterPages::add(std::vector<Sprite>& sprites, const State& state, co
         frame.add(sprites, lines, about_heraldry_x, about_heraldry_y, screen_width, screen_height);
     }
     // The text about a class or a skill takes the place of the help.
-    const bool hides_the_help = told && (told->kind == OnPage::Class || told->kind == OnPage::Skill);
-    if (const auto& lines = help[static_cast<std::size_t>(state.step)]; !lines.empty() && !hides_the_help) {
+    const bool hides_help = told && (told->kind == OnPage::Class || told->kind == OnPage::Skill);
+    if (const auto& lines = help[static_cast<std::size_t>(state.step)]; !lines.empty() && !hides_help) {
         canvas.outline(white, {layout.width - 387.0F, CollectorsLayout::height - 102.0F, help_width, help_height},
                        2.0F, gold);
         float top = CollectorsLayout::height - 86.0F;
@@ -234,7 +234,7 @@ void NewCharacterPages::throw_sparks(const Spot& pressed, const State& state, fl
     if (pressed.kind == Spot::Kind::Page) {
         page.throw_sparks(pressed.on_page, state.hero, screen_width, screen_height);
     } else {
-        page.throw_sparks_from_a_row(290.0F, row_y(arrow_y, pressed.number) + (pressed.number == Race ? 7.0F : 5.0F));
+        page.throw_row_sparks(290.0F, row_y(arrow_y, pressed.number) + (pressed.number == Race ? 7.0F : 5.0F));
     }
 }
 

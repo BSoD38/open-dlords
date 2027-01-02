@@ -80,7 +80,7 @@ public:
         scene.sky_shown = options.sky;
         scene.textured = options.textured;
         scene.lit = options.lit;
-        scene.lightmap_offset = options.lightmaps_where_taken ? level::lightmap_correction : 0.0F;
+        scene.lightmap_offset = options.uses_taken_lightmaps ? level::lightmap_correction : 0.0F;
         scene.hour = std::clamp(options.hour, 0.0F, 24.0F);
         if (steam_version_) {
             scene.weather = std::min(options.weather, sky::weather_count - 1);
@@ -93,27 +93,27 @@ public:
     // Whether creatures treat the camera as a player character.
     bool noticed = true;
 
-    void show(std::size_t index, bool where_the_options_say) {
+    void show(std::size_t index, bool at_option_position) {
         scene.load(library_.load(index), options_.doors);
         index_ = index;
         if (options_.props_on) {
             operate_every_prop();
         }
-        if (where_the_options_say && options_.waypoint && *options_.waypoint >= waypoints().size()) {
+        if (at_option_position && options_.waypoint && *options_.waypoint >= waypoints().size()) {
             throw std::runtime_error(scene.level().name + " has " + std::to_string(waypoints().size()) +
                                      " waypoints");
         }
-        move_camera_to(where_the_options_say && options_.waypoint ? *options_.waypoint : first_linked_waypoint());
-        if (where_the_options_say) {
+        move_camera_to(at_option_position && options_.waypoint ? *options_.waypoint : first_linked_waypoint());
+        if (at_option_position) {
             camera.position = options_.position.value_or(camera.position);
             camera.yaw = options_.yaw.value_or(camera.yaw);
             camera.pitch = options_.pitch.value_or(camera.pitch);
         }
         start_ = camera;
-        if (where_the_options_say && options_.launch) {
+        if (at_option_position && options_.launch) {
             launch(*options_.launch);
         }
-        if (where_the_options_say) {
+        if (at_option_position) {
             emit();
         }
     }
@@ -172,7 +172,7 @@ public:
         scene.weather = (scene.weather + (forwards ? 1 : sky::weather_count - 1)) % sky::weather_count;
     }
 
-    void open_or_shut_doors() {
+    void toggle_doors() {
         auto& simulation = scene.simulation();
         simulation.open_doors(!simulation.doors().are_open());
     }
@@ -191,7 +191,7 @@ public:
             }
         }
         const auto aimed =
-            scene.monsters_shown ? aimed_at(simulation.actors(), eye(), ahead, nearest) : std::nullopt;
+            scene.monsters_shown ? find_aimed(simulation.actors(), eye(), ahead, nearest) : std::nullopt;
         if (aimed) {
             aimed->actor->life.speak();
         } else if (found) {
@@ -307,11 +307,11 @@ public:
             shown += ", no player light";
         }
         if (scene.monsters_shown && !simulation.actors().empty()) {
-            const auto after_you = std::ranges::count_if(
+            const auto hunter_count = std::ranges::count_if(
                 simulation.actors(), [](const simulation::Actor& actor) { return actor.life.behaviour().has_target; });
             shown += !noticed ? ", unnoticed"
-                     : after_you != 0
-                         ? ", " + std::to_string(after_you) + (after_you == 1 ? " has" : " have") + " noticed you"
+                     : hunter_count != 0
+                         ? ", " + std::to_string(hunter_count) + (hunter_count == 1 ? " has" : " have") + " noticed you"
                          : "";
         }
         if (const auto alive = effects != nullptr ? effects->alive() : 0; alive != 0) {
@@ -323,7 +323,7 @@ public:
         if (scene.fog() && !scene.fog_shown) {
             shown += ", no fog";
         }
-        if (scene.under_the_sky()) {
+        if (scene.is_under_sky()) {
             shown += scene.sky_shown ? ", under the sky" : ", sky hidden";
             if (steam_version_) {
                 shown += ", weather " + std::to_string(scene.weather);
@@ -467,7 +467,7 @@ int show_level(const LevelOptions& options) {
                     stage.scene.gear_shown = !stage.scene.gear_shown;
                     break;
                 case SDLK_F:
-                    stage.open_or_shut_doors();
+                    stage.toggle_doors();
                     break;
                 case SDLK_U:
                 case SDLK_RETURN:

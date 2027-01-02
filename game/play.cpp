@@ -35,7 +35,7 @@ constexpr float near_plane = 32.0F;
 constexpr float level_far_plane = 960000.0F;
 // The maximum distance to search for a floor below a waypoint or an arrival.
 constexpr float max_floor_distance = 4096.0F;
-constexpr std::size_t blocks_taken_a_frame = 4;
+constexpr std::size_t blocks_per_frame = 4;
 constexpr float turn = 2.0F * std::numbers::pi_v<float>;
 
 float radians(float units) { return units * turn / data::SegmentArrival::heading_units_per_turn; }
@@ -73,7 +73,7 @@ Arrival first_linked_waypoint(const assets::Level& level) {
     throw std::runtime_error(level.name + " has nowhere to start");
 }
 
-Arrival arrival_on_the_overworld(const data::SegmentTable& segments) {
+Arrival overworld_arrival(const data::SegmentTable& segments) {
     const auto arrival = segments.segment(scene::OverworldScene::segment).arrival_by(0);
     if (!arrival) {
         throw std::runtime_error("the player arrives nowhere on the overworld");
@@ -113,8 +113,8 @@ Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& g
         const auto [feet, heading] = arrival ? *arrival : first_linked_waypoint(level_->level());
         stand({feet, heading}, true);
     } else {
-        enter_the_overworld();
-        const auto [feet, heading] = arrival_on_the_overworld(segments);
+        enter_overworld();
+        const auto [feet, heading] = overworld_arrival(segments);
         stand({feet, heading}, true);
     }
 }
@@ -122,7 +122,7 @@ Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& g
 data::Character Play::new_character(const rules::Choice& choice) {
     auto character =
         rules::new_character(game_.tables.character_rules, game_.tables.items, steam_version_, choice, random_);
-    spell_book_.learn_the_kit(character);
+    spell_book_.learn_kit_spells(character);
     return character;
 }
 
@@ -131,7 +131,7 @@ bool Play::level_up() {
     if (gained <= 0) {
         return false;
     }
-    const auto spells = spell_book_.learn_of_the_level(character_);
+    const auto spells = spell_book_.learn_level_spells(character_);
     // The Collector's Edition tells of no new level.
     for (int level = character_.level - gained + 1; steam_version_ && level <= character_.level; ++level) {
         notices_.push_back({.kind = Notice::Kind::Level, .amount = level});
@@ -155,7 +155,7 @@ std::int32_t Play::max_mana() const { return rules::CombatRules(steam_version_).
 
 std::int32_t Play::max_breath() const {
     rules::CombatRules rules(steam_version_);
-    rules.survive_as_in(goes_by_steam(data::RuleGroup::Survival));
+    rules.set_survival_rules(is_steam_ruled(data::RuleGroup::Survival));
     return rules.max_breath(character_);
 }
 
@@ -229,7 +229,7 @@ void Play::enter(assets::Level level) {
     level_ = scene.get();
 }
 
-void Play::enter_the_overworld() {
+void Play::enter_overworld() {
     overworld_.emplace(device_, render_pass_, game_.install, game_.tables, &game_.models, true, &flags_,
                        state_of(scene::OverworldScene::segment), monster_difficulty_);
     if (overworld_->simulation() == nullptr) {
@@ -239,14 +239,14 @@ void Play::enter_the_overworld() {
     set_up(*overworld_->simulation());
 }
 
-bool Play::goes_by_steam(data::RuleGroup group) const {
+bool Play::is_steam_ruled(data::RuleGroup group) const {
     return rules_of(group, rules_, game_.version(), game_.other_version.has_value()) == data::GameVersion::Steam;
 }
 
 void Play::set_rules(data::RuleChoice rules) {
-    const bool steam_locks = goes_by_steam(data::RuleGroup::Locks);
+    const bool steam_locks = is_steam_ruled(data::RuleGroup::Locks);
     rules_ = std::move(rules);
-    if (goes_by_steam(data::RuleGroup::Locks) != steam_locks) {
+    if (is_steam_ruled(data::RuleGroup::Locks) != steam_locks) {
         leave_lock();
     }
     for (const auto& [number, scene] : levels_) {
@@ -259,26 +259,26 @@ void Play::set_rules(data::RuleChoice rules) {
 
 void Play::set_up(simulation::Simulation& simulation) {
     simulation.set_blocked_doors_try_again(blocked_doors_try_again_);
-    simulation.set_rulesets({.steam_movement = goes_by_steam(data::RuleGroup::Movement),
-                             .steam_survival = goes_by_steam(data::RuleGroup::Survival),
-                             .steam_healing = goes_by_steam(data::RuleGroup::Healing),
-                             .steam_locks = goes_by_steam(data::RuleGroup::Locks),
-                             .steam_loot = goes_by_steam(data::RuleGroup::Loot)});
-    const bool steam_encounters = goes_by_steam(data::RuleGroup::Encounters);
+    simulation.set_rulesets({.steam_movement = is_steam_ruled(data::RuleGroup::Movement),
+                             .steam_survival = is_steam_ruled(data::RuleGroup::Survival),
+                             .steam_healing = is_steam_ruled(data::RuleGroup::Healing),
+                             .steam_locks = is_steam_ruled(data::RuleGroup::Locks),
+                             .steam_loot = is_steam_ruled(data::RuleGroup::Loot)});
+    const bool steam_encounters = is_steam_ruled(data::RuleGroup::Encounters);
     const auto& tables = steam_version_ && !steam_encounters ? game_.other_version->tables : game_.tables;
     simulation.set_encounter_rules(rules::Encounters(steam_encounters, random_encounters_, monster_difficulty_),
                                    &tables.encounters);
     simulation.set_encounter_clock(encounter_clock_);
 }
 
-void Play::stand(Spot spot, bool onto_the_ground) {
+void Play::stand(Spot spot, bool snaps_to_ground) {
     end_search();
     leave_lock();
     if (level_ == nullptr) {
         // The props that can be stood on are loaded with their terrain blocks.
         overworld_->load_whole_view({spot.feet.x, spot.feet.y, spot.feet.z});
     }
-    if (const auto floor = !spot.swims && (onto_the_ground || level_ == nullptr)
+    if (const auto floor = !spot.swims && (snaps_to_ground || level_ == nullptr)
                                ? simulation::floor_near(simulation().paths(), spot.feet, 0.0F, max_floor_distance)
                                : std::nullopt) {
         spot.feet.y = floor->height;
@@ -361,7 +361,7 @@ rules::Refusal Play::cast(std::size_t place) {
         return rules::Refusal::NoCharge;
     }
     last_cast_ = character_.carried[place].item;
-    face_the_view();
+    face_view();
     return simulation().cast(place);
 }
 
@@ -385,11 +385,11 @@ rules::Refusal Play::use_or_cast(std::size_t place) {
     const auto* spell = spell_book_.spell_of(carried);
     // Steam `00453d80`.
     if (steam_version_ && spell != nullptr && spell->number == charge &&
-        !simulation().state_of_the_caster().has_a_target) {
+        !simulation().caster_state().has_any_target) {
         return rules::Refusal::NeedsTarget;
     }
     // Steam `0044c050`: a player that rolls or climbs uses nothing.
-    if (steam_version_ && player().movement.stands_firm()) {
+    if (steam_version_ && player().movement.is_immovable()) {
         return rules::Refusal::Busy;
     }
     const auto use_effect = game_.tables.items.item(static_cast<std::size_t>(carried.item)).use_effect;
@@ -397,12 +397,12 @@ rules::Refusal Play::use_or_cast(std::size_t place) {
         if (!steam_version_ && use_effect == data::ItemRecord::AttackSpell) {
             return make_ready(place);
         }
-        constexpr std::array<std::uint16_t, 3> back_to_the_weapon{29, 39, 40};
-        const bool puts_the_ready_spell_away = use_effect == data::ItemRecord::EnchantHeldWeapon ||
-                                               std::ranges::find(back_to_the_weapon, spell->number) !=
-                                                   back_to_the_weapon.end();
+        constexpr std::array<std::uint16_t, 3> weapon_spells{29, 39, 40};
+        const bool clears_ready_spell = use_effect == data::ItemRecord::EnchantHeldWeapon ||
+                                        std::ranges::find(weapon_spells, spell->number) !=
+                                                   weapon_spells.end();
         const auto refusal = cast(place);
-        if (refusal == rules::Refusal::None && puts_the_ready_spell_away) {
+        if (refusal == rules::Refusal::None && clears_ready_spell) {
             character_.spell_is_ready = false;
         }
         return refusal;
@@ -410,7 +410,7 @@ rules::Refusal Play::use_or_cast(std::size_t place) {
     if (use_effect == 0) {
         return rules::Refusal::None;
     }
-    const auto now = simulation().state_of_the_caster();
+    const auto now = simulation().caster_state();
     if (!now.busy && !inventory_.can_use(character_, place)) {
         return rules::Refusal::NoCharge;
     }
@@ -423,7 +423,7 @@ rules::Refusal Play::use_or_cast(std::size_t place) {
 // 1.5C `00424070`: it takes no charge and asks for none.
 rules::Refusal Play::make_ready(std::size_t place) {
     const auto number = character_.carried[place].item;
-    const auto now = simulation().state_of_the_caster();
+    const auto now = simulation().caster_state();
     if (player().dead()) {
         return rules::Refusal::Dead;
     }
@@ -441,8 +441,8 @@ rules::Refusal Play::make_ready(std::size_t place) {
     return rules::Refusal::None;
 }
 
-std::optional<std::size_t> Play::place_of_ready_spell() const {
-    return rules::place_of_quick_item(character_, character_.ready_spell, game_.tables.items, steam_version_);
+std::optional<std::size_t> Play::ready_spell_index() const {
+    return rules::quick_item_index(character_, character_.ready_spell, game_.tables.items, steam_version_);
 }
 
 // 1.5C `00443e00`.
@@ -451,15 +451,15 @@ void Play::toggle_ready_spell() {
         return;
     }
     if (character_.spell_is_ready) {
-        swaps_weapons_ = true;
+        is_swapping_weapons_ = true;
         return;
     }
     const auto& items = game_.tables.items;
-    std::optional<std::size_t> place = place_of_ready_spell();
+    std::optional<std::size_t> place = ready_spell_index();
     for (std::size_t slot = 0; !place && slot < rules::quick_slot_count(steam_version_); ++slot) {
         const auto item = rules::item_on_quick_slot(character_, slot, items, steam_version_);
         if (item != 0 && items.item(static_cast<std::size_t>(item)).use_effect == data::ItemRecord::AttackSpell) {
-            place = rules::place_of_quick_slot(character_, slot, items, steam_version_);
+            place = rules::quick_slot_index(character_, slot, items, steam_version_);
         }
     }
     if (place) {
@@ -476,13 +476,13 @@ void Play::press_quick_slot(std::size_t slot) {
 
 rules::Refusal Play::use_pressed_quick_slot() {
     using enum rules::Refusal;
-    if (std::exchange(casts_ready_spell_, false)) {
-        const auto ready = place_of_ready_spell();
+    if (std::exchange(is_casting_ready_spell_, false)) {
+        const auto ready = ready_spell_index();
         return ready ? cast(*ready) : NoCharge;
     }
     const auto& items = game_.tables.items;
     const auto item = std::exchange(pressed_item_, 0);
-    const auto place = rules::place_of_quick_item(character_, item, items, steam_version_);
+    const auto place = rules::quick_item_index(character_, item, items, steam_version_);
     if (!place) {
         return None;
     }
@@ -496,9 +496,9 @@ rules::Refusal Play::use_pressed_quick_slot() {
     }
     // Steam `004f9ed0`: a spell of the book whose target is out of reach fails without a sound.
     const auto number = static_cast<std::size_t>(character_.carried[*place].item);
-    const bool in_the_book = rules::school_of(items.item(number)).has_value();
+    const bool is_book_spell = rules::school_of(items.item(number)).has_value();
     const auto refusal = use_or_cast(*place);
-    return refusal == OutOfReach && in_the_book ? None : refusal;
+    return refusal == OutOfReach && is_book_spell ? None : refusal;
 }
 
 bool Play::put_on_quick_slot(std::size_t slot, std::size_t place) {
@@ -521,16 +521,16 @@ void Play::learn(std::size_t place) {
     }
 }
 
-void Play::swap_weapons() { swaps_weapons_ = true; }
+void Play::swap_weapons() { is_swapping_weapons_ = true; }
 
 void Play::teleport_player(const SceneEvents::Teleport& teleport) {
     const float heading = player().movement.heading();
     const auto place = level_ != nullptr ? level_->level().place : std::nullopt;
     if (place && teleport.level > 0 && static_cast<std::size_t>(teleport.level) != place->number) {
         const auto number = static_cast<std::size_t>(teleport.level);
-        if (const auto been_on = levels_.find(number); been_on != levels_.end()) {
+        if (const auto visited_level = levels_.find(number); visited_level != levels_.end()) {
             simulation().end_casts();
-            level_ = been_on->second.get();
+            level_ = visited_level->second.get();
         } else {
             try {
                 auto next = game_.levels.load(assets::LevelPlace{place->segment, number});
@@ -545,7 +545,7 @@ void Play::teleport_player(const SceneEvents::Teleport& teleport) {
         // A level that the player has been on before keeps the target that it had there.
         simulation().clear_target();
     }
-    stand({teleport.position, heading}, teleport.onto_the_ground);
+    stand({teleport.position, heading}, teleport.snaps_to_ground);
 }
 
 void Play::change_segment(std::optional<assets::Level> level) {
@@ -556,7 +556,7 @@ void Play::change_segment(std::optional<assets::Level> level) {
     if (level) {
         enter(std::move(*level));
     } else {
-        enter_the_overworld();
+        enter_overworld();
     }
 }
 
@@ -585,16 +585,17 @@ void Play::travel(const SceneEvents::SegmentChange& change) {
     std::optional<assets::Level> level;
     if (segment != scene::OverworldScene::segment) {
         const auto levels = change.segment > 0 && segment < segments.size() ? segments[segment].levels.size() : 0;
-        const auto asked_for = static_cast<std::size_t>(std::max(change.level, 0));
+        const auto requested_level = static_cast<std::size_t>(std::max(change.level, 0));
         try {
-            level = game_.levels.load(assets::LevelPlace{segment, asked_for >= 1 && asked_for <= levels ? asked_for : 1});
+            const bool exists = requested_level >= 1 && requested_level <= levels;
+            level = game_.levels.load(assets::LevelPlace{segment, exists ? requested_level : 1});
         } catch (const std::exception& error) {
             game_.install.report("an event leads to segment " + std::to_string(change.segment) + ": " + error.what());
             return;
         }
     }
-    if (on_leaving_a_segment_) {
-        on_leaving_a_segment_();
+    if (on_segment_exit_) {
+        on_segment_exit_();
     }
     segments_ = segments_now();
     // The game takes the creatures spawned in mid-play away when the player leaves their segment, but for the kinds
@@ -606,8 +607,8 @@ void Play::travel(const SceneEvents::SegmentChange& change) {
     }
     if (place && left != segments_.end() && game_.tables.monsters) {
         const auto& monsters = *game_.tables.monsters;
-        for (auto& on_level : left->levels) {
-            std::erase_if(on_level.spawned, [&](const data::LevelState::Spawned& creature) {
+        for (auto& saved_level : left->levels) {
+            std::erase_if(saved_level.spawned, [&](const data::LevelState::Spawned& creature) {
                 return creature.monster == 0 || creature.monster > monsters.count() ||
                        (formats::MonsterRecord::parse(monsters.record(creature.monster)).flags &
                         formats::MonsterRecord::Stays) == 0;
@@ -675,9 +676,9 @@ void Play::load(const data::Save& save) {
     segments_ = save.segments;
     day_ = save.day;
     hour_ = save.hour;
-    swaps_weapons_ = false;
+    is_swapping_weapons_ = false;
     pressed_item_ = 0;
-    casts_ready_spell_ = false;
+    is_casting_ready_spell_ = false;
     last_cast_ = 0;
     encounter_clock_ = {};
     camera_ = {};
@@ -706,8 +707,8 @@ void Play::play_as(data::Character character) {
     load(here);
 }
 
-void Play::begin_a_game(const rules::Choice& choice) {
-    const auto [feet, heading] = arrival_on_the_overworld(game_.tables.segments);
+void Play::begin_game(const rules::Choice& choice) {
+    const auto [feet, heading] = overworld_arrival(game_.tables.segments);
     data::Save first;
     first.steam_version = steam_version_;
     first.hour = first_hour_;
@@ -732,7 +733,7 @@ std::vector<std::uint8_t> Play::open_quest_log() {
     };
     // In Steam a quest that ends now is still in the log this time.
     const auto before = listed();
-    rules::settle_quests_of_the_log(character_);
+    rules::settle_log_quests(character_);
     return steam_version_ ? before : listed();
 }
 
@@ -743,7 +744,7 @@ glm::dvec3 Play::camera_position() const {
     return {position.x, position.y, position.z};
 }
 
-void Play::follow(float seconds, bool holds_the_swing) {
+void Play::follow(float seconds, bool is_camera_held) {
     const auto& movement = player().movement;
     using Motion = simulation::PlayerMovement::Motion;
     const camera::Followed whom{movement.drawn_feet(),
@@ -751,24 +752,24 @@ void Play::follow(float seconds, bool holds_the_swing) {
                                 movement.heading(),
                                 movement.pitch(),
                                 movement.motion() == Motion::Walks || movement.motion() == Motion::Runs,
-                                movement.in_the_air()};
+                                movement.is_airborne()};
     const auto barriers = level_ != nullptr ? level_->barriers() : overworld_->barriers();
-    camera_.update(seconds, whom, barriers, holds_the_swing);
+    camera_.update(seconds, whom, barriers, is_camera_held);
     const bool under_water = barriers.under_water({whom.feet.x, whom.feet.y + whom.height, whom.feet.z});
     (level_ != nullptr ? level_->under_water : overworld_->under_water) = under_water;
 }
 
-std::optional<float> Play::heading_of_the_view() const {
+std::optional<float> Play::view_heading() const {
     if (!camera_.handling().orbits || !player().can_turn()) {
         return std::nullopt;
     }
-    constexpr float turn_of_a_heading = simulation::heading_units_per_turn;
-    const float swing = std::remainder(camera_.swung(), turn_of_a_heading);
-    return std::fmod(player().movement.heading() + swing + turn_of_a_heading, turn_of_a_heading);
+    constexpr float heading_turn = simulation::heading_units_per_turn;
+    const float swing = std::remainder(camera_.swung(), heading_turn);
+    return std::fmod(player().movement.heading() + swing + heading_turn, heading_turn);
 }
 
-void Play::face_the_view() {
-    if (const auto heading = heading_of_the_view()) {
+void Play::face_view() {
+    if (const auto heading = view_heading()) {
         simulation().player()->movement.face(*heading);
         camera_.swing(-camera_.swung());
     }
@@ -780,13 +781,13 @@ void Play::advance(float seconds, const Controls::Input& input) {
     if (input.handling.orbits) {
         camera_.swing(std::exchange(steering.turn, 0.0F));
         const bool moves = steering.forward || steering.back || steering.left || steering.right || steering.jumps;
-        const bool fights = steering.strikes || steering.holds_strike || steering.blocks;
-        if ((moves || fights) && !input.holds_the_swing) {
-            face_the_view();
+        const bool fights = steering.strikes || steering.is_strike_held || steering.blocks;
+        if ((moves || fights) && !input.is_camera_held) {
+            face_view();
         }
     }
     // With no enemy ahead (1.5C `00443af0`) or no target (Steam `0044bf70`), the attack goes to a breakable prop there.
-    if (steering.strikes && !player().as_a_target().foe) {
+    if (steering.strikes && !player().to_target().foe) {
         const auto prop = simulation().interaction_target(player().movement.heading()).prop;
         if (prop && simulation().can_break(*prop)) {
             use(*prop);
@@ -794,30 +795,30 @@ void Play::advance(float seconds, const Controls::Input& input) {
         }
     }
     if (steering.strikes && character_.spell_is_ready) {
-        casts_ready_spell_ = true;
+        is_casting_ready_spell_ = true;
         steering.strikes = false;
     }
     // 1.5C `00419060`.
-    if (swaps_weapons_ && player().can_use_items()) {
+    if (is_swapping_weapons_ && player().can_use_items()) {
         if (!std::exchange(character_.spell_is_ready, false)) {
             inventory_.swap_weapons(character_);
         }
-        swaps_weapons_ = false;
+        is_swapping_weapons_ = false;
     }
-    rules::empty_gone_quick_slots(character_, game_.tables.items, steam_version_);
+    rules::clear_gone_quick_slots(character_, game_.tables.items, steam_version_);
     simulation().set_steering(steering);
     simulation().set_damage_stops_healing(input.damage_stops_healing);
     simulation().set_goblin_mage_footsteps(input.goblin_mage_footsteps);
     simulation().set_attacks_break_props(input.attacks_break_props);
     // The conversations of the Collector's Edition and the locks of both versions run as pages do (1.5C `0043e300`,
     // `0043f9c0`, Steam `004530d0`), but leave the random encounters alone.
-    simulation().hold_creatures(behind_a_page_ || lock_ || (talk_ && !goes_by_steam(data::RuleGroup::Conversation)));
-    simulation().pause_encounters(no_random_encounters_ || behind_a_page_);
+    simulation().hold_creatures(is_behind_page_ || lock_ || (talk_ && !is_steam_ruled(data::RuleGroup::Conversation)));
+    simulation().pause_encounters(no_random_encounters_ || is_behind_page_);
     if (level_ != nullptr) {
         level_->advance(seconds, camera_position(), std::nullopt);
     } else {
         overworld_->advance(seconds, camera_position(), std::nullopt);
-        overworld_->stream(camera_position(), blocks_taken_a_frame);
+        overworld_->stream(camera_position(), blocks_per_frame);
     }
     std::ranges::move(simulation().take_sounds(), std::back_inserter(sounds_));
     std::ranges::move(simulation().take_notices(), std::back_inserter(notices_));
@@ -832,8 +833,8 @@ void Play::advance(float seconds, const Controls::Input& input) {
     if (lock_ && (player().dead() || turned_to_stone)) {
         leave_lock();
     } else if (lock_) {
-        const bool by_the_player = !lock_->attempt.automatic();
-        conclude_lock(lock_->attempt.advance(seconds, random_), by_the_player);
+        const bool is_by_player = !lock_->attempt.automatic();
+        conclude_lock(lock_->attempt.advance(seconds, random_), is_by_player);
     }
     if (searched() == nullptr) {
         end_search();
@@ -848,7 +849,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
     }
     camera_.zoom(input.zoom);
     camera_.swing(input.swing);
-    follow(seconds, input.holds_the_swing);
+    follow(seconds, input.is_camera_held);
 }
 
 void Play::listen(float seconds) {
@@ -887,7 +888,7 @@ void Play::listen(float seconds) {
         }
         // 1.5C `0044d5c0`: the script goes on from a message at once, and waits at a question.
         script->read_on();
-        if (!talking_ && script->in_a_talk()) {
+        if (!talking_ && script->is_in_conversation()) {
             talking_ = i;
             talk_ = Talk{i, kind, script->topics(character_), {script->replies().begin(), script->replies().end()}};
         }
@@ -897,15 +898,15 @@ void Play::listen(float seconds) {
     }
     spoken_lines_.advance(seconds, talking_.has_value());
     // Steam `00453d80`.
-    if (talks_by_steam() &&
-        length(actors[*talking_].creature.position - player().movement.feet()) > talking()->talks_within()) {
+    if (is_steam_conversation() &&
+        length(actors[*talking_].creature.position - player().movement.feet()) > talking()->conversation_range()) {
         end_talk();
     }
 }
 
-bool Play::talks_by_steam() const {
+bool Play::is_steam_conversation() const {
     const auto* script = talking_ ? simulation().actors()[*talking_].life.script() : nullptr;
-    return script != nullptr && script->talks() && goes_by_steam(data::RuleGroup::Conversation);
+    return script != nullptr && script->talks() && is_steam_ruled(data::RuleGroup::Conversation);
 }
 
 simulation::NpcScript* Play::talking() { return talking_ ? simulation().actors()[*talking_].life.script() : nullptr; }
@@ -927,7 +928,7 @@ void Play::answer(std::size_t reply) {
 void Play::end_talk() {
     if (auto* script = talking()) {
         spoken_lines_.cut_off_conversation(*talking_);
-        script->leave(goes_by_steam(data::RuleGroup::Conversation));
+        script->leave(is_steam_ruled(data::RuleGroup::Conversation));
     }
 }
 
@@ -942,11 +943,11 @@ std::vector<Play::OverheadText> Play::overhead_texts() const {
 }
 
 simulation::Simulation::Interactable Play::interaction_target() const {
-    return simulation().interaction_target(heading_of_the_view().value_or(player().movement.heading()));
+    return simulation().interaction_target(view_heading().value_or(player().movement.heading()));
 }
 
 void Play::cycle_target() {
-    simulation().cycle_target(heading_of_the_view().value_or(player().movement.heading()));
+    simulation().cycle_target(view_heading().value_or(player().movement.heading()));
 }
 
 void Play::use(std::uint32_t prop) {
@@ -956,24 +957,24 @@ void Play::use(std::uint32_t prop) {
         overworld_->use(prop);
     }
     if (const auto at = simulation().take_attempt()) {
-        lock_.emplace(*at, odl::rules::LockAttempt(goes_by_steam(data::RuleGroup::Locks),
+        lock_.emplace(*at, odl::rules::LockAttempt(is_steam_ruled(data::RuleGroup::Locks),
                                                    odl::rules::LockAttempt::skills(steam_version_), character_,
                                                    at->effect, at->level, at->jammed, game_.tables.scene_rules,
                                                    random_));
-        simulation().player()->work_at_a_prop(true);
+        simulation().player()->set_working_at_prop(true);
     }
 }
 
 void Play::leave_lock() {
     lock_.reset();
     if (auto* player = simulation().player()) {
-        player->work_at_a_prop(false);
+        player->set_working_at_prop(false);
     }
 }
 
-void Play::conclude_lock(std::optional<odl::rules::LockAttempt::Outcome> outcome, bool by_the_player) {
+void Play::conclude_lock(std::optional<odl::rules::LockAttempt::Outcome> outcome, bool is_by_player) {
     if (outcome) {
-        simulation().conclude(lock_->at, *outcome, by_the_player ? lock_->helper : 0);
+        simulation().conclude(lock_->at, *outcome, is_by_player ? lock_->helper : 0);
     }
     if (lock_->attempt.ended()) {
         leave_lock();
@@ -1012,7 +1013,7 @@ void Play::pick_symbol(std::size_t index) {
 }
 
 void Play::use_interaction_target() {
-    face_the_view();
+    face_view();
     const auto [prop, item, creature] = interaction_target();
     if (prop) {
         use(*prop);
@@ -1027,15 +1028,15 @@ void Play::use_interaction_target() {
         return;
     } else if (auto& actor = simulation().actors()[*creature]; !actor.life.dead()) {
         // Steam `00453920`: to use somebody ends the conversation, and begins no new one with the same character.
-        const bool ends_a_talk = talks_by_steam();
-        if (ends_a_talk) {
+        const bool ends_conversation = is_steam_conversation();
+        if (ends_conversation) {
             end_talk();
         }
-        if (!ends_a_talk || talking_ != creature) {
+        if (!ends_conversation || talking_ != creature) {
             actor.life.script()->speak({.distance = 0.0F, .in_sight = true});
         }
     } else if (std::exchange(searched_, creature) == creature) {
-        take_all_from_the_body();
+        take_all_from_corpse();
     }
 }
 
@@ -1044,16 +1045,16 @@ const simulation::Actor* Play::searched() const {
     return searched_ && actors[*searched_].can_be_searched() && !player().dead() ? &actors[*searched_] : nullptr;
 }
 
-void Play::take_from_the_body(std::size_t which) {
+void Play::take_from_corpse(std::size_t which) {
     if (searched_) {
         simulation().take_from(simulation().actors()[*searched_], which);
     }
 }
 
-void Play::take_all_from_the_body() {
+void Play::take_all_from_corpse() {
     // The body has no rows once the last item is taken.
     for (std::size_t row = 0; searched() != nullptr && row < searched()->holds.size(); ++row) {
-        take_from_the_body(row);
+        take_from_corpse(row);
     }
 }
 
@@ -1090,12 +1091,12 @@ simulation::Simulation::Interactable Play::mouse_pick(glm::vec2 place, float asp
 
 bool Play::is_kept_secret(const simulation::NpcScript& script) const {
     constexpr std::int32_t secret_script = 88;
-    constexpr std::int32_t its_flag = 6;
-    return script.number() == secret_script && flags_.get(0, its_flag) == 0;
+    constexpr std::int32_t revealed_flag = 6;
+    return script.number() == secret_script && flags_.get(0, revealed_flag) == 0;
 }
 
 // 1.5C `00442700`, Steam `0044b450`.
-const simulation::Actor* Play::under_the_cone() const {
+const simulation::Actor* Play::target_cone_actor() const {
     const auto& here = simulation();
     if (!target_cone_shown_ || player().dead()) {
         return nullptr;
@@ -1107,7 +1108,7 @@ const simulation::Actor* Play::under_the_cone() const {
     const auto* weapon = rules::weapon_in_hand(character_, game_.tables.items);
     if (weapon != nullptr && weapon->kind == melee && !character_.spell_is_ready) {
         constexpr float reach = 16384.0F;
-        const auto met = here.met_within(reach);
+        const auto met = here.nearest_creature_within(reach);
         if (met && here.actors()[*met].life.behaviour().provoked) {
             return &here.actors()[*met];
         }
@@ -1123,7 +1124,7 @@ const simulation::Actor* Play::under_the_cone() const {
 
 void Play::draw(VkCommandBuffer commands, VkExtent2D extent) {
     if (auto* effects = level_ != nullptr ? level_->effects() : &overworld_->effects()) {
-        const auto* whom = under_the_cone();
+        const auto* whom = target_cone_actor();
         effects->point_at(whom != nullptr ? std::optional(whom->creature.position +
                                                           Vec3{0.0F, whom->life.body_height(), 0.0F})
                                           : std::nullopt);

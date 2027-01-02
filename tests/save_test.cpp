@@ -49,7 +49,7 @@ odl::data::StatusEffects some_status_effects() {
     status_effects.diseased = true;
     status_effects.stone = true;
     status_effects.owner = 1;
-    status_effects.owned_for = 9;
+    status_effects.owned_seconds = 9;
     status_effects.flees = 4;
     status_effects.aura = 30;
     status_effects.burn = {4, 5, 0.5F, 6, 107, {1, 2, 3}, 256, 32};
@@ -170,7 +170,7 @@ SegmentState some_segment() {
     creature.heading = 256;
     creature.hit_points = 12;
     creature.action = 3;
-    creature.lies_for = 4.5F;
+    creature.corpse_seconds = 4.5F;
     creature.holds = {12, 81};
     creature.shield_condition = 0;
     creature.weapon_condition = 7;
@@ -182,7 +182,7 @@ SegmentState some_segment() {
     auto& script = creature.script.emplace();
     script.waits.assign(1, {7, 1.5F, true});
     script.handlers[16] = 40;
-    script.greets_within = 1000;
+    script.greeting_range = 1000;
     script.linked = true;
     script.flags[31] = -1;
     script.player_flags[7] = 3;
@@ -384,7 +384,8 @@ TEST_CASE("a saved game from before lines said whose they are has those of the N
 }
 
 TEST_CASE("a saved game from before some keys were renamed is read by their old names") {
-    const auto save = some_save();
+    auto save = some_save();
+    save.segments.at(0).levels.at(0).creatures.at(0).script.value().goodbye_range = 700;
     auto json = save.serialize();
     for (const auto& [key, old_key] : std::initializer_list<std::pair<std::string, std::string>>{
              {R"("dialogue_states":)", R"("acquaintances":)"},
@@ -395,6 +396,17 @@ TEST_CASE("a saved game from before some keys were renamed is read by their old 
              {R"("skill_experience":)", R"("practice":)"},
              {R"("total_seconds":)", R"("whole":)"},
              {R"("is_female":)", R"("woman":)"},
+             {R"("forget_seconds":)", R"("forgotten_in":)"},
+             {R"("greeting_range":)", R"("greets_within":)"},
+             {R"("goodbye_range":)", R"("lets_go_beyond":)"},
+             {R"("corpse_seconds":)", R"("lies_for":)"},
+             {R"("loyal_seconds":)", R"("loyal_for":)"},
+             {R"("snaps_to_ground":)", R"("onto_the_ground":)"},
+             {R"("launch_order":)", R"("others_before":)"},
+             {R"("owned_seconds":)", R"("owned_for":)"},
+             {R"("is_stationary":)", R"("stays_awake_in_place":)"},
+             {R"("target_offset":)", R"("walks_to":)"},
+             {R"("awaited_flag":)", R"("while_set":)"},
          }) {
         CAPTURE(key);
         auto at = json.find(key);
@@ -410,8 +422,8 @@ TEST_CASE("a saved game leaves out of its segments what is as in a fresh one") {
     Save save;
     save.segments = {some_segment()};
     const auto json = save.serialize();
-    CHECK(json.find("greets_within") != std::string::npos);
-    CHECK(json.find("lets_go_beyond") == std::string::npos);
+    CHECK(json.find("greeting_range") != std::string::npos);
+    CHECK(json.find("goodbye_range") == std::string::npos);
     // An older saved game without what an encounter added to the strength of its creature.
     auto before = json;
     const auto stronger = before.find("\"stronger\"");
@@ -516,7 +528,8 @@ TEST_CASE("the segments of a saved game have to be ones that the game could have
     };
     for (const auto& wrong :
          {with(R"("last_seen")", R"("seen")"), with(R"("hit_points": 12)", R"("hit_points": "all")"),
-          with(R"("z": -200.0)", R"("z": 1e30)"), with(R"("Fargrove")", "7"), with(R"("lies_for": 4.5)", R"("lies_for": [])"),
+          with(R"("z": -200.0)", R"("z": 1e30)"), with(R"("Fargrove")", "7"),
+          with(R"("corpse_seconds": 4.5)", R"("corpse_seconds": [])"),
           with(R"("segments": [)", R"("segments": [3, )")}) {
         CHECK_THROWS_AS(parsed(wrong), FormatError);
     }
@@ -669,9 +682,9 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     character.carried = {{120, 1, false, 0}, {165, 1, true}, {60, 3, false}};
     CHECK(save.players[0].character == character);
 
-    auto of_no_look = original(0, {500000, 0, 600000});
-    of_no_look.members[1].hair_style = 7;
-    CHECK(Save::from_original(of_no_look, table, {}).players[0].character->look == odl::data::Look{});
+    auto unknown_look = original(0, {500000, 0, 600000});
+    unknown_look.members[1].hair_style = 7;
+    CHECK(Save::from_original(unknown_look, table, {}).players[0].character->look == odl::data::Look{});
 
     // The Steam release also stores how an item is made, unless that has not been rolled yet (quality 6).
     auto steams = original(0, {500000, 0, 600000});
@@ -737,9 +750,9 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     CHECK_THROWS_AS(Save::from_original(original(8, {}), table, {}), FormatError);
     CHECK_THROWS_AS(Save::from_original(original(-1, {}), table, {}), FormatError);
     CHECK_THROWS_AS(Save::from_original(original(0, {1e30F, 0, 0}), table, {}), FormatError);
-    auto without_its_player = original(0, {});
-    without_its_player.played = 5;
-    CHECK_THROWS_AS(Save::from_original(without_its_player, table, {}), FormatError);
+    auto without_player = original(0, {});
+    without_player.played = 5;
+    CHECK_THROWS_AS(Save::from_original(without_player, table, {}), FormatError);
 }
 
 TEST_CASE("every character gets an id of its own, which is a UUID") {
@@ -800,10 +813,10 @@ RELEASE_TEST_CASE("game data: the saved games of the original become ones of thi
                 CAPTURE(carried.item);
                 const auto& item = items.item(static_cast<std::size_t>(carried.item));
                 CHECK(carried.spent <= carried.amount * static_cast<int>(item.quantity));
-                const bool is_a_spell =
+                const bool is_spell =
                     item.category == ItemRecord::ArcaneSpell || item.category == ItemRecord::Crystal ||
                     item.category == ItemRecord::NetherSpell || item.category == ItemRecord::RuneSpell;
-                CHECK((!carried.learned || is_a_spell || item.category == ItemRecord::ClassAbility));
+                CHECK((!carried.learned || is_spell || item.category == ItemRecord::ClassAbility));
                 CHECK(carried.slot.has_value() == is_steam);
             }
         }

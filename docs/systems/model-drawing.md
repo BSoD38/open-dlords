@@ -424,7 +424,7 @@ highlight. The factors of that sun are the usual ones. A prop of the overworld w
 is given a lighting of its own instead, with its sun as the one light
 ([terrain-drawing.md](terrain-drawing.md#what-this-engine-does)).
 
-`odl::terrain::lights_beside_the_sun` gives what else lights an object outdoors: every light in reach of its bounding
+`odl::terrain::extra_lights` gives what else lights an object outdoors: every light in reach of its bounding
 sphere, with the special light that is the most intense at the object's centre first. An instance in the sun is given
 these lights as a second lighting beside the sun. The shaders sum them with the sun's light as above: the sun is the
 main light, or comes after a special one.

@@ -56,7 +56,7 @@ TEST_CASE("each version of the interface is silent where its game is") {
         CHECK(sounds.take() == in_collectors({27}));
         sounds.mixed(true);
         CHECK(sounds.take() == in_collectors({53}));
-        sounds.chose_a_save();
+        sounds.save_chosen();
         CHECK(sounds.take() == in_collectors({26}));
 
         sounds.moved(true);

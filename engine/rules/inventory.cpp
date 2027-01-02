@@ -73,7 +73,7 @@ auto hands_of(Player& player, const data::ItemTable& items) {
     return hands;
 }
 
-int charges_of_a_use(const ItemRecord& item) { return std::max(static_cast<int>(item.charges_per_use), 1); }
+int charge_cost(const ItemRecord& item) { return std::max(static_cast<int>(item.charges_per_use), 1); }
 
 void remove(Carried*& worn) {
     if (worn != nullptr) {
@@ -104,7 +104,7 @@ std::optional<PlaceOnBody> place_on_body(const ItemRecord& item) {
 // the hands for a weapon that can be in the second one. With `any_second_weapon` every melee weapon can.
 std::optional<std::uint16_t> worn_slot(const ItemRecord& item, std::optional<std::uint16_t> wanted,
                                        bool any_second_weapon) {
-    constexpr std::array<std::uint16_t, 10> of_armour{
+    constexpr std::array<std::uint16_t, 10> armour_places{
         PackSlot::Torso,  PackSlot::Trousers, PackSlot::Torso,     PackSlot::Gloves,    PackSlot::Boots,
         PackSlot::Helmet, PackSlot::Hair,     PackSlot::Shoulders, PackSlot::Shoulders, PackSlot::Shoulders};
     constexpr std::uint16_t necklace = 3;
@@ -119,7 +119,8 @@ std::optional<std::uint16_t> worn_slot(const ItemRecord& item, std::optional<std
                    ? PackSlot::SecondHand
                    : PackSlot::MainHand;
     case ItemRecord::Shield: return PackSlot::SecondHand;
-    case ItemRecord::Armour: return item.kind < of_armour.size() ? std::optional(of_armour[item.kind]) : std::nullopt;
+    case ItemRecord::Armour:
+        return item.kind < armour_places.size() ? std::optional(armour_places[item.kind]) : std::nullopt;
     case ItemRecord::Jewellery:
         switch (item.kind) {
         case ring: return wanted == PackSlot::SecondRing ? PackSlot::SecondRing : PackSlot::FirstRing;
@@ -163,7 +164,7 @@ SlotRange bag_of(const ItemRecord& item) {
     }
 }
 
-SlotRange group_in_the_book(const ItemRecord& item) {
+SlotRange spellbook_group(const ItemRecord& item) {
     constexpr std::uint16_t size = 40;
     switch (item.category) {
     case ItemRecord::ArcaneSpell: return {PackSlot::ArcaneSpells, size};
@@ -184,12 +185,12 @@ std::optional<std::uint16_t> first_free(const Character& character, const SlotRa
 }
 
 // A weapon to throw is one item, whatever its amount says.
-bool is_a_pile(const Carried& carried, const ItemRecord& item) {
+bool is_stack(const Carried& carried, const ItemRecord& item) {
     const bool is_thrown = item.category == ItemRecord::Weapon && item.kind == thrown_weapon;
     return carried.amount > 1 && !item.has(ItemRecord::Stackable) && !is_thrown;
 }
 
-Carried taken_off_the_stack(Carried& stack, const ItemRecord& item) {
+Carried split_from_stack(Carried& stack, const ItemRecord& item) {
     auto one = stack;
     one.amount = 1;
     one.spent = std::min(stack.spent, static_cast<int>(item.quantity));
@@ -243,7 +244,7 @@ const Carried* carried_in_hand(const Character& character, const data::ItemTable
     return character.ranged_in_hand && hands.ranged != nullptr ? hands.ranged : hands.main;
 }
 
-const Carried* carried_in_second_hand(const Character& character, const data::ItemTable& items) {
+const Carried* second_hand_item(const Character& character, const data::ItemTable& items) {
     return hands_of(character, items).second;
 }
 
@@ -310,7 +311,7 @@ const ItemRecord* Inventory::item_at(const Character& character, std::size_t pla
 std::optional<std::uint16_t> Inventory::free_slot(const Character& character, const Carried& carried) const {
     const auto* item = record_of(carried, *items_);
     const auto range = item == nullptr ? SlotRange{PackSlot::Junk}
-                       : carried.learned ? group_in_the_book(*item)
+                       : carried.learned ? spellbook_group(*item)
                                          : bag_of(*item);
     auto slot = first_free(character, range);
     if (!slot && range.first < PackSlot::Helmet) {
@@ -360,8 +361,8 @@ std::vector<Carried> Inventory::put_in_slots(Character& character) const {
             all.erase(at_own_place);
             continue;
         }
-        if (item != nullptr && is_a_pile(own, *item)) {
-            auto one = taken_off_the_stack(own, *item);
+        if (item != nullptr && is_stack(own, *item)) {
+            auto one = split_from_stack(own, *item);
             own.slot.reset();
             own.worn = false;
             all.insert(at_own_place, std::move(one));
@@ -372,11 +373,12 @@ std::vector<Carried> Inventory::put_in_slots(Character& character) const {
 }
 
 bool Inventory::set_duplicates_aside(Character& character) const {
-    const auto needs_only_one = [](const ItemRecord& item) {
-        const bool in_a_category = item.category == ItemRecord::Weapon || item.category == ItemRecord::Armour ||
-                                   item.category == ItemRecord::Shield || item.category == ItemRecord::Jewellery ||
-                                   item.category == ItemRecord::Key;
-        return in_a_category && !item.has(ItemRecord::Stackable) && !item.has(ItemRecord::ExemptFromDuplicateCheck);
+    const auto is_single_copy_item = [](const ItemRecord& item) {
+        const bool is_single_category = item.category == ItemRecord::Weapon || item.category == ItemRecord::Armour ||
+                                        item.category == ItemRecord::Shield || item.category == ItemRecord::Jewellery ||
+                                        item.category == ItemRecord::Key;
+        return is_single_category && !item.has(ItemRecord::Stackable) &&
+               !item.has(ItemRecord::ExemptFromDuplicateCheck);
     };
     bool any = false;
     auto& all = character.carried;
@@ -385,14 +387,14 @@ bool Inventory::set_duplicates_aside(Character& character) const {
         if (item == nullptr || item->has(ItemRecord::Stackable)) {
             continue;
         }
-        if (is_a_pile(all[place], *item)) {
+        if (is_stack(all[place], *item)) {
             auto rest = all[place];
-            all[place] = taken_off_the_stack(rest, *item);
+            all[place] = split_from_stack(rest, *item);
             rest.worn = false;
             all.insert(all.begin() + static_cast<std::ptrdiff_t>(place) + 1, std::move(rest));
         }
         auto& own = all[place];
-        if (own.worn || own.duplicate || !needs_only_one(*item)) {
+        if (own.worn || own.duplicate || !is_single_copy_item(*item)) {
             continue;
         }
         for (std::size_t other = 0; other < all.size() && !own.duplicate; ++other) {
@@ -415,7 +417,7 @@ bool Inventory::keep_duplicate(Character& character, std::size_t place) const {
     return true;
 }
 
-std::optional<Carried> Inventory::discard_a_duplicate(Character& character) const {
+std::optional<Carried> Inventory::discard_duplicate(Character& character) const {
     constexpr std::ptrdiff_t max_duplicates = 18;
     auto& all = character.carried;
     if (std::ranges::count(all, true, &Carried::duplicate) <= max_duplicates) {
@@ -471,12 +473,12 @@ std::optional<std::uint16_t> Inventory::slot_to_wear(const Character& character,
     if (!slot || (item->has(ItemRecord::FemaleOnly) && !character.is_female)) {
         return std::nullopt;
     }
-    const bool has_its_skill = item->skill == 0 || has_skill(item->skill);
+    const bool has_required_skill = item->skill == 0 || has_skill(item->skill);
     const bool in_two_hands = item->has(ItemRecord::TwoHanded);
-    bool can = has_its_skill;
+    bool can = has_required_skill;
     switch (*slot) {
     case PackSlot::MainHand:
-        can = item->kind == magic_weapon || (has_its_skill && (!in_two_hands || has_skill(two_hand)));
+        can = item->kind == magic_weapon || (has_required_skill && (!in_two_hands || has_skill(two_hand)));
         break;
     case PackSlot::SecondHand:
         can = item->category == ItemRecord::Shield
@@ -523,7 +525,7 @@ bool Inventory::put_on(Character& character, std::size_t place, Hand hand) const
     }
     // An item that comes in numbers, as thrown weapons do, is worn as a whole stack.
     if (auto& stack = character.carried[place]; stack.amount > 1 && item.quantity <= 1) {
-        auto one = taken_off_the_stack(stack, item);
+        auto one = split_from_stack(stack, item);
         ++place;
         character.carried.insert(character.carried.begin() + static_cast<std::ptrdiff_t>(place), std::move(one));
     }
@@ -532,13 +534,13 @@ bool Inventory::put_on(Character& character, std::size_t place, Hand hand) const
         limit_health_and_mana(character);
         return true;
     }
-    const auto on_body = *place_on_body(item);
+    const auto item_place = *place_on_body(item);
     int there = 0;
     for (auto& carried : character.carried) {
         const auto* worn = carried.worn ? record_of(carried, *items_) : nullptr;
-        const auto its_place = worn != nullptr ? place_on_body(*worn) : std::nullopt;
+        const auto body_place = worn != nullptr ? place_on_body(*worn) : std::nullopt;
         // The first ones worn stay, and the last one makes room.
-        if (its_place && its_place->number == on_body.number && ++there >= on_body.room) {
+        if (body_place && body_place->number == item_place.number && ++there >= item_place.room) {
             carried.worn = false;
         }
     }
@@ -551,33 +553,33 @@ bool Inventory::put_on(Character& character, std::size_t place, Hand hand) const
 bool Inventory::wear(Character& character, std::size_t place, std::uint16_t slot) const {
     auto& own = character.carried[place];
     const auto& item = *item_at(character, place);
-    const auto worn_in = [&](std::uint16_t number) {
+    const auto find_worn = [&](std::uint16_t number) {
         const auto found = character.place_in(number);
         return found && *found != place ? &character.carried[*found] : nullptr;
     };
-    auto* there = worn_in(slot);
+    auto* there = find_worn(slot);
     if (own.worn && there != nullptr) {
         const auto* other = record_of(*there, *items_);
         if (other == nullptr || worn_slot(*other, own.slot, skill_of(character, dual_two_hand) > 0) != own.slot) {
             return false;
         }
     } else {
-        auto* main = worn_in(PackSlot::MainHand);
-        Carried* in_the_way = nullptr;
+        auto* main = find_worn(PackSlot::MainHand);
+        Carried* blocking_item = nullptr;
         if (item.category == ItemRecord::Weapon && item.has(ItemRecord::TwoHanded)) {
-            in_the_way = worn_in(PackSlot::SecondHand);
+            blocking_item = find_worn(PackSlot::SecondHand);
         } else if (const auto* held = main != nullptr ? record_of(*main, *items_) : nullptr;
                    slot == PackSlot::SecondHand && held != nullptr && held->has(ItemRecord::TwoHanded)) {
-            in_the_way = main;
+            blocking_item = main;
         }
-        if (in_the_way != nullptr) {
-            const auto free = free_slot(character, *in_the_way);
+        if (blocking_item != nullptr) {
+            const auto free = free_slot(character, *blocking_item);
             if (!free) {
                 return false;
             }
-            in_the_way->slot = free;
-            in_the_way->worn = false;
-            there = in_the_way != there ? there : nullptr;
+            blocking_item->slot = free;
+            blocking_item->worn = false;
+            there = blocking_item != there ? there : nullptr;
         }
     }
     if (there != nullptr) {
@@ -681,9 +683,9 @@ bool Inventory::can_use(const Character& character, std::size_t place) const {
         return false;
     }
     const bool fills_crystals = !steam_version_ && item->use_effect == ItemRecord::RestoreMagic;
-    if (fills_crystals || takes_a_charge(*item)) {
+    if (fills_crystals || uses_charge(*item)) {
         const auto& carried = character.carried[place];
-        const int needed = fills_crystals ? charges_of_a_use(*item) : 1;
+        const int needed = fills_crystals ? charge_cost(*item) : 1;
         if (carried.amount * static_cast<int>(item->quantity) - carried.spent < needed) {
             return false;
         }
@@ -695,7 +697,7 @@ bool Inventory::can_use(const Character& character, std::size_t place) const {
 }
 
 // 1.5C `00422c30`.
-bool Inventory::takes_a_charge(const ItemRecord& item) const {
+bool Inventory::uses_charge(const ItemRecord& item) const {
     return !steam_version_ && item.invoke == ItemRecord::by_charges;
 }
 
@@ -707,18 +709,18 @@ void Inventory::fill_other_crystals(Character& character, std::size_t place) con
             carried.spent = 0;
         }
     }
-    character.carried[place].spent += charges_of_a_use(*item_at(character, place));
+    character.carried[place].spent += charge_cost(*item_at(character, place));
 }
 
 Inventory::Used Inventory::use(Character& character, std::size_t place, std::minstd_rand& random) const {
     constexpr int alchemist = 10;
     constexpr float busy = 1.8F;
-    constexpr float busy_with_a_crystal = 1.5F;
-    constexpr float busy_with_the_crystals = 2.75F;
+    constexpr float busy_with_one_crystal = 1.5F;
+    constexpr float busy_with_crystals = 2.75F;
     const auto& item = *item_at(character, place);
     if (!steam_version_ && item.use_effect == ItemRecord::RestoreMagic) {
         fill_other_crystals(character, place);
-        return {busy_with_the_crystals};
+        return {busy_with_crystals};
     }
     const StatusRules status_rules(steam_version_);
     int healed = 0;
@@ -747,12 +749,12 @@ Inventory::Used Inventory::use(Character& character, std::size_t place, std::min
     }
     auto& carried = character.carried[place];
     carried.cooldown = static_cast<float>(item.cooldown_ms) / 1000.0F;
-    if (takes_a_charge(item)) {
+    if (uses_charge(item)) {
         ++carried.spent;
     } else if (item.category != ItemRecord::Crystal && --carried.amount <= 0) {
         character.carried.erase(character.carried.begin() + static_cast<std::ptrdiff_t>(place));
     }
-    return {item.use_effect == ItemRecord::RestoreMagic ? busy_with_a_crystal : busy, healed};
+    return {item.use_effect == ItemRecord::RestoreMagic ? busy_with_one_crystal : busy, healed};
 }
 
 bool Inventory::can_part_with(const Character& character, std::size_t place) const {
@@ -769,14 +771,14 @@ int Inventory::max_drop(const Character& character, std::size_t place) const {
     if (carried.worn || carried.learned) {
         return 0;
     }
-    if (!item->has(ItemRecord::Stackable) || drops_as_a_whole(*item)) {
+    if (!item->has(ItemRecord::Stackable) || drops_whole_stack(*item)) {
         return 1;
     }
     // A spellbook has one charge, and only those with theirs are dropped.
     return item->category == ItemRecord::ArcaneSpell ? std::max(carried.amount - carried.spent, 0) : carried.amount;
 }
 
-bool Inventory::drops_as_a_whole(const ItemRecord& item) const {
+bool Inventory::drops_whole_stack(const ItemRecord& item) const {
     return item.has(ItemRecord::Stackable) &&
            (steam_version_ || item.category == ItemRecord::Crystal || item.category == ItemRecord::Rune ||
             item.category == ItemRecord::RuneSpell);
@@ -791,7 +793,7 @@ std::optional<Carried> Inventory::drop(Character& character, std::size_t place, 
     auto dropped = std::make_optional(stack);
     dropped->slot.reset();
     dropped->duplicate = false;
-    if (!drops_as_a_whole(item)) {
+    if (!drops_whole_stack(item)) {
         dropped->amount = amount;
         dropped->spent = item.has(ItemRecord::Stackable) ? 0 : std::min(stack.spent, static_cast<int>(item.quantity));
     }
@@ -873,7 +875,7 @@ int Inventory::percent_once_mended(const Character& character, std::size_t place
     return (200 * left + item->durability) / (2 * item->durability);
 }
 
-bool Inventory::asks_for_mending(const Character& character, std::size_t place) const {
+bool Inventory::can_be_mended(const Character& character, std::size_t place) const {
     return !steam_version_ && skill_of(character, repair) > 0 && worn_off(character, place) > 0;
 }
 
@@ -905,14 +907,14 @@ Inventory::KitMend Inventory::mend_with_kit(Character& character, std::size_t ki
          item->category != ItemRecord::Shield)) {
         return KitMend::Failed;
     }
-    const int by_the_kit = 5 * tool->level;
-    const int most = 5 * (skill_of(character, repair_of_steam) + by_the_kit);
+    const int kit_gain = 5 * tool->level;
+    const int most = 5 * (skill_of(character, repair_of_steam) + kit_gain);
     const int points = std::min(most, lost);
     if (points == 0) {
         return KitMend::Failed;
     }
     mend_by(character, place, points);
-    growth.add_skill_experience(character, repair_of_steam, 5 + below(random, by_the_kit), character.level + 1);
+    growth.add_skill_experience(character, repair_of_steam, 5 + below(random, kit_gain), character.level + 1);
     if (below(random, most) >= points) {
         return KitMend::KitLeft;
     }

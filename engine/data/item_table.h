@@ -58,7 +58,7 @@ struct ItemRecord {
         ExemptFromDuplicateCheck = 0x200000,
         NeverWears = 0x400000,
         ReflectsProjectiles = 0x800000,
-        CannotBePickedUp = 0x1000000,
+        NotPickable = 0x1000000,
         FemaleOnly = 0x2000000,
         EndlessShopStock = 0x4000000,
     };

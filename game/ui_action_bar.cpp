@@ -17,14 +17,14 @@ using On = ui::SteamActionBar::Press::On;
 
 constexpr float used_seconds = 0.1F;
 
-struct WindowOfAButton {
+struct ButtonWindow {
     data::UiRole role;
     std::size_t page = 0;
 };
 // shortcut: the button after these, of the map, does nothing; add its window once it is built.
-constexpr std::array windows_of_the_buttons{
-    WindowOfAButton{data::UiRole::Character, OpenWindows::equipment}, WindowOfAButton{data::UiRole::Spells},
-    WindowOfAButton{data::UiRole::Character, OpenWindows::classes_and_skills}, WindowOfAButton{data::UiRole::Quests}};
+constexpr std::array button_windows{
+    ButtonWindow{data::UiRole::Character, OpenWindows::equipment}, ButtonWindow{data::UiRole::Spells},
+    ButtonWindow{data::UiRole::Character, OpenWindows::classes_and_skills}, ButtonWindow{data::UiRole::Quests}};
 constexpr std::size_t menu_button = 5;
 
 } // namespace
@@ -43,30 +43,30 @@ void Ui::load_action_bar(const Game& game) {
 
 ui::SteamActionBar::State Ui::shown_action_bar(const Play& play) const {
     const auto& character = play.character();
-    const auto now = play.simulation().state_of_the_caster();
+    const auto now = play.simulation().caster_state();
     const auto spells = play.spells();
-    const float left_of_the_last_cast = play.player().casting().steady_for() / rules::steady_after_a_launch;
+    const float last_cast_left = play.player().casting().steady_seconds() / rules::launch_steady_seconds;
     const auto* weapon = rules::carried_in_hand(character, *item_table_);
     ui::SteamActionBar::State shown{.weapon = weapon != nullptr ? item_icon(weapon->item) : std::nullopt,
                                     .used = used_slot_ ? std::optional(used_slot_->slot) : std::nullopt,
-                                    .shows_empty_slots = held_for_a_quick_slot(play).has_value(),
+                                    .shows_empty_slots = held_quick_slot_item(play).has_value(),
                                     .seconds = static_cast<float>(static_cast<double>(SDL_GetTicksNS()) * 1e-9)};
     for (std::size_t slot = 0; slot < shown.slots.size(); ++slot) {
         const auto item = rules::item_on_quick_slot(character, slot, *item_table_, steam_version_);
         if (item == 0) {
             continue;
         }
-        const auto state = rules::state_of_quick_slot(character, slot, *item_table_, spells, now);
+        const auto state = rules::quick_slot_state(character, slot, *item_table_, spells, now);
         shown.slots[slot] = {
             .icon = item_icon(item),
-            .count = rules::count_on_quick_slot(character, slot, *item_table_, *spells_, steam_version_),
-            .wait = std::max(state.wait, left_of_the_last_cast),
+            .count = rules::quick_slot_amount(character, slot, *item_table_, *spells_, steam_version_),
+            .wait = std::max(state.wait, last_cast_left),
             .is_usable = state.is_usable,
-            .has_red_key = state.is_out_of_place};
+            .has_red_key = state.is_blocked_now};
     }
     const std::array has_news{character.attribute_points > 0, has_new_spell_, character.points > 0, false};
-    for (std::size_t button = 0; button < windows_of_the_buttons.size(); ++button) {
-        const auto& [role, page] = windows_of_the_buttons[button];
+    for (std::size_t button = 0; button < button_windows.size(); ++button) {
+        const auto& [role, page] = button_windows[button];
         const bool is_open = windows_.window() == role && (windows_.page() == page || !windows_.has(role, page));
         shown.windows[button] = {.is_open = is_open, .has_news = has_news[button]};
     }
@@ -95,7 +95,7 @@ void Ui::describe_action_bar(const Play& play, float width, float height) {
     if (lit && lit->on == On::Weapon) {
         add_description(character, *rules::carried_in_hand(character, *item_table_), 308.0F, -966.0F, width, height);
     } else if (lit && lit->on == On::Slot) {
-        const auto place = rules::place_of_quick_slot(character, lit->number, *item_table_, steam_version_);
+        const auto place = rules::quick_slot_index(character, lit->number, *item_table_, steam_version_);
         const data::Character::Carried gone{.item = rules::item_on_quick_slot(character, lit->number, *item_table_,
                                                                               steam_version_)};
         const auto& shown = place ? character.carried[*place] : gone;
@@ -112,10 +112,10 @@ bool Ui::use_action_bar(const Pointer& pointer, Play& play) {
         return false;
     }
     const auto pressed = ui::SteamActionBar::pressed(shown_action_bar(play), pointer.x, pointer.y,
-                                                     static_cast<float>(drawn_on_.width),
-                                                     static_cast<float>(drawn_on_.height));
+                                                     static_cast<float>(drawn_extent_.width),
+                                                     static_cast<float>(drawn_extent_.height));
     if (pressed && pressed->on == On::Slot) {
-        return use_slot_of_the_bar(pointer, pressed->number, play);
+        return use_bar_slot(pointer, pressed->number, play);
     }
     if (!pressed || pointer.pressed != Pointer::Button::Left) {
         return false;
@@ -125,8 +125,8 @@ bool Ui::use_action_bar(const Pointer& pointer, Play& play) {
     case On::Slot: break;
     case On::Weapon: play.swap_weapons(); break;
     case On::Window:
-        if (number < windows_of_the_buttons.size()) {
-            const auto& [role, page] = windows_of_the_buttons[number];
+        if (number < button_windows.size()) {
+            const auto& [role, page] = button_windows[number];
             toggle(role, windows_.has(role, page) ? page : 0, play);
         } else if (number == menu_button) {
             open_menu(play);
@@ -147,15 +147,15 @@ bool Ui::use_action_bar(const Pointer& pointer, Play& play) {
     return true;
 }
 
-bool Ui::use_slot_of_the_bar(const Pointer& pointer, std::size_t slot, Play& play) {
+bool Ui::use_bar_slot(const Pointer& pointer, std::size_t slot, Play& play) {
     const auto& character = play.character();
     held_item_.check(character);
-    const auto there = rules::place_of_quick_slot(character, slot, *item_table_, steam_version_);
-    const auto held = held_for_a_quick_slot(play);
+    const auto there = rules::quick_slot_index(character, slot, *item_table_, steam_version_);
+    const auto held = held_quick_slot_item(play);
     if (held_item_.puts_down(pointer) && held) {
-        const auto was_there = there ? character.carried[*there].item : 0;
+        const auto previous_item = there ? character.carried[*there].item : 0;
         play.put_on_quick_slot(slot, *held);
-        held_item_.take_quick_item(was_there);
+        held_item_.take_quick_item(previous_item);
         return true;
     }
     if (pointer.pressed == Pointer::Button::Left) {
@@ -175,13 +175,13 @@ bool Ui::use_slot_of_the_bar(const Pointer& pointer, std::size_t slot, Play& pla
     return false;
 }
 
-std::optional<std::size_t> Ui::held_for_a_quick_slot(const Play& play) const {
+std::optional<std::size_t> Ui::held_quick_slot_item(const Play& play) const {
     const auto& carried = play.character().carried;
     const auto is_held = [this, slot = held_item_.item()](const data::Character::Carried& each) {
         return slot ? each.slot == slot : each.item == held_item_.quick_item();
     };
     const auto found = std::ranges::find_if(carried, [&](const auto& each) {
-        return is_held(each) && rules::fits_a_quick_slot(each, *item_table_, steam_version_);
+        return is_held(each) && rules::fits_quick_slot(each, *item_table_, steam_version_);
     });
     return found != carried.end() ? std::optional(static_cast<std::size_t>(found - carried.begin())) : std::nullopt;
 }

@@ -59,9 +59,9 @@ struct Model {
     // Replaces the scale that the table has for the model.
     float scale = 1.0F;
     float height_above = 0;
-    float nearer_the_camera = 0;
+    float camera_bias = 0;
     // Drawn with the transform of the body socket that the effect is on, at the body's scale.
-    bool on_a_socket = false;
+    bool is_on_socket = false;
     // Its scale is per unit of the radius of the creature it is on. It is animated like a prop: switched
     // on, and off once the effect fades out.
     bool grips = false;
@@ -128,7 +128,7 @@ struct Look {
     bool sprays_back = false;
     // Delay after the effect starts before the `in_flight` emitters are created.
     float in_flight_after = 0;
-    std::array<std::optional<Follower>, 2> where_it_ends;
+    std::array<std::optional<Follower>, 2> end_followers;
     // The glow fades in over its first second up to this opacity (out of 255), and the sprite up to twice
     // that. 0 when the kind is drawn at full opacity from the start.
     float fades_in_to = 0;
@@ -156,20 +156,20 @@ constexpr float first_ring_speed = 32768.0F;
 // A ring loses this share of its speed a second.
 constexpr float ring_slowing = 3.0F;
 constexpr float min_ring_height = -512.0F;
-constexpr float between_rings = 256.0F;
-constexpr float ring_nearer_the_camera = 320.0F;
+constexpr float ring_spacing = 256.0F;
+constexpr float ring_camera_bias = 320.0F;
 
 constexpr std::array<std::uint16_t, 6> rising_ring_textures{1, 2, 16, 17, 18, 19};
 constexpr int rising_ring_count = 3;
 constexpr float rising_ring_half_size = 768.0F;
-constexpr float over_the_feet = 128.0F;
+constexpr float feet_clearance = 128.0F;
 // The height between two rising rings. They start a second apart, and a ring rises this far in a second.
-constexpr float between_rising_rings = 256.0F;
-constexpr float rising_rings_turned_per_second = 64.0F;
+constexpr float rising_ring_spacing = 256.0F;
+constexpr float rising_ring_turn_rate = 64.0F;
 constexpr float seconds_per_rising_ring_frame = 0.0625F;
 constexpr float ring_appearing_seconds = 0.25F;
 // The transparency, out of 255, that a ring gains each second it rises.
-constexpr float ring_fading_per_second = 85.0F;
+constexpr float ring_fade_rate = 85.0F;
 
 constexpr std::uint16_t bubble_texture = 136;
 constexpr float bubble_opacity = 80.0F / max_channel;
@@ -179,14 +179,14 @@ constexpr float bubbles_per_second = 32.0F;
 constexpr float bubble_speed = 1024.0F;
 constexpr int bubble_spread = 128;
 constexpr float bubbles_start_under = 128.0F;
-constexpr float min_water_over_a_bubble = 1.0F;
+constexpr float min_bubble_depth = 1.0F;
 constexpr std::uint32_t max_players = 8;
 
 constexpr float beam_opacity = 145.0F / max_channel;
 // A beam is split into quads about this many half widths long.
 constexpr float beam_quad_lengths = 128.0F;
 
-constexpr Vec3 over_its_start{0.0F, over_the_start_of_lightning, 0.0F};
+constexpr Vec3 lightning_start_offset{0.0F, lightning_start_height, 0.0F};
 constexpr float lightning_growing_seconds = 0.3F;
 constexpr float lightning_fading_seconds = 0.1F;
 // The fraction of its full length that a bolt covers when it first appears.
@@ -213,7 +213,7 @@ Sprite burst_of(std::uint16_t texture) {
 // Spawns two emitters at the effect, which then ends at once.
 Look puff_of(std::uint16_t texture) {
     Look look;
-    look.where_it_ends = {Follower{43, {texture}, 0.75F}, Follower{45, {texture}, 0.75F}};
+    look.end_followers = {Follower{43, {texture}, 0.75F}, Follower{45, {texture}, 0.75F}};
     return look;
 }
 
@@ -271,7 +271,7 @@ Look swarm_of(std::array<std::uint16_t, 3> textures) {
 Look row_missile_of(std::uint16_t texture) {
     Look look;
     look.row = {texture, 64.0F, 28.0F};
-    look.where_it_ends = {Follower{32, {texture}, 1.0F}, std::nullopt};
+    look.end_followers = {Follower{32, {texture}, 1.0F}, std::nullopt};
     return look;
 }
 
@@ -282,16 +282,16 @@ struct ModelRun {
     Model first_model;
 };
 
-constexpr float over_a_creatures_feet = 180.0F;
-constexpr float radiance_nearer_the_camera = 320.0F;
+constexpr float creature_feet_clearance = 180.0F;
+constexpr float radiance_camera_bias = 320.0F;
 constexpr std::array<ModelRun, 10> model_runs{{{1, 9, {1, 20.0F}},
                                               {10, 18, {1, 5.0F}},
                                               {30, 30, {22, 0.01953125F, -64.0F, 0.0F, false, true}},
                                               {37, 40, {25, 7.5F, 0.0F, 0.0F, true}},
-                                              {44, 44, {16, 8.0F, over_a_creatures_feet}},
+                                              {44, 44, {16, 8.0F, creature_feet_clearance}},
                                               {45, 45, {17, 8.0F}},
-                                              {46, 49, {18, 8.0F, over_a_creatures_feet}},
-                                              {60, 65, {10, 4.0F, 0.0F, radiance_nearer_the_camera}},
+                                              {46, 49, {18, 8.0F, creature_feet_clearance}},
+                                              {60, 65, {10, 4.0F, 0.0F, radiance_camera_bias}},
                                               {70, 78, {1, 4.0F}},
                                               {106, 106, {0, 10.0F}}}};
 
@@ -314,7 +314,7 @@ Look look_of(EffectKind kind) {
     case 106:
         look.trail = smoke_trail;
         look.in_flight = {Follower{35, {98}, 1.0F}, std::nullopt};
-        look.where_it_ends = {Follower{32, {98}, 1.0F}, std::nullopt};
+        look.end_followers = {Follower{32, {98}, 1.0F}, std::nullopt};
         look.tail = 256.0F;
         break;
     case 102:
@@ -328,26 +328,26 @@ Look look_of(EffectKind kind) {
         look.sprite = {110, 256.0F, 256.0F, Blend::Additive};
         look.trail = fire_trail;
         look.in_flight = {Follower{41, {108}, 1.0F}, Follower{42, {110}, 1.0F}};
-        look.where_it_ends = {Follower{43, {108}, 1.0F}, Follower{45, {110}, 1.0F}};
+        look.end_followers = {Follower{43, {108}, 1.0F}, Follower{45, {110}, 1.0F}};
         break;
     case 115:
         look.glow = {118, 440.0F, 440.0F, 180.0F};
         look.sprite = {115, 256.0F, 256.0F, Blend::Additive};
         look.in_flight = {Follower{51, {115, 116, 117}, 1.0F}, Follower{42, {115}, 0.85F}};
-        look.where_it_ends = {Follower{52, {115, 115, 116}, 1.0F}, Follower{53, {115, 115, 116}, 1.0F}};
+        look.end_followers = {Follower{52, {115, 115, 116}, 1.0F}, Follower{53, {115, 115, 116}, 1.0F}};
         break;
     case 126:
         look.glow = {126, 440.0F, 440.0F, 180.0F};
         look.sprite = {126, 256.0F, 256.0F, Blend::Additive};
         look.in_flight = {Follower{51, {126, 126, 126}, 1.0F}, Follower{42, {128}, 0.85F}};
-        look.where_it_ends = {Follower{52, {126, 126, 126}, 1.0F}, Follower{53, {128, 128, 128}, 1.0F}};
+        look.end_followers = {Follower{52, {126, 126, 126}, 1.0F}, Follower{53, {128, 128, 128}, 1.0F}};
         break;
     case 117:
         look.glow = {118, 440.0F, 220.0F, 255.0F};
         look.sprite = {108, 256.0F, 64.0F, Blend::Additive};
         look.in_flight = {Follower{54, {108, 119, 120}, 1.0F}, Follower{54, {108, 119, 120}, 1.0F}};
         look.aim = Aim::Round;
-        look.where_it_ends = {Follower{53, {115, 115, 121}, 0.65F}, std::nullopt};
+        look.end_followers = {Follower{53, {115, 115, 121}, 0.65F}, std::nullopt};
         break;
     case 133:
         look.in_flight = {Follower{54, {108}, 1.0F}, std::nullopt};
@@ -380,18 +380,18 @@ Look look_of(EffectKind kind) {
         break;
     case 121:
         look.in_flight = {Follower{36, {95}, 1.0F}, Follower{37, {95}, 1.0F}};
-        look.where_it_ends = {Follower{62, {95, 95, 95}, 2.0F}, Follower{63, {95, 95, 95}, 3.0F}};
+        look.end_followers = {Follower{62, {95, 95, 95}, 2.0F}, Follower{63, {95, 95, 95}, 3.0F}};
         break;
     case 23:
         look.glow = {10, 420.0F, 420.0F, 255.0F};
         look.sprite = {9, 256.0F, 256.0F, Blend::Alpha};
         look.in_flight = {Follower{75, {11, 10}, 1.0F}, Follower{76, {10}, 1.0F}};
-        look.where_it_ends = {Follower{77, {11, 10}, 1.0F}, Follower{78, {9, 10}, 1.0F}};
+        look.end_followers = {Follower{77, {11, 10}, 1.0F}, Follower{78, {9, 10}, 1.0F}};
         break;
     case 36:
         look.sprite = {30, 160.0F, 160.0F, Blend::Additive};
         look.in_flight = {Follower{51, {30, 30, 30}, 1.0F}, Follower{42, {30}, 0.65F}};
-        look.where_it_ends = {Follower{52, {30, 30, 30}, 0.65F}, Follower{53, {30, 30, 30}, 0.65F}};
+        look.end_followers = {Follower{52, {30, 30, 30}, 0.65F}, Follower{53, {30, 30, 30}, 0.65F}};
         break;
     case 98:
         look.sprite = {95, 256.0F, 256.0F, Blend::Additive};
@@ -454,19 +454,19 @@ Look look_of(EffectKind kind) {
     case 125:
         return puff_of(126);
     case 68:
-        look.where_it_ends = {Follower{77, {11, 10}, 0.75F}, Follower{78, {9, 10}, 0.75F}};
+        look.end_followers = {Follower{77, {11, 10}, 0.75F}, Follower{78, {9, 10}, 0.75F}};
         break;
     case 109:
-        look.where_it_ends = {Follower{39, {108}, 1.0F}, Follower{44, {109}, 1.0F}};
+        look.end_followers = {Follower{39, {108}, 1.0F}, Follower{44, {109}, 1.0F}};
         break;
     case 110:
-        look.where_it_ends = {Follower{40, {107}, 1.0F}, std::nullopt};
+        look.end_followers = {Follower{40, {107}, 1.0F}, std::nullopt};
         break;
     case 113:
-        look.where_it_ends = {Follower{49, {109}, 2.5F}, std::nullopt};
+        look.end_followers = {Follower{49, {109}, 2.5F}, std::nullopt};
         break;
     case 132:
-        look.where_it_ends = {Follower{72, {137}, 2.5F}, std::nullopt};
+        look.end_followers = {Follower{72, {137}, 2.5F}, std::nullopt};
         break;
     default:
         break;
@@ -474,7 +474,7 @@ Look look_of(EffectKind kind) {
     return look;
 }
 
-Vec3 along_the_ground(float turned) {
+Vec3 ground_direction(float turned) {
     const float angle = turned * (2.0F * std::numbers::pi_v<float> / turn);
     return {std::sin(angle), 0.0F, std::cos(angle)};
 }
@@ -522,7 +522,7 @@ void EffectSystem::clear() {
     effects_.clear();
     emitters_.clear();
     shown_.clear();
-    seconds_owed_ = 0.0F;
+    pending_seconds_ = 0.0F;
 }
 
 void EffectSystem::advance(float seconds, const Obstacle& obstacle, const Vec3& camera,
@@ -543,7 +543,7 @@ void EffectSystem::stop_followers(const Shown& shown) {
 }
 
 void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& camera, const Surroundings& around,
-                        float share_of_the_flight) {
+                        float flight_share) {
     const auto texture_frames_by = [](double at) {
         return static_cast<std::uint64_t>(at * double{Emitters::texture_frames_per_second});
     };
@@ -551,7 +551,7 @@ void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& cam
         static_cast<unsigned>(texture_frames_by(seconds_ + double{seconds}) - texture_frames_by(seconds_));
     seconds_ += double{seconds};
 
-    effects_.advance(seconds, obstacle, camera, around, share_of_the_flight);
+    effects_.advance(seconds, obstacle, camera, around, flight_share);
     for (const auto& ending : effects_.endings()) {
         const auto shown =
             std::find_if(shown_.begin(), shown_.end(), [&](const Shown& s) { return s.id == ending.id; });
@@ -559,7 +559,7 @@ void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& cam
             stop_followers(*shown);
             shown->stopped = true;
         }
-        for (const auto& left : look_of(ending.kind).where_it_ends) {
+        for (const auto& left : look_of(ending.kind).end_followers) {
             if (left) {
                 emitters_.make(left->kind, ending.at, {std::nullopt, left->textures, left->scale});
             }
@@ -602,16 +602,16 @@ void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& cam
     for (const auto& shown : shown_) {
         const Look look = look_of(shown.kind);
         const bool stream_over = look.stream && shown.flow.is_over(*look.stream);
-        const bool bubbles_over = look.bubbles && shown.bubbles.empty() && shown.bubbles_sent >= max_bubbles;
+        const bool bubbles_over = look.bubbles && shown.bubbles.empty() && shown.sent_bubbles >= max_bubbles;
         const bool spray_over = look.sprays_back && std::ranges::none_of(shown.followers, emits);
         if (stream_over || bubbles_over || spray_over) {
             effects_.end(shown.id);
         }
     }
 
-    seconds_owed_ += seconds;
-    while (seconds_owed_ >= Emitters::step_seconds) {
-        seconds_owed_ -= Emitters::step_seconds;
+    pending_seconds_ += seconds;
+    while (pending_seconds_ >= Emitters::step_seconds) {
+        pending_seconds_ -= Emitters::step_seconds;
         emitters_.step(obstacle);
     }
 }
@@ -625,7 +625,7 @@ void EffectSystem::bubble(Shown& shown, const Effect& effect, float seconds, con
     std::erase_if(shown.bubbles, [](const Bubble& bubble) { return !(bubble.under > 0.0F); });
     // `shown.seconds` does not include this time slice yet.
     const int due = std::min(first_bubbles + static_cast<int>(bubbles_per_second * shown.seconds), max_bubbles);
-    if (shown.bubbles_sent >= due) {
+    if (shown.sent_bubbles >= due) {
         return;
     }
     Vec3 origin = effect.position;
@@ -636,13 +636,13 @@ void EffectSystem::bubble(Shown& shown, const Effect& effect, float seconds, con
     }
     origin.y -= bubbles_start_under;
     const auto spread = [&] { return static_cast<float>(random_.below(bubble_spread) - bubble_spread / 2); };
-    for (; shown.bubbles_sent < due; ++shown.bubbles_sent) {
+    for (; shown.sent_bubbles < due; ++shown.sent_bubbles) {
         Bubble bubble;
         bubble.position = origin + Vec3{spread(), spread(), spread()};
         bubble.half_size = 24.0F + std::trunc(static_cast<float>(random_.below(100) - 50) * 0.2F);
         const auto surface = around.water_over ? around.water_over(bubble.position) : std::nullopt;
         bubble.under = surface.value_or(bubble.position.y) - bubble.position.y;
-        if (bubble.under > min_water_over_a_bubble) {
+        if (bubble.under > min_bubble_depth) {
             shown.bubbles.push_back(bubble);
         }
     }
@@ -675,11 +675,11 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
     shown.seconds_turned = shown.held == (behaviour.held && !effect.ending) ? shown.seconds_turned + seconds : seconds;
     shown.held = behaviour.held && !effect.ending;
     shown.seconds_left = effect.seconds_left;
-    if (look.model && (look.model->on_a_socket || look.model->grips) && effect.bound.target) {
+    if (look.model && (look.model->is_on_socket || look.model->grips) && effect.bound.target) {
         const auto creature = *effect.bound.target;
         const auto body = around.body_of ? around.body_of(creature) : std::nullopt;
         shown.radius = body ? body->radius : shown.radius;
-        shown.socket = look.model->on_a_socket && effect.bound.socket && around.socket_of
+        shown.socket = look.model->is_on_socket && effect.bound.socket && around.socket_of
                            ? around.socket_of(creature, *effect.bound.socket)
                            : std::nullopt;
     }
@@ -691,9 +691,9 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
         const Sprite& sprite = *look.sprite;
         if (const auto frames = frames_of(sprite.texture); frames != 0) {
             if (sprite.once) {
-                const float shown_for = behaviour.seconds.value_or(0.0F) - effect.seconds_left;
+                const float seconds_shown = behaviour.seconds.value_or(0.0F) - effect.seconds_left;
                 shown.sprite_frame = static_cast<std::uint16_t>(
-                    std::min(static_cast<int>(shown_for / seconds_per_burst_frame), frames - 1));
+                    std::min(static_cast<int>(seconds_shown / seconds_per_burst_frame), frames - 1));
             } else if (!shown.stopped) {
                 const auto step = static_cast<std::size_t>(shown.seconds * sprite.frames_per_second);
                 shown.sprite_frame = static_cast<std::uint16_t>(
@@ -723,7 +723,7 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
         shown.seconds_turning += seconds;
         if (shown.seconds_turning >= seconds_between_tangents) {
             shown.seconds_turning -= seconds_between_tangents;
-            const Vec3 offset = effect.end - (effect.position + over_its_start);
+            const Vec3 offset = effect.end - (effect.position + lightning_start_offset);
             const float max_spread = length(offset) * tangent_spread;
             const auto spread = [&] { return static_cast<float>(random_.below(2049) - 1024) / 1024.0F * max_spread; };
             shown.start_tangents = {shown.start_tangents[1], offset + Vec3{spread(), spread(), spread()}};
@@ -733,7 +733,7 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
 
     const Vec3 tail = effect.position - effect.direction * look.tail;
     if (!shown.stopped && shown.seconds >= look.in_flight_after) {
-        const Vec3 round = along_the_ground(shown.turned);
+        const Vec3 round = ground_direction(shown.turned);
         for (std::size_t i = 0; i < look.in_flight.size(); ++i) {
             const auto& follower = look.in_flight[i];
             if (!follower) {
@@ -784,9 +784,9 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
             }
         }
         std::erase_if(shown.trail, [](const TrailPuff& puff) { return !(puff.seconds_left > 0.0F); });
-        shown.seconds_since_a_puff += seconds;
-        const auto due = static_cast<int>(std::floor(shown.seconds_since_a_puff / trail.interval));
-        shown.seconds_since_a_puff -= static_cast<float>(due) * trail.interval;
+        shown.puff_age += seconds;
+        const auto due = static_cast<int>(std::floor(shown.puff_age / trail.interval));
+        shown.puff_age -= static_cast<float>(due) * trail.interval;
         for (int n = 0; n < due; ++n) {
             const float back = static_cast<float>(n) / static_cast<float>(due);
             TrailPuff puff;
@@ -814,7 +814,7 @@ void EffectSystem::models(std::vector<EffectModel>& to, const Vec3& camera) cons
         const Vec3& ahead = shown.direction;
         const float elevation = std::atan2(ahead.y, std::hypot(ahead.x, ahead.z)) * per_radian;
         to.push_back({.number = model->number,
-                      .position = moved_towards(camera, at, model->nearer_the_camera),
+                      .position = moved_towards(camera, at, model->camera_bias),
                       .angles = {-elevation, std::atan2(ahead.x, ahead.z) * per_radian + shown.heading, 0.0F},
                       .scale = model->grips ? model->scale * shown.radius : model->scale,
                       .opacity = shown.model_opacity,
@@ -831,7 +831,7 @@ void EffectSystem::lightning(std::vector<Lightning>& to) const {
         if (!colours || frames_of(lightning_texture) == 0) {
             continue;
         }
-        const Vec3 start = shown.position + over_its_start;
+        const Vec3 start = shown.position + lightning_start_offset;
         const float grown = std::min(shown.seconds / lightning_growing_seconds, 1.0F);
         const Vec3 offset = (shown.end - start) * std::lerp(lightning_first_reach, 1.0F, grown * grown);
         // The start tangent only begins to change once the bolt is fully grown.
@@ -890,10 +890,10 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
                 first_ring_radius + first_ring_speed / ring_slowing * (1.0F - std::exp(-ring_slowing * age));
             const float fading = std::max(age - (ring_seconds - ring_fading_seconds), 0.0F);
             const float alpha = max_channel - std::trunc(fading * max_channel / ring_fading_seconds);
-            const float height = min_ring_height + between_rings * static_cast<float>(ring);
+            const float height = min_ring_height + ring_spacing * static_cast<float>(ring);
             const Vec3 centre{shown.position.x, shown.position.y + height, shown.position.z};
-            const Vec3 up = along_the_ground(static_cast<float>(ring) * turn / static_cast<float>(ring_count));
-            to.push_back({moved_towards(camera, centre, ring_nearer_the_camera),
+            const Vec3 up = ground_direction(static_cast<float>(ring) * turn / static_cast<float>(ring_count));
+            to.push_back({moved_towards(camera, centre, ring_camera_bias),
                           radius,
                           radius,
                           look.rings,
@@ -909,13 +909,13 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
         const auto ring_frames = look.rising_rings != 0 ? frames_of(look.rising_rings) : std::uint16_t{0};
         const int rings_risen = static_cast<int>(shown.seconds);
         for (int ring = 0; ring_frames != 0 && ring <= std::min(rings_risen, rising_ring_count - 1); ++ring) {
-            const float since_the_newest = shown.seconds - static_cast<float>(rings_risen);
-            const float risen_for = static_cast<float>(ring) + since_the_newest;
-            float transparency = ring_fading_per_second * risen_for;
+            const float newest_ring_age = shown.seconds - static_cast<float>(rings_risen);
+            const float seconds_risen = static_cast<float>(ring) + newest_ring_age;
+            float transparency = ring_fade_rate * seconds_risen;
             if (ring == 0) {
-                transparency = since_the_newest < ring_appearing_seconds
-                                   ? max_channel - max_channel / ring_appearing_seconds * since_the_newest
-                                   : 106.25F * since_the_newest - 21.25F;
+                transparency = newest_ring_age < ring_appearing_seconds
+                                   ? max_channel - max_channel / ring_appearing_seconds * newest_ring_age
+                                   : 106.25F * newest_ring_age - 21.25F;
             }
             if (!shown.held) {
                 transparency += max_channel - shown.seconds_left * 127.5F;
@@ -924,9 +924,9 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
             if (alpha < 1.0F) {
                 continue;
             }
-            const Vec3 centre{shown.position.x, shown.position.y + over_the_feet + between_rising_rings * risen_for,
+            const Vec3 centre{shown.position.x, shown.position.y + feet_clearance + rising_ring_spacing * seconds_risen,
                               shown.position.z};
-            const Vec3 up = along_the_ground(rising_rings_turned_per_second * shown.seconds);
+            const Vec3 up = ground_direction(rising_ring_turn_rate * shown.seconds);
             const auto frame = static_cast<int>(shown.seconds / seconds_per_rising_ring_frame) + ring;
             to.push_back({centre,
                           rising_ring_half_size,
@@ -987,7 +987,7 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
             if (frames == 0 || alpha < 1.0F) {
                 continue;
             }
-            const int shown_now = ((part.first_frame * frames >> 16) + part.frames_gone_by) % frames;
+            const int shown_now = ((part.first_frame * frames >> 16) + part.elapsed_frames) % frames;
             const auto frame = static_cast<std::uint16_t>(part.variant == 1 ? frames - 1 - shown_now : shown_now);
             to.push_back({part.position, half_size * stream.scales[place], half_size * stream.scales[place],
                           stream.textures[place], frame, alpha / max_channel, stream.blend, false});
@@ -1001,7 +1001,7 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
                              [&](const Billboard& a, const Billboard& b) { return apart(a) > apart(b); });
         }
     }
-    emitters_.billboards(to, camera, seconds_owed_, lighting_at, in_view);
+    emitters_.billboards(to, camera, pending_seconds_, lighting_at, in_view);
 }
 
 } // namespace odl::effects

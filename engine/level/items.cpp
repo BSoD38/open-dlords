@@ -13,13 +13,13 @@ namespace {
 // `0050e1b0`, Steam `00531a40`): stars over small, important items such as keys, rings and gems, and smoke over one
 // crystal.
 std::optional<data::PropEmitterSetup> emitter_of(std::uint16_t item, std::size_t model) {
-    constexpr std::array<std::size_t, 13> with_blue_stars{12, 17, 21, 22, 23, 26, 54, 55, 64, 134, 137, 139, 141};
+    constexpr std::array<std::size_t, 13> blue_star_models{12, 17, 21, 22, 23, 26, 54, 55, 64, 134, 137, 139, 141};
     constexpr data::PropEmitterSetup other_stars{blue_stars.kind, 1.0F, {{120}}};
-    if (std::ranges::binary_search(with_blue_stars, model) || item == 546 || item == 566) {
+    if (std::ranges::binary_search(blue_star_models, model) || item == 546 || item == 566) {
         return item == 262 ? std::nullopt : std::optional(blue_stars);
     }
     if (model == 146) {
-        return smoke_of_an_item;
+        return item_smoke;
     }
     return model == 348 ? std::optional(other_stars) : std::nullopt;
 }
@@ -52,9 +52,9 @@ GroundItemResult ground_item(std::int32_t item, const formats::Vec3& position, c
             {}};
 }
 
-formats::Vec3 set_down_in_a_level(const formats::Vec3& position, std::uint32_t flags,
+formats::Vec3 level_item_position(const formats::Vec3& position, std::uint32_t flags,
                                   const RestingPosition& resting_position) {
-    constexpr float rest_over_the_landing = 1.0F;
+    constexpr float landing_clearance = 1.0F;
     if ((flags & SetDown) == 0) {
         return position;
     }
@@ -62,7 +62,7 @@ formats::Vec3 set_down_in_a_level(const formats::Vec3& position, std::uint32_t f
     if (!rest) {
         return position;
     }
-    rest->y += rest_over_the_landing;
+    rest->y += landing_clearance;
     return rest->y <= position.y || (flags & MayRise) != 0 ? *rest : position;
 }
 
@@ -80,7 +80,7 @@ PlacedItems placed_items(const formats::LevelObjects& objects, const data::ItemT
             placed.items.push_back(*made.item);
             placed.items.back().object = object_number;
             if (auto& emitter = placed.items.back().emitter; !emitter && (object.options[0] & item_smokes) != 0) {
-                emitter = smoke_of_an_item;
+                emitter = item_smoke;
             }
         } else if (made.refused == GroundItemResult::Refused::NothingToDraw) {
             ++placed.without_model;

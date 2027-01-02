@@ -12,7 +12,7 @@ namespace {
 using data::ItemRecord;
 using formats::TreasureRecord;
 
-constexpr std::size_t room_of_a_pack = 10;
+constexpr std::size_t pack_room = 10;
 constexpr std::uint32_t max_value = 1'000'000;
 
 bool has(std::span<const std::uint16_t> items, std::uint16_t item) {
@@ -24,8 +24,8 @@ const ItemRecord* found(const data::ItemTable& items, std::uint16_t number) {
 }
 
 // 0 for none (1.5C `0053ca80`).
-std::uint16_t from_a_list(const TreasureRecord::Entry& entry, const formats::RecordTable& lists,
-                          std::minstd_rand& random) {
+std::uint16_t roll_list_item(const TreasureRecord::Entry& entry, const formats::RecordTable& lists,
+                             std::minstd_rand& random) {
     const int drawn = below(random, 100);
     const auto& [first, second] = entry.list_weights;
     std::size_t which = drawn < first ? 0 : drawn < first + second ? 1 : 2;
@@ -55,7 +55,7 @@ std::size_t first_treasure(const LootSource& had, std::minstd_rand& random) {
     return had.body_type == 90 ? static_cast<std::size_t>(202 + below(random, 9)) : 0;
 }
 
-bool triggers_something(const ItemRecord& item) { return (item.pickup_trigger & 0x8000U) != 0; }
+bool has_trigger(const ItemRecord& item) { return (item.pickup_trigger & 0x8000U) != 0; }
 
 // 1.5C `0053dd80`.
 LootDrop collectors_loot(const LootSource& had, std::span<const std::uint16_t> pack, const data::ItemTable& items) {
@@ -74,13 +74,13 @@ LootDrop collectors_loot(const LootSource& had, std::span<const std::uint16_t> p
 LootDrop steam_loot(const LootSource& had, std::span<const std::uint16_t> pack, const data::ItemTable& items,
                     std::minstd_rand& random) {
     constexpr std::uint16_t thrown = 1;
-    constexpr std::array<std::size_t, 5> body_types_that_hold_nothing{53, 56, 85, 156, 157};
+    constexpr std::array<std::size_t, 5> empty_body_types{53, 56, 85, 156, 157};
     const bool holds =
-        std::ranges::find(body_types_that_hold_nothing, had.body_type) == body_types_that_hold_nothing.end();
+        std::ranges::find(empty_body_types, had.body_type) == empty_body_types.end();
     LootDrop loot;
     const auto leave = [&](std::uint16_t number, const ItemRecord& item, std::vector<std::uint16_t>& beside) {
         const bool on_corpse =
-            holds && item.pickup_text == 0 && !triggers_something(item) && loot.on_corpse.size() < room_of_a_pack;
+            holds && item.pickup_text == 0 && !has_trigger(item) && loot.on_corpse.size() < pack_room;
         (on_corpse ? loot.on_corpse : beside).push_back(number);
     };
     std::vector<std::uint16_t> quest_items;
@@ -99,15 +99,15 @@ LootDrop steam_loot(const LootSource& had, std::span<const std::uint16_t> pack, 
             (item->category == ItemRecord::Weapon && item->kind == thrown)) {
             continue;
         }
-        const bool kept = item->has(ItemRecord::CannotBePickedUp) ||
+        const bool kept = item->has(ItemRecord::NotPickable) ||
                           (item->has(ItemRecord::EndlessShopStock) && below(random, 3) != 0);
-        if (!kept || triggers_something(*item) || item->pickup_text != 0) {
+        if (!kept || has_trigger(*item) || item->pickup_text != 0) {
             leave(number, *item, loot.dropped);
         }
     }
     for (const auto number : pack) {
         const auto* item = found(items, number);
-        if (item != nullptr && !item->has(ItemRecord::QuestItem) && !item->has(ItemRecord::CannotBePickedUp)) {
+        if (item != nullptr && !item->has(ItemRecord::QuestItem) && !item->has(ItemRecord::NotPickable)) {
             leave(number, *item, loot.unidentified);
         }
     }
@@ -116,7 +116,7 @@ LootDrop steam_loot(const LootSource& had, std::span<const std::uint16_t> pack, 
 
 } // namespace
 
-bool finds_better_treasure(const data::Character& character) {
+bool has_treasure_luck(const data::Character& character) {
     constexpr int fool_of_fortune = 4;
     return (character.heraldries >> fool_of_fortune & 1U) != 0;
 }
@@ -135,7 +135,7 @@ Treasure rolled_treasure(std::size_t record, const TreasureTables& tables, bool 
             continue;
         }
         const auto drawn = [&] {
-            return entry.kind == TreasureRecord::List ? from_a_list(entry, tables.lists, random)
+            return entry.kind == TreasureRecord::List ? roll_list_item(entry, tables.lists, random)
                                                       : static_cast<std::uint16_t>(roll(entry.roll, random));
         };
         auto number = drawn();
@@ -154,17 +154,17 @@ Treasure rolled_treasure(std::size_t record, const TreasureTables& tables, bool 
     return treasure;
 }
 
-std::size_t treasure_of_a_broken_prop(std::size_t kind, std::size_t segment, std::minstd_rand& random) {
+std::size_t broken_prop_treasure(std::size_t kind, std::size_t segment, std::minstd_rand& random) {
     constexpr std::size_t larger_crate = 33;
     const int drawn = below(random, 100) + (kind == larger_crate ? 5 : 0);
     const std::size_t record = drawn < 60 ? 282 : drawn < 90 ? 283 : 284;
-    const bool in_a_late_segment = (segment >= 45 && segment <= 48) || segment == 50;
-    return in_a_late_segment && below(random, 3) != 0 ? record + 1 : record;
+    const bool is_late_segment = (segment >= 45 && segment <= 48) || segment == 50;
+    return is_late_segment && below(random, 3) != 0 ? record + 1 : record;
 }
 
 LootDrop roll_loot(const LootSource& had, const TreasureTables& tables, bool steam_version, std::minstd_rand& random) {
     auto pack = rolled_treasure(first_treasure(had, random), tables, false, random).items;
-    pack.resize(std::min(pack.size(), room_of_a_pack - std::min(had.worn.size() + had.carried.size(), room_of_a_pack)));
+    pack.resize(std::min(pack.size(), pack_room - std::min(had.worn.size() + had.carried.size(), pack_room)));
     pack.insert(pack.end(), had.carried.begin(), had.carried.end());
     return steam_version ? steam_loot(had, pack, tables.items, random) : collectors_loot(had, pack, tables.items);
 }
@@ -182,7 +182,7 @@ std::vector<std::uint16_t> loot_left_on_corpse(const LootSource& had, const data
     return left;
 }
 
-std::optional<float> seconds_to_lie(const data::ItemRecord& item) {
+std::optional<float> ground_lifetime(const data::ItemRecord& item) {
     constexpr std::uint16_t thrown = 1;
     if (item.has(ItemRecord::QuestItem)) {
         return std::nullopt;
@@ -196,8 +196,8 @@ std::optional<float> seconds_to_lie(const data::ItemRecord& item) {
     return item.use_effect != 0 ? 120.0F : 60.0F;
 }
 
-std::optional<PickupFlag> flag_of_a_pickup(const data::ItemRecord& item, std::int32_t segment, std::uint32_t object) {
-    if (!triggers_something(item)) {
+std::optional<PickupFlag> pickup_flag(const data::ItemRecord& item, std::int32_t segment, std::uint32_t object) {
+    if (!has_trigger(item)) {
         return std::nullopt;
     }
     switch (item.pickup_trigger & 0x7FFFU) {
@@ -218,8 +218,8 @@ std::optional<PickupFlag> flag_of_a_pickup(const data::ItemRecord& item, std::in
     }
 }
 
-bool turns_encounters_on(const data::ItemRecord& item) {
-    return triggers_something(item) && (item.pickup_trigger & 0xFFU) == 2;
+bool enables_encounters(const data::ItemRecord& item) {
+    return has_trigger(item) && (item.pickup_trigger & 0xFFU) == 2;
 }
 
 std::int32_t added_by_alchemy(const data::ItemRecord& item, const data::Character& character, bool steam_version,
@@ -243,7 +243,7 @@ std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Characte
     const auto quantity = static_cast<int>(std::min(item.quantity, max_value));
     if (item.category == ItemRecord::Gold) {
         const int gold = value + below(random, quantity - value);
-        return std::max(gold + (finds_better_treasure(character) ? below(random, gold / 4) : 0), 1);
+        return std::max(gold + (has_treasure_luck(character) ? below(random, gold / 4) : 0), 1);
     }
     // The quantity of a crystal and of a stone is what each can hold.
     if (!item.has(ItemRecord::Stackable) || item.category == ItemRecord::Crystal || item.category == ItemRecord::Rune) {

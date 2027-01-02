@@ -210,7 +210,7 @@ dust of the last update, which `scene::launch_effects` hands to the emitters.
 - The **effects** of kinds 32 and 42 keep cue 31 where they are (`0051deb0`).
 - The **time spell** keeps cue 15 (`00441550`).
 
-Each frame, `loops_around_the_player` lists the loops of the first three kinds above, and `Mixer::set_loops` starts,
+Each frame, `nearby_loops` lists the loops of the first three kinds above, and `Mixer::set_loops` starts,
 moves and fades what has changed. When more than eight loops ask for the same cue, the eight loudest are heard. A loop
 that found no voice gets one as soon as there is room. In the game the first eight get the voices, and a prop that found
 no voice is silent until the player has gone out of its range and come back.

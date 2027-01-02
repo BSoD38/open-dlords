@@ -61,38 +61,38 @@ RELEASE_TEST_CASE("game data: the imported item models name files of the game an
 
         const auto folder = find_file_ignoring_case(root, "grn_model");
         REQUIRE(folder);
-        std::size_t without_a_model = 0;
-        std::size_t without_a_file = 0;
+        std::size_t without_model = 0;
+        std::size_t without_file = 0;
         float smallest = std::numeric_limits<float>::max();
         float largest = 0.0F;
         for (std::size_t number = 1; number < table.models.size(); ++number) {
             const auto* model = table.find(number);
             if (model == nullptr) {
-                ++without_a_model;
+                ++without_model;
                 continue;
             }
-            without_a_file += !find_file_ignoring_case(*folder, ModelTable::opened_file(model->file));
+            without_file += !find_file_ignoring_case(*folder, ModelTable::opened_file(model->file));
             smallest = std::min(smallest, model->scale);
             largest = std::max(largest, model->scale);
         }
-        CHECK(without_a_model == 0);
-        CHECK(without_a_file == 0);
+        CHECK(without_model == 0);
+        CHECK(without_file == 0);
         CHECK(smallest == 2.0F);
         CHECK(largest == 65.5F);
 
-        std::set<std::size_t> lain_as;
-        std::size_t without_a_place = 0;
+        std::set<std::size_t> dropped_models;
+        std::size_t without_place = 0;
         for (const auto& item : items.items) {
             if (item.world_model != 0) {
                 CHECK(table.find(item.world_model) != nullptr);
-                lain_as.insert(item.world_model);
+                dropped_models.insert(item.world_model);
             } else {
-                ++without_a_place;
+                ++without_place;
             }
         }
         const bool steam = is_steam_edition(root);
-        CHECK(lain_as.size() == (steam ? 619 : 618));
-        CHECK(without_a_place == (steam ? 90 : 103));
+        CHECK(dropped_models.size() == (steam ? 619 : 618));
+        CHECK(without_place == (steam ? 90 : 103));
     }
 }
 
@@ -139,9 +139,9 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
         CHECK(attachments.body_types.size() == bodies.body_types.size());
         CHECK(attachments.replacements.size() == 15);
         CHECK(attachments.shoulder_pairs.size() == 7);
-        CHECK(attachments.other_body_types.mirrored_when_odd);
+        CHECK(attachments.other_body_types.is_odd_mirrored);
         CHECK(std::count_if(attachments.body_types.begin(), attachments.body_types.end(),
-                            [](const auto& rules) { return !rules.mirrored_when_odd; }) == 51);
+                            [](const auto& rules) { return !rules.is_odd_mirrored; }) == 51);
         const auto has_hair = [](const AttachmentTable::BodyTypeRules& rules) {
             return rules.hair != decltype(rules.hair){};
         };
@@ -177,9 +177,9 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
         CHECK(attachments.player_left_shoulders.size() == 16);
         for (const auto* models :
              {&attachments.player_helms, &attachments.player_right_shoulders, &attachments.player_left_shoulders}) {
-            for (const auto& of_a_model : *models) {
+            for (const auto& item_model : *models) {
                 for (std::size_t people = 0; people < peoples_to_pick; ++people) {
-                    for (const auto model : of_a_model.shown_as[people]) {
+                    for (const auto model : item_model.shown_model[people]) {
                         CHECK(item_models.find(static_cast<std::size_t>(model)) != nullptr);
                     }
                 }
@@ -275,16 +275,16 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
             std::size_t dressed = 0;
             std::size_t pieces = 0;
             std::size_t put_away = 0;
-            std::size_t on_their_own_skeleton = 0;
+            std::size_t on_own_skeleton = 0;
             std::size_t with_other_textures = 0;
             std::set<std::string> bones;
         };
-        Dressed in_the_levels;
-        std::size_t without_a_bone = 0;
-        std::size_t without_a_model = 0;
-        std::size_t without_a_texture = 0;
-        std::size_t with_a_shield = 0;
-        std::size_t without_a_guard = 0;
+        Dressed in_levels;
+        std::size_t without_bone = 0;
+        std::size_t without_model = 0;
+        std::size_t without_texture = 0;
+        std::size_t with_shield = 0;
+        std::size_t without_guard = 0;
         const auto actions =
             odl::data::ActionTable::parse(read_file(imported / odl::data::ActionTable::file_name));
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
@@ -310,52 +310,52 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
                     continue;
                 }
                 if (!creature.swaps.empty()) {
-                    ++in_the_levels.with_other_textures;
-                    without_a_texture += !can_be_dressed(creature.body_type, creature.swaps);
+                    ++in_levels.with_other_textures;
+                    without_texture += !can_be_dressed(creature.body_type, creature.swaps);
                 }
                 if (creature.shield > 0) {
-                    ++with_a_shield;
+                    ++with_shield;
                     const auto& body_type = bodies.body_type(creature.body_type);
                     const auto had = bodies.animations(body_type, body_type.style);
                     const auto wanted = odl::simulation::animations_of({odl::level::creature_action::guard},
                                                                        creature.body_type, actions);
-                    without_a_guard += !std::ranges::all_of(wanted, [&](std::uint8_t number) {
+                    without_guard += !std::ranges::all_of(wanted, [&](std::uint8_t number) {
                         return std::ranges::any_of(
                             had, [&](const auto& animation) { return animation.number == number; });
                     });
                 }
-                ++in_the_levels.creatures;
-                in_the_levels.mirrored += creature.mirrored;
-                in_the_levels.dressed += !creature.gear.empty();
+                ++in_levels.creatures;
+                in_levels.mirrored += creature.mirrored;
+                in_levels.dressed += !creature.gear.empty();
                 for (const auto& piece : creature.gear) {
-                    ++in_the_levels.pieces;
+                    ++in_levels.pieces;
                     if (piece.socket) {
                         const auto& bone = attachments.sockets.at(*piece.socket);
-                        in_the_levels.bones.insert(bone);
-                        without_a_bone += !body_of(creature.body_type).bone_of(bone);
-                        without_a_model += !can_be_had(piece.model, std::nullopt);
+                        in_levels.bones.insert(bone);
+                        without_bone += !body_of(creature.body_type).bone_of(bone);
+                        without_model += !can_be_had(piece.model, std::nullopt);
                     } else {
-                        ++in_the_levels.on_their_own_skeleton;
-                        without_a_model += !can_be_had(piece.model, creature.body_type);
+                        ++in_levels.on_own_skeleton;
+                        without_model += !can_be_had(piece.model, creature.body_type);
                     }
                 }
             }
         }
-        CHECK(without_a_bone == 0);
-        CHECK(without_a_model == 0);
-        CHECK(with_a_shield == 97);
-        CHECK(without_a_guard == 0);
-        CHECK(in_the_levels.creatures == (steam ? 256 : 254));
-        CHECK(in_the_levels.mirrored == (steam ? 99 : 98));
-        CHECK(in_the_levels.dressed == (steam ? 130 : 129));
-        CHECK(without_a_texture == 0);
+        CHECK(without_bone == 0);
+        CHECK(without_model == 0);
+        CHECK(with_shield == 97);
+        CHECK(without_guard == 0);
+        CHECK(in_levels.creatures == (steam ? 256 : 254));
+        CHECK(in_levels.mirrored == (steam ? 99 : 98));
+        CHECK(in_levels.dressed == (steam ? 130 : 129));
+        CHECK(without_texture == 0);
         // Four more than the items of the records: the hair of the thralls of one level.
-        CHECK(in_the_levels.pieces == (steam ? 268 : 265));
-        CHECK(in_the_levels.on_their_own_skeleton == 3);
-        CHECK(in_the_levels.bones.size() == 10);
-        CHECK(in_the_levels.bones.contains(attachments.sockets.at(odl::level::Hair)));
+        CHECK(in_levels.pieces == (steam ? 268 : 265));
+        CHECK(in_levels.on_own_skeleton == 3);
+        CHECK(in_levels.bones.size() == 10);
+        CHECK(in_levels.bones.contains(attachments.sockets.at(odl::level::Hair)));
         // Two trolls with hair on their heads, and a man with a scar.
-        CHECK(in_the_levels.with_other_textures == 3);
+        CHECK(in_levels.with_other_textures == 3);
 
         const auto directory = TerrainFiles::find(root);
         REQUIRE(directory);
@@ -389,15 +389,15 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
                 blocks.insert(along(placement.position.z) * Terrain::blocks_per_side + along(placement.position.x));
             }
         }
-        Dressed on_the_overworld;
+        Dressed on_overworld;
         std::size_t left_out = 0;
         for (const auto block : blocks) {
             CAPTURE(block);
             const auto there = odl::terrain::placed_monsters_of(
                 placements, block, terrain.grid(block), tables,
                 [](std::int32_t, std::int32_t) { return std::optional<std::uint8_t>(255); });
-            left_out += there.pieces_skipped;
-            on_the_overworld.creatures += there.monsters.size();
+            left_out += there.skipped_pieces;
+            on_overworld.creatures += there.monsters.size();
             const auto handedness = [](const odl::model::Matrix& axes) {
                 return axes[0] * (axes[5] * axes[10] - axes[6] * axes[9]) -
                        axes[1] * (axes[4] * axes[10] - axes[6] * axes[8]) +
@@ -405,38 +405,38 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
             };
             const bool as_stored = handedness(odl::model::world_transform({}, {}, 1.0F)) < 0.0F;
             for (const auto& monster : there.monsters) {
-                on_the_overworld.mirrored += (handedness(monster.transform) < 0.0F) != as_stored;
+                on_overworld.mirrored += (handedness(monster.transform) < 0.0F) != as_stored;
             }
             std::set<std::size_t> wearing;
             for (const auto& piece : there.pieces) {
                 REQUIRE(piece.monster < there.monsters.size());
                 if (piece.scale_relative_to_body == 0.0F) {
-                    ++on_the_overworld.put_away;
+                    ++on_overworld.put_away;
                     continue;
                 }
                 wearing.insert(piece.monster);
-                ++on_the_overworld.pieces;
-                on_the_overworld.on_their_own_skeleton += !piece.bone;
+                ++on_overworld.pieces;
+                on_overworld.on_own_skeleton += !piece.bone;
                 CHECK(piece.scale_relative_to_body > 0.0F);
             }
-            on_the_overworld.dressed += wearing.size();
+            on_overworld.dressed += wearing.size();
             for (const auto& look : there.dressed) {
                 REQUIRE(look.monster < there.monsters.size());
                 CHECK(!look.swaps.empty());
-                ++on_the_overworld.with_other_textures;
+                ++on_overworld.with_other_textures;
             }
         }
         CHECK(left_out == 0);
-        CHECK(on_the_overworld.creatures == 92);
-        CHECK(on_the_overworld.mirrored == 25);
+        CHECK(on_overworld.creatures == 92);
+        CHECK(on_overworld.mirrored == 25);
         // Eight of them have the hair of their bodies, and four of those nothing else.
-        CHECK(on_the_overworld.dressed == 48);
-        CHECK(on_the_overworld.pieces == 92);
+        CHECK(on_overworld.dressed == 48);
+        CHECK(on_overworld.pieces == 92);
         // Bows, their arrows and weapons to throw, not drawn until a creature takes them in its hand.
-        CHECK(on_the_overworld.put_away == 68);
-        CHECK(on_the_overworld.on_their_own_skeleton == 0);
+        CHECK(on_overworld.put_away == 68);
+        CHECK(on_overworld.on_own_skeleton == 0);
         // Those in armour among the ones that the game dresses as the player.
-        CHECK(on_the_overworld.with_other_textures == 6);
+        CHECK(on_overworld.with_other_textures == 6);
         CHECK(std::all_of(looks.begin(), looks.end(), [](const auto& look) { return look.second; }));
         CHECK(looks.size() == 8);
     }
@@ -498,9 +498,9 @@ RELEASE_TEST_CASE("game data: every look that a player character picks has its t
         constexpr std::int32_t thrall_guard = 78;
         // The (armour kind, part) pairs that items texture, according to what a monster shows of them if its body type
         // is one that the game dresses as the player.
-        std::set<std::pair<std::size_t, std::size_t>> worn_as;
-        const auto* dressed_as_a_player = textures.player_body(80);
-        REQUIRE(dressed_as_a_player != nullptr);
+        std::set<std::pair<std::size_t, std::size_t>> worn_models;
+        const auto* player_dress = textures.player_body(80);
+        REQUIRE(player_dress != nullptr);
         MonsterRecord wearer;
         wearer.body_type = 80;
         for (std::size_t item = 1; item <= items.count(); ++item) {
@@ -508,16 +508,16 @@ RELEASE_TEST_CASE("game data: every look that a player character picks has its t
             for (const auto& swap : odl::level::texture_swaps_of(wearer, 0, worn, gear)) {
                 for (std::size_t kind = 1; kind <= BodyTextureTable::armour_kinds; ++kind) {
                     for (std::size_t part = 0; part < BodyTextureTable::armour_parts; ++part) {
-                        if (dressed_as_a_player->armour[0][kind][part] == swap) {
-                            worn_as.insert({kind, part});
+                        if (player_dress->armour[0][kind][part] == swap) {
+                            worn_models.insert({kind, part});
                         }
                     }
                 }
             }
         }
         std::size_t looks = 0;
-        std::set<int> kinds_without_a_file;
-        std::set<std::pair<std::size_t, std::size_t>> worn_without_a_file;
+        std::set<int> kinds_without_file;
+        std::set<std::pair<std::size_t, std::size_t>> worn_without_file;
         for (const auto& player_body : textures.player_bodies) {
             CAPTURE(player_body.body_type);
             auto drawable = Drawable::build(
@@ -544,11 +544,11 @@ RELEASE_TEST_CASE("game data: every look that a player character picks has its t
                 ++looks;
                 return swapped;
             };
-            const auto has_a_file = [&](const TextureSwap& swap) { return substitute_of(swap).has_value(); };
+            const auto has_file = [&](const TextureSwap& swap) { return substitute_of(swap).has_value(); };
             const auto to_replace = [&](std::span<const TextureSwap> swaps) {
                 return static_cast<std::size_t>(std::count_if(swaps.begin(), swaps.end(), [&](const TextureSwap& swap) {
-                    return has_a_file(swap) && (player_body.body_type != thrall_guard ||
-                                                swap.original.ends_with("_BOOTS") || swap.original.ends_with("_BELT"));
+                    return has_file(swap) && (player_body.body_type != thrall_guard ||
+                                              swap.original.ends_with("_BOOTS") || swap.original.ends_with("_BELT"));
                 }));
             };
             for (std::uint8_t skin = 0; skin < Look::skins; ++skin) {
@@ -556,22 +556,22 @@ RELEASE_TEST_CASE("game data: every look that a player character picks has its t
                 for (std::uint8_t colour = 0; colour < Look::hair_colours; ++colour) {
                     CAPTURE(int{colour});
                     const auto bare =
-                        odl::level::texture_swaps_of_player(player_body.body_type, {skin, 0, colour}, {}, textures);
-                    CHECK(std::all_of(bare.begin(), bare.end(), has_a_file));
+                        odl::level::player_texture_swaps(player_body.body_type, {skin, 0, colour}, {}, textures);
+                    CHECK(std::all_of(bare.begin(), bare.end(), has_file));
                     CHECK(dressed_with(bare) == to_replace(bare));
                 }
                 for (std::uint8_t kind = 1; kind <= BodyTextureTable::armour_kinds; ++kind) {
                     CAPTURE(int{kind});
-                    const auto swaps = odl::level::texture_swaps_of_player(player_body.body_type, {skin, 0, 0},
-                                                                           {kind, kind, kind, kind, kind}, textures);
+                    const auto swaps = odl::level::player_texture_swaps(player_body.body_type, {skin, 0, 0},
+                                                                        {kind, kind, kind, kind, kind}, textures);
                     const auto armour = std::span(swaps).last(BodyTextureTable::armour_parts);
                     for (std::size_t i = 0; i < armour.size(); ++i) {
                         // The parts are in reverse order.
                         const std::pair<std::size_t, std::size_t> worn{kind, armour.size() - 1 - i};
-                        if (!has_a_file(armour[i])) {
-                            kinds_without_a_file.insert(kind);
-                            if (worn_as.contains(worn)) {
-                                worn_without_a_file.insert(worn);
+                        if (!has_file(armour[i])) {
+                            kinds_without_file.insert(kind);
+                            if (worn_models.contains(worn)) {
+                                worn_without_file.insert(worn);
                             }
                         }
                     }
@@ -581,23 +581,23 @@ RELEASE_TEST_CASE("game data: every look that a player character picks has its t
         }
         CHECK(looks == 13 * 3 * 22);
         // The game has the torso alone of four kinds of armour, or less.
-        CHECK(kinds_without_a_file == std::set<int>{2, 9, 11, 12, 16});
+        CHECK(kinds_without_file == std::set<int>{2, 9, 11, 12, 16});
         // Of what an item puts on a body, the gloves of kind 2 have no file for five of the
         // peoples, and the torso of kind 12 has one for the female body types alone.
-        CHECK(worn_as.size() == 74);
-        CHECK(worn_without_a_file == std::set<std::pair<std::size_t, std::size_t>>{{2, BodyTextureTable::Hands},
-                                                                                   {12, BodyTextureTable::Torso}});
+        CHECK(worn_models.size() == 74);
+        CHECK(worn_without_file == std::set<std::pair<std::size_t, std::size_t>>{{2, BodyTextureTable::Hands},
+                                                                                 {12, BodyTextureTable::Torso}});
 
         std::vector<std::int32_t> with_hair_to_pick;
         std::map<std::pair<std::int32_t, std::uint16_t>, bool> hair_had;
-        std::size_t without_a_model = 0;
+        std::size_t without_model = 0;
         for (const auto& picked : attachments.picked_hair) {
             CAPTURE(picked.body_type);
             with_hair_to_pick.push_back(picked.body_type);
             const auto& body_type = bodies.body_type(static_cast<std::size_t>(picked.body_type));
-            for (std::size_t number = 0; number < picked.of_a_look.size(); ++number) {
+            for (std::size_t number = 0; number < picked.hair_by_look.size(); ++number) {
                 for (std::size_t helm = 0; helm < AttachmentTable::helm_kinds; ++helm) {
-                    const auto item = picked.of_a_look[number][helm];
+                    const auto item = picked.hair_by_look[number][helm];
                     if (item == 0) {
                         continue;
                     }
@@ -620,12 +620,12 @@ RELEASE_TEST_CASE("game data: every look that a player character picks has its t
                             }
                         }
                     }
-                    without_a_model += !found->second;
+                    without_model += !found->second;
                 }
             }
         }
         CHECK(with_hair_to_pick == std::vector<std::int32_t>{30, 32, 49, 64, 65, 66, 81});
-        CHECK(without_a_model == 0);
+        CHECK(without_model == 0);
         CHECK(hair_had.size() == 196);
     }
 }

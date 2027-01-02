@@ -106,11 +106,11 @@ void take_keys(data::Settings& settings, const formats::KeyScript& script, bool 
         if (!action || !key) {
             continue;
         }
-        auto& its_keys = settings.keys[std::string(*action)];
+        auto& bound_keys = settings.keys[std::string(*action)];
         if (taken.insert(*action).second) {
-            its_keys.clear();
+            bound_keys.clear();
         }
-        its_keys.emplace_back(*key);
+        bound_keys.emplace_back(*key);
     }
 }
 

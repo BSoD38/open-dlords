@@ -148,7 +148,7 @@ RELEASE_TEST_CASE("game data: a player character gets about in every level, and 
                 odl::simulation::PlayerMovement player(start, static_cast<float>(random() % 1024),
                                                        odl::simulation::target_at(start).body);
                 ++starts;
-                bool in_a_wall = false;
+                bool in_wall = false;
                 float farthest = 0.0F;
                 float longest_step = 0.0F;
                 odl::simulation::Steering steering;
@@ -186,10 +186,10 @@ RELEASE_TEST_CASE("game data: a player character gets about in every level, and 
                     }
                     longest_step = std::max(longest_step, std::hypot(feet.x - before.x, feet.z - before.z));
                     farthest = std::max(farthest, length(feet - start));
-                    falls += player.landed_after().value_or(0.0F) > 512.0F;
+                    falls += player.landed_fall().value_or(0.0F) > 512.0F;
                     swims += player.swims();
                     const auto at = feet * (1.0F / world_units_per_level_unit);
-                    in_a_wall = in_a_wall || odl::level::sweep(bsp, at, at).share == 0.0F;
+                    in_wall = in_wall || odl::level::sweep(bsp, at, at).share == 0.0F;
                 }
                 const auto end = player.feet() * (1.0F / world_units_per_level_unit);
                 for (const int axis : {0, 1, 2}) {
@@ -199,7 +199,7 @@ RELEASE_TEST_CASE("game data: a player character gets about in every level, and 
                 CAPTURE(start.x / world_units_per_level_unit);
                 CAPTURE(start.y / world_units_per_level_unit);
                 CAPTURE(start.z / world_units_per_level_unit);
-                CHECK(!in_a_wall);
+                CHECK(!in_wall);
                 CHECK(farthest > 512.0F);
                 // At most the step out of a prop.
                 CHECK(longest_step < 1500.0F);
@@ -251,15 +251,15 @@ RELEASE_TEST_CASE("game data: no door of a level shuts on a player character tha
                 simulation.set_player({30, start, 0.0F, actions});
                 simulation.open_doors(false);
                 double now = 0.0;
-                bool shut_on_it = false;
+                bool has_shut_door = false;
                 for (int i = 0; i < 300; ++i) {
                     now += 1.0 / 30.0;
                     simulation.update(1.0F / 30.0F, now, std::nullopt);
                     const auto feet = simulation.player()->movement.feet() * (1.0F / world_units_per_level_unit);
-                    shut_on_it = shut_on_it ||
-                                 odl::level::sweep(bsp, feet, feet, simulation.doors().placements()).share == 0.0F;
+                    has_shut_door = has_shut_door ||
+                                    odl::level::sweep(bsp, feet, feet, simulation.doors().placements()).share == 0.0F;
                 }
-                CHECK(!shut_on_it);
+                CHECK(!has_shut_door);
                 pushed += length(simulation.player()->movement.feet() - start) > 1.0F;
                 kept_open +=
                     simulation.doors().placements() != std::vector<odl::level::ModelPlacement>(bsp.models.size());
@@ -293,8 +293,8 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
         std::size_t others = 0;
         std::size_t walked = 0;
         std::size_t sent = 0;
-        std::size_t sent_to_no_waypoint = 0;
-        std::size_t steps_into_something = 0;
+        std::size_t without_waypoint = 0;
+        std::size_t blocked_step_count = 0;
         std::set<std::size_t> started;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
             CAPTURE(path.string());
@@ -361,7 +361,7 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
                     }
                     waypoints.erase(0);
                     sent += !waypoints.empty();
-                    sent_to_no_waypoint += static_cast<std::size_t>(
+                    without_waypoint += static_cast<std::size_t>(
                         std::ranges::count_if(waypoints, [&](std::uint16_t id) { return !paths.with_id(id); }));
                 }
                 ++(script ? characters : others);
@@ -388,7 +388,7 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
                     one.longest_step = std::max(one.longest_step, step);
                     one.farthest = std::max(one.farthest, across(one.start));
                     if (step > 0.0F) {
-                        steps_into_something += steps_into(obstacles, one.number, one.acting.body(), one.last, at);
+                        blocked_step_count += steps_into(obstacles, one.number, one.acting.body(), one.last, at);
                         obstacles.set_creature(one.number, one.acting.body(), at);
                     }
                     one.last = at;
@@ -413,9 +413,9 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
         CHECK(characters == (steam ? 94 : 93));
         CHECK(others == (steam ? 19 : 18));
         CHECK(sent > 40);
-        CHECK(sent_to_no_waypoint == 1);
+        CHECK(without_waypoint == 1);
         CHECK(walked > 30);
-        CHECK(steps_into_something == 0);
+        CHECK(blocked_step_count == 0);
         CHECK(started == std::set<std::size_t>{0, 1, 77});
     }
 }
@@ -434,8 +434,8 @@ RELEASE_TEST_CASE("game data: a bat flies about every level and a fish swims abo
         const auto monsters = RecordTable::parse(read_file(root / "D6MONS.DAT"), MonsterRecord::size);
         SolidPropsOfLevels solid_props(root);
         std::map<std::size_t, int> made;
-        int in_a_wall = 0;
-        int out_of_the_water = 0;
+        int in_wall = 0;
+        int dry_count = 0;
         int too_low = 0;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
             CAPTURE(path.string());
@@ -464,15 +464,15 @@ RELEASE_TEST_CASE("game data: a bat flies about every level and a fish swims abo
                     acting.update(frame, {paths, 1, flags, random, std::nullopt});
                     const auto at = acting.position();
                     farthest = std::max(farthest, std::hypot(at.x - waypoint.x, at.z - waypoint.z));
-                    in_a_wall +=
+                    in_wall +=
                         odl::level::in_open_space(bsp, Vec3{at.x, at.y + height, at.z} * (1.0F / units)) ? 0 : 1;
                     if (number == fish) {
-                        out_of_the_water += paths.liquid_at(at) == Liquid::Water ? 0 : 1;
+                        dry_count += paths.liquid_at(at) == Liquid::Water ? 0 : 1;
                     } else if (now > 1.0F) {
                         const auto ground = odl::simulation::ground_below(paths, at, 64.0F);
-                        const bool under_a_ceiling =
+                        const bool under_ceiling =
                             odl::simulation::headroom(paths, acting.body(), at, 128.0F) < 128.0F;
-                        too_low += ground && !under_a_ceiling && at.y - *ground < 512.0F ? 1 : 0;
+                        too_low += ground && !under_ceiling && at.y - *ground < 512.0F ? 1 : 0;
                     }
                 }
                 ++made[number];
@@ -481,8 +481,8 @@ RELEASE_TEST_CASE("game data: a bat flies about every level and a fish swims abo
         }
         CHECK(made[bat] > 30);
         CHECK(made[fish] > 4);
-        CHECK(in_a_wall == 0);
-        CHECK(out_of_the_water == 0);
+        CHECK(in_wall == 0);
+        CHECK(dry_count == 0);
         // For a moment where the floor rises.
         CHECK(too_low < 60);
     }
@@ -494,7 +494,7 @@ RELEASE_TEST_CASE("game data: every creature that an event spawns at a spot, or 
     using odl::simulation::SceneEvents;
     using odl::simulation::Simulation;
     constexpr std::size_t demon_gate_wall = 506;
-    constexpr std::int16_t starts_it = 1;
+    constexpr std::int16_t start_value = 1;
     constexpr float frame = 1.0F / 30.0F;
     for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
@@ -519,7 +519,7 @@ RELEASE_TEST_CASE("game data: every creature that an event spawns at a spot, or 
 
         std::size_t made = 0;
         std::size_t out_of_gate_walls = 0;
-        std::size_t without_a_level = 0;
+        std::size_t without_level = 0;
         std::vector<std::pair<std::int32_t, std::size_t>> without_room;
         for (std::int32_t segment = 0; segment < 64; ++segment) {
             CAPTURE(segment);
@@ -538,30 +538,30 @@ RELEASE_TEST_CASE("game data: every creature that an event spawns at a spot, or 
                     continue;
                 }
                 const auto& instruction = *std::ranges::find_if(event->instructions, makes);
-                const bool is_a_spawner = instruction.opcode == EventScripts::StartSpawner;
+                const bool is_spawner = instruction.opcode == EventScripts::StartSpawner;
                 const auto operand = [&](std::size_t number) {
                     return trigger.arguments.at(instruction.arguments.at(number));
                 };
-                const auto level = operand(is_a_spawner ? 5 : 4);
+                const auto level = operand(is_spawner ? 5 : 4);
 
                 trigger.active = true;
-                trigger.state = starts_it;
+                trigger.state = start_value;
                 trigger.condition = SceneTriggers::Condition::Rising;
                 odl::simulation::SceneTables alone;
                 alone.triggers.triggers = {trigger};
                 odl::simulation::WorldFlags flags;
                 SceneEvents events(segment, alone, scripts, flags);
-                flags.set(segment, starts_it, 1);
-                if (is_a_spawner) {
+                flags.set(segment, start_value, 1);
+                if (is_spawner) {
                     flags.set(segment, operand(16), 1);
                 }
-                const bool on_the_overworld = level == SceneBounds::terrain;
-                if (!on_the_overworld && static_cast<std::size_t>(level) > levels.size()) {
-                    ++without_a_level;
+                const bool on_overworld = level == SceneBounds::terrain;
+                if (!on_overworld && static_cast<std::size_t>(level) > levels.size()) {
+                    ++without_level;
                     continue;
                 }
                 std::optional<Simulation> simulation;
-                if (on_the_overworld) {
+                if (on_overworld) {
                     simulation.emplace([](const Vec3&, const auto&) { return 0.0F; }, nullptr, flags, &events);
                 } else {
                     auto& [bsp, navigation, props] = loaded[level];
@@ -580,9 +580,9 @@ RELEASE_TEST_CASE("game data: every creature that an event spawns at a spot, or 
                                           &monsters,
                                           odl::rules::Encounters(false),
                                           static_cast<std::uint8_t>(segment),
-                                          on_the_overworld,
+                                          on_overworld,
                                           {}});
-                if (is_a_spawner && on_the_overworld && operand(12) > 0) {
+                if (is_spawner && on_overworld && operand(12) > 0) {
                     const auto wall = std::ranges::find(placements, operand(12), &TerrainPlacement::id);
                     REQUIRE(wall != placements.end());
                     CHECK(wall->kind == TerrainPlacement::Kind::Prop);
@@ -608,7 +608,7 @@ RELEASE_TEST_CASE("game data: every creature that an event spawns at a spot, or 
                     continue;
                 }
                 CHECK(spawns.size() == 1);
-                CHECK(spawns[0].monster == operand(is_a_spawner ? 1 : 0));
+                CHECK(spawns[0].monster == operand(is_spawner ? 1 : 0));
                 ++made;
             }
         }
@@ -616,7 +616,7 @@ RELEASE_TEST_CASE("game data: every creature that an event spawns at a spot, or 
         // The beds of the barracks are too near, in the original as well.
         CHECK(without_room == std::vector<std::pair<std::int32_t, std::size_t>>{{49, 128}});
         // Segment 39, which the game does not load.
-        CHECK(without_a_level == 1);
+        CHECK(without_level == 1);
         CHECK(out_of_gate_walls == 32);
     }
 }
@@ -697,8 +697,8 @@ RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the ev
             std::set<std::uint32_t> woken;
             const auto update = [&](std::int32_t level, const std::vector<SceneEvents::Occupant>& occupants) {
                 running.update(0.0F, level, occupants, [&](SceneObjectId id) { return gone.contains(id.value); });
-                for (std::uint32_t of_level = 0; of_level <= odl::data::SegmentTable::max_levels; ++of_level) {
-                    for (const auto id : running.take_outcome(of_level).woken) {
+                for (std::uint32_t number = 0; number <= odl::data::SegmentTable::max_levels; ++number) {
+                    for (const auto id : running.take_outcome(number).woken) {
                         woken.insert(id.value);
                     }
                 }
@@ -940,8 +940,8 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's NPCs send them roun
         std::size_t characters = 0;
         std::size_t others = 0;
         std::size_t walked = 0;
-        std::size_t left_their_blocks = 0;
-        std::size_t steps_into_something = 0;
+        std::size_t left_blocks = 0;
+        std::size_t blocked_step_count = 0;
         struct Alive {
             odl::simulation::ActingCreature acting;
             std::minstd_rand random;
@@ -976,7 +976,7 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's NPCs send them roun
                 alone.update(1.0F / 30.0F, {behaviour, flags, random, [](float) { return false; }, std::nullopt});
             }
             const bool wanders =
-                behaviour.mode == odl::simulation::Behaviour::goes_about && !alone.orders().destination;
+                behaviour.mode == odl::simulation::Behaviour::roaming && !alone.orders().destination;
             CHECK(!wanders);
             alive.push_back({.acting = odl::simulation::ActingCreature(creature, kind, 300.0F, std::move(script)),
                              .random = random,
@@ -993,7 +993,7 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's NPCs send them roun
                 if (at.x != one.last.x || at.z != one.last.z) {
                     one.steps_in_water += in_water(at.x, at.z);
                     one.farthest = std::max(one.farthest, std::hypot(at.x - one.start.x, at.z - one.start.z));
-                    steps_into_something += steps_into(obstacles, one.number, one.acting.body(), one.last, at);
+                    blocked_step_count += steps_into(obstacles, one.number, one.acting.body(), one.last, at);
                     obstacles.set_creature(one.number, one.acting.body(), at);
                 }
                 one.last = at;
@@ -1004,13 +1004,13 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's NPCs send them roun
             CHECK(!one.acting.gone());
             CHECK(one.steps_in_water == 0);
             walked += one.farthest > 1024.0F;
-            left_their_blocks += place_at(one.last.x, one.last.z).block != one.block;
+            left_blocks += place_at(one.last.x, one.last.z).block != one.block;
         }
         CHECK(characters == 69);
         CHECK(others == 0);
         CHECK(walked == 25);
-        CHECK(left_their_blocks >= 1);
-        CHECK(steps_into_something == 0);
+        CHECK(left_blocks >= 1);
+        CHECK(blocked_step_count == 0);
     }
 }
 
@@ -1038,9 +1038,9 @@ RELEASE_TEST_CASE("game data: every monster that strikes has the animations of e
         // The records that strike, the body types that lack an animation for a move, and the records that lack one
         // for a move of a leap or for a step.
         std::set<std::size_t> strike;
-        std::set<std::size_t> without_a_move;
-        std::set<std::size_t> without_a_leaping_move;
-        std::set<std::size_t> without_a_step;
+        std::set<std::size_t> without_move;
+        std::set<std::size_t> without_leaping_move;
+        std::set<std::size_t> without_step;
         // A record rolls what it holds, so each is made several times.
         constexpr std::uint32_t makes = 16;
         for (std::size_t id = 1; id <= monsters.count(); ++id) {
@@ -1075,23 +1075,23 @@ RELEASE_TEST_CASE("game data: every monster that strikes has the animations of e
                                          .bites = weapon.has(ItemRecord::Bite)};
                 strike.insert(id);
                 if (!has_all(odl::rules::attack_actions(who))) {
-                    without_a_move.insert(creature->body_type);
+                    without_move.insert(creature->body_type);
                 }
                 who.leaps = true;
                 if (kind.chances.leap > 0 && !has_all(odl::rules::attack_actions(who))) {
-                    without_a_leaping_move.insert(id);
+                    without_leaping_move.insert(id);
                 }
                 const bool steps = kind.chances.step_aside > 0 || kind.chances.step_back > 0;
                 if (steps && !has_all({action::step_right, action::step_left, action::step_back})) {
-                    without_a_step.insert(id);
+                    without_step.insert(id);
                 }
             }
         }
         CHECK(strike.size() > 300);
         // Five body types share one set of animations, which has none for the plain attack that is their only move.
-        CHECK(without_a_move == std::set<std::size_t>{32, 49, 64, 66, 75});
-        CHECK(without_a_leaping_move.empty());
-        CHECK(without_a_step.empty());
+        CHECK(without_move == std::set<std::size_t>{32, 49, 64, 66, 75});
+        CHECK(without_leaping_move.empty());
+        CHECK(without_step.empty());
     }
 }
 
@@ -1120,8 +1120,8 @@ RELEASE_TEST_CASE("game data: a monster with a bow or a weapon to throw has the 
         // nothing to show for the weapon or for what flies.
         std::set<std::size_t> shoot;
         std::set<std::size_t> throwing;
-        std::set<std::size_t> without_the_animation;
-        std::set<std::size_t> without_a_model;
+        std::set<std::size_t> without_animation;
+        std::set<std::size_t> without_model;
         // A record rolls what it holds, so each is made several times.
         constexpr std::uint32_t makes = 16;
         for (std::size_t id = 1; id <= monsters.count(); ++id) {
@@ -1146,25 +1146,25 @@ RELEASE_TEST_CASE("game data: a monster with a bow or a weapon to throw has the 
                 CHECK((items.item(missile).category == ItemRecord::Ammunition) == !thrown);
                 if (item_models.find(items.item(missile).world_model) == nullptr ||
                     creature->put_away.size() != (thrown ? 1U : 2U)) {
-                    without_a_model.insert(id);
+                    without_model.insert(id);
                 }
                 const auto& body_type = bodies.body_type(creature->body_type);
                 const auto had = bodies.animations(body_type, body_type.style);
                 const auto shot = odl::rules::shot_of(creature->body_type, thrown);
-                const bool has_it = std::ranges::all_of(
+                const bool has_wanted = std::ranges::all_of(
                     odl::simulation::animations_of({shot.action}, creature->body_type, actions),
                     [&](std::uint8_t wanted) {
                         return std::ranges::any_of(had, [&](const auto& one) { return one.number == wanted; });
                     });
-                if (!has_it) {
-                    without_the_animation.insert(creature->body_type);
+                if (!has_wanted) {
+                    without_animation.insert(creature->body_type);
                 }
             }
         }
         CHECK(shoot.size() > 40);
         CHECK(throwing.size() > 20);
-        CHECK(without_the_animation.empty());
-        CHECK(without_a_model.empty());
+        CHECK(without_animation.empty());
+        CHECK(without_model.empty());
     }
 }
 
@@ -1184,7 +1184,7 @@ RELEASE_TEST_CASE("game data: the bodies of the player have the animations of a 
         const auto actions = ActionTable::parse(read_file(imported / ActionTable::file_name));
 
         // The body type and the weapon stance, as body type x 10 + stance.
-        std::set<std::size_t> without_the_animation;
+        std::set<std::size_t> without_animation;
         for (std::size_t race = 0; race <= 7; ++race) {
             for (const bool is_female : {false, true}) {
                 const auto number = odl::data::player_body_type(race, is_female);
@@ -1192,26 +1192,26 @@ RELEASE_TEST_CASE("game data: the bodies of the player have the animations of a 
                     const auto had = bodies.animations(bodies.body_type(number), style);
                     for (const bool thrown : {false, true}) {
                         const auto wanted = odl::simulation::animations_of(
-                            {odl::rules::shot_of_a_player(thrown).action}, number, actions);
-                        const bool has_it = !wanted.empty() && std::ranges::all_of(wanted, [&](std::uint8_t one) {
+                            {odl::rules::player_shot(thrown).action}, number, actions);
+                        const bool has_wanted = !wanted.empty() && std::ranges::all_of(wanted, [&](std::uint8_t one) {
                             return std::ranges::any_of(had, [&](const auto& has) { return has.number == one; });
                         });
-                        if (!has_it) {
-                            without_the_animation.insert(number * 10 + style);
+                        if (!has_wanted) {
+                            without_animation.insert(number * 10 + style);
                         }
                     }
                 }
             }
         }
-        CHECK(without_the_animation.empty());
+        CHECK(without_animation.empty());
 
         std::set<std::size_t> bows;
         std::set<std::size_t> thrown_weapons;
-        std::set<std::size_t> with_nothing_to_fly;
+        std::set<std::size_t> without_flight;
         for (std::size_t id = 1; id <= items.count(); ++id) {
             const auto& weapon = items.item(id);
             if (weapon.category != ItemRecord::Weapon || (weapon.kind != 1 && weapon.kind != 2) ||
-                weapon.has(ItemRecord::CannotBePickedUp)) {
+                weapon.has(ItemRecord::NotPickable)) {
                 continue;
             }
             (weapon.kind == 1 ? thrown_weapons : bows).insert(id);
@@ -1221,12 +1221,12 @@ RELEASE_TEST_CASE("game data: the bodies of the player have the animations of a 
             const auto missile = odl::rules::missile_in_hand(character, items);
             if (missile == 0 || item_models.find(items.item(missile).world_model) == nullptr ||
                 (items.item(missile).category == ItemRecord::Ammunition) != (weapon.kind == 2)) {
-                with_nothing_to_fly.insert(id);
+                without_flight.insert(id);
             }
         }
         CHECK(bows.size() > 10);
         CHECK(thrown_weapons.size() > 5);
-        CHECK(with_nothing_to_fly.empty());
+        CHECK(without_flight.empty());
     }
 }
 
@@ -1241,7 +1241,7 @@ RELEASE_TEST_CASE(
         const auto actions = ActionTable::parse(read_file(imported / ActionTable::file_name));
 
         // The body type and the weapon stance, as body type x 10 + stance.
-        std::set<std::size_t> without_the_animation;
+        std::set<std::size_t> without_animation;
         for (std::size_t race = 0; race <= 7; ++race) {
             for (const bool is_female : {false, true}) {
                 const auto number = odl::data::player_body_type(race, is_female);
@@ -1250,17 +1250,17 @@ RELEASE_TEST_CASE(
                     for (const auto action : odl::rules::attack_actions(odl::rules::PlayerAttacker{
                              .steam_version = is_steam_edition(root), .weapon_stance = stance})) {
                         const auto wanted = odl::simulation::animations_of({action}, number, actions);
-                        const bool has_it = !wanted.empty() && std::ranges::all_of(wanted, [&](std::uint8_t one) {
+                        const bool has_wanted = !wanted.empty() && std::ranges::all_of(wanted, [&](std::uint8_t one) {
                             return std::ranges::any_of(had, [&](const auto& has) { return has.number == one; });
                         });
-                        if (!has_it) {
-                            without_the_animation.insert(number * 10 + stance);
+                        if (!has_wanted) {
+                            without_animation.insert(number * 10 + stance);
                         }
                     }
                 }
             }
         }
-        CHECK(without_the_animation.empty());
+        CHECK(without_animation.empty());
     }
 }
 
@@ -1308,8 +1308,8 @@ RELEASE_TEST_CASE("game data: a player that steps to a side stands on a foot tha
             };
             CHECK(planted_foot_goes(action::step_left) > 100.0F);
             CHECK(planted_foot_goes(action::step_right) < -100.0F);
-            CHECK(planted_foot_goes(action::guard_to_the_left) > 100.0F);
-            CHECK(planted_foot_goes(action::guard_to_the_right) < -100.0F);
+            CHECK(planted_foot_goes(action::guard_left) > 100.0F);
+            CHECK(planted_foot_goes(action::guard_right) < -100.0F);
         }
     }
 }
@@ -1327,8 +1327,8 @@ TEST_CASE("game data: a game of Steam has the monsters that the encounter tables
         return odl::formats::RecordTable::parse(
             odl::formats::read_file(*odl::formats::find_file_ignoring_case(root, "D6MONS.DAT")), MonsterRecord::size);
     };
-    const auto of_collectors = monsters_in(collectors.front());
-    const auto of_steam = monsters_in(steam.front());
+    const auto collectors_monsters = monsters_in(collectors.front());
+    const auto steam_monsters = monsters_in(steam.front());
     // The numbers in the tables of an install that are not monsters of the same body type in both.
     const auto strangers = [&](const std::filesystem::path& root) {
         const auto places =
@@ -1345,9 +1345,9 @@ TEST_CASE("game data: a game of Steam has the monsters that the encounter tables
         look_at(places.water_tables);
         numbers.erase(0);
         std::erase_if(numbers, [&](std::uint16_t number) {
-            return number <= of_collectors.count() && number <= of_steam.count() &&
-                   MonsterRecord::parse(of_collectors.record(number)).body_type ==
-                       MonsterRecord::parse(of_steam.record(number)).body_type;
+            return number <= collectors_monsters.count() && number <= steam_monsters.count() &&
+                   MonsterRecord::parse(collectors_monsters.record(number)).body_type ==
+                       MonsterRecord::parse(steam_monsters.record(number)).body_type;
         });
         return numbers;
     };

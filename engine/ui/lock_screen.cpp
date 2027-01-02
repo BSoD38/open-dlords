@@ -11,7 +11,7 @@ namespace {
 
 // The height of the screen that the Collector's Edition lays its interface out on.
 constexpr float layout_height = 600.0F;
-constexpr float above_the_lower_edge = 32.0F;
+constexpr float bottom_margin = 32.0F;
 // In pixels of the layout, from the top left corner of the frame.
 constexpr Rect shade{24.0F, 65.0F, 308.0F, 146.0F};
 constexpr Rect ring_area{37.0F, 127.0F, 195.0F, 27.0F};
@@ -25,9 +25,9 @@ constexpr float button_y = 106.0F;
 constexpr float button_step = 24.0F;
 constexpr std::size_t button_count = 4;
 constexpr float countdown_x = 287.0F;
-constexpr float to_find_x = 32.0F;
-constexpr float to_find_y = 164.0F;
-constexpr float to_find_step = 42.0F;
+constexpr float wanted_x = 32.0F;
+constexpr float wanted_y = 164.0F;
+constexpr float wanted_step = 42.0F;
 constexpr float symbol_inset = 5.0F;
 constexpr float shade_alpha = 128.0F / 255.0F;
 
@@ -46,11 +46,11 @@ struct Placed {
 Placed placed(const Texture& frame, float screen_width, float screen_height) {
     const float scale = screen_height / layout_height;
     return {scale, std::trunc(screen_width / scale / 2.0F) - std::trunc(frame.width / 2.0F),
-            layout_height - frame.height - above_the_lower_edge};
+            layout_height - frame.height - bottom_margin};
 }
 
 int odds_of(const LockScreen::Attempt& attempt) {
-    const int count = static_cast<int>(attempt.to_find.size());
+    const int count = static_cast<int>(attempt.wanted_symbols.size());
     int odds = attempt.chance;
     if (attempt.automatic) {
         for (int symbol = 1; symbol < count; ++symbol) {
@@ -114,10 +114,10 @@ void LockScreen::add(std::vector<Sprite>& sprites, const Attempt& attempt, float
     const float odds_word_width = width_of(label_font, words[Odds]);
     write(label_font, words[Odds], 143.0F, 100.0F,
           odds_word_width > odds_word_room ? odds_word_room / odds_word_width : 1.0F);
-    centred(value_font, with_ascii_capitals(words[lock ? PickLock : DisarmTrap]), std::trunc(frame.width / 2.0F),
+    centred(value_font, to_ascii_upper(words[lock ? PickLock : DisarmTrap]), std::trunc(frame.width / 2.0F),
             36.0F);
     const auto effect = static_cast<std::size_t>(std::clamp(attempt.effect, 0, static_cast<int>(effect_count) - 1));
-    write(value_font, with_ascii_capitals(lock ? words[attempt.jammed ? Jammed : Locked] : effects[effect]), 86.0F,
+    write(value_font, to_ascii_upper(lock ? words[attempt.jammed ? Jammed : Locked] : effects[effect]), 86.0F,
           75.0F);
     centred(value_font, std::to_string(attempt.level), 103.0F, 100.0F);
     centred(value_font, std::to_string(odds_of(attempt)) + '%', 209.0F, 100.0F);
@@ -158,15 +158,15 @@ void LockScreen::add(std::vector<Sprite>& sprites, const Attempt& attempt, float
         fill({ring_area.x, ring_area.y, std::clamp(std::trunc(pointer), 1.0F, ring_area.width), ring_area.height},
              pointer_colour);
     }
-    for (std::size_t i = 0; i < attempt.to_find.size(); ++i) {
-        const bool found = attempt.running && attempt.to_find[i].found;
-        const float x = to_find_x + to_find_step * static_cast<float>(i);
-        put(found ? gold_frame : grey_frame, x, to_find_y);
-        if (const auto* symbol = symbol_of(attempt.to_find[i].symbol, found)) {
-            put(*symbol, x + symbol_inset, to_find_y + symbol_inset);
+    for (std::size_t i = 0; i < attempt.wanted_symbols.size(); ++i) {
+        const bool found = attempt.running && attempt.wanted_symbols[i].found;
+        const float x = wanted_x + wanted_step * static_cast<float>(i);
+        put(found ? gold_frame : grey_frame, x, wanted_y);
+        if (const auto* symbol = symbol_of(attempt.wanted_symbols[i].symbol, found)) {
+            put(*symbol, x + symbol_inset, wanted_y + symbol_inset);
         }
     }
-    if (attempt.to_find.size() == 1 && !attempt.automatic) {
+    if (attempt.wanted_symbols.size() == 1 && !attempt.automatic) {
         write(hint_font, words[HintAbove], 72.0F, 163.0F);
         write(hint_font, words[HintBeside], 74.0F, 182.0F);
     }
@@ -190,9 +190,9 @@ std::optional<LockScreen::Press> LockScreen::pressed(const Attempt& attempt, flo
         }
     }
     if (attempt.running && !attempt.automatic) {
-        for (std::size_t i = 0; i < attempt.to_find.size(); ++i) {
-            const float frame_x = to_find_x + to_find_step * static_cast<float>(i);
-            if (!attempt.to_find[i].found && on(gold_frame, frame_x, to_find_y)) {
+        for (std::size_t i = 0; i < attempt.wanted_symbols.size(); ++i) {
+            const float frame_x = wanted_x + wanted_step * static_cast<float>(i);
+            if (!attempt.wanted_symbols[i].found && on(gold_frame, frame_x, wanted_y)) {
                 return Press{Action::Pick, i};
             }
         }

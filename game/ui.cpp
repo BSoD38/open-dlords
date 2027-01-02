@@ -53,8 +53,8 @@ constexpr float text_padding = 6.0F;
 constexpr float notice_seconds = 5.0F;
 // Twice the preview in the menu of the Steam version, which is 200 by 160 on a screen of 1280 by 1024.
 constexpr VkExtent2D screenshot_size{400, 320};
-constexpr ImGuiWindowFlags in_its_place = ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse |
-                                          ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize;
+constexpr ImGuiWindowFlags fixed_window_flags = ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse |
+                                                ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize;
 
 // A text pak marks its texts: `@` begins a paragraph, `]` a line, and `%` is around a title.
 std::string unmarked(std::string_view text) {
@@ -131,13 +131,13 @@ void choose_rules(data::RuleGroup group, const char* covers, data::RuleChoice& r
     const auto chosen = rules.find(group);
     const bool is_set = chosen != rules.end();
     const auto shown = is_set ? std::string(name_of(chosen->second)) : unset;
-    const bool applies = !is_set || can_go_by(group, chosen->second, in_play, has_both);
+    const bool applies = !is_set || can_use_rules(group, chosen->second, in_play, has_both);
     if (ImGui::BeginCombo((std::string(name_of(group)) + ": " + covers).c_str(), shown.c_str())) {
         if (ImGui::Selectable(unset.c_str(), !is_set)) {
             rules.erase(group);
         }
         for (const auto version : {data::GameVersion::Collectors, data::GameVersion::Steam}) {
-            const bool can = can_go_by(group, version, in_play, has_both);
+            const bool can = can_use_rules(group, version, in_play, has_both);
             const auto label = std::string(name_of(version)) + (can ? "" : " (needs its game folder too)");
             const auto flags = can ? ImGuiSelectableFlags_None : ImGuiSelectableFlags_Disabled;
             if (ImGui::Selectable(label.c_str(), is_set && shown == name_of(version), flags)) {
@@ -158,7 +158,7 @@ void choose_resolution(data::Display& display, SDL_Window* window) {
     if (!ImGui::BeginCombo("resolution", label(display.width, display.height).c_str())) {
         return;
     }
-    auto sizes = sizes_of_the_display(window);
+    auto sizes = display_sizes(window);
     // The display need not have a mode of the default size.
     sizes.emplace(data::Display().width, data::Display().height);
     for (const auto& [width, height] : std::views::reverse(sizes)) {
@@ -245,7 +245,7 @@ ui::SteamNotices::Kind steam_kind_of(simulation::Notice::Kind kind) {
 }
 
 // 1.5C `005380d0`. Of the kinds that only Steam has, those that come with a new level wait for its own line.
-bool waits_on_the_bar(simulation::Notice::Kind kind) {
+bool is_queued_on_bar(simulation::Notice::Kind kind) {
     using enum simulation::Notice::Kind;
     return kind == Experience || kind == Stolen || kind == BonusPoints || kind == SkillPoints || kind == NewSpell;
 }
@@ -272,7 +272,7 @@ std::string text_of(const simulation::Notice& notice, std::string_view name, std
     case PackFull: return line(5009);
     case Discarded: return line(5006, {name});
     case Experience: return line(5005, {amount});
-    case Stolen: return ui::with_ascii_capitals(line(5192, {name}));
+    case Stolen: return ui::to_ascii_upper(line(5192, {name}));
     case KeyMissing: return line(5000);
     case KeyUsed: return line(5001, {name});
     case Level: return line(5222, {amount});
@@ -490,9 +490,9 @@ void Ui::tell_not_saved(const std::filesystem::path& file) {
 }
 
 void Ui::advance(float seconds, const Play& play) {
-    const bool stopped = stops_play();
+    const bool stopped = is_play_stopped();
     windows_.advance(seconds);
-    if (shows_new_character()) {
+    if (is_new_character_open()) {
         new_character_->hero.advance(seconds);
         if (new_character_->typed) {
             new_character_->typed->advance(seconds);
@@ -501,10 +501,10 @@ void Ui::advance(float seconds, const Play& play) {
             new_character_->collectors->page.advance(seconds);
         }
     }
-    if (shows_main_menu()) {
-        advance_the_main_menu(seconds);
+    if (is_main_menu_open()) {
+        advance_main_menu(seconds);
     }
-    wait_for_the_films(seconds);
+    wait_for_films(seconds);
     if (stopped) {
         return;
     }
@@ -537,13 +537,13 @@ void Ui::advance(float seconds, const Play& play) {
 }
 
 void Ui::prepare(Play& play, VkExtent2D screen) {
-    if (shows_new_character()) {
+    if (is_new_character_open()) {
         new_character_->hero.show(choice_.race, choice_.is_female, choice_.look);
     }
-    if (in_the_menu()) {
+    if (is_in_menu()) {
         return;
     }
-    take_portrait_of_the_target(play);
+    take_target_portrait(play);
     // shortcut: an image is stale by what the scene dresses the player by alone; when its model can change otherwise
     // (another player, another shape), have the scenes say when they rebuild it.
     const auto* dress = play.shown_dress();
@@ -554,7 +554,7 @@ void Ui::prepare(Play& play, VkExtent2D screen) {
         take_portrait(play, screen);
         portrait_ = {*dress, screen};
     }
-    if ((shows_gear(play) || shows_steam_equipment()) && !figure_.is_of(*dress, screen)) {
+    if ((is_gear_shown(play) || is_steam_equipment_open()) && !figure_.is_of(*dress, screen)) {
         take_figure(play, screen);
         figure_ = {*dress, screen};
     }
@@ -569,24 +569,25 @@ void Ui::take_portrait(Play& play, VkExtent2D screen) {
 }
 
 void Ui::take_figure(Play& play, VkExtent2D screen) {
-    const bool of_steam = steam_equipment_.has_value();
-    const auto& area = of_steam ? ui::SteamEquipment::figure_area : ui::GearPage::figure_area;
+    const bool is_steam_skin = steam_equipment_.has_value();
+    const auto& area = is_steam_skin ? ui::SteamEquipment::figure_area : ui::GearPage::figure_area;
     const float scale =
-        static_cast<float>(screen.height) / (of_steam ? ui::SteamLayout::height : ui::CollectorsLayout::height);
+        static_cast<float>(screen.height) / (is_steam_skin ? ui::SteamLayout::height : ui::CollectorsLayout::height);
     const auto pixels = [scale](float length) { return static_cast<std::uint32_t>(std::ceil(length * scale)); };
     const VkExtent2D size{pixels(area.width), pixels(area.height)};
     if (!figure_target_ || figure_target_->extent().width != size.width ||
         figure_target_->extent().height != size.height) {
         figure_target_ = std::make_unique<render::OffscreenTarget>(*device_, size, colour_format_);
     }
-    const auto take = scene::figure_in(of_steam ? scene::steam_figure : scene::collectors_figure,
+    const auto take = scene::figure_in(is_steam_skin ? scene::steam_figure : scene::collectors_figure,
                                        {area.x, area.y, area.width, area.height});
     const auto over = [&](float grey) {
         return figure_target_->render(
             [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw_portrait(commands, extent, take); },
             {grey, grey, grey, 1.0F});
     };
-    show_image(of_steam ? steam_equipment_->figure : pack_pages_->gear.figure, ui::cut_out(over(0.0F), over(1.0F)));
+    show_image(is_steam_skin ? steam_equipment_->figure : pack_pages_->gear.figure,
+               ui::cut_out(over(0.0F), over(1.0F)));
 }
 
 void Ui::show_image(ui::Texture& shown, const formats::Image& image) {
@@ -600,18 +601,18 @@ void Ui::show_image(ui::Texture& shown, const formats::Image& image) {
 
 void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     sprites_.clear();
-    if (in_the_menu()) {
-        if (shows_new_character()) {
+    if (is_in_menu()) {
+        if (is_new_character_open()) {
             draw_new_character(commands, extent);
-        } else if (shows_menu()) {
+        } else if (is_menu_open()) {
             add_menu(static_cast<float>(extent.width), static_cast<float>(extent.height));
-        } else if (shows_main_menu()) {
+        } else if (is_main_menu_open()) {
             add_main_menu(static_cast<float>(extent.width), static_cast<float>(extent.height));
-        } else if (shows_settings_page()) {
+        } else if (is_settings_page_open()) {
             add_settings_page(static_cast<float>(extent.width), static_cast<float>(extent.height));
         }
         add_message_box(static_cast<float>(extent.width), static_cast<float>(extent.height));
-        drawn_on_ = extent;
+        drawn_extent_ = extent;
         renderer_.draw(commands, extent, sprites_);
         return;
     }
@@ -629,7 +630,7 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     if (player_frame_) {
         const auto& character = play.character();
         // Steam's part for the breath is on the frame.
-        const bool with_breath = skin_of(Role::Breath) == data::UiSkin::Steam;
+        const bool has_breath_meter = skin_of(Role::Breath) == data::UiSkin::Steam;
         player_frame_->add(sprites_,
                            {.name = character.name,
                             .level = character.level,
@@ -644,7 +645,7 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
                             .poisoned = character.status_effects.has(data::Condition::Poisoned),
                             .afraid = character.status_effects.has(data::Condition::Afraid),
                             .breath = play.breath(),
-                            .max_breath = with_breath ? play.max_breath() : 0},
+                            .max_breath = has_breath_meter ? play.max_breath() : 0},
                            static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
     add_target_frame(play, static_cast<float>(extent.width), static_cast<float>(extent.height));
@@ -662,7 +663,7 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     add_remark_box(play, static_cast<float>(extent.width), static_cast<float>(extent.height));
     add_pages(play, static_cast<float>(extent.width), static_cast<float>(extent.height));
     add_message_box(static_cast<float>(extent.width), static_cast<float>(extent.height));
-    drawn_on_ = extent;
+    drawn_extent_ = extent;
     renderer_.draw(commands, extent, sprites_);
 }
 
@@ -676,27 +677,27 @@ bool Ui::toggle(Role window, std::size_t page, Play& play) {
     if (window == Role::Character && windows_.window() == Role::Character) {
         sounds_.raised(play.open_character_page());
     }
-    if (window == Role::Spells && shows_steam_spellbook()) {
-        leave_an_empty_school(play);
+    if (window == Role::Spells && is_steam_spellbook_open()) {
+        leave_empty_school(play);
     }
     return true;
 }
 
 bool Ui::handle(const SDL_Event& event, Play& play, Controls::Action action) {
     const bool had_mouse = is_open();
-    const bool had_keys = takes_keys();
+    const bool had_keys = has_keyboard_focus();
     if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-        seconds_without_a_click_ = 0;
+        idle_seconds_ = 0;
     }
     if (windows_.box() == nullptr && !ImGui::GetIO().WantTextInput &&
-        (use_a_menu_key(event, play) || use_a_key_for_the_new_character(event))) {
+        (use_menu_key(event, play) || use_new_character_key(event))) {
         return true;
     }
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && !ImGui::GetIO().WantTextInput) {
         const auto key = event.key.scancode;
         // Escape closes even when it is the key of another action.
         const bool closes = key == SDL_SCANCODE_ESCAPE || action == Controls::Action::Menu;
-        const auto asked_for = window_of(action);
+        const auto requested = window_of(action);
         if (key == SDL_SCANCODE_PAUSE || (closes && settings_open_)) {
             settings_open_ = !settings_open_;
             return true;
@@ -704,36 +705,36 @@ bool Ui::handle(const SDL_Event& event, Play& play, Controls::Action action) {
         if (windows_.box() != nullptr) {
             // The one key that answers a box: steam `0050b8a0`.
             if (closes && is_steam_question()) {
-                windows_.answer_the_box(OpenWindows::Answer::No);
+                windows_.answer_message_box(OpenWindows::Answer::No);
             }
             return true;
         }
-        if (in_the_menu()) {
+        if (is_in_menu()) {
             if (closes) {
                 windows_.escape();
             }
             return true;
         }
         // 1.5C `004e8380`: no key closes the page, which asks for a choice.
-        if (shows_heraldry_page()) {
+        if (is_heraldry_page_open()) {
             return true;
         }
-        const bool is_the_search_covered = shows_a_page() || shows_text_page() || windows_.text();
-        if (closes && searched_ && !is_the_search_covered) {
+        const bool is_search_covered = is_page_open() || is_text_page_open() || windows_.text();
+        if (closes && searched_ && !is_search_covered) {
             play.end_search();
             return true;
         } else if (closes && windows_.escape()) {
             return true;
-        } else if (closes && at_a_lock_) {
+        } else if (closes && is_at_lock_) {
             play.leave_lock();
             return true;
         } else if (closes && talks_) {
             play.end_talk();
             return true;
-        } else if (asked_for && toggle(asked_for->window, asked_for->page, play)) {
+        } else if (requested && toggle(requested->window, requested->page, play)) {
             return true;
         }
-        press_in_the_talk(action, play);
+        press_conversation_key(action, play);
     }
     if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
         held_item_.let_go();
@@ -756,17 +757,17 @@ bool Ui::handle(const SDL_Event& event, Play& play, Controls::Action action) {
 
 // 1.5C `00443e00`, `004dd550`, Steam `00453d80`.
 void Ui::press_quick_slot(std::size_t slot, Play& play) {
-    if (shows_pack() && windows_.box() == nullptr) {
-        put_on_a_quick_key(slot, play);
-    } else if (!shows_a_page() && !at_a_lock_ && !stands_in_a_talk_ && !ImGui::GetIO().WantTextInput) {
+    if (is_pack_open() && windows_.box() == nullptr) {
+        assign_quick_key(slot, play);
+    } else if (!is_page_open() && !is_at_lock_ && !is_held_by_conversation_ && !ImGui::GetIO().WantTextInput) {
         play.press_quick_slot(slot);
     }
 }
 
 void Ui::show(Play& play) {
-    if (play.is_over() && !in_the_menu()) {
+    if (play.is_over() && !is_in_menu()) {
         open_main_menu();
-        if (play.ends_with_films()) {
+        if (play.has_ending_films()) {
             films_ = {.films = {Film::End, Film::Credits}};
         }
     }
@@ -778,12 +779,12 @@ void Ui::show(Play& play) {
         }
         return;
     }
-    if (menu_.steam && shows_menu()) {
+    if (menu_.steam && is_menu_open()) {
         show_preview();
     }
-    if (in_the_menu()) {
-        if (shows_main_menu()) {
-            follow_the_main_menu();
+    if (is_in_menu()) {
+        if (is_main_menu_open()) {
+            apply_main_menu_choice();
         }
         show_plain_window(play);
         return;
@@ -792,22 +793,22 @@ void Ui::show(Play& play) {
     sounds_.cast(refusal);
     tell_why_not(refusal);
     take_texts(play);
-    keep_the_heraldries_in_step(play);
+    sync_heraldries(play);
     // Whatever closed the window: a key, its cross, another window, a change of the skins.
-    if (shows_steam_equipment() != play.bonus_points().has_value()) {
-        shows_steam_equipment() ? play.open_equipment_window() : play.close_equipment_window();
+    if (is_steam_equipment_open() != play.bonus_points().has_value()) {
+        is_steam_equipment_open() ? play.open_equipment_window() : play.close_equipment_window();
     }
     held_item_.check(play.character());
-    if (windows_.bags().empty() && !shows_steam_equipment() && !action_bar_answers()) {
+    if (windows_.bags().empty() && !is_steam_equipment_open() && !action_bar_answers()) {
         held_item_.let_go();
     }
     if (windows_.text() && plain(Role::Quests)) {
         show_text();
     }
     // The plain windows are drawn over the sprites.
-    const bool under_a_page = shows_text_page();
+    const bool is_under_page = is_text_page_open();
     const auto* talk = play.talk();
-    keep_the_talk_in_step(play);
+    sync_conversation(play);
     if (plain(Role::OverheadTexts)) {
         show_overhead_texts(play);
     }
@@ -822,7 +823,7 @@ void Ui::show(Play& play) {
         const auto name = notice.kind == simulation::Notice::Kind::Stolen ? name_of(monsters_, notice.thief)
                                                                           : descriptions_.name(notice.item);
         tell(steam_kind_of(notice.kind), text_of(notice, name, play.character().gold, strings_with_places_),
-             waits_on_the_bar(notice.kind));
+             is_queued_on_bar(notice.kind));
     }
     if (plain(Role::Notices)) {
         show_notices();
@@ -832,24 +833,24 @@ void Ui::show(Play& play) {
     if (std::exchange(searched_, searched) != searched) {
         loot_page_ = 0;
     }
-    if (body != nullptr && plain(Role::Loot) && !under_a_page) {
+    if (body != nullptr && plain(Role::Loot) && !is_under_page) {
         show_body(*body, play);
     }
     const auto* lock = play.lock();
-    at_a_lock_ = lock != nullptr;
+    is_at_lock_ = lock != nullptr;
     // 1.5C `0043f9c0`: a pack that closes without a press on a lockpick leaves none chosen.
-    if (at_a_lock_ && shows_pack()) {
+    if (is_at_lock_ && is_pack_open()) {
         play.choose_for_lock({});
     }
-    if (lock != nullptr && plain(Role::Lock) && !under_a_page) {
+    if (lock != nullptr && plain(Role::Lock) && !is_under_page) {
         show_lock(*lock, play);
     }
     if (talk == nullptr) {
         lines_shown_ = 0;
-    } else if (plain(Role::Conversation) && !under_a_page) {
+    } else if (plain(Role::Conversation) && !is_under_page) {
         show_talk(*talk, play);
     }
-    if (plain(Role::Conversation) && chooses_a_heraldry()) {
+    if (plain(Role::Conversation) && is_choosing_heraldry()) {
         show_heraldries(play);
     }
     const auto window = windows_.window();
@@ -885,7 +886,7 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
     take_mouse_settings();
     const ScreenSize present{settings.display.width, settings.display.height};
     const auto size = std::exchange(chosen_size_, std::nullopt).value_or(present);
-    keep_the_settings_page_in_step(size, window);
+    sync_settings_page(size, window);
     if (!settings_open_ && options_ == settings.options && keys_ == settings.keys && size == present) {
         return std::nullopt;
     }
@@ -897,13 +898,13 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
         return edited;
     }
     ImGui::SetNextWindowPos({ImGui::GetIO().DisplaySize.x - 16.0F, 16.0F}, ImGuiCond_Always, {1.0F, 0.0F});
-    ImGui::Begin("Settings (settings.json)", &settings_open_, in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::Begin("Settings (settings.json)", &settings_open_, fixed_window_flags | ImGuiWindowFlags_AlwaysAutoResize);
     ImGui::PushItemWidth(160.0F);
     ImGui::SeparatorText("main game");
-    ImGui::BeginDisabled(!in_the_menu());
-    changes_the_main_game_ = ImGui::Button("change the main game...");
+    ImGui::BeginDisabled(!is_in_menu());
+    wants_other_main_game_ = ImGui::Button("change the main game...");
     ImGui::EndDisabled();
-    if (!in_the_menu()) {
+    if (!is_in_menu()) {
         ImGui::SameLine();
         ImGui::TextUnformatted("from the main menu only");
     }
@@ -991,10 +992,10 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
 }
 
 void Ui::show_character_creation(Play& play) {
-    const auto chosen_before = choice_;
+    const auto earlier_choice = choice_;
     const auto& display = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos({display.x / 2.0F, display.y / 2.0F}, ImGuiCond_Always, {0.5F, 0.5F});
-    ImGui::Begin("A new character", nullptr, in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::Begin("A new character", nullptr, fixed_window_flags | ImGuiWindowFlags_AlwaysAutoResize);
     ImGui::PushItemWidth(240.0F);
     ImGui::InputText("Name", name_.data(), name_.size());
     choose("Race", choice_.race, races_offered, strings_, first_race);
@@ -1007,7 +1008,7 @@ void Ui::show_character_creation(Play& play) {
         choice_.is_female = true;
     }
     ImGui::EndDisabled();
-    if (choice_.race != chosen_before.race || choice_.is_female != chosen_before.is_female) {
+    if (choice_.race != earlier_choice.race || choice_.is_female != earlier_choice.is_female) {
         choice_.look = rules::first_look(choice_.race, choice_.is_female);
     }
     ImGui::Checkbox("Right-handed", &choice_.is_right_handed);
@@ -1018,7 +1019,7 @@ void Ui::show_character_creation(Play& play) {
     }
     choose("Class", choice_.first_class, classes_offered, strings_, first_class);
     choose("Heraldry", choice_.heraldry, rules::offered_heraldries({}, 0), strings_, first_heraldry);
-    sounds_.chose(choice_ != chosen_before);
+    sounds_.chose(choice_ != earlier_choice);
     ImGui::PopItemWidth();
     ImGui::Spacing();
     ImGui::BeginDisabled(name_.front() == '\0');
@@ -1026,7 +1027,7 @@ void Ui::show_character_creation(Play& play) {
         auto choice = choice_;
         choice.name = name_.data();
         choice.is_female = choice.is_female && has_female(choice.race);
-        begin_the_game(choice, play);
+        begin_new_game(choice, play);
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
@@ -1043,7 +1044,7 @@ void Ui::show_lock(const Play::Lock& lock, Play& play) {
     const auto& display = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos({display.x / 2.0F, display.y - 32.0F}, ImGuiCond_Always, {0.5F, 1.0F});
     ImGui::Begin(is_lock ? "A lock###lock" : "A trap###lock", nullptr,
-                 in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
+                 fixed_window_flags | ImGuiWindowFlags_AlwaysAutoResize);
     const auto effect_name = ui::LockScreen::first_effect_string + static_cast<std::uint32_t>(at.effect);
     const auto kind = is_lock ? std::string(attempt.jammed() ? "Jammed" : "Locked") : name_of(strings_, effect_name);
     ImGui::Text("%s, level %d, chance %d%%", kind.c_str(), at.level, attempt.chance());
@@ -1067,8 +1068,8 @@ void Ui::show_lock(const Play::Lock& lock, Play& play) {
     std::optional<std::size_t> picked;
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("To find:");
-    for (std::size_t i = 0; i < attempt.to_find().size(); ++i) {
-        const auto& [symbol, found] = attempt.to_find()[i];
+    for (std::size_t i = 0; i < attempt.wanted_symbols().size(); ++i) {
+        const auto& [symbol, found] = attempt.wanted_symbols()[i];
         ImGui::SameLine();
         ImGui::PushID(static_cast<int>(i));
         ImGui::BeginDisabled(found || !attempt.running() || attempt.automatic());
@@ -1111,7 +1112,7 @@ void Ui::show_talk(const Play::Talk& talk, Play& play) {
     ImGui::SetNextWindowSize({std::min(display.x - 32.0F, 760.0F), display.y * 0.45F}, ImGuiCond_Always);
     const auto who = monsters_.find(talk.kind);
     const auto name = who != monsters_.end() ? who->second : std::string("A conversation");
-    ImGui::Begin((name + "###talk").c_str(), nullptr, in_its_place);
+    ImGui::Begin((name + "###talk").c_str(), nullptr, fixed_window_flags);
 
     const auto rows_below = static_cast<float>(std::max<std::size_t>(talk.replies.size() + 1, 3));
     ImGui::BeginChild("said", {0.0F, -rows_below * ImGui::GetFrameHeightWithSpacing()}, ImGuiChildFlags_Borders);
@@ -1196,9 +1197,9 @@ void Ui::show_text() {
     const auto number = windows_.text()->number;
     bool open = true;
     ImGui::SetNextWindowSize({520.0F, 360.0F}, ImGuiCond_Appearing);
-    ImGui::Begin(shows_item_text() ? "A letter" : "A new quest", &open,
+    ImGui::Begin(is_item_text_open() ? "A letter" : "A new quest", &open,
                  ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
-    if (shows_item_text()) {
+    if (is_item_text_open()) {
         ImGui::TextWrapped("%s", unmarked(name_of(quests_, number)).c_str());
     } else {
         show_quest(number);
@@ -1215,10 +1216,11 @@ void Ui::show_message_box() {
     std::ranges::replace(text, '~', '\n');
     const auto& display = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos({display.x / 2.0F, display.y / 2.0F}, ImGuiCond_Always, {0.5F, 0.5F});
-    ImGui::Begin("###message box", nullptr, in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::Begin("###message box", nullptr, fixed_window_flags | ImGuiWindowFlags_AlwaysAutoResize);
     ImGui::TextUnformatted(text.c_str());
     const auto button = [&](std::uint32_t word, OpenWindows::Answer answer) {
-        if (ImGui::Button(name_of(strings_, word).c_str()) && windows_.answer_the_box(answer) && !is_steam_question()) {
+        if (ImGui::Button(name_of(strings_, word).c_str()) && windows_.answer_message_box(answer) &&
+            !is_steam_question()) {
             sounds_.answered();
         }
     };
@@ -1243,7 +1245,7 @@ void Ui::show_items(Play& play) {
     }
     const auto lockpicks = lock != nullptr ? rules::lockpicks_of(character, *item_table_) : std::vector<std::size_t>{};
     // Performed after the list is shown, because it can change the list.
-    std::function<void()> asked_for;
+    std::function<void()> requested;
     bool open = true;
     ImGui::SetNextWindowSize({480.0F, 420.0F}, ImGuiCond_Appearing);
     ImGui::Begin((character.name + " carries###items").c_str(), &open,
@@ -1257,7 +1259,7 @@ void Ui::show_items(Play& play) {
         const auto offer = [&](const std::string& label, std::function<void()> action) {
             ImGui::SameLine();
             if (ImGui::SmallButton(label.c_str())) {
-                asked_for = std::move(action);
+                requested = std::move(action);
             }
         };
         ImGui::PushID(static_cast<int>(i));
@@ -1306,15 +1308,15 @@ void Ui::show_items(Play& play) {
     if (!open) {
         windows_.close();
     }
-    if (asked_for) {
-        asked_for();
+    if (requested) {
+        requested();
     }
 }
 
 void Ui::show_spells(Play& play) {
     const auto& character = play.character();
     // Performed after the list is shown, because it can change the list.
-    std::function<void()> asked_for;
+    std::function<void()> requested;
     bool open = true;
     ImGui::SetNextWindowSize({480.0F, 420.0F}, ImGuiCond_Appearing);
     ImGui::Begin((character.name + " casts###spells").c_str(), &open,
@@ -1329,7 +1331,7 @@ void Ui::show_spells(Play& play) {
         ImGui::PushID(static_cast<int>(entry.place));
         ImGui::BeginDisabled(entry.refusal != rules::Refusal::None);
         if (ImGui::SmallButton("Cast")) {
-            asked_for = [this, &play, place = entry.place] { sounds_.cast(play.cast(place)); };
+            requested = [this, &play, place = entry.place] { sounds_.cast(play.cast(place)); };
             open = false;
         }
         ImGui::EndDisabled();
@@ -1366,7 +1368,7 @@ void Ui::show_spells(Play& play) {
         }
         ImGui::PushID(&recipe);
         if (ImGui::SmallButton("Mix")) {
-            asked_for = [this, &play, &recipe, max_count] {
+            requested = [this, &play, &recipe, max_count] {
                 sounds_.mixed(!play.player().dead());
                 play.mix(recipe, max_count);
             };
@@ -1379,8 +1381,8 @@ void Ui::show_spells(Play& play) {
     if (!open) {
         windows_.close();
     }
-    if (asked_for) {
-        asked_for();
+    if (requested) {
+        requested();
     }
 }
 
@@ -1388,12 +1390,12 @@ void Ui::show_character(Play& play) {
     const auto& character = play.character();
     const auto& growth = play.growth();
     // Performed after the page is shown, because it changes what the page lists.
-    std::function<void()> asked_for;
+    std::function<void()> requested;
     const auto offer = [&](int price, int points, std::function<void()> action) {
         ImGui::SameLine();
         ImGui::BeginDisabled(price > points);
         if (ImGui::SmallButton("+")) {
-            asked_for = std::move(action);
+            requested = std::move(action);
         }
         ImGui::EndDisabled();
         if (!steam_version_) {
@@ -1448,8 +1450,8 @@ void Ui::show_character(Play& play) {
     if (!open) {
         windows_.close();
     }
-    if (asked_for) {
-        asked_for();
+    if (requested) {
+        requested();
     }
 }
 
@@ -1459,7 +1461,7 @@ void Ui::show_body(const simulation::Actor& body, Play& play) {
     bool open = true;
     ImGui::SetNextWindowPos({display.x / 2.0F, display.y / 2.0F}, ImGuiCond_Appearing, {0.5F, 0.0F});
     ImGui::Begin((name_of(monsters_, body.creature.kind) + "###body").c_str(), &open,
-                 in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
+                 fixed_window_flags | ImGuiWindowFlags_AlwaysAutoResize);
     std::optional<std::size_t> taken;
     for (std::size_t i = 0; i < body.holds.size(); ++i) {
         if (body.holds[i] == 0) {
@@ -1475,7 +1477,7 @@ void Ui::show_body(const simulation::Actor& body, Play& play) {
     ImGui::TextDisabled("Use the body again to take all.");
     ImGui::End();
     if (taken) {
-        play.take_from_the_body(*taken);
+        play.take_from_corpse(*taken);
     }
     if (!open) {
         play.end_search();

@@ -18,10 +18,10 @@ using namespace odl;
 namespace {
 
 // Of the layout, for the descriptions beside the panels at the left (1.5C `004dd550`).
-constexpr float beside_the_box = 20.0F;
-constexpr float beside_the_mixture = 14.0F;
-constexpr float left_of_the_pack = 277.0F;
-constexpr float beside_the_gear = 318.0F;
+constexpr float box_gap = 20.0F;
+constexpr float mixture_gap = 14.0F;
+constexpr float pack_left_offset = 277.0F;
+constexpr float gear_left_offset = 318.0F;
 
 const data::ItemRecord& record_of(const data::ItemTable& items, std::int32_t item) {
     return items.item(static_cast<std::size_t>(item));
@@ -107,23 +107,23 @@ void Ui::load_pack(const Game& game) {
     pack_pages_ = std::move(pages);
 }
 
-bool Ui::shows_gear(const Play& play) const {
-    return shows_pack() && windows_.page() == static_cast<std::size_t>(rules::PackTab::Equip) &&
+bool Ui::is_gear_shown(const Play& play) const {
+    return is_pack_open() && windows_.page() == static_cast<std::size_t>(rules::PackTab::Equip) &&
            !windows_.quantity_of() && play.lock() == nullptr;
 }
 
-bool Ui::shows_mixture() const {
+bool Ui::is_mixture_open() const {
     return pack_.tab == static_cast<std::size_t>(rules::PackTab::Nether) && !windows_.quantity_of();
 }
 
-void Ui::keep_the_pack_in_step(const Play& play) {
+void Ui::sync_pack(const Play& play) {
     const std::size_t tab = play.lock() != nullptr ? OpenWindows::keys_tab : windows_.page();
     if (tab != pack_.tab) {
         pack_ = {.tab = tab, .scroll = {}, .slider = {}, .reagents = {}};
     }
     const auto& carried = play.character().carried;
     if (const auto place = windows_.quantity_of();
-        place && (*place >= carried.size() || carried[*place].item != pack_.in_the_box)) {
+        place && (*place >= carried.size() || carried[*place].item != pack_.quantity_item)) {
         windows_.close_quantity_box();
     }
     std::erase_if(pack_.reagents, [&](std::int32_t item) { return !play.character().carries(item); });
@@ -158,10 +158,10 @@ ui::PackIcon Ui::pack_icon(const data::Character::Carried& carried) const {
 
 Ui::ShownPack Ui::shown_pack(const Play& play) const {
     const auto& character = play.character();
-    const bool for_a_lock = play.lock() != nullptr;
+    const bool is_for_lock = play.lock() != nullptr;
     ShownPack shown;
-    shown.places = for_a_lock ? rules::lockpicks_of(character, *item_table_)
-                              : rules::listed_in(static_cast<rules::PackTab>(pack_.tab), character, *item_table_);
+    shown.places = is_for_lock ? rules::lockpicks_of(character, *item_table_)
+                               : rules::listed_in(static_cast<rules::PackTab>(pack_.tab), character, *item_table_);
     std::erase_if(shown.places, [&](std::size_t place) {
         return std::ranges::find(pack_.reagents, character.carried[place].item) != pack_.reagents.end();
     });
@@ -171,7 +171,7 @@ Ui::ShownPack Ui::shown_pack(const Play& play) const {
                    .gold = character.gold,
                    .icons = shown.icons,
                    .scroll = pack_.scroll,
-                   .for_a_lock = for_a_lock,
+                   .is_for_lock = is_for_lock,
                    .is_covered = windows_.quantity_of().has_value()};
     shown.state.scroll.fit(shown.icons.size());
     return shown;
@@ -183,19 +183,19 @@ Ui::ShownGear Ui::shown_gear(const Play& play) const {
     const auto& character = play.character();
     const rules::CombatRules combat(steam_version_);
     const auto sheet = combat.sheet(character, *item_table_, true);
-    ShownGear shown{.places = rules::worn_on_the_page(character, *item_table_), .state = {}};
+    ShownGear shown{.places = rules::worn_page_items(character, *item_table_), .state = {}};
     for (std::size_t i = 0; i < shown.places.size(); ++i) {
         if (!shown.places[i]) {
             continue;
         }
         const auto& carried = character.carried[*shown.places[i]];
-        auto icon_there = pack_icon(carried);
+        auto occupant_icon = pack_icon(carried);
         const auto worn_icon = record_of(*item_table_, carried.item).worn_icon;
-        if (rules::shows_the_worn_icon(i) && worn_icon != 0) {
-            icon_there.icon = icon(worn_icon).value_or(ui::Region{});
-            icon_there.frame.reset();
+        if (rules::has_worn_icon(i) && worn_icon != 0) {
+            occupant_icon.icon = icon(worn_icon).value_or(ui::Region{});
+            occupant_icon.frame.reset();
         }
-        shown.state.gear[i] = icon_there;
+        shown.state.gear[i] = occupant_icon;
     }
     shown.state.numbers = {combat.player_fighter(character, *item_table_).armour, sheet.parry, sheet.influence,
                            sheet.strike, sheet.damage_percent, sheet.speed_percent};
@@ -227,8 +227,8 @@ ui::QuantityBox::State Ui::shown_box(const Play& play, std::size_t place) const 
     const auto& carried = character.carried[place];
     const auto& inventory = play.inventory();
     const auto offer = !carried.identified                           ? Offer::Identify
-                       : inventory.asks_for_mending(character, place) ? Offer::Repair
-                                                                      : Offer::Cancel;
+                       : inventory.can_be_mended(character, place) ? Offer::Repair
+                                                                   : Offer::Cancel;
     return {.offer = offer,
             .name = descriptions_.name(carried),
             .icon = pack_icon(carried),
@@ -239,7 +239,7 @@ ui::QuantityBox::State Ui::shown_box(const Play& play, std::size_t place) const 
 }
 
 void Ui::add_pack(const Play& play, float width, float height) {
-    keep_the_pack_in_step(play);
+    sync_pack(play);
     const auto& character = play.character();
     const auto shown = shown_pack(play);
     const auto describe = [&](const data::Character::Carried& carried, float x, float y) {
@@ -252,28 +252,28 @@ void Ui::add_pack(const Play& play, float width, float height) {
         pack_pages_->pack.add(sprites_, shown.state, pointer_.x, pointer_.y, width, height);
         add_quick_keys(play, width, height);
         if (box.under(state, pointer_.x, pointer_.y, width, height) == ui::QuantityBox::Spot::Icon) {
-            describe(character.carried[*place], box.box.width + beside_the_box, ui::QuantityBox::icon_y);
+            describe(character.carried[*place], box.box.width + box_gap, ui::QuantityBox::icon_y);
         }
         describe_quick_key(play, width, height);
         return;
     }
     pack_pages_->pack.add(sprites_, shown.state, pointer_.x, pointer_.y, width, height);
     add_quick_keys(play, width, height);
-    if (shows_gear(play)) {
+    if (is_gear_shown(play)) {
         const auto& page = pack_pages_->gear;
         const auto gear = shown_gear(play);
         page.add(sprites_, gear.state, width, height);
         if (const auto place = page.under(gear.state, pointer_.x, pointer_.y, width, height)) {
-            describe(character.carried[*gear.places[*place]], beside_the_gear, ui::GearPage::top_of(*place));
+            describe(character.carried[*gear.places[*place]], gear_left_offset, ui::GearPage::top_of(*place));
         }
     }
-    if (shows_mixture()) {
+    if (is_mixture_open()) {
         using Kind = ui::MixturePanel::Spot::Kind;
         const auto& panel = pack_pages_->mixture;
         const auto mixture = shown_mixture(play);
         panel.add(sprites_, mixture.state, width, height);
         const auto spot = panel.under(mixture.state, pointer_.x, pointer_.y, width, height);
-        const float x = panel.panel.width + beside_the_mixture;
+        const float x = panel.panel.width + mixture_gap;
         if (spot && spot->kind == Kind::Reagent) {
             describe(character.carried[mixture.places[spot->index]], x, ui::MixturePanel::reagent_y(spot->index));
         } else if (spot && spot->kind == Kind::Result) {
@@ -283,17 +283,17 @@ void Ui::add_pack(const Play& play, float width, float height) {
     const auto spot = pack_pages_->pack.under(shown.state, pointer_.x, pointer_.y, width, height);
     if (spot && spot->kind == ui::PackPage::Spot::Kind::Icon) {
         describe(character.carried[shown.places[spot->index]],
-                 left_of_the_pack - ui::CollectorsLayout(width, height).width,
+                 pack_left_offset - ui::CollectorsLayout(width, height).width,
                  ui::PackPage::place_of(shown.state, spot->index, width, height).y);
     }
     describe_quick_key(play, width, height);
 }
 
-void Ui::use_the_pack(const Pointer& pointer, Play& play) {
+void Ui::use_pack(const Pointer& pointer, Play& play) {
     using Dragged = PackInUse::Dragged;
-    keep_the_pack_in_step(play);
-    const auto width = static_cast<float>(drawn_on_.width);
-    const auto height = static_cast<float>(drawn_on_.height);
+    sync_pack(play);
+    const auto width = static_cast<float>(drawn_extent_.width);
+    const auto height = static_cast<float>(drawn_extent_.height);
     const float scale = ui::CollectorsLayout(width, height).scale;
     const auto shown = shown_pack(play);
     const std::size_t count = shown.places.size();
@@ -301,16 +301,16 @@ void Ui::use_the_pack(const Pointer& pointer, Play& play) {
 
     if (const auto box = windows_.quantity_of()) {
         if (pointer.pressed == Pointer::Button::Left) {
-            press_the_box(*box, play);
+            press_quantity_box(*box, play);
         }
     } else if (pointer.wheel != 0) {
-        pack_.scroll.turn_the_wheel(pointer.wheel, count);
+        pack_.scroll.scroll_rows(pointer.wheel, count);
     } else if (pointer.pressed) {
         using Kind = ui::PackPage::Spot::Kind;
         const auto spot = pack_pages_->pack.under(shown.state, pointer.x, pointer.y, width, height);
         const bool left = pointer.pressed == Pointer::Button::Left;
         if (spot && spot->kind == Kind::Icon) {
-            press_an_item(shown.places[spot->index], *pointer.pressed, play);
+            press_item(shown.places[spot->index], *pointer.pressed, play);
         } else if (spot && left) {
             switch (spot->kind) {
             case Kind::Cross: windows_.close(); break;
@@ -320,11 +320,11 @@ void Ui::use_the_pack(const Pointer& pointer, Play& play) {
             case Kind::Tab: windows_.open(Role::Inventory, spot->index); break;
             case Kind::Icon: break;
             }
-        } else if (const auto item = under_the_quick_keys(play, width, height); left && item) {
+        } else if (const auto item = quick_key_hover(play, width, height); left && item) {
             close_and_use(*item, play);
-        } else if (left && shows_mixture()) {
-            press_the_mixture(play);
-        } else if (left && shows_gear(play)) {
+        } else if (left && is_mixture_open()) {
+            press_mixture(play);
+        } else if (left && is_gear_shown(play)) {
             const auto gear = shown_gear(play);
             if (const auto place = pack_pages_->gear.under(gear.state, pointer.x, pointer.y, width, height)) {
                 play.take_off(*gear.places[*place]);
@@ -337,11 +337,11 @@ void Ui::use_the_pack(const Pointer& pointer, Play& play) {
     } else if (pack_.dragged == Dragged::Scroll) {
         pack_.scroll.drag(pointer.y / scale, count);
     } else if (pack_.dragged == Dragged::Slider) {
-        pack_.slider.drag(pointer.x / scale, most_of_the_slider(play));
+        pack_.slider.drag(pointer.x / scale, slider_maximum(play));
     }
 }
 
-int Ui::most_of_the_slider(const Play& play) const {
+int Ui::slider_maximum(const Play& play) const {
     const auto& character = play.character();
     if (const auto place = windows_.quantity_of()) {
         return play.inventory().max_drop(character, *place);
@@ -350,7 +350,7 @@ int Ui::most_of_the_slider(const Play& play) const {
     return recipe != nullptr ? play.spell_book().max_mixtures(character, *recipe) : 0;
 }
 
-void Ui::press_an_item(std::size_t place, Pointer::Button button, Play& play) {
+void Ui::press_item(std::size_t place, Pointer::Button button, Play& play) {
     using rules::PackTab;
     const auto& character = play.character();
     const auto& carried = character.carried[place];
@@ -358,7 +358,7 @@ void Ui::press_an_item(std::size_t place, Pointer::Button button, Play& play) {
         if (!carried.worn && play.inventory().can_part_with(character, place)) {
             windows_.open_quantity_box(place);
             pack_.slider = {};
-            pack_.in_the_box = carried.item;
+            pack_.quantity_item = carried.item;
         } else {
             sounds_.tried(false);
         }
@@ -395,20 +395,20 @@ void Ui::close_and_use(std::size_t place, Play& play) {
     }
 }
 
-void Ui::press_the_box(std::size_t place, Play& play) {
+void Ui::press_quantity_box(std::size_t place, Play& play) {
     using Offer = ui::QuantityBox::Offer;
     using Part = ui::AmountSlider::Part;
     using Spot = ui::QuantityBox::Spot;
     const auto state = shown_box(play, place);
-    const auto spot = pack_pages_->box.under(state, pointer_.x, pointer_.y, static_cast<float>(drawn_on_.width),
-                                             static_cast<float>(drawn_on_.height));
+    const auto spot = pack_pages_->box.under(state, pointer_.x, pointer_.y, static_cast<float>(drawn_extent_.width),
+                                             static_cast<float>(drawn_extent_.height));
     if (!spot) {
         return;
     }
     switch (*spot) {
     case Spot::Icon: return;
-    case Spot::Left: pack_.slider.step(Part::Left, most_of_the_slider(play)); return;
-    case Spot::Right: pack_.slider.step(Part::Right, most_of_the_slider(play)); return;
+    case Spot::Left: pack_.slider.step(Part::Left, slider_maximum(play)); return;
+    case Spot::Right: pack_.slider.step(Part::Right, slider_maximum(play)); return;
     case Spot::Skull: pack_.dragged = PackInUse::Dragged::Slider; return;
     case Spot::Cross: break;
     case Spot::Drop: sounds_.tried(play.drop(place, pack_.slider.amount)); break;
@@ -423,20 +423,20 @@ void Ui::press_the_box(std::size_t place, Play& play) {
     windows_.close_quantity_box();
 }
 
-void Ui::press_the_mixture(Play& play) {
+void Ui::press_mixture(Play& play) {
     using Kind = ui::MixturePanel::Spot::Kind;
     using Part = ui::AmountSlider::Part;
     const auto mixture = shown_mixture(play);
     const auto spot = pack_pages_->mixture.under(mixture.state, pointer_.x, pointer_.y,
-                                                 static_cast<float>(drawn_on_.width),
-                                                 static_cast<float>(drawn_on_.height));
+                                                 static_cast<float>(drawn_extent_.width),
+                                                 static_cast<float>(drawn_extent_.height));
     if (!spot) {
         return;
     }
     switch (spot->kind) {
     case Kind::Result: return;
-    case Kind::Left: pack_.slider.step(Part::Left, most_of_the_slider(play)); return;
-    case Kind::Right: pack_.slider.step(Part::Right, most_of_the_slider(play)); return;
+    case Kind::Left: pack_.slider.step(Part::Left, slider_maximum(play)); return;
+    case Kind::Right: pack_.slider.step(Part::Right, slider_maximum(play)); return;
     case Kind::Skull: pack_.dragged = PackInUse::Dragged::Slider; return;
     case Kind::Reagent: pack_.reagents.erase(pack_.reagents.begin() + static_cast<std::ptrdiff_t>(spot->index)); break;
     case Kind::Mix:

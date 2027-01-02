@@ -31,7 +31,7 @@ namespace {
 
 constexpr float frame = 1.0F / 30.0F;
 constexpr std::uint8_t overworld = 0;
-constexpr std::uint8_t a_dungeon = 15;
+constexpr std::uint8_t dungeon_kind = 15;
 const data::SegmentEncounters usual{true, 5000, 5120, 60000, 30000};
 
 struct Kind {
@@ -96,19 +96,19 @@ TEST_CASE("a check starts an encounter by the time since the rest, the creatures
         return times;
     };
     const rules::Players seasoned{1, 5, 0};
-    CHECK(starts(a_dungeon, false, seasoned, 0, 0, 34.5F) == 5600);
+    CHECK(starts(dungeon_kind, false, seasoned, 0, 0, 34.5F) == 5600);
     CHECK(starts(overworld, true, seasoned, 0, 0, 55.0F) == 5600);
     CHECK(starts(overworld, true, seasoned, 0, 0, 54.9F) < 5600);
     const int at_once = starts(overworld, true, seasoned, 0, 0, 0.0F);
     CHECK(at_once > 50);
     CHECK(at_once < 160);
     CHECK(starts(overworld, true, seasoned, Encounters::max_active, 0, 60.0F) == 0);
-    const int during_a_fight = starts(overworld, true, seasoned, 2, 2, 60.0F);
-    CHECK(during_a_fight > 300);
-    CHECK(during_a_fight < 500);
+    const int during_fight = starts(overworld, true, seasoned, 2, 2, 60.0F);
+    CHECK(during_fight > 300);
+    CHECK(during_fight < 500);
     // The overworld spares a player of level 1 or 2 while more creatures fight than it has levels.
     CHECK(starts(overworld, true, {1, 2, 0}, 3, 3, 60.0F) == 0);
-    CHECK(starts(a_dungeon, false, {1, 2, 0}, 3, 3, 60.0F) > 0);
+    CHECK(starts(dungeon_kind, false, {1, 2, 0}, 3, 3, 60.0F) > 0);
     CHECK(starts(overworld, true, {1, 2, 0}, 3, 0, 60.0F) == 5600);
 }
 
@@ -134,23 +134,23 @@ TEST_CASE("an encounter draws its monster from the table of the place, or from o
     }
     CHECK(rules.distinguishes_water(overworld));
     CHECK(rules.distinguishes_water(49));
-    CHECK_FALSE(rules.distinguishes_water(a_dungeon));
+    CHECK_FALSE(rules.distinguishes_water(dungeon_kind));
     CHECK_FALSE(rules.distinguishes_water(1));
     CHECK(Encounters(true).distinguishes_water(1));
-    const auto hides = monster_of({.flags = MonsterRecord::HidesInTheGround});
-    CHECK(rules.brings_nearer(overworld, hides));
-    CHECK_FALSE(rules.brings_nearer(2, hides));
-    CHECK(Encounters(true).brings_nearer(2, hides));
-    CHECK_FALSE(rules.brings_nearer(overworld, monster_of({})));
+    const auto hides = monster_of({.flags = MonsterRecord::HidesUnderground});
+    CHECK(rules.is_spawned_nearer(overworld, hides));
+    CHECK_FALSE(rules.is_spawned_nearer(2, hides));
+    CHECK(Encounters(true).is_spawned_nearer(2, hides));
+    CHECK_FALSE(rules.is_spawned_nearer(overworld, monster_of({})));
 }
 
 TEST_CASE("the strength and the size of an encounter follow the player, the difficulty and the event") {
     const auto wolf = monster_of({});
     const auto rat = monster_of({.body_type = 21});
     const rules::Players seasoned{1, 5, 0};
-    const auto strength = [&](const Encounters& rules, bool for_an_event) {
+    const auto strength = [&](const Encounters& rules, bool is_for_event) {
         return range_of([&](std::minstd_rand& random) {
-            return rules.plan(a_dungeon, seasoned, wolf, for_an_event, 0, random).strength;
+            return rules.plan(dungeon_kind, seasoned, wolf, is_for_event, 0, random).strength;
         });
     };
     CHECK(strength(Encounters(false), false) == std::pair(0, 2));
@@ -163,7 +163,7 @@ TEST_CASE("the strength and the size of an encounter follow the player, the diff
             return Encounters(false).plan(segment, players, first, count > 0, count, random).limit;
         });
     };
-    CHECK(limit(a_dungeon, {1, 1, 0}, wolf, 0) == std::pair(12, 12));
+    CHECK(limit(dungeon_kind, {1, 1, 0}, wolf, 0) == std::pair(12, 12));
     CHECK(limit(overworld, seasoned, rat, 0) == std::pair(12, 12));
     CHECK(limit(overworld, {1, 1, 0}, wolf, 0) == std::pair(1, 2));
     CHECK(limit(overworld, {1, 2, 1200}, wolf, 0) == std::pair(4, 5));
@@ -231,7 +231,7 @@ data::EncounterTable places_of_monster_1() {
         places.cell_order[i] = static_cast<std::uint8_t>(i);
     }
     places.overworld.fill(1);
-    places.levels = {{a_dungeon, std::nullopt, 1}};
+    places.levels = {{dungeon_kind, std::nullopt, 1}};
     places.tables.resize(2);
     for (auto& row : places.tables[1]) {
         row.fill(1);
@@ -245,7 +245,7 @@ data::EncounterTable places_of_monster_1() {
 }
 
 // The creatures of the first encounter within `seconds`.
-std::vector<level::Spawn> met_within(simulation::Simulation& simulation, double& now, float seconds) {
+std::vector<level::Spawn> spawned_within(simulation::Simulation& simulation, double& now, float seconds) {
     for (int i = 0; i < static_cast<int>(seconds / frame); ++i) {
         now += frame;
         simulation.update(frame, now, std::nullopt);
@@ -302,7 +302,7 @@ struct Open {
         simulation.player()->character = &character;
     }
 
-    std::vector<level::Spawn> met_within(float seconds) { return ::met_within(simulation, now, seconds); }
+    std::vector<level::Spawn> spawned_within(float seconds) { return ::spawned_within(simulation, now, seconds); }
 
     simulation::Actor& add(const level::Spawn& spawn) {
         level::Creature creature;
@@ -320,7 +320,7 @@ struct Open {
 
 TEST_CASE("a random encounter of the overworld stands ahead of the player, faces it and has it as its target") {
     Open world({{.group = {0, 0, 3}}});
-    const auto spawns = world.met_within(61.0F);
+    const auto spawns = world.spawned_within(61.0F);
     REQUIRE(spawns.size() >= 3);
     CHECK(spawns.size() <= 5);
     std::set<std::uint32_t> numbers;
@@ -351,32 +351,32 @@ TEST_CASE("no encounter starts where the segment has them off, in a box that kee
     auto off = usual;
     off.on = false;
     Open nowhere({Kind{}}, {}, off);
-    CHECK(nowhere.met_within(120.0F).empty());
+    CHECK(nowhere.spawned_within(120.0F).empty());
 
-    Open in_a_quiet_box({Kind{}});
-    in_a_quiet_box.places.quiet_boxes = {{overworld, std::nullopt, {480.0F, -9.0F, 480.0F}, {500.0F, 9.0F, 500.0F}}};
-    CHECK(in_a_quiet_box.met_within(120.0F).empty());
+    Open in_quiet_box({Kind{}});
+    in_quiet_box.places.quiet_boxes = {{overworld, std::nullopt, {480.0F, -9.0F, 480.0F}, {500.0F, 9.0F, 500.0F}}};
+    CHECK(in_quiet_box.spawned_within(120.0F).empty());
 
-    Open before_an_empty_box({Kind{}});
-    before_an_empty_box.places.empty_boxes = {
+    Open before_empty_box({Kind{}});
+    before_empty_box.places.empty_boxes = {
         {overworld, std::nullopt, {480.0F, -9.0F, 520.0F}, {500.0F, 9.0F, 530.0F}}};
-    CHECK(before_an_empty_box.met_within(120.0F).empty());
+    CHECK(before_empty_box.spawned_within(120.0F).empty());
 
-    Open without_a_table({Kind{}});
-    without_a_table.places.overworld.fill(0);
-    CHECK(without_a_table.met_within(120.0F).empty());
+    Open without_table({Kind{}});
+    without_table.places.overworld.fill(0);
+    CHECK(without_table.spawned_within(120.0F).empty());
 }
 
 TEST_CASE("a monster that hides in the ground comes up near the player, and one of the water is put in water") {
-    Open world({{.flags = MonsterRecord::HidesInTheGround}});
-    const auto near = world.met_within(61.0F);
+    Open world({{.flags = MonsterRecord::HidesUnderground}});
+    const auto near = world.spawned_within(61.0F);
     REQUIRE_FALSE(near.empty());
     CHECK(std::abs(near[0].position.z - start.z - 10240.0F) <= 2.0F * cell);
 
     // Water from just before the spot on: the cells on the land are passed over.
     const float shore = start.z + away - 1.5F * cell;
-    Open by_the_sea({Kind{}, {.group = {0, 0, 9}}}, [&](const Vec3& place) { return place.z > shore; });
-    const auto swimmers = by_the_sea.met_within(61.0F);
+    Open by_sea({Kind{}, {.group = {0, 0, 9}}}, [&](const Vec3& place) { return place.z > shore; });
+    const auto swimmers = by_sea.spawned_within(61.0F);
     REQUIRE(swimmers.size() >= 9);
     for (const auto& swimmer : swimmers) {
         CHECK(swimmer.monster == 2);
@@ -386,7 +386,7 @@ TEST_CASE("a monster that hides in the ground comes up near the player, and one 
 
 TEST_CASE("a creature spawned in mid-play is taken away far from the player, unless its kind stays, and is saved") {
     Open world({{.group = {0, 0, 3}}, {.flags = MonsterRecord::Stays}});
-    auto spawns = world.met_within(61.0F);
+    auto spawns = world.spawned_within(61.0F);
     REQUIRE(spawns.size() >= 3);
     spawns[1].position.z = start.z + 99000.0F;
     spawns[2].position.z = start.z + 99000.0F;
@@ -412,7 +412,7 @@ TEST_CASE("a creature spawned in mid-play is taken away far from the player, unl
     CHECK(back[1].monster == 2);
     CHECK(back[1].position.z > start.z + 98000.0F);
     // The numbers of those spawned from now on follow the ones that were saved.
-    const auto later = again.met_within(61.0F);
+    const auto later = again.spawned_within(61.0F);
     REQUIRE_FALSE(later.empty());
     CHECK(later[0].number > back[1].number);
     again.add(back[0]);
@@ -440,7 +440,7 @@ struct Indoors {
         character.hit_points = 10;
         simulation.emplace(bsp, waypoints, level::MovingDoors(), 1, flags, nullptr);
         simulation->set_combat_rules(rules::CombatRules(false), items);
-        simulation->set_spawning({&places, &monsters, Encounters(false), a_dungeon, false, usual});
+        simulation->set_spawning({&places, &monsters, Encounters(false), dungeon_kind, false, usual});
         simulation->pause_encounters(false);
         simulation->set_player({30, {-3200.0F, 0.0F, 0.0F}, 0.0F, actions});
         simulation->player()->character = &character;
@@ -459,20 +459,20 @@ TEST_CASE("a random encounter of a level stands at a waypoint that the player do
     with_two_behind.push_back({{200, 64, -300}, {4}});
 
     Indoors world(with_two_behind);
-    const auto spawns = met_within(*world.simulation, world.now, 61.0F);
+    const auto spawns = spawned_within(*world.simulation, world.now, 61.0F);
     REQUIRE(spawns.size() >= 2);
-    const bool at_the_last = spawns[0].position.z < -6000.0F;
+    const bool is_at_last = spawns[0].position.z < -6000.0F;
     for (const auto& spawn : spawns) {
         CHECK(spawn.position.x > 160.0F);
         CHECK(std::abs(spawn.position.y) <= 1.0F);
-        CHECK(spawn.angles.y == doctest::Approx(at_the_last ? 872.9F : 768.0F).epsilon(0.001));
+        CHECK(spawn.angles.y == doctest::Approx(is_at_last ? 872.9F : 768.0F).epsilon(0.001));
     }
     // The first stands in the first cell of the square around the waypoint.
     CHECK(spawns[0].position.x == 3200.0F - 2.0F * cell);
-    CHECK(spawns[0].position.z == (at_the_last ? -4800.0F : 0.0F) - 2.0F * cell);
+    CHECK(spawns[0].position.z == (is_at_last ? -4800.0F : 0.0F) - 2.0F * cell);
 
     Indoors all_in_sight(in_sight);
-    CHECK(met_within(*all_in_sight.simulation, all_in_sight.now, 120.0F).empty());
+    CHECK(spawned_within(*all_in_sight.simulation, all_in_sight.now, 120.0F).empty());
 }
 
 TEST_CASE("an event spawns the creatures that it asks for around its spot, while no random encounter starts") {
@@ -484,10 +484,10 @@ TEST_CASE("an event spawns the creatures that it asks for around its spot, while
                                 asks(3, 0, 0, 3)};
     Open world({Kind{}, Kind{}}, {}, usual, tables);
     world.simulation.pause_encounters(true);
-    CHECK(world.met_within(60.0F).empty());
+    CHECK(world.spawned_within(60.0F).empty());
 
     world.flags.set(overworld, 1, 1);
-    const auto named = world.met_within(1.0F);
+    const auto named = world.spawned_within(1.0F);
     REQUIRE(named.size() == 3);
     for (const auto& spawn : named) {
         CHECK(spawn.monster == 2);
@@ -499,12 +499,12 @@ TEST_CASE("an event spawns the creatures that it asks for around its spot, while
     }
 
     world.flags.set(overworld, 2, 1);
-    const auto drawn = world.met_within(1.0F);
+    const auto drawn = world.spawned_within(1.0F);
     REQUIRE(!drawn.empty());
     CHECK(drawn[0].monster == 1);
 
     world.flags.set(overworld, 3, 1);
-    CHECK(world.met_within(1.0F).empty());
+    CHECK(world.spawned_within(1.0F).empty());
 }
 
 TEST_CASE("the monster of an ambush is spawned at the prop of its trap, as high as the prop or 160 units above") {
@@ -548,11 +548,11 @@ TEST_CASE("the monster of an ambush is spawned at the prop of its trap, as high 
     CHECK_FALSE(world.simulation.use(tomb, world.now));
 
     REQUIRE(world.simulation.use(crate, world.now));
-    const auto level_with_the_prop = world.simulation.take_spawns();
-    REQUIRE(level_with_the_prop.size() == 1);
-    CHECK(level_with_the_prop[0].position == place);
+    const auto level_with_prop = world.simulation.take_spawns();
+    REQUIRE(level_with_prop.size() == 1);
+    CHECK(level_with_prop[0].position == place);
     // It has the player as its target, as a creature of an encounter has.
-    CHECK(world.add(level_with_the_prop[0]).life.behaviour().has_target);
+    CHECK(world.add(level_with_prop[0]).life.behaviour().has_target);
 
     // The table of monsters has two.
     REQUIRE(world.simulation.use(unknown, world.now));
@@ -565,29 +565,29 @@ TEST_CASE("an event turns the random encounters of its segment on and off, and g
                                 when(3, "encounters", {0, -1, -1})};
     auto off = usual;
     off.on = false;
-    Open world({Kind{}, Kind{}}, {}, off, tables, a_dungeon);
+    Open world({Kind{}, Kind{}}, {}, off, tables, dungeon_kind);
     world.places.tables.resize(3);
     for (auto& row : world.places.tables[2]) {
         row.fill(2);
     }
-    CHECK(world.met_within(120.0F).empty());
+    CHECK(world.spawned_within(120.0F).empty());
 
-    world.flags.set(a_dungeon, 1, 1);
-    const auto first = world.met_within(120.0F);
+    world.flags.set(dungeon_kind, 1, 1);
+    const auto first = world.spawned_within(120.0F);
     REQUIRE(!first.empty());
     CHECK(first[0].monster == 1);
 
-    world.flags.set(a_dungeon, 2, 1);
-    const auto of_the_new_table = world.met_within(300.0F);
-    REQUIRE(!of_the_new_table.empty());
-    CHECK(of_the_new_table[0].monster == 2);
+    world.flags.set(dungeon_kind, 2, 1);
+    const auto new_table_spawns = world.spawned_within(300.0F);
+    REQUIRE(!new_table_spawns.empty());
+    CHECK(new_table_spawns[0].monster == 2);
 
-    world.flags.set(a_dungeon, 3, 1);
-    CHECK(world.met_within(300.0F).empty());
+    world.flags.set(dungeon_kind, 3, 1);
+    CHECK(world.spawned_within(300.0F).empty());
 }
 
 TEST_CASE("an event spawns one creature exactly at its spot, or only where there is room for it") {
-    constexpr std::int32_t exactly = simulation::SceneEvents::NewCreature::exactly_there;
+    constexpr std::int32_t exactly = simulation::SceneEvents::NewCreature::forced_position;
     const auto asks = [](std::int16_t flag, std::int32_t monster, std::int32_t x, std::int32_t radius,
                          std::int32_t spawn_flags) {
         return when(flag, "spawn one", {monster, x, 70, 500000, -1, 256, radius, spawn_flags});
@@ -604,7 +604,7 @@ TEST_CASE("an event spawns one creature exactly at its spot, or only where there
     world.simulation.pause_encounters(true);
     const auto spawned_by = [&](std::int32_t flag) {
         world.flags.set(overworld, flag, 1);
-        return world.met_within(0.1F);
+        return world.spawned_within(0.1F);
     };
 
     const auto exact = spawned_by(1);
@@ -617,9 +617,9 @@ TEST_CASE("an event spawns one creature exactly at its spot, or only where there
 
     CHECK(spawned_by(2).empty());
     CHECK(spawned_by(4).empty());
-    const auto beside_it = spawned_by(3);
-    REQUIRE(beside_it.size() == 1);
-    CHECK(beside_it[0].flags == (level::HidesIndoors | level::Hides));
+    const auto beside_target = spawned_by(3);
+    REQUIRE(beside_target.size() == 1);
+    CHECK(beside_target[0].flags == (level::HidesIndoors | level::Hides));
     // In a box that keeps the encounters out, and of a kind that the table does not have.
     CHECK(spawned_by(5).empty());
     CHECK(spawned_by(6).empty());
@@ -640,11 +640,11 @@ struct SpawnerSettings {
 };
 
 // Flag 1 starts the spawner.
-simulation::SceneTables with_a_spawner(const SpawnerSettings& of) {
-    constexpr auto exactly_there = simulation::SceneEvents::NewCreature::exactly_there;
+simulation::SceneTables with_spawner(const SpawnerSettings& of) {
+    constexpr auto forced_position = simulation::SceneEvents::NewCreature::forced_position;
     simulation::SceneTables tables;
-    tables.triggers.triggers = {when(1, "spawner", {1, 1, 520000, 0, 500000, -1, 256, 500, exactly_there, 0, of.effect,
-                                                    54, of.prop, 200, of.delay, of.pause, of.flag, of.limit,
+    tables.triggers.triggers = {when(1, "spawner", {1, 1, 520000, 0, 500000, -1, 256, 500, forced_position, 0,
+                                                    of.effect, 54, of.prop, 200, of.delay, of.pause, of.flag, of.limit,
                                                     of.counts ? 1 : 0})};
     formats::SceneBounds::Area area;
     area.level = formats::SceneBounds::terrain;
@@ -656,18 +656,18 @@ simulation::SceneTables with_a_spawner(const SpawnerSettings& of) {
 
 struct WithASpawner : Open {
     explicit WithASpawner(const SpawnerSettings& of, const std::vector<Kind>& kinds = {Kind{}})
-        : Open(kinds, {}, usual, with_a_spawner(of)) {
+        : Open(kinds, {}, usual, with_spawner(of)) {
         simulation.pause_encounters(true);
     }
-    void start_it() { flags.set(overworld, 1, 1); }
+    void start_spawner() { flags.set(overworld, 1, 1); }
     // How many creatures it spawns within `seconds`, each of which dies at once unless they stay.
-    int spawned_in(float seconds, bool they_stay = false) {
+    int spawned_in(float seconds, bool keeps_spawns = false) {
         int count = 0;
         const double end = now + double{seconds};
         while (now < end) {
-            for (const auto& spawn : met_within(1.5F * frame)) {
+            for (const auto& spawn : spawned_within(1.5F * frame)) {
                 auto& actor = add(spawn);
-                if (!they_stay) {
+                if (!keeps_spawns) {
                     actor.life.die();
                 }
                 ++count;
@@ -681,26 +681,26 @@ struct WithASpawner : Open {
 
 TEST_CASE("the creatures of a spawner that counts come one after the other, and its flag is set once all are dead") {
     WithASpawner world({.delay = 1000, .pause = 2000, .flag = 5, .limit = 3, .counts = true});
-    CHECK(world.met_within(5.0F).empty());
-    world.start_it();
-    CHECK(world.met_within(0.9F).empty());
+    CHECK(world.spawned_within(5.0F).empty());
+    world.start_spawner();
+    CHECK(world.spawned_within(0.9F).empty());
     for (int i = 0; i < 3; ++i) {
-        const auto spawns = world.met_within(i == 0 ? 0.3F : 3.2F);
+        const auto spawns = world.spawned_within(i == 0 ? 0.3F : 3.2F);
         REQUIRE(spawns.size() == 1);
         CHECK(spawns[0].position == Vec3{520000.0F, 0.0F, 500000.0F});
         world.add(spawns[0]);
-        CHECK(world.met_within(2.8F).empty());
+        CHECK(world.spawned_within(2.8F).empty());
     }
-    CHECK(world.met_within(10.0F).empty());
+    CHECK(world.spawned_within(10.0F).empty());
     const auto actors = world.simulation.actors();
     REQUIRE(actors.size() == 3);
     actors[0].life.die();
     actors[2].life.die();
-    CHECK(world.met_within(10.0F).empty());
+    CHECK(world.spawned_within(10.0F).empty());
     CHECK(world.flags.get(overworld, 5) == 0);
     CHECK(world.events.spawners().size() == 1);
     actors[1].life.die();
-    CHECK(world.met_within(0.1F).empty());
+    CHECK(world.spawned_within(0.1F).empty());
     CHECK(world.flags.get(overworld, 5) == 1);
     CHECK(world.events.spawners().empty());
 }
@@ -713,14 +713,14 @@ TEST_CASE("a spawner waits while anybody is in its area, and shows its effect be
     creature.number = 7;
     const auto added = world.simulation.add_creature(creature, monster_of(Kind{}), std::nullopt, world.actions);
     REQUIRE(added);
-    world.start_it();
-    CHECK(world.met_within(5.0F).empty());
+    world.start_spawner();
+    CHECK(world.spawned_within(5.0F).empty());
     CHECK(world.simulation.effect_launches().empty());
     world.simulation.actors()[*added].life.die();
 
     bool shown = false;
     for (int i = 0; i < 3 && !shown; ++i) {
-        CHECK(world.met_within(1.5F * frame).empty());
+        CHECK(world.spawned_within(1.5F * frame).empty());
         shown = !world.simulation.effect_launches().empty();
     }
     REQUIRE(shown);
@@ -732,19 +732,19 @@ TEST_CASE("a spawner waits while anybody is in its area, and shows its effect be
     REQUIRE(heard.size() == 1);
     CHECK(heard[0].number == 54);
     CHECK(heard[0].from == effect_shown.to);
-    CHECK(world.met_within(1.1F).size() == 1);
+    CHECK(world.spawned_within(1.1F).size() == 1);
 }
 
 TEST_CASE("a spawner that does not count runs while its flag is set, and has no more alive than its limit") {
     WithASpawner world({.pause = 1000, .flag = 5, .limit = 2});
-    world.start_it();
+    world.start_spawner();
     CHECK(world.spawned_in(3.0F) == 0);
     CHECK(world.events.spawners().empty());
 
     world.flags.set(overworld, 1, 0);
-    world.met_within(0.1F);
+    world.spawned_within(0.1F);
     world.flags.set(overworld, 5, 1);
-    world.start_it();
+    world.start_spawner();
     CHECK(world.spawned_in(5.5F) >= 5);
     CHECK(world.spawned_in(10.0F, true) == 2);
     world.simulation.actors().back().life.die();
@@ -758,10 +758,10 @@ TEST_CASE("a spawner that does not count runs while its flag is set, and has no 
 TEST_CASE("a spawner without a flag spawns the largest group of its monster, then a kind that comes along with it") {
     WithASpawner world({.pause = 100}, {{.group = {2, 3, 1}, .companion_chance = 100, .companions = {2, 2}},
                                         {.group = {0, 0, 4}}});
-    world.start_it();
+    world.start_spawner();
     std::vector<std::uint16_t> kinds;
     for (int i = 0; i < 20; ++i) {
-        for (const auto& spawn : world.met_within(0.5F)) {
+        for (const auto& spawn : world.spawned_within(0.5F)) {
             kinds.push_back(spawn.monster);
         }
     }
@@ -772,28 +772,28 @@ TEST_CASE("a spawner without a flag spawns the largest group of its monster, the
 TEST_CASE("a spawner goes on in a saved game with the creatures that it has spawned") {
     const SpawnerSettings settings{.pause = 1000, .flag = 5, .limit = 2, .counts = true};
     WithASpawner world(settings);
-    world.start_it();
-    const auto first = world.met_within(1.0F);
+    world.start_spawner();
+    const auto first = world.spawned_within(1.0F);
     REQUIRE(first.size() == 1);
     world.add(first[0]);
-    const auto of_the_segment = world.events.state();
-    REQUIRE(of_the_segment.spawners.size() == 1);
-    CHECK(of_the_segment.spawners[0].living == std::vector{first[0].number});
-    const auto of_the_level = world.simulation.state();
+    const auto segment_state = world.events.state();
+    REQUIRE(segment_state.spawners.size() == 1);
+    CHECK(segment_state.spawners[0].living == std::vector{first[0].number});
+    const auto level_state = world.simulation.state();
 
     WithASpawner again(settings);
-    simulation::SceneEvents resumed(overworld, with_a_spawner(settings), again.scripts, again.flags, &of_the_segment);
-    CHECK(resumed.state().spawners == of_the_segment.spawners);
+    simulation::SceneEvents resumed(overworld, with_spawner(settings), again.scripts, again.flags, &segment_state);
+    CHECK(resumed.state().spawners == segment_state.spawners);
     std::swap(again.events, resumed);
-    again.simulation.resume(of_the_level);
+    again.simulation.resume(level_state);
     const auto back = again.simulation.take_spawns();
     REQUIRE(back.size() == 1);
     again.add(back[0]).life.die();
-    const auto second = again.met_within(2.0F);
+    const auto second = again.spawned_within(2.0F);
     REQUIRE(second.size() == 1);
     CHECK(again.flags.get(overworld, 5) == 0);
     again.add(second[0]).life.die();
-    CHECK(again.met_within(2.0F).empty());
+    CHECK(again.spawned_within(2.0F).empty());
     CHECK(again.flags.get(overworld, 5) == 1);
 }
 
@@ -802,11 +802,11 @@ TEST_CASE("the time to the next random encounter goes on from one scene to the n
     Open quiet({Kind{}});
     quiet.places.quiet_boxes = {{overworld, std::nullopt, {480.0F, -9.0F, 480.0F}, {500.0F, 9.0F, 500.0F}}};
     quiet.simulation.set_encounter_clock(clock);
-    CHECK(quiet.met_within(60.0F).empty());
+    CHECK(quiet.spawned_within(60.0F).empty());
     // After 56 seconds without one the next check starts an encounter for certain, and a check comes every 5 seconds.
     Open next({Kind{}});
     next.simulation.set_encounter_clock(clock);
-    CHECK_FALSE(next.met_within(5.1F).empty());
+    CHECK_FALSE(next.spawned_within(5.1F).empty());
 }
 
 TEST_CASE("no random encounter starts while a character talks with the player") {
@@ -825,25 +825,25 @@ TEST_CASE("no random encounter starts while a character talks with the player") 
     const auto added =
         world.simulation.add_creature(creature, monster_of(Kind{}), simulation::NpcScript(script, 0, 0), world.actions);
     REQUIRE(added);
-    CHECK(world.met_within(190.0F).empty());
+    CHECK(world.spawned_within(190.0F).empty());
     CHECK(world.simulation.actors()[*added].life.script()->talks());
-    CHECK(!world.met_within(120.0F).empty());
+    CHECK(!world.spawned_within(120.0F).empty());
 }
 
 TEST_CASE("the time to a random encounter stands still while they are paused, and not while the creatures are held") {
     Open world({Kind{}});
     simulation::Simulation::EncounterClock clock{.wait = 10.0F, .rest = 0.0F, .since_rest = 100.0F, .walked = 0.0F};
     world.simulation.set_encounter_clock(clock);
-    CHECK(world.met_within(5.0F).empty());
+    CHECK(world.spawned_within(5.0F).empty());
     const auto before = clock;
     world.simulation.pause_encounters(true);
-    CHECK(world.met_within(100.0F).empty());
+    CHECK(world.spawned_within(100.0F).empty());
     CHECK(clock.wait == before.wait);
     CHECK(clock.since_rest == before.since_rest);
     world.simulation.pause_encounters(false);
     world.simulation.hold_creatures(true);
-    CHECK(world.met_within(4.0F).empty());
-    CHECK(!world.met_within(2.0F).empty());
+    CHECK(world.spawned_within(4.0F).empty());
+    CHECK(!world.spawned_within(2.0F).empty());
 }
 
 TEST_CASE("the encounters go by other tables once they are given") {
@@ -853,11 +853,11 @@ TEST_CASE("the encounters go by other tables once they are given") {
         row.fill(3);
     }
     world.simulation.set_encounter_rules(Encounters(true));
-    auto spawns = world.met_within(61.0F);
+    auto spawns = world.spawned_within(61.0F);
     REQUIRE(!spawns.empty());
     CHECK(spawns.front().monster == 1);
     world.simulation.set_encounter_rules(Encounters(false), &others);
-    spawns = world.met_within(600.0F);
+    spawns = world.spawned_within(600.0F);
     REQUIRE(!spawns.empty());
     CHECK(spawns.front().monster == 3);
 }
@@ -873,7 +873,7 @@ TEST_CASE("an encounter makes each of its creatures stronger by tenths below its
         // A hard encounter has a strength of 1 at the least, and the monster a strike of 0.
         world.emplace(std::vector<Kind>{{.group = {0, 0, 5}}});
         world->simulation.set_encounter_rules(Encounters(false, 1, 2));
-        spawns = world->met_within(61.0F);
+        spawns = world->spawned_within(61.0F);
         REQUIRE(spawns.size() >= 5);
         stronger.clear();
         for (const auto& spawn : spawns) {

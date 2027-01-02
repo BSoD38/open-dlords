@@ -225,7 +225,7 @@ Record 39 of the texture 10, 562 × 635, at 16, 152. In places of the layout:
 ask for the plain window. `add` draws it from a plain account of the player (`SteamClasses::State`), `describe` adds the
 text of what is under the pointer, and `pressed` says what is at a place of the screen: the cross, a class, a skill or a
 heraldry. `Ui::shown_classes` fills the account with what `rules::Growth` says of each skill, and
-`Ui::press_the_steam_classes` does what a press asks. The text goes over the bags.
+`Ui::press_steam_classes` does what a press asks. The text goes over the bags.
 
 Not as in the game:
 

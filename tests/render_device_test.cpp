@@ -367,11 +367,11 @@ TEST_CASE("buffers and images are suballocated from a few blocks of device memor
     graphics->wait_idle();
     const auto before = graphics->memory_use();
     {
-        constexpr std::uint32_t of_each = 100;
+        constexpr std::uint32_t count_each = 100;
         constexpr VkDeviceSize bytes = 4096;
         std::vector<render::Buffer> buffers;
         std::vector<render::Image> images;
-        for (std::uint32_t i = 0; i < of_each; ++i) {
+        for (std::uint32_t i = 0; i < count_each; ++i) {
             buffers.emplace_back(*graphics, bytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
             buffers.emplace_back(*graphics, bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
                                  render::Buffer::Memory::device_local);
@@ -379,10 +379,10 @@ TEST_CASE("buffers and images are suballocated from a few blocks of device memor
                                 VK_IMAGE_ASPECT_COLOR_BIT);
         }
         const auto held = graphics->memory_use();
-        CHECK(held.allocation_count == before.allocation_count + 3 * of_each);
+        CHECK(held.allocation_count == before.allocation_count + 3 * count_each);
         // At most one more for each of the three memory types requested.
         CHECK(held.blocks <= before.blocks + 3);
-        CHECK(held.allocation_bytes >= before.allocation_bytes + 2 * of_each * bytes);
+        CHECK(held.allocation_bytes >= before.allocation_bytes + 2 * count_each * bytes);
         CHECK(held.block_bytes >= held.allocation_bytes);
     }
     const auto after = graphics->memory_use();

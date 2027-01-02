@@ -42,9 +42,9 @@ namespace action {
 inline constexpr std::uint16_t frozen = 9;
 inline constexpr std::uint16_t coughing = 69;
 inline constexpr std::uint16_t paralysed = 143;
-inline constexpr std::uint16_t gets_up_from_paralysis = 145;
+inline constexpr std::uint16_t rise_from_paralysis = 145;
 inline constexpr std::uint16_t stunned = 149;
-inline constexpr std::uint16_t gets_up_from_stun = 152;
+inline constexpr std::uint16_t rise_from_stun = 152;
 inline constexpr std::uint16_t asleep = 157;
 } // namespace action
 
@@ -106,7 +106,7 @@ struct WeaponSpell {
 };
 
 // What Rune Warrior adds to every resistance, in percent.
-inline constexpr int resistance_of_rune_warrior = 30;
+inline constexpr int rune_warrior_resistance = 30;
 
 // What Freezing Touch, Burning Hands and of Crystal add to a hit, each grown by its `TouchGrowth`.
 struct Touch {
@@ -158,14 +158,14 @@ bool fights(const data::StatusEffects& on);
 // `00426570`).
 bool dares(const data::StatusEffects& on, std::minstd_rand& random);
 // Whether it looks for its target among the creatures this time (1.5C `00494f20`, Steam `004aa800`).
-bool turns_on_creatures(const data::StatusEffects& on, std::minstd_rand& random);
+bool roll_betrayal(const data::StatusEffects& on, std::minstd_rand& random);
 // Whether the other creatures take it for an enemy this time (1.5C `004957e0`, Steam `004ab0f0`).
 bool is_hated(const data::StatusEffects& on, std::minstd_rand& random);
 // The action with which a player gets up from a hold of `hold_action`, once only `seconds_left` of it are left (1.5C
 // `00496db0`, Steam `004ac850`).
 std::optional<std::uint16_t> getting_up(std::uint16_t hold_action, float seconds_left);
 // Whether a creature breaks off its combo (1.5C `00497f80`, Steam `004b1470`).
-bool breaks_off_combo(const data::StatusEffects& on, std::minstd_rand& random);
+bool roll_combo_break(const data::StatusEffects& on, std::minstd_rand& random);
 // Whether a status blocks attacks like a worn shield while the guard is up (1.5C `00418690`, Steam `00426910`). Such a
 // shield does not wear.
 bool has_magic_shield(const data::StatusEffects& on);
@@ -184,7 +184,7 @@ public:
 
     // What is left of `amount` when the points of the Divine Aura are spent on it. For the damage of attacks and falls
     // too: `resisted` does it by itself (Steam `0041ec10`).
-    int past_the_aura(StatusEffects& on, int amount) const;
+    int absorb_with_aura(StatusEffects& on, int amount) const;
     // What is left of an amount of damage (1.5C `00418a10`, Steam `0041ec60`). With `contest` the levels of both count.
     int resisted(int amount, DamageType type, StatusEffects& on, const Being& victim, const Being* by, bool contest,
                  std::minstd_rand& random) const;
@@ -209,7 +209,7 @@ public:
     bool burn(StatusEffects& on, const Being& victim, StatusEffects::Burn fire, std::optional<DamageType> type,
               std::minstd_rand& random) const;
     // Returns whether the poison is stronger now (1.5C `00425170`, Steam `004252b0`).
-    bool poison(StatusEffects& on, const Being& victim, int level, const Being* by, bool by_a_hit,
+    bool poison(StatusEffects& on, const Being& victim, int level, const Being* by, bool is_from_hit,
                 std::minstd_rand& random) const;
     // The same for the level that the resistance has left of a poison.
     bool take_poison(StatusEffects& on, int level, std::minstd_rand& random) const;
@@ -240,17 +240,17 @@ public:
 
     // What a hit that did damage adds, with `victim` as it is after that damage (1.5C `00425250` and `00426d60`, Steam
     // `0042a2a0` and `0042b0d0`). Takes time off the touches of the attacker.
-    HitTaken hit(StatusEffects& on, const Being& victim, StatusEffects& of_attacker, const Being& attacker,
+    HitTaken hit(StatusEffects& on, const Being& victim, StatusEffects& attacker_statuses, const Being& attacker,
                  const HitDealt& dealt, std::minstd_rand& random) const;
     WeaponSpell weapon_spell(std::uint8_t spell) const;
     // Changes both as their status effects do, before `CombatRules::resolve_attack` or `resolve_missile`. Call it last,
     // after `with_style`.
     // shortcut: an attack from hiding adds nothing in the Steam version; add it with the skill Sneak.
-    void weigh(Fighter& attacker, const StatusEffects& of_attacker, Fighter& target, const StatusEffects& of_target,
-               bool missile, std::minstd_rand& random) const;
+    void weigh(Fighter& attacker, const StatusEffects& attacker_statuses, Fighter& target,
+               const StatusEffects& target_statuses, bool missile, std::minstd_rand& random) const;
     // Steam version only: `Fighter::armour_percent` of one under these.
     int armour_percent(const StatusEffects& on) const;
-    std::optional<TouchWeapon> touch_weapon(const StatusEffects& of_attacker) const;
+    std::optional<TouchWeapon> touch_weapon(const StatusEffects& attacker_statuses) const;
     // The damage that the Spitting Shield does to an attacker whose attack it blocks. In the Steam version it grows as
     // spell level 5 does.
     formats::Dice spitting_shield_damage() const;
@@ -260,9 +260,9 @@ public:
     int healing_of_bloodlust(int damage, std::minstd_rand& random) const;
 
     // The wait after an attack. `melee` is not a shot or a throw (1.5C `0042bb10`, Steam `00437860`).
-    float wait_after_an_attack(const StatusEffects& on, float seconds, bool melee) const;
+    float wait_after_attack(const StatusEffects& on, float seconds, bool melee) const;
     // The time that a player takes for a cast (1.5C `00422e30`, Steam `00433a50`).
-    float time_of_a_cast(const StatusEffects& on, float seconds) const;
+    float effective_cast_time(const StatusEffects& on, float seconds) const;
     // Multiplies the speed of a walk (Steam `004af370`, `004b1470`).
     float pace(const StatusEffects& on, bool is_player) const;
     // Of 255, which it takes on within half a second.
@@ -278,7 +278,7 @@ private:
     float resisted_time(float seconds, DamageType type, StatusEffects& on, const Being& victim, const Being* by,
                         bool contest, std::minstd_rand& random) const;
     // Rune Warrior and Vengeance show flames that do no damage, and keep fire and frost off.
-    bool stands_in_flames(const StatusEffects& on) const;
+    bool is_in_flames(const StatusEffects& on) const;
     // The time of a hold on a player character, or 0.
     float repeated(StatusEffects::Repeated& earlier, const Being& victim, float seconds) const;
 

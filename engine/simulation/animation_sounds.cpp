@@ -14,26 +14,26 @@ namespace {
 using Cue = data::AnimationSoundTable::Cue;
 using Layer = model::Playback::Layer;
 
-constexpr double seconds_until_again = 0.2;
-constexpr std::uint16_t to_the_other_take = 2;
+constexpr double repeat_delay = 0.2;
+constexpr std::uint16_t other_take_offset = 2;
 
 bool has_two_takes(std::uint16_t sound) { return (sound >= 370 && sound <= 391) || (sound >= 608 && sound <= 613); }
 
 // How many times an animation has reached `seconds` from its start, `played` seconds of it after it started.
-double times_reached(double seconds, double played, double duration, std::uint32_t loops) {
+double reach_count(double seconds, double played, double duration, std::uint32_t loops) {
     const double times = std::max(0.0, std::floor((played - seconds) / duration) + 1.0);
     return loops == 0 ? times : std::min(times, static_cast<double>(loops));
 }
 
-bool reached_by(const Cue& cue, const Layer& layer, double duration, double now, double seconds) {
+bool has_reached(const Cue& cue, const Layer& layer, double duration, double now, double seconds) {
     const double at = cue.frame / double{data::AnimationSoundTable::frames_per_second};
     const auto times_by = [&](double when) {
-        return times_reached(at, (when - layer.started) * double{layer.speed}, duration, layer.loops);
+        return reach_count(at, (when - layer.started) * double{layer.speed}, duration, layer.loops);
     };
     return at < duration && now >= layer.started && times_by(now) > times_by(now - seconds);
 }
 
-bool stands_rigid(const data::StatusEffects& statuses) {
+bool is_rigid(const data::StatusEffects& statuses) {
     return statuses.has(data::Condition::Frozen) || statuses.has(data::Condition::InVines);
 }
 
@@ -41,7 +41,7 @@ bool stands_rigid(const data::StatusEffects& statuses) {
 
 // 1.5C `0046fdd0`, Steam `00485830`.
 std::vector<Cue> AnimationSounds::due(const Creature& creature, double now, float seconds, std::minstd_rand& random) {
-    std::erase_if(played_, [&](const Played& played) { return now - played.at >= seconds_until_again; });
+    std::erase_if(played_, [&](const Played& played) { return now - played.at >= repeat_delay; });
     std::vector<Cue> cues;
     for (const auto& layer : creature.playback.layers) {
         const auto* animation = layer.sound_track ? creature.animations.find(layer.number) : nullptr;
@@ -49,16 +49,16 @@ std::vector<Cue> AnimationSounds::due(const Creature& creature, double now, floa
             continue;
         }
         for (auto cue : table_->track(creature.body_type, *layer.sound_track, on_terrain_)) {
-            const auto is_this = [&](const Played& played) {
+            const auto is_same_sound = [&](const Played& played) {
                 return played.creature == creature.number && played.sound == cue.sound;
             };
-            if (!reached_by(cue, layer, double{animation->duration}, now, double{seconds}) ||
-                std::ranges::any_of(played_, is_this)) {
+            if (!has_reached(cue, layer, double{animation->duration}, now, double{seconds}) ||
+                std::ranges::any_of(played_, is_same_sound)) {
                 continue;
             }
             played_.push_back({creature.number, cue.sound, now});
             if (has_two_takes(cue.sound) && random_below(random, 2) == 0) {
-                cue.sound += to_the_other_take;
+                cue.sound += other_take_offset;
             }
             cues.push_back(cue);
         }
@@ -66,22 +66,22 @@ std::vector<Cue> AnimationSounds::due(const Creature& creature, double now, floa
     return cues;
 }
 
-void Simulation::sound_the_animations(const Actor& actor, float seconds, double now) {
+void Simulation::play_animation_sounds(const Actor& actor, float seconds, double now) {
     const auto& life = actor.life;
     const auto* playing = actor.playing();
-    if (playing == nullptr || !actor.is_seen() || (!life.dead() && stands_rigid(life.status_effects))) {
+    if (playing == nullptr || !actor.is_seen() || (!life.dead() && is_rigid(life.status_effects))) {
         return;
     }
     constexpr std::size_t goblin_mage = 155;
-    constexpr std::size_t goblin_with_its_sounds = 20;
+    constexpr std::size_t goblin_with_sounds = 20;
     const std::size_t body_type = goblin_mage_footsteps_ && actor.creature.body_type == goblin_mage
-                                      ? goblin_with_its_sounds
+                                      ? goblin_with_sounds
                                       : actor.creature.body_type;
     play_cues({actor.creature.number, body_type, *playing, actor.animation_set()}, life.position(), seconds, now);
 }
 
-void Simulation::sound_the_animations(const PlayerCharacter& player, float seconds, double now) {
-    if (player.character != nullptr && !player.dead() && stands_rigid(player.character->status_effects)) {
+void Simulation::play_animation_sounds(const PlayerCharacter& player, float seconds, double now) {
+    if (player.character != nullptr && !player.dead() && is_rigid(player.character->status_effects)) {
         return;
     }
     play_cues({level::player_number, player.body_type(), player.playing(), player.animation_set()},

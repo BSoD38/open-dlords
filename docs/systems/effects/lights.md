@@ -133,7 +133,7 @@ as time passes, and leaves what each leaves.
   step leaves what it leaves at that moment, with the rest of the step lived.
 - A missile that nothing stops is dropped after 30 seconds of flight. It is not known whether the game ever ends one.
 - `level::lighting_with` ranks the lights of a frame with those that an object has of its
-  level, and `terrain::lights_beside_the_sun` does the same outdoors.
+  level, and `terrain::extra_lights` does the same outdoors.
 
 `EffectSystem` runs the effects that `ActiveEffects` keeps together with [what they show](engine.md). [The
 viewer](../../viewer/effects.md) launches them from its camera, in a level and over the overworld, stops them at the

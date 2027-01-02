@@ -16,8 +16,8 @@ struct Followed {
     float heading = 0;
     // A positive value looks down.
     float pitch = 0;
-    bool walks_forward = false;
-    bool in_the_air = false;
+    bool is_walking_forward = false;
+    bool is_airborne = false;
 };
 
 struct Barriers {

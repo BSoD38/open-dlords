@@ -20,7 +20,7 @@ namespace {
 constexpr float staying_ahead = 2048.0F;
 // Beams and streams start below the camera: a beam seen end-on is invisible, and a stream that starts at the camera
 // blocks most of the view.
-constexpr formats::Vec3 under_the_camera{0.0F, -256.0F, 0.0F};
+constexpr formats::Vec3 below_camera{0.0F, -256.0F, 0.0F};
 constexpr float beam_ahead = 16384.0F;
 constexpr float stream_ahead = 4096.0F;
 
@@ -73,13 +73,13 @@ std::optional<effects::EffectKind> launch_named(std::string_view name) {
     std::uint8_t number = 0;
     const auto [end, error] = std::from_chars(name.data(), name.data() + name.size(), number);
     const effects::EffectKind kind{number};
-    const bool a_number = error == std::errc{} && end == name.data() + name.size();
-    return a_number && effects::behaviour_of(kind, 1) ? std::optional(kind) : std::nullopt;
+    const bool is_number = error == std::errc{} && end == name.data() + name.size();
+    return is_number && effects::behaviour_of(kind, 1) ? std::optional(kind) : std::nullopt;
 }
 
 std::optional<LaunchedOn> creature_ahead(std::span<simulation::Actor> actors, const formats::Vec3& eye,
                                          const formats::Vec3& ahead, const data::AttachmentTable& attachments) {
-    const auto aimed = aimed_at(actors, eye, ahead, std::numeric_limits<float>::infinity());
+    const auto aimed = find_aimed(actors, eye, ahead, std::numeric_limits<float>::infinity());
     const auto* found = aimed ? aimed->actor : nearest_to(actors, eye);
     if (found == nullptr) {
         return std::nullopt;
@@ -94,7 +94,7 @@ void launch(scene::Effects& effects, effects::EffectKind kind, const formats::Ve
     if (on && (behaviour.follows != effects::Follows::Nothing || behaviour.homing || kind.number == bubbles)) {
         effects.launch(kind, camera, on->middle, {on->creature, on->creature, socket_of(kind, *on)});
     } else if (behaviour.beam || behaviour.stream) {
-        effects.launch(kind, camera + under_the_camera, camera + ahead * (behaviour.beam ? beam_ahead : stream_ahead));
+        effects.launch(kind, camera + below_camera, camera + ahead * (behaviour.beam ? beam_ahead : stream_ahead));
     } else {
         effects.launch(kind, camera, behaviour.speed > 0.0F ? camera + ahead : staying(camera, ahead, obstacle));
     }

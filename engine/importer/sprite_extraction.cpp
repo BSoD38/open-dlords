@@ -110,7 +110,7 @@ SpriteKindTable table_at(const PeImage& image, std::uint32_t address) {
 } // namespace
 
 SpriteKindTable extract_sprite_kinds(const PeImage& image) {
-    for (const auto& mention : routines_mentioning(image, find_text(image, path_pattern), max_pattern_from_entry)) {
+    for (const auto& mention : find_mentions(image, find_text(image, path_pattern), max_pattern_from_entry)) {
         if (const auto table = table_named_by(image, mention.entry, mention.value)) {
             return table_at(image, *table);
         }

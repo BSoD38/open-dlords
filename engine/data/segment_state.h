@@ -19,14 +19,14 @@ namespace odl::data {
 // A creature's behaviour mode and targeting. An NPC's script reads and changes it.
 struct Behaviour {
     // Values of `mode`. Scripts can set other values; a creature then stays where it is.
-    static constexpr std::int32_t goes_about = 0;
+    static constexpr std::int32_t roaming = 0;
     static constexpr std::int32_t stays = -1;
     static constexpr std::int32_t waking = 12;
     static constexpr std::int32_t dormant = 13;
 
-    std::int32_t mode = goes_about;
+    std::int32_t mode = roaming;
     // Whether it stays where it is once it has woken.
-    bool stays_awake_in_place = false;
+    bool is_stationary = false;
     // Whether it targets the player character. It chases and faces its target.
     bool has_target = false;
     // An NPC targets nobody, except as its script tells it to, until something provokes it.
@@ -106,9 +106,9 @@ struct ScriptState {
     std::vector<Wait> waits{Wait{}};
     // The index of the instruction that handles each event.
     std::array<std::optional<std::size_t>, 17> handlers{};
-    float greets_within = 4096.0F;
-    float lets_go_beyond = 10240.0F;
-    // `linked`: the player is engaged with the NPC. `left`: the player has since gone beyond `lets_go_beyond`.
+    float greeting_range = 4096.0F;
+    float goodbye_range = 10240.0F;
+    // `linked`: the player is engaged with the NPC. `left`: the player has since gone beyond `goodbye_range`.
     bool linked = false;
     bool left = false;
     // Pending events, which the next update handles at its start, or the current update at its end.
@@ -164,7 +164,7 @@ struct CreatureState {
     std::int32_t hit_points = 0;
     std::size_t action = 0;
     // Once dead: the seconds that the corpse remains, 0 when it is gone.
-    std::optional<float> lies_for;
+    std::optional<float> corpse_seconds;
     // The loot on its corpse, as in `simulation::Actor::holds`.
     std::vector<std::uint16_t> holds;
     // The durability points that its shield has left. Empty when it has all of them.
@@ -232,7 +232,7 @@ struct LevelState {
         // The seconds until it leaves.
         float seconds_left = 0;
         // The seconds until it may break free. Empty for one that never does.
-        std::optional<float> loyal_for{};
+        std::optional<float> loyal_seconds{};
 
         bool operator==(const Summoned&) const = default;
     };
@@ -247,7 +247,7 @@ struct LevelState {
         std::uint32_t number = 0;
         // Without an object number.
         CreatureState state;
-        // What its encounter added to its strength, in tenths: see `rules::CombatRules::strength_of_a_creature`.
+        // What its encounter added to its strength, in tenths: see `rules::CombatRules::roll_creature_strength`.
         int stronger = 0;
         std::optional<Summoned> summoned{};
 
@@ -309,10 +309,10 @@ struct SegmentState {
         // In units of angle a second. The sign is the way round.
         float speed = 0;
         // How many objects were under way before it, which tilts it.
-        std::int32_t others_before = 0;
+        std::int32_t launch_order = 0;
 
         // Its angle about the x axis. 1.5C `00453e30`.
-        float tilt() const { return angle + 128.0F * static_cast<float>(others_before); }
+        float tilt() const { return angle + 128.0F * static_cast<float>(launch_order); }
 
         bool operator==(const Circle&) const = default;
     };
@@ -330,11 +330,11 @@ struct SegmentState {
         std::optional<bool> shown{};
         // Relative to where it was placed: its current position, and the destination of its walk.
         formats::Vec3 offset{};
-        formats::Vec3 walks_to{};
+        formats::Vec3 target_offset{};
         // In world units a second. It stands still at 0.
         float speed = 0;
-        // The prop that it was swapped with: `offset` and `walks_to` are relative to where that one was placed. 0 for
-        // none.
+        // The prop that it was swapped with: `offset` and `target_offset` are relative to where that one was placed.
+        // 0 for none.
         formats::SceneObjectId in_place_of{};
         std::optional<Circle> circle{};
         std::optional<bool> usable{};
@@ -421,7 +421,7 @@ struct SegmentState {
     // One creature that an event asks for at a spot.
     struct NewCreature {
         // Bit of `spawn_flags`: the creature is spawned there even where there is no room for it.
-        static constexpr std::uint32_t exactly_there = 0x80;
+        static constexpr std::uint32_t forced_position = 0x80;
 
         // Of the table of monsters. Nothing is spawned for a number that the table does not have.
         std::int32_t monster = 0;
@@ -432,9 +432,9 @@ struct SegmentState {
         float heading = 0;
         // The room that it needs around the spot, in world units.
         float radius = 0;
-        // See `level::SpawnFlag`, and `exactly_there`.
+        // See `level::SpawnFlag`, and `forced_position`.
         std::uint32_t spawn_flags = 0;
-        bool onto_the_ground = false;
+        bool snaps_to_ground = false;
         // The sound effect that is heard when it comes. None for 0 and below.
         std::int32_t sound = 0;
 
@@ -485,7 +485,7 @@ struct SegmentState {
         // What a door instruction waits for.
         std::optional<formats::SceneObjectId> door;
         // For a door that keeps moving: the event waits until this flag is clear.
-        std::optional<std::int32_t> while_set = {};
+        std::optional<std::int32_t> awaited_flag = {};
 
         bool operator==(const Waiting&) const = default;
     };

@@ -58,8 +58,8 @@ std::optional<SolidProp> solid_prop(const formats::PropRecord& kind, const forma
                                     const model::Matrix& transform, float widening = 1.0F);
 
 // The fraction of the line from `from` to `from + direction` at which it meets a triangle.
-std::optional<float> meets_a_triangle(const formats::Vec3& from, const formats::Vec3& direction,
-                                      const formats::Vec3& a, const formats::Vec3& b, const formats::Vec3& c);
+std::optional<float> triangle_hit_distance(const formats::Vec3& from, const formats::Vec3& direction,
+                                           const formats::Vec3& a, const formats::Vec3& b, const formats::Vec3& c);
 
 // A part of the top-down outline of something in a creature's way: everything within `radius` of the line from `from`
 // to `to`.
@@ -95,7 +95,7 @@ public:
     // The highest prop surface at a point that is no higher than `max_height`.
     std::optional<float> surface_at(float x, float z, float max_height) const;
     // The first point where the line from `from` to `to` hits a prop.
-    std::optional<formats::Vec3> meets_a_prop(const formats::Vec3& from, const formats::Vec3& to) const;
+    std::optional<formats::Vec3> find_prop_hit(const formats::Vec3& from, const formats::Vec3& to) const;
     struct MetCreature {
         std::uint32_t number = 0;
         // Where the ball is when it touches the creature.
@@ -105,8 +105,8 @@ public:
     // those that `ignores` says it does.
     // shortcut: the game tests the triangles of the posed model (1.5C `0050cf40`), which a thin limb lets a missile
     // pass; test the model once a missile that should have missed is seen to hit.
-    std::optional<MetCreature> meets_a_creature(const formats::Vec3& from, const formats::Vec3& to, float radius,
-                                                const std::function<bool(std::uint32_t)>& ignores) const;
+    std::optional<MetCreature> find_creature_hit(const formats::Vec3& from, const formats::Vec3& to, float radius,
+                                                 const std::function<bool(std::uint32_t)>& ignores) const;
     // The number of that creature, where all but `but` count.
     std::optional<std::uint32_t> first_creature_on(const formats::Vec3& from, const formats::Vec3& to, float radius,
                                                    std::uint32_t but) const;

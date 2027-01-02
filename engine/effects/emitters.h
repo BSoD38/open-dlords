@@ -20,7 +20,7 @@ namespace odl::effects {
 namespace emitter_flag {
 inline constexpr std::uint32_t cone = 0x4;
 inline constexpr std::uint32_t bounces = 0x8;
-inline constexpr std::uint32_t ends_on_a_hit = 0x10;
+inline constexpr std::uint32_t ends_on_hit = 0x10;
 inline constexpr std::uint32_t ring = 0x40;
 inline constexpr std::uint32_t sphere = 0x80;
 inline constexpr std::uint32_t funnel = 0x100;
@@ -78,7 +78,7 @@ struct Emitter {
     float seconds_left = 0;
     // It emits until it is stopped, and its particles do not spawn the kind's next emitter when they end.
     bool lasting = false;
-    float seconds_since_a_particle = 0;
+    float particle_age = 0;
     // The fields below are the kind's values, multiplied by the emitter's scale.
     float gravity = 0;
     std::int32_t jitter = 0;

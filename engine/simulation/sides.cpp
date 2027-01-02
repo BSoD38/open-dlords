@@ -14,10 +14,10 @@ namespace {
 // Where a creature on the side of the player looks for a target, and how much nearer than its target another has to be
 // to take that one's place.
 constexpr float max_ally_distance = 10240.0F;
-constexpr float nearer_by = 256.0F;
+constexpr float nearer_margin = 256.0F;
 // The scripts of NPCs that no creature goes for by itself, but one with the last script.
 constexpr std::array<std::int32_t, 5> spared_scripts{46, 76, 78, 100, 103};
-constexpr std::int32_t script_that_spares_nobody = 104;
+constexpr std::int32_t merciless_script = 104;
 
 
 template <typename Number>
@@ -26,17 +26,17 @@ bool are_both_of(Number one, Number other, std::array<Number, 2> pair) {
 }
 
 // 1.5C `00497710`, Steam `004ace10`.
-bool never_go_for_each_other(const Actor& one, const Actor& other) {
+bool are_never_hostile(const Actor& one, const Actor& other) {
     return are_both_of<std::size_t>(one.creature.body_type, other.creature.body_type, {38, 57}) ||
            are_both_of<std::uint16_t>(one.creature.kind, other.creature.kind, {600, 695});
 }
 
-bool stands_out(const Actor& actor) {
+bool has_own_side(const Actor& actor) {
     const auto& disposition = actor.life.disposition();
     return actor.life.behaviour().ally || disposition.insane || disposition.hated;
 }
 
-bool is_there(const Actor& actor) { return actor.is_seen() && !actor.life.dead(); }
+bool is_present(const Actor& actor) { return actor.is_seen() && !actor.life.dead(); }
 
 } // namespace
 
@@ -45,15 +45,15 @@ Actor* Simulation::actor_with(std::uint32_t number) {
     return found != actors_.end() ? &*found : nullptr;
 }
 
-bool Simulation::sides_matter() const {
+bool Simulation::can_creatures_fight() const {
     return std::ranges::any_of(actors_, [](const Actor& actor) {
-        return stands_out(actor) || actor.life.disposition().charmed || actor.life.behaviour().target;
+        return has_own_side(actor) || actor.life.disposition().charmed || actor.life.behaviour().target;
     });
 }
 
-bool Simulation::may_go_for(const Actor& actor, const Actor& other, bool on_player_side) {
+bool Simulation::can_target(const Actor& actor, const Actor& other, bool on_player_side) {
     const auto& behaviour = other.life.behaviour();
-    if (&actor == &other || !is_there(other) || !other.life.can_be_hurt() || never_go_for_each_other(actor, other)) {
+    if (&actor == &other || !is_present(other) || !other.life.can_be_hurt() || are_never_hostile(actor, other)) {
         return false;
     }
     if (on_player_side) {
@@ -62,14 +62,14 @@ bool Simulation::may_go_for(const Actor& actor, const Actor& other, bool on_play
     const auto* own_script = actor.life.script();
     const auto* script = other.life.script();
     if (script != nullptr && std::ranges::find(spared_scripts, script->number()) != spared_scripts.end() &&
-        !(own_script != nullptr && own_script->number() == script_that_spares_nobody)) {
+        !(own_script != nullptr && own_script->number() == merciless_script)) {
         return false;
     }
     return behaviour.ally || (other.life.disposition().hated && rules::below(random_, 2) == 0);
 }
 
 // 1.5C `004957e0` and `00494f20`, Steam `004ab0f0` and `004aa800`.
-bool Simulation::look_for_a_target(Actor& actor, const std::optional<Target>& player) {
+bool Simulation::find_target(Actor& actor, const std::optional<Target>& player) {
     auto& life = actor.life;
     const bool on_player_side = life.behaviour().ally || (life.disposition().insane && rules::below(random_, 2) == 0);
     if (on_player_side && life.target() == level::player_number) {
@@ -77,9 +77,9 @@ bool Simulation::look_for_a_target(Actor& actor, const std::optional<Target>& pl
     }
     float within = on_player_side ? max_ally_distance : std::numeric_limits<float>::infinity();
     if (life.target() == level::player_number && player) {
-        within = life.away_from(*player) - nearer_by;
+        within = life.away_from(*player) - nearer_margin;
     } else if (life.behaviour().target) {
-        within = std::min(within, life.away_from(actor_with(*life.behaviour().target)->as_a_target()) - nearer_by);
+        within = std::min(within, life.away_from(actor_with(*life.behaviour().target)->to_target()) - nearer_margin);
     }
     std::optional<std::uint32_t> found;
     const auto consider = [&](const Target& somebody) {
@@ -92,8 +92,8 @@ bool Simulation::look_for_a_target(Actor& actor, const std::optional<Target>& pl
         consider(*player);
     }
     for (const auto& other : actors_) {
-        if (may_go_for(actor, other, on_player_side)) {
-            consider(other.as_a_target());
+        if (can_target(actor, other, on_player_side)) {
+            consider(other.to_target());
         }
     }
     if (found) {
@@ -108,7 +108,7 @@ std::optional<Target> Simulation::target_or_candidate(Actor& actor, float second
     const auto& behaviour = life.behaviour();
     if (behaviour.target) {
         const auto* target = actor_with(*behaviour.target);
-        if (target == nullptr || !is_there(*target) || never_go_for_each_other(actor, *target)) {
+        if (target == nullptr || !is_present(*target) || are_never_hostile(actor, *target)) {
             life.drop_target();
         }
     }
@@ -116,25 +116,25 @@ std::optional<Target> Simulation::target_or_candidate(Actor& actor, float second
         life.drop_target();
         return std::nullopt;
     }
-    bool spares_the_player = behaviour.ally;
-    if (sides_matter_ && !is_held(actor) && life.looks_for_a_target() && life.looks_within(seconds)) {
-        spares_the_player = look_for_a_target(actor, player);
+    bool spares_player = behaviour.ally;
+    if (can_creatures_fight_ && !is_held(actor) && life.is_seeking_target() && life.is_look_due(seconds)) {
+        spares_player = find_target(actor, player);
     }
     if (behaviour.target) {
-        return actor_with(*behaviour.target)->as_a_target();
+        return actor_with(*behaviour.target)->to_target();
     }
-    return spares_the_player ? std::nullopt : player;
+    return spares_player ? std::nullopt : player;
 }
 
 // shortcut: two monsters without a side never hit each other, though in the game an attack that has the other in its
 // way lands on it; drop the first condition once a fight of several monsters is compared with the original.
 bool Simulation::lands_on(const Actor& attacker, const Actor& other, bool sweeps) {
-    if (!stands_out(attacker) && !stands_out(other) && attacker.life.target() != other.creature.number) {
+    if (!has_own_side(attacker) && !has_own_side(other) && attacker.life.target() != other.creature.number) {
         return false;
     }
     const auto one = attacker.creature.body_type;
     const auto two = other.creature.body_type;
-    if (&attacker == &other || !is_there(other)) {
+    if (&attacker == &other || !is_present(other)) {
         return false;
     }
     if (sweeps) {
@@ -145,13 +145,13 @@ bool Simulation::lands_on(const Actor& attacker, const Actor& other, bool sweeps
     return other.life.disposition().hated || !spare_each_other;
 }
 
-bool Simulation::can_hurt_the_player(const Actor& actor) const {
+bool Simulation::can_hurt_player(const Actor& actor) const {
     return combat_rules_ && player_ && player_->character != nullptr && !player_->dead() &&
            !(combat_rules_->is_steam_version() && actor.life.behaviour().ally);
 }
 
 // 1.5C `00417e90`, Steam `0041dc40`.
-std::optional<std::uint32_t> Simulation::target_hit_by(const Actor& attacker, float more_reach, bool second) const {
+std::optional<std::uint32_t> Simulation::find_hit_target(const Actor& attacker, float more_reach, bool second) const {
     std::optional<std::uint32_t> met;
     float nearest = std::numeric_limits<float>::infinity();
     const auto consider = [&](const Target& somebody) {
@@ -161,13 +161,13 @@ std::optional<std::uint32_t> Simulation::target_hit_by(const Actor& attacker, fl
             met = somebody.number;
         }
     };
-    if (can_hurt_the_player(attacker)) {
-        consider(player_->as_a_target());
+    if (can_hurt_player(attacker)) {
+        consider(player_->to_target());
     }
-    if (sides_matter_) {
+    if (can_creatures_fight_) {
         for (const auto& other : actors_) {
             if (lands_on(attacker, other, false)) {
-                consider(other.as_a_target());
+                consider(other.to_target());
             }
         }
     }
@@ -180,7 +180,7 @@ void Simulation::retaliate(Actor& struck, const Actor& attacker) {
     auto& life = struck.life;
     const bool are_foes =
         life.behaviour().ally != attacker.life.behaviour().ally || attacker.life.target() == struck.creature.number;
-    if (are_foes && !life.target() && life.looks_for_a_target() && !life.disposition().charmed) {
+    if (are_foes && !life.target() && life.is_seeking_target() && !life.disposition().charmed) {
         life.set_target(attacker.creature.number);
     }
 }

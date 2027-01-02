@@ -41,7 +41,7 @@ struct TextPage {
              float pointer_y, float screen_width, float screen_height) const;
     // In pixels of that screen.
     Rect cross_place(const State& state, float screen_width, float screen_height) const;
-    bool is_on_the_cross(const State& state, float x, float y, float screen_width, float screen_height) const;
+    bool is_on_cross(const State& state, float x, float y, float screen_width, float screen_height) const;
     // The highest `State::scrolled`, with the last line at the lower end of the page.
     std::size_t max_scroll(const State& state) const;
 };

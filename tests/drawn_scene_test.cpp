@@ -33,7 +33,7 @@ constexpr float ahead_of_eye = 305.0F;
 
 // A red wall in the left half of what is seen from `eye`, and in the lower right quarter a green
 // door that slides up by its height.
-assets::Level level_with_a_door() {
+assets::Level level_with_door() {
     assets::Level level;
     level.name = "made up";
     level.bsp = walled_level();
@@ -81,7 +81,7 @@ TEST_CASE("a level scene draws its walls, and its doors where they have moved") 
     }
     Drawing drawing(*graphics);
     scene::LevelScene scene(*graphics, drawing.target.render_pass(), drawing.install, nullptr, nullptr);
-    scene.load(level_with_a_door());
+    scene.load(level_with_door());
     const auto shut = drawing.draw(scene);
     check_colour(shut, -0.5F, -0.5F, red);
     check_colour(shut, 0.5F, -0.5F, green);
@@ -98,7 +98,7 @@ TEST_CASE("a level scene draws its walls, and its doors where they have moved") 
     check_colour(open, 0.5F, 0.5F, green);
 
     // A second level replaces the first, with its doors opened as requested.
-    auto other = level_with_a_door();
+    auto other = level_with_door();
     other.textures = {{plain(1, 0, 255, 0)}, {plain(1, 255, 0, 0)}};
     scene.load(std::move(other), 1.0F);
     const auto replaced = drawing.draw(scene);
@@ -114,7 +114,7 @@ TEST_CASE("a player character lights a level scene's dark walls, unless the scen
     }
     Drawing drawing(*graphics);
     scene::LevelScene scene(*graphics, drawing.target.render_pass(), drawing.install, nullptr, nullptr);
-    auto level = level_with_a_door();
+    auto level = level_with_door();
     level.mesh.lightmap = plain(2, 0, 0, 0);
     scene.load(std::move(level));
     check_colour(drawing.draw(scene), -0.5F, 0.0F, black);
@@ -133,14 +133,14 @@ TEST_CASE("a level scene without the game's tables has no objects, effects, fog 
     }
     Drawing drawing(*graphics);
     scene::LevelScene scene(*graphics, drawing.target.render_pass(), drawing.install, nullptr, nullptr);
-    scene.load(level_with_a_door());
+    scene.load(level_with_door());
     CHECK(scene.prop_count() == 0);
     CHECK(scene.monster_count() == 0);
     CHECK(scene.item_count() == 0);
     CHECK(scene.placed_props().empty());
     CHECK(scene.effects() == nullptr);
     CHECK(!scene.fog());
-    CHECK(!scene.under_the_sky());
+    CHECK(!scene.is_under_sky());
     CHECK(!scene.has_water());
 }
 
@@ -156,10 +156,10 @@ TEST_CASE("an effect of a scene brings a light that goes with it, until the effe
     CHECK(effects.alive() == 1);
     REQUIRE(effects.lights().size() == 1);
     CHECK(effects.lights()[0].position == formats::Vec3{0.0F, 100.0F, 0.0F});
-    const auto nothing_in_the_way = [](const formats::Vec3&, const formats::Vec3&) {
+    const auto nothing_in_way = [](const formats::Vec3&, const formats::Vec3&) {
         return std::optional<formats::Vec3>();
     };
-    effects.advance(0.25F, nothing_in_the_way, {});
+    effects.advance(0.25F, nothing_in_way, {});
     REQUIRE(effects.lights().size() == 1);
     CHECK(effects.lights()[0].position.z == doctest::Approx(0.25F * 8192.0F));
     effects.clear();

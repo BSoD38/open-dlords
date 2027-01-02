@@ -63,7 +63,7 @@ inline odl::formats::LevelNavigation waypoints_at(const std::vector<WaypointAt>&
 }
 
 // A path around the end of the wall, from one side to the other. Waypoints 0 and 3 have the same z.
-inline odl::formats::LevelNavigation round_the_wall() {
+inline odl::formats::LevelNavigation round_wall() {
     return waypoints_at(
         {{{-200, 64, 0}, {1}}, {{-200, 64, 200}, {0, 2}}, {{200, 64, 200}, {1, 3}}, {{200, 64, 0}, {2}}});
 }

@@ -24,7 +24,7 @@ using namespace odl;
 
 namespace {
 
-using SymbolsToFind = std::array<ui::LockScreen::ToFind, rules::LockAttempt::max_to_find>;
+using SymbolsToFind = std::array<ui::LockScreen::WantedSymbol, rules::LockAttempt::max_wanted_symbols>;
 
 // The `data::PackSlot` of a slot of a bag of the Steam version.
 HeldItem::Slot slot_of(std::size_t bag, std::size_t slot) {
@@ -55,7 +55,7 @@ std::vector<std::string> texts_from(const std::map<std::uint32_t, std::string>& 
     return texts;
 }
 
-std::optional<Pointer> pointer_after(Pointer pointer, const SDL_Event& event, bool over_a_plain_window) {
+std::optional<Pointer> pointer_after(Pointer pointer, const SDL_Event& event, bool is_over_plain_window) {
     // An event has the place in the units of the window, which a display can have several pixels to.
     const auto move_to = [&pointer](SDL_WindowID id, float x, float y) {
         auto* window = SDL_GetWindowFromID(id);
@@ -71,7 +71,7 @@ std::optional<Pointer> pointer_after(Pointer pointer, const SDL_Event& event, bo
     case SDL_EVENT_MOUSE_BUTTON_UP: {
         const bool down = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
         const bool left = event.button.button == SDL_BUTTON_LEFT;
-        if ((!left && event.button.button != SDL_BUTTON_RIGHT) || (down && over_a_plain_window)) {
+        if ((!left && event.button.button != SDL_BUTTON_RIGHT) || (down && is_over_plain_window)) {
             return std::nullopt;
         }
         move_to(event.button.windowID, event.button.x, event.button.y);
@@ -80,7 +80,7 @@ std::optional<Pointer> pointer_after(Pointer pointer, const SDL_Event& event, bo
         return pointer;
     }
     case SDL_EVENT_MOUSE_WHEEL:
-        if (over_a_plain_window) {
+        if (is_over_plain_window) {
             return std::nullopt;
         }
         move_to(event.wheel.windowID, event.wheel.mouse_x, event.wheel.mouse_y);
@@ -130,10 +130,10 @@ std::array<std::string, 2> steam_heading(const data::Character& character,
 }
 
 void Ui::load_pages(const Game& game) {
-    const auto by_steam = [this](Role role) {
+    const auto is_steam_skin = [this](Role role) {
         return skin_of(role) == data::UiSkin::Steam;
     };
-    windows_.set_steam_parts(by_steam(Role::Inventory), by_steam(Role::Character));
+    windows_.set_steam_parts(is_steam_skin(Role::Inventory), is_steam_skin(Role::Character));
     item_icons_.clear();
     load_message_box(game);
     load_lock_screen(game);
@@ -162,66 +162,66 @@ void Ui::load_pages(const Game& game) {
 }
 
 void Ui::add_pages(const Play& play, float width, float height) {
-    if (shows_menu()) {
+    if (is_menu_open()) {
         add_menu(width, height);
         return;
     }
     // The pack that is open for a lock hides the screen of the lock.
-    if (shows_pack()) {
+    if (is_pack_open()) {
         add_pack(play, width, height);
-        if (shows_steam_text_panel()) {
+        if (is_steam_text_panel_open()) {
             add_steam_text_panel(width, height);
         }
         return;
     }
     pack_ = {};
     add_quick_keys(play, width, height);
-    if (shows_lock_screen(play)) {
+    if (is_lock_screen_open(play)) {
         add_lock_screen(play, width, height);
     }
-    if (shows_talk(play)) {
+    if (is_conversation_open(play)) {
         add_talk(play, width, height);
     }
-    if (shows_character_page()) {
+    if (is_character_page_open()) {
         character_page_->add(sprites_, shown_character(play.character()), *item_frame_, pointer_.x, pointer_.y, width,
                              height);
     }
-    if (shows_steam_classes()) {
+    if (is_steam_classes_open()) {
         add_steam_classes(play, width, height);
     }
-    if (shows_steam_quest_log()) {
+    if (is_steam_quest_log_open()) {
         add_steam_quest_log(width, height);
     }
-    if (shows_steam_spellbook()) {
+    if (is_steam_spellbook_open()) {
         add_steam_spellbook(play, width, height);
     }
     if (!windows_.bags().empty()) {
         add_steam_bags(play, width, height);
     }
-    if (shows_loot_window(play)) {
+    if (is_loot_window_open(play)) {
         add_loot_window(play, width, height);
     }
-    if (shows_steam_classes()) {
+    if (is_steam_classes_open()) {
         describe_steam_classes(play, width, height);
     }
-    if (shows_steam_spellbook()) {
+    if (is_steam_spellbook_open()) {
         describe_steam_spellbook(play, width, height);
     }
-    if (shows_steam_equipment()) {
+    if (is_steam_equipment_open()) {
         add_steam_equipment(play, width, height);
     }
     describe_steam_bag(play, width, height);
     describe_action_bar(play, width, height);
-    if (shows_text_page()) {
+    if (is_text_page_open()) {
         add_text_page(width, height);
     }
     if (windows_.collectors_page()) {
         add_collectors_page(width, height);
     }
-    if (shows_steam_text_panel()) {
+    if (is_steam_text_panel_open()) {
         add_steam_text_panel(width, height);
     }
-    if (chooses_a_heraldry()) {
+    if (is_choosing_heraldry()) {
         add_heraldries(width, height);
     }
     add_tooltip(play, width, height);
@@ -229,78 +229,78 @@ void Ui::add_pages(const Play& play, float width, float height) {
 }
 
 void Ui::use_pointer(const Pointer& pointer, Play& play) {
-    if (drawn_on_.height == 0) {
+    if (drawn_extent_.height == 0) {
         return;
     }
     if (windows_.box() != nullptr) {
         if (pointer.pressed == Pointer::Button::Left) {
-            press_the_message_box(pointer.x, pointer.y);
+            press_message_box(pointer.x, pointer.y);
         }
         return;
     }
-    if (shows_menu()) {
-        use_the_menu(pointer, play);
+    if (is_menu_open()) {
+        use_menu(pointer, play);
         return;
     }
-    if (shows_new_character()) {
+    if (is_new_character_open()) {
         if (pointer.pressed == Pointer::Button::Left) {
-            press_the_new_character(pointer.x, pointer.y, play);
+            press_new_character(pointer.x, pointer.y, play);
         }
         return;
     }
-    if (shows_main_menu() && pointer.pressed == Pointer::Button::Left) {
-        press_the_main_menu(pointer.x, pointer.y);
+    if (is_main_menu_open() && pointer.pressed == Pointer::Button::Left) {
+        press_main_menu(pointer.x, pointer.y);
     }
-    if (shows_settings_page()) {
-        use_the_settings_page(pointer);
+    if (is_settings_page_open()) {
+        use_settings_page(pointer);
         return;
     }
-    if (in_the_menu()) {
+    if (is_in_menu()) {
         return;
     }
-    if (shows_text_page()) {
-        use_the_text_page(pointer);
+    if (is_text_page_open()) {
+        use_text_page(pointer);
         return;
     }
     if (windows_.collectors_page()) {
-        use_the_collectors_page(pointer);
+        use_collectors_page(pointer);
         return;
     }
-    if (press_the_steam_text_panel(pointer)) {
+    if (press_steam_text_panel(pointer)) {
         return;
     }
-    if (shows_pack()) {
-        use_the_pack(pointer, play);
+    if (is_pack_open()) {
+        use_pack(pointer, play);
         return;
     }
-    if (chooses_a_heraldry() && press_the_heraldries(pointer, play)) {
+    if (is_choosing_heraldry() && press_heraldries(pointer, play)) {
         return;
     }
-    if (shows_loot_window(play) && press_the_loot_window(pointer, play)) {
+    if (is_loot_window_open(play) && press_loot_window(pointer, play)) {
         return;
     }
     const bool is_empty_handed = held_item_.is_empty();
     if (use_action_bar(pointer, play) || use_steam_slots(pointer, play)) {
         return;
     }
-    if (shows_talk(play) && use_the_talk(pointer, play)) {
+    if (is_conversation_open(play) && use_conversation(pointer, play)) {
         return;
     }
-    if (shows_steam_spellbook()) {
-        press_the_steam_spellbook(pointer, is_empty_handed, play);
+    if (is_steam_spellbook_open()) {
+        press_steam_spellbook(pointer, is_empty_handed, play);
         return;
     }
     if (pointer.pressed != Pointer::Button::Left) {
         return;
     }
-    if (shows_character_page()) {
-        press_the_character_page(pointer.x, pointer.y, play);
-    } else if (shows_steam_classes()) {
-        press_the_steam_classes(pointer.x, pointer.y, play);
-    } else if (shows_steam_quest_log()) {
-        press_the_steam_quest_log(pointer.x, pointer.y);
-    } else if (shows_lock_screen(play)) {
-        press_the_lock_screen(pointer.x, pointer.y, play);
+    if (is_character_page_open()) {
+        press_character_page(pointer.x, pointer.y, play);
+    } else if (is_steam_classes_open()) {
+        press_steam_classes(pointer.x, pointer.y, play);
+    } else if (is_steam_quest_log_open()) {
+        press_steam_quest_log(pointer.x, pointer.y);
+    } else if (is_lock_screen_open(play)) {
+        press_lock_screen(pointer.x, pointer.y, play);
     }
 }
 
@@ -344,17 +344,17 @@ void Ui::add_message_box(float width, float height) {
     }
 }
 
-void Ui::press_the_message_box(float x, float y) {
+void Ui::press_message_box(float x, float y) {
     const auto& message = *windows_.box();
-    const auto width = static_cast<float>(drawn_on_.width);
-    const auto height = static_cast<float>(drawn_on_.height);
+    const auto width = static_cast<float>(drawn_extent_.width);
+    const auto height = static_cast<float>(drawn_extent_.height);
     if (message.asks && steam_message_box_) {
         if (const auto answer = ui::SteamMessageBox::pressed(message, x, y, width, height)) {
-            windows_.answer_the_box(*answer);
+            windows_.answer_message_box(*answer);
         }
     } else if (message_box_) {
         const auto answer = message_box_->pressed(message, x, y, width, height);
-        if (answer && windows_.answer_the_box(*answer, ui::MessageBox::closing_seconds)) {
+        if (answer && windows_.answer_message_box(*answer, ui::MessageBox::closing_seconds)) {
             sounds_.answered();
         }
     }
@@ -415,22 +415,22 @@ void Ui::load_lock_screen(const Game& game) {
 }
 
 void Ui::add_lock_screen(const Play& play, float width, float height) {
-    SymbolsToFind to_find;
-    const auto attempt = shown_attempt(play, to_find);
+    SymbolsToFind wanted_symbols;
+    const auto attempt = shown_attempt(play, wanted_symbols);
     if (lock_screen_) {
         lock_screen_->add(sprites_, attempt, width, height);
     } else {
-        const auto under_the_mouse = steam_lock_screen_->pressed(attempt, pointer_.x, pointer_.y, width, height);
-        steam_lock_screen_->add(sprites_, attempt, under_the_mouse, width, height);
+        const auto hovered_spot = steam_lock_screen_->pressed(attempt, pointer_.x, pointer_.y, width, height);
+        steam_lock_screen_->add(sprites_, attempt, hovered_spot, width, height);
     }
 }
 
-void Ui::press_the_lock_screen(float x, float y, Play& play) {
+void Ui::press_lock_screen(float x, float y, Play& play) {
     using Action = ui::LockScreen::Action;
-    SymbolsToFind to_find;
-    const auto attempt = shown_attempt(play, to_find);
-    const auto width = static_cast<float>(drawn_on_.width);
-    const auto height = static_cast<float>(drawn_on_.height);
+    SymbolsToFind wanted_symbols;
+    const auto attempt = shown_attempt(play, wanted_symbols);
+    const auto width = static_cast<float>(drawn_extent_.width);
+    const auto height = static_cast<float>(drawn_extent_.height);
     const auto press = lock_screen_ ? lock_screen_->pressed(attempt, x, y, width, height)
                                     : steam_lock_screen_->pressed(attempt, x, y, width, height);
     if (!press) {
@@ -622,10 +622,12 @@ ui::CharacterPage::State Ui::shown_character(const data::Character& character) c
         }
         const auto price = growth.price_of_skill(character, number);
         const bool can_raise = alive && price && *price <= character.points;
-        const bool favoured = std::ranges::any_of(character.classes, [&](std::int8_t of_class) {
-            return of_class > 0 && std::ranges::count(character_rules_->classes.at(static_cast<std::size_t>(of_class))
-                                                          .favoured_skills,
-                                                      number, &data::CharacterClass::FavouredSkill::skill) != 0;
+        const bool favoured = std::ranges::any_of(character.classes, [&](std::int8_t class_number) {
+            if (class_number <= 0) {
+                return false;
+            }
+            const auto& skills = character_rules_->classes.at(static_cast<std::size_t>(class_number)).favoured_skills;
+            return std::ranges::count(skills, number, &data::CharacterClass::FavouredSkill::skill) != 0;
         });
         shown.skills.push_back({.number = number,
                                 .place = place,
@@ -638,11 +640,11 @@ ui::CharacterPage::State Ui::shown_character(const data::Character& character) c
     return shown;
 }
 
-void Ui::press_the_character_page(float x, float y, Play& play) {
+void Ui::press_character_page(float x, float y, Play& play) {
     using Kind = ui::CharacterPage::Spot::Kind;
     const auto shown = shown_character(play.character());
-    const auto width = static_cast<float>(drawn_on_.width);
-    const auto height = static_cast<float>(drawn_on_.height);
+    const auto width = static_cast<float>(drawn_extent_.width);
+    const auto height = static_cast<float>(drawn_extent_.height);
     const auto press = character_page_->pressed(shown, x, y, width, height);
     if (!press) {
         return;
@@ -735,9 +737,9 @@ ui::SteamClasses::State Ui::shown_classes(const Play& play) const {
         if (group == groups.end() || (level < 1 && !growth.may_have(character, number))) {
             continue;
         }
-        const auto giver = std::ranges::find_if(character.classes, [&](std::int8_t of_class) {
-            return of_class > 0 &&
-                   std::ranges::count(character_rules_->classes.at(static_cast<std::size_t>(of_class)).skills,
+        const auto giver = std::ranges::find_if(character.classes, [&](std::int8_t class_number) {
+            return class_number > 0 &&
+                   std::ranges::count(character_rules_->classes.at(static_cast<std::size_t>(class_number)).skills,
                                       number) != 0;
         });
         const auto experience = character.skill_experience.find(number);
@@ -764,25 +766,25 @@ void Ui::describe_steam_classes(const Play& play, float width, float height) {
     const auto shown = shown_classes(play);
     const auto under = ui::SteamClasses::pressed(shown, pointer_.x, pointer_.y, width, height);
     // Steam `00501a00`.
-    const bool is_silent = under && under->kind == ui::SteamClasses::Spot::Kind::Heraldry && chooses_a_heraldry();
+    const bool is_silent = under && under->kind == ui::SteamClasses::Spot::Kind::Heraldry && is_choosing_heraldry();
     if (under && !is_silent) {
         steam_classes_->describe(sprites_, shown, *under, *steam_item_frame_, width, height);
     }
 }
 
 // Steam `00453d80`.
-void Ui::press_the_steam_classes(float x, float y, Play& play) {
+void Ui::press_steam_classes(float x, float y, Play& play) {
     using Kind = ui::SteamClasses::Spot::Kind;
-    constexpr std::uint32_t at_its_highest_string = 5278;
-    const auto press = ui::SteamClasses::pressed(shown_classes(play), x, y, static_cast<float>(drawn_on_.width),
-                                                 static_cast<float>(drawn_on_.height));
+    constexpr std::uint32_t highest_rank_string = 5278;
+    const auto press = ui::SteamClasses::pressed(shown_classes(play), x, y, static_cast<float>(drawn_extent_.width),
+                                                 static_cast<float>(drawn_extent_.height));
     if (press && press->kind == Kind::Cross) {
         windows_.close();
     } else if (press && press->kind == Kind::Skill) {
         const auto& character = play.character();
         if (character.points > 0 &&
             rules::skill_of(character, static_cast<int>(press->number)) >= character.level) {
-            tell(ui::SteamNotices::Kind::Failure, name_of(strings_, at_its_highest_string));
+            tell(ui::SteamNotices::Kind::Failure, name_of(strings_, highest_rank_string));
         } else {
             sounds_.raised(play.raise_skill(press->number));
         }
@@ -903,11 +905,11 @@ bool Ui::add_spell_description(const data::Character& character, const data::Cha
         return false;
     }
     auto shown = frame_lines(lines);
-    if (const auto sentence = shown.back(); sentence.as_written) {
+    if (const auto sentence = shown.back(); sentence.is_verbatim) {
         shown.pop_back();
         // It is not the font that the sentence is drawn in.
-        const auto& measured_in = steam_item_frame_->fonts[ui::FrameLine::Plain];
-        for (const auto part : ui::wrapped(measured_in, sentence.text, sentence_width)) {
+        const auto& wrapping_font = steam_item_frame_->fonts[ui::FrameLine::Plain];
+        for (const auto part : ui::wrapped(wrapping_font, sentence.text, sentence_width)) {
             shown.push_back({part, sentence.style, true});
         }
     }
@@ -969,8 +971,8 @@ void Ui::describe_steam_bag(const Play& play, float width, float height) {
         return;
     }
     if (const auto place = character.place_in(slot_of(lit->bag, lit->slot))) {
-        const auto opened_before = static_cast<std::size_t>(std::ranges::find(opened, lit->bag) - opened.begin());
-        const auto slot = SteamBags::slot_place(opened_before, lit->slot);
+        const auto bag_index = static_cast<std::size_t>(std::ranges::find(opened, lit->bag) - opened.begin());
+        const auto slot = SteamBags::slot_place(bag_index, lit->slot);
         add_description(character, character.carried[*place], 10.0F - slot.x, -slot.y, width, height);
     }
 }
@@ -1061,7 +1063,7 @@ void Ui::add_steam_equipment(const Play& play, float width, float height) {
     }
 }
 
-void Ui::press_the_steam_equipment(const ui::SteamEquipment::Spot& spot, Play& play) {
+void Ui::press_steam_equipment(const ui::SteamEquipment::Spot& spot, Play& play) {
     using Kind = ui::SteamEquipment::Spot::Kind;
     const auto attribute = static_cast<data::Attribute>(spot.number);
     switch (spot.kind) {
@@ -1083,31 +1085,31 @@ std::optional<ui::Region> Ui::held_icon(const Play& play) const {
 
 void Ui::add_held_item(const Play& play, float width, float height) {
     if (const auto shown = held_icon(play)) {
-        ui::add_on_the_pointer(sprites_, *shown, pointer_.x, pointer_.y, width, height);
+        ui::add_held_icon(sprites_, *shown, pointer_.x, pointer_.y, width, height);
     }
 }
 
 bool Ui::use_steam_slots(const Pointer& pointer, Play& play) {
     using On = ui::SteamBags::Press::On;
     using Kind = ui::SteamEquipment::Spot::Kind;
-    const auto width = static_cast<float>(drawn_on_.width);
-    const auto height = static_cast<float>(drawn_on_.height);
-    const auto on_a_bag = pressed_bag(play, pointer.x, pointer.y, width, height);
-    const auto on_the_window =
-        shows_steam_equipment()
+    const auto width = static_cast<float>(drawn_extent_.width);
+    const auto height = static_cast<float>(drawn_extent_.height);
+    const auto bag_spot = pressed_bag(play, pointer.x, pointer.y, width, height);
+    const auto window_spot =
+        is_steam_equipment_open()
             ? ui::SteamEquipment::pressed(shown_equipment(play), pointer.x, pointer.y, width, height)
             : std::nullopt;
-    if (on_a_bag && on_a_bag->on == On::Cross && pointer.pressed == Pointer::Button::Left) {
-        windows_.toggle_bag(on_a_bag->bag);
+    if (bag_spot && bag_spot->on == On::Cross && pointer.pressed == Pointer::Button::Left) {
+        windows_.toggle_bag(bag_spot->bag);
         return true;
     }
     std::optional<HeldItem::Slot> over;
-    if (on_a_bag && on_a_bag->on == On::Slot) {
-        over = slot_of(on_a_bag->bag, on_a_bag->slot);
-    } else if (on_the_window && on_the_window->kind == Kind::Slot) {
-        over = worn_slot(on_the_window->number);
-    } else if (on_the_window && pointer.pressed == Pointer::Button::Left) {
-        press_the_steam_equipment(*on_the_window, play);
+    if (bag_spot && bag_spot->on == On::Slot) {
+        over = slot_of(bag_spot->bag, bag_spot->slot);
+    } else if (window_spot && window_spot->kind == Kind::Slot) {
+        over = worn_slot(window_spot->number);
+    } else if (window_spot && pointer.pressed == Pointer::Button::Left) {
+        press_steam_equipment(*window_spot, play);
     }
     if (over && pointer.pressed == Pointer::Button::Left && held_item_.quick_item() != 0) {
         sounds_.tried(false);
@@ -1116,7 +1118,7 @@ bool Ui::use_steam_slots(const Pointer& pointer, Play& play) {
     if (asked) {
         perform(*asked, play);
     }
-    return on_a_bag || on_the_window || asked;
+    return bag_spot || window_spot || asked;
 }
 
 void Ui::perform(const HeldItem::Asked& asked, Play& play) {
@@ -1134,12 +1136,12 @@ void Ui::perform(const HeldItem::Asked& asked, Play& play) {
             sounds_.mended(play.mend_with_kit(*place, *mended));
         }
         break;
-    case Action::Use: use_from_the_pack(*place, play); break;
+    case Action::Use: use_pack_item(*place, play); break;
     }
 }
 
 // Steam `00453d80`, and `004f97e0` for what is used.
-void Ui::use_from_the_pack(std::size_t place, Play& play) {
+void Ui::use_pack_item(std::size_t place, Play& play) {
     using data::ItemRecord;
     constexpr std::uint16_t repair_kit = 1;
     const auto& character = play.character();
@@ -1170,12 +1172,13 @@ void Ui::use_from_the_pack(std::size_t place, Play& play) {
     }
 }
 
-ui::LockScreen::Attempt Ui::shown_attempt(const Play& play, std::span<ui::LockScreen::ToFind> to_find) const {
+ui::LockScreen::Attempt Ui::shown_attempt(const Play& play,
+                                          std::span<ui::LockScreen::WantedSymbol> wanted_symbols) const {
     const auto& lock = *play.lock();
     const auto& attempt = lock.attempt;
-    const auto wanted = attempt.to_find();
-    std::ranges::transform(wanted, to_find.begin(), [](const rules::LockAttempt::ToFind& symbol) {
-        return ui::LockScreen::ToFind{symbol.symbol, symbol.found};
+    const auto wanted = attempt.wanted_symbols();
+    std::ranges::transform(wanted, wanted_symbols.begin(), [](const rules::LockAttempt::WantedSymbol& symbol) {
+        return ui::LockScreen::WantedSymbol{symbol.symbol, symbol.found};
     });
     ui::LockScreen::Attempt shown{.effect = lock.at.effect,
                                   .level = lock.at.level,
@@ -1183,7 +1186,7 @@ ui::LockScreen::Attempt Ui::shown_attempt(const Play& play, std::span<ui::LockSc
                                   .chance = attempt.chance(),
                                   .inspect_chance = attempt.inspect_chance(),
                                   .ring = attempt.ring(),
-                                  .to_find = to_find.first(wanted.size()),
+                                  .wanted_symbols = wanted_symbols.first(wanted.size()),
                                   .countdown = attempt.countdown(),
                                   .running = attempt.running(),
                                   .automatic = attempt.automatic(),

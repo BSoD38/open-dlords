@@ -62,7 +62,7 @@ std::vector<std::string> words_of(std::string_view line) {
     return words;
 }
 
-std::string with_kbd(std::string name) {
+std::string replace_extension(std::string name) {
     const auto dot = name.rfind('.');
     const auto slash = name.rfind('/');
     if (dot != std::string::npos && (slash == std::string::npos || dot > slash)) {
@@ -180,7 +180,7 @@ KeyScript KeyScript::parse(std::span<const std::byte> file) {
             script.bindings.clear();
         } else if (words[0] == "exec") {
             if (words.size() > 1) {
-                script.executes.push_back(with_kbd(words[1]));
+                script.executes.push_back(replace_extension(words[1]));
             }
         } else {
             script.others.push_back(std::move(words));

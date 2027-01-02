@@ -23,7 +23,7 @@ using SoundStart = simulation::Simulation::SoundStart;
 
 constexpr std::int32_t bell = 7;
 constexpr std::int32_t crate = 8;
-constexpr std::int32_t sound_of_the_bell = 33;
+constexpr std::int32_t bell_sound = 33;
 const Vec3 bell_stands = start + Vec3{0.0F, 40.0F, 2000.0F};
 
 // A field with a bell, which has a sound of its own, and a crate, which has none.
@@ -42,7 +42,7 @@ struct Belfry {
             prop.prop.position = bell_stands;
             prop.kind.flags = formats::PropRecord::Sized;
             prop.kind.height = 300.0F;
-            prop.kind.sound = static_cast<std::int16_t>(object == bell ? sound_of_the_bell : 0);
+            prop.kind.sound = static_cast<std::int16_t>(object == bell ? bell_sound : 0);
             prop.model = {&drawable, &animations, std::nullopt};
             field.simulation->add_prop(prop, field.now);
         }
@@ -74,16 +74,16 @@ TEST_CASE("an event plays a sound everywhere, at a prop, or the own sound of a p
     CHECK(everywhere[0].number == 520);
     CHECK_FALSE(everywhere[0].from);
 
-    const auto at_the_bell = belfry.after_change_of(2);
-    REQUIRE(at_the_bell.size() == 1);
-    CHECK(at_the_bell[0].number == 402);
-    CHECK(at_the_bell[0].from == bell_stands + Vec3{0.0F, 300.0F, 0.0F});
-    CHECK(at_the_bell[0].full_within == 1024.0F);
-    CHECK(at_the_bell[0].silent_beyond == 49152.0F);
+    const auto at_bell = belfry.after_change_of(2);
+    REQUIRE(at_bell.size() == 1);
+    CHECK(at_bell[0].number == 402);
+    CHECK(at_bell[0].from == bell_stands + Vec3{0.0F, 300.0F, 0.0F});
+    CHECK(at_bell[0].full_within == 1024.0F);
+    CHECK(at_bell[0].silent_beyond == 49152.0F);
 
-    const auto of_the_bell = belfry.after_change_of(3);
-    REQUIRE(of_the_bell.size() == 1);
-    CHECK(of_the_bell[0].number == sound_of_the_bell);
+    const auto bell_change = belfry.after_change_of(3);
+    REQUIRE(bell_change.size() == 1);
+    CHECK(bell_change[0].number == bell_sound);
     for (const std::int32_t silent : {4, 5, 6, 7}) {
         CAPTURE(silent);
         CHECK(belfry.after_change_of(silent).empty());
@@ -97,12 +97,12 @@ TEST_CASE("an event's effect is heard where it goes to, also when there is a sou
     logic.on_change(2, EventScripts::LaunchFromPlace, {-1, 54, 0, 500, 0, 600, 0, 128, 0, terrain});
     Belfry belfry(logic);
 
-    const auto over_the_bell = belfry.after_change_of(1);
-    REQUIRE(over_the_bell.size() == 1);
-    CHECK(over_the_bell[0].number == 63);
-    CHECK(over_the_bell[0].from == bell_stands + Vec3{0.0F, 500.0F, 0.0F});
-    CHECK(over_the_bell[0].full_within == 5120.0F);
-    CHECK(over_the_bell[0].silent_beyond == 98304.0F);
+    const auto over_bell = belfry.after_change_of(1);
+    REQUIRE(over_bell.size() == 1);
+    CHECK(over_bell[0].number == 63);
+    CHECK(over_bell[0].from == bell_stands + Vec3{0.0F, 500.0F, 0.0F});
+    CHECK(over_bell[0].full_within == 5120.0F);
+    CHECK(over_bell[0].silent_beyond == 98304.0F);
 
     const auto alone = belfry.after_change_of(2);
     REQUIRE(alone.size() == 1);
@@ -112,11 +112,11 @@ TEST_CASE("an event's effect is heard where it goes to, also when there is a sou
 }
 
 TEST_CASE("a creature that an event spawns is heard, unless it is put exactly there") {
-    constexpr std::int32_t exactly_there = SceneEvents::NewCreature::exactly_there;
+    constexpr std::int32_t forced_position = SceneEvents::NewCreature::forced_position;
     constexpr std::int32_t terrain = formats::SceneBounds::terrain;
     FlaggedEvents logic;
     logic.on_change(1, EventScripts::SpawnCreature, {monster, 520000, 0, 500000, terrain, 0, 0, 0, 60});
-    logic.on_change(2, EventScripts::SpawnCreature, {monster, 540000, 0, 500000, terrain, 0, 0, exactly_there, 60});
+    logic.on_change(2, EventScripts::SpawnCreature, {monster, 540000, 0, 500000, terrain, 0, 0, forced_position, 60});
     Belfry belfry(logic);
     const auto heard = belfry.after_change_of(1);
     REQUIRE(heard.size() == 1);
@@ -193,7 +193,7 @@ TEST_CASE("a door is heard as it starts to move and as it arrives, if the player
             for (std::size_t i = 0; i < sounds.size(); ++i) {
                 CHECK(sounds[i].number == expected[i]);
                 CHECK(sounds[i].door == gate);
-                CHECK(sounds[i].ends_the_movement == (i == 1));
+                CHECK(sounds[i].ends_movement == (i == 1));
                 CHECK(sounds[i].full_within == 2048.0F);
                 CHECK(sounds[i].silent_beyond == 98304.0F);
             }

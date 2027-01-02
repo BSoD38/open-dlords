@@ -175,7 +175,7 @@ void SteamItemFrame::add(std::vector<Sprite>& sprites, std::span<const FrameLine
     texts.reserve(lines.size());
     float longest = 0.0F;
     for (const auto& line : lines) {
-        texts.push_back(line.as_written ? std::string(line.text) : PlayerFrame::shown_name(line.text));
+        texts.push_back(line.is_verbatim ? std::string(line.text) : PlayerFrame::shown_name(line.text));
         longest = std::max(longest, width_of(fonts[line.style], texts.back()));
     }
     const float width = longest + 42.0F;

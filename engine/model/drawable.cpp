@@ -24,7 +24,7 @@ public:
              std::vector<Texture>& textures)
         : scene_(scene), rules_(rules), cache_(cache), textures_(textures) {}
 
-    std::optional<std::size_t> of_material(std::optional<std::size_t> material) {
+    std::optional<std::size_t> find_texture(std::optional<std::size_t> material) {
         const auto named = material ? scene_.diffuse_texture(*material) : std::nullopt;
         if (!named || *named >= scene_.textures.size()) {
             return std::nullopt;
@@ -121,7 +121,7 @@ Mesh build_mesh(const Gr2Scene::Mesh& source, std::size_t model, const Model& bo
         batch.first_index = group.first_triangle * 3;
         batch.index_count = group.triangle_count * 3;
         if (group.material < source.materials.size()) {
-            batch.texture = textures.of_material(source.materials[group.material]);
+            batch.texture = textures.find_texture(source.materials[group.material]);
         }
         mesh.batches.push_back(batch);
     }
@@ -280,10 +280,10 @@ Drawable Drawable::build(const Gr2Scene& scene, const data::TextureRules& rules,
 void Drawable::add_leaves(Foliage first, std::optional<Foliage> second) {
     // The phase lead of the leaves increases from bone to bone of a model, plus another half turn
     // spread over all the bones.
-    constexpr float lead_of_a_bone = 96.0F;
-    constexpr float lead_over_a_model = 512.0F;
-    constexpr std::string_view of_the_first = "LeafBase";
-    constexpr std::string_view of_the_second = "BLeafBase";
+    constexpr float bone_lead = 96.0F;
+    constexpr float model_lead = 512.0F;
+    constexpr std::string_view first_leaf_bone = "LeafBase";
+    constexpr std::string_view second_leaf_bone = "BLeafBase";
     const auto texture_of = [this](Foliage& foliage) {
         Texture texture;
         texture.name = std::move(foliage.name);
@@ -301,10 +301,10 @@ void Drawable::add_leaves(Foliage first, std::optional<Foliage> second) {
         const auto& bones = models[model].bones;
         for (std::size_t bone = 0; bone < bones.size(); ++bone) {
             const auto number = static_cast<float>(bone);
-            const float lead = lead_of_a_bone * number + lead_over_a_model * number / static_cast<float>(bones.size());
-            if (bones[bone].name.starts_with(of_the_first)) {
+            const float lead = bone_lead * number + model_lead * number / static_cast<float>(bones.size());
+            if (bones[bone].name.starts_with(first_leaf_bone)) {
                 leaves.push_back({model, bone, first_texture, first_size, lead});
-            } else if (second_texture && bones[bone].name.starts_with(of_the_second)) {
+            } else if (second_texture && bones[bone].name.starts_with(second_leaf_bone)) {
                 leaves.push_back({model, bone, *second_texture, second_size, lead});
             }
         }

@@ -109,7 +109,7 @@ struct StatusEffects {
     // Steam version, player characters only: how often it was held or frozen lately, which shortens the next time.
     struct Repeated {
         std::int32_t count = 0;
-        float forgotten_in = 0;
+        float forget_seconds = 0;
 
         bool operator==(const Repeated&) const = default;
     };
@@ -134,7 +134,7 @@ struct StatusEffects {
     bool stone = false;
     // The index of the player character that it fights for, and for how long. 0 for good.
     std::optional<std::size_t> owner;
-    float owned_for = 0;
+    float owned_seconds = 0;
     // Steam version only: runs away in fear for that long.
     float flees = 0;
     // The points left of the Divine Aura.

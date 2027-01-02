@@ -38,19 +38,19 @@ std::vector<std::uint8_t> listed_quests(const data::Character& character, bool h
     return listed;
 }
 
-void settle_quests_of_the_log(data::Character& character) {
-    constexpr std::int32_t npc_of_quest_73 = 43;
-    constexpr std::uint32_t goal_of_quest_73 = 1U << 2U;
+void settle_log_quests(data::Character& character) {
+    constexpr std::int32_t quest_73_npc = 43;
+    constexpr std::uint32_t quest_73_goal = 1U << 2U;
     auto& quests = character.quests;
     const auto settle = [&](std::size_t quest, bool goal_is_reached) {
         if (quests[quest] == under_way && goal_is_reached) {
             quests[quest] = done;
         }
     };
-    const auto history = character.dialogue_states.find(npc_of_quest_73);
+    const auto history = character.dialogue_states.find(quest_73_npc);
     settle(4, quests[66] >= under_way);
     settle(71, quests[67] >= done);
-    settle(73, history != character.dialogue_states.end() && (history->second.flags & goal_of_quest_73) != 0);
+    settle(73, history != character.dialogue_states.end() && (history->second.flags & quest_73_goal) != 0);
 }
 
 } // namespace odl::rules

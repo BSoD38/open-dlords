@@ -21,7 +21,7 @@ constexpr std::size_t tiles_per_block = Quadtree::tiles_per_side * Quadtree::til
 constexpr std::size_t cells_per_tile = 2;
 // Cell offsets of the eight points on a tile's edge, starting at the corner of lowest x and z and
 // going towards higher x first.
-constexpr std::array<std::array<std::size_t, 2>, 8> round_a_tile{
+constexpr std::array<std::array<std::size_t, 2>, 8> tile_edge_points{
     {{0, 0}, {1, 0}, {2, 0}, {2, 1}, {2, 2}, {1, 2}, {0, 2}, {0, 1}}};
 
 static_assert(GroundMesh::points_per_side * GroundMesh::points_per_side <= 0x10000);
@@ -41,9 +41,9 @@ std::array<std::uint8_t, 3> noise_at(const formats::IndexedImage& noise, std::si
     if (width == 0 || height == 0 || noise.indices.size() != width * height) {
         throw FormatError("terrain: a noise image without its pixels");
     }
-    const std::size_t past_the_last_row = (height - z % height + 1) * width - x % width;
+    const std::size_t last_row_offset = (height - z % height + 1) * width - x % width;
     return {noise.indices[(z % height) * width + x % width], noise.indices[(x % height) * width + z % width],
-            noise.indices[past_the_last_row % noise.indices.size()]};
+            noise.indices[last_row_offset % noise.indices.size()]};
 }
 
 std::array<float, 3> colour_of(std::uint8_t shade, const std::array<std::uint8_t, 3>& noise) {
@@ -77,11 +77,11 @@ std::vector<std::uint16_t> GroundMesh::indices() {
     for (std::size_t tile_z = 0; tile_z < Quadtree::tiles_per_side; ++tile_z) {
         for (std::size_t tile_x = 0; tile_x < Quadtree::tiles_per_side; ++tile_x) {
             const auto round = [&](std::size_t point) {
-                const auto& cells = round_a_tile[point % round_a_tile.size()];
+                const auto& cells = tile_edge_points[point % tile_edge_points.size()];
                 return static_cast<std::uint16_t>((tile_z * cells_per_tile + cells[1]) * points_per_side +
                                                   tile_x * cells_per_tile + cells[0]);
             };
-            for (std::size_t point = 0; point < round_a_tile.size(); ++point) {
+            for (std::size_t point = 0; point < tile_edge_points.size(); ++point) {
                 indices.push_back(static_cast<std::uint16_t>(centre_of(tile_x, tile_z)));
                 indices.push_back(round(point + 1));
                 indices.push_back(round(point));
@@ -200,8 +200,8 @@ GroundMesh build_ground(const formats::TerrainGrid& grid, const formats::Terrain
             centre.orientation = GroundPoint::orientation_of(tile.quarter_turns, tile.flipped);
             if (tile.road && tile.road->piece < Quadtree::road_pieces) {
                 centre.road = tile.road->piece;
-                const auto of_road = GroundPoint::orientation_of(tile.road->quarter_turns, tile.road->flipped);
-                centre.orientation |= static_cast<std::uint8_t>(of_road << GroundPoint::road_shift);
+                const auto road_orientation = GroundPoint::orientation_of(tile.road->quarter_turns, tile.road->flipped);
+                centre.orientation |= static_cast<std::uint8_t>(road_orientation << GroundPoint::road_shift);
                 ++mesh.road_tiles;
             }
             if (!tile.water) {

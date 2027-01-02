@@ -37,13 +37,13 @@ void GameAudio::set_volumes(const formats::GameOptions& options) {
     music_.gain = audio::gain_of(audio::Bus::Music, volumes);
 }
 
-void GameAudio::advance(float seconds, Play& play, bool in_the_menu) {
-    const bool enters_the_menu = !std::exchange(in_the_menu_, in_the_menu) && in_the_menu;
+void GameAudio::advance(float seconds, Play& play, bool is_in_menu) {
+    const bool enters_menu = !std::exchange(is_in_menu_, is_in_menu) && is_in_menu;
     const bool is_another_game = std::exchange(loads_, play.loads()) != play.loads();
-    if (enters_the_menu || is_another_game) {
-        silence_the_play();
+    if (enters_menu || is_another_game) {
+        silence_world();
     }
-    if (!in_the_menu) {
+    if (!is_in_menu) {
         mixer_->set_listener({play.camera().position(), play.camera().ahead()});
         for (const auto& started : play.take_sounds()) {
             start(started);
@@ -52,10 +52,10 @@ void GameAudio::advance(float seconds, Play& play, bool in_the_menu) {
         speak(play.spoken_lines());
         surrounding_sounds_.advance(seconds, play, [this](std::int32_t number) { return sound(number); }, *mixer_);
     }
-    play_music(seconds, play, in_the_menu);
+    play_music(seconds, play, is_in_menu);
 }
 
-void GameAudio::silence_the_play() {
+void GameAudio::silence_world() {
     for (const auto bus : {audio::Bus::Speech, audio::Bus::Effects, audio::Bus::Ambient}) {
         mixer_->stop(bus);
     }
@@ -66,14 +66,14 @@ void GameAudio::silence_the_play() {
 }
 
 void GameAudio::fall_silent() {
-    silence_the_play();
+    silence_world();
     mixer_->stop(audio::Bus::Music);
     music_.heard = music_.interrupted = {};
     music_.music.stopped();
 }
 
 void GameAudio::start(const simulation::Simulation::SoundStart& started) {
-    if (started.door && started.ends_the_movement) {
+    if (started.door && started.ends_movement) {
         if (const auto moving = door_voices_.find(*started.door); moving != door_voices_.end()) {
             mixer_->stop(moving->second);
         }
@@ -127,9 +127,9 @@ void GameAudio::speak(const simulation::SpokenLines& lines) {
     }
 }
 
-void GameAudio::play_music(float seconds, const Play& play, bool in_the_menu) {
+void GameAudio::play_music(float seconds, const Play& play, bool is_in_menu) {
     using What = rules::Music::Order::What;
-    if (const bool steam = play.goes_by_steam(data::RuleGroup::Music); steam != music_.music.is_steam_version()) {
+    if (const bool steam = play.is_steam_ruled(data::RuleGroup::Music); steam != music_.music.is_steam_version()) {
         mixer_->stop(music_.heard);
         mixer_->stop(music_.interrupted);
         music_.heard = music_.interrupted = {};
@@ -142,23 +142,23 @@ void GameAudio::play_music(float seconds, const Play& play, bool in_the_menu) {
         constexpr float reach = 32768;
         constexpr float all_around = 512;
         return actor.life
-            .away_as_a_foe(player.as_a_target(), player.movement.heading(), reach, all_around, simulation.paths())
+            .foe_distance(player.to_target(), player.movement.heading(), reach, all_around, simulation.paths())
             .has_value();
     };
     // A level that belongs to no segment has the music of most segments.
     constexpr std::size_t any_segment = 1;
     const auto* level = play.level();
     rules::Music::Moment now{
-        .in_the_menu = in_the_menu,
+        .is_in_menu = is_in_menu,
         .segment = level == nullptr ? 0 : level->place ? level->place->segment : any_segment,
         .loads = play.loads(),
-        .attacked = simulation.fighting().at_the_player,
+        .attacked = simulation.fighting().is_player_targeted,
         .kill = simulation.fighting().death,
         .player_is_dead = player.dead(),
         .foe_in_sight = false,
         .playing = mixer_->is_playing(music_.heard),
     };
-    if (music_.music.in_a_fight() && !now.player_is_dead) {
+    if (music_.music.is_in_fight() && !now.player_is_dead) {
         now.foe_in_sight = std::ranges::any_of(simulation.actors(), is_foe_in_sight);
     }
     const float fade = rules::Music::full_fade_seconds * music_.gain;

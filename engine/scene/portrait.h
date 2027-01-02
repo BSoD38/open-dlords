@@ -78,11 +78,11 @@ Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodi
 struct FigureShot {
     // Of the camera, and the first also of the light.
     float ahead;
-    float to_the_left;
+    float left_offset;
     float eye_height;
     float light_height;
     // Of 1,024 to a full turn. The player faces the camera at 0.
-    float turned_past_the_camera;
+    float turn_from_camera;
     float zoom;
     // The screen that the pages are laid out for, in pixels.
     glm::vec2 screen;

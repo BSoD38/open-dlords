@@ -16,8 +16,8 @@ constexpr Rect button_piece{256.0F, 43.0F, 169.0F, 52.0F};
 constexpr Rect lit_button_piece{436.0F, 43.0F, 169.0F, 52.0F};
 constexpr Rect button_place{492.0F, 491.0F, button_piece.width, button_piece.height};
 constexpr float texts_middle = 568.0F;
-constexpr std::size_t icons_in_a_row = 6;
-constexpr float chosen_is_lower_by = 184.0F;
+constexpr std::size_t icons_per_row = 6;
+constexpr float chosen_icon_offset = 184.0F;
 // Where the text of a heraldry ends, to the right and below.
 constexpr float text_right = 1260.0F;
 constexpr float text_bottom = 899.0F;
@@ -27,8 +27,8 @@ template <typename Use>
 void each_icon(const SteamHeraldryWindow::State& state, Use use) {
     for (std::size_t i = 0; i < state.offered.size(); ++i) {
         const auto icon = SteamClasses::heraldry_icon(state.offered[i]);
-        use(state.offered[i], Rect{474.0F + 34.0F * static_cast<float>(i % icons_in_a_row),
-                                   335.0F + 43.0F * static_cast<float>(i / icons_in_a_row), icon.width, icon.height});
+        use(state.offered[i], Rect{474.0F + 34.0F * static_cast<float>(i % icons_per_row),
+                                   335.0F + 43.0F * static_cast<float>(i / icons_per_row), icon.width, icon.height});
     }
 }
 
@@ -43,7 +43,7 @@ void SteamHeraldryWindow::add(std::vector<Sprite>& sprites, const State& state, 
     canvas.write_centred(frame.fonts[hint_font_style], worded(hint), texts_middle, 301.0F);
     each_icon(state, [&](std::uint8_t number, const Rect& place) {
         auto icon = SteamClasses::heraldry_icon(number);
-        icon.y += number == state.chosen ? chosen_is_lower_by : 0.0F;
+        icon.y += number == state.chosen ? chosen_icon_offset : 0.0F;
         canvas.put(icons.number, icon, place.x, place.y);
     });
 

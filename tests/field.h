@@ -156,10 +156,10 @@ struct Field {
         }
     }
     // No creature sees as far as this.
-    void send_the_player_away() {
+    void send_player_away() {
         simulation->player()->movement.set_position(start - odl::formats::Vec3{0.0F, 0.0F, 60000.0F});
     }
-    float from_the_player(std::uint32_t number) {
+    float from_player(std::uint32_t number) {
         return length(actor(number).creature.position - simulation->player()->movement.feet());
     }
 };

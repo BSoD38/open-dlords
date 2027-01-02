@@ -65,7 +65,7 @@ std::string with_decimals(double value, int decimals) {
 }
 
 std::string one_decimal(float value) { return with_decimals(value, 1); }
-std::string cut_to_a_tenth(float value) { return one_decimal(std::trunc(10.0F * value) / 10.0F); }
+std::string truncated_to_tenth(float value) { return one_decimal(std::trunc(10.0F * value) / 10.0F); }
 
 std::string amount_of(std::uint32_t ms, std::uint32_t unit_ms) {
     return ms % unit_ms == 0 ? std::to_string(ms / unit_ms) : with_decimals(static_cast<double>(ms) / unit_ms, 2);
@@ -81,7 +81,7 @@ public:
     std::string text() const {
         constexpr const char* percent = "%";
         switch (effect_.spell) {
-        case 1: return filled(2621, {most_in(1), word(Electric), yards()});
+        case 1: return filled(2621, {max_damage_text(1), word(Electric), yards()});
         case 2: return filled(2600, {least(), most(), word(Magic), feet()});
         case 3: return filled(2607, {least(), most(), word(Fire), feet(), burning()});
         case 4: return filled(2624, {least(), most()});
@@ -105,9 +105,9 @@ public:
         case 34: return holds(2668);
         case 35: return stream(2619, Ice, 2.5F);
         case 36: return stream(2648, Electric, 2.4F);
-        case 37: return filled(2674, {most_in(1), word(Insect), whole(effect_.radius.base / units_of_a_yard)});
-        case 38: return filled(2676, {most_in(20), word(Gas), one_decimal(20), one_decimal(4)});
-        case 39: return strike(2601, Ice, cut_to_a_tenth(touch(chill_of_a_touch)));
+        case 37: return filled(2674, {max_damage_text(1), word(Insect), whole(effect_.radius.base / units_per_yard)});
+        case 38: return filled(2676, {max_damage_text(20), word(Gas), one_decimal(20), one_decimal(4)});
+        case 39: return strike(2601, Ice, truncated_to_tenth(touch(touch_chill)));
         case 40: return strike(2602, Fire, burning());
         case 41: return filled(2606, {least(), most(), word(Ice), feet(), one_decimal(Spells::seconds_slowed)});
         case 42: return filled(2612, {least(), most(), word(Ice)});
@@ -131,7 +131,7 @@ public:
         case 69: return summons(2661);
         case 70: return stream(2618, Electric, 2.5F);
         case 71: return stream(2622, Electric, 2.4F);
-        case 72: return filled(2623, {most_in(1), word(Wind), yards()});
+        case 72: return filled(2623, {max_damage_text(1), word(Wind), yards()});
         case 73: return stream(2620, Fire, 2.5F);
         case 77: return filled(2613, {least(), most(), word(Ice), one_decimal(Spells::steam_seconds_frozen)});
         case 79: return filled(2615, {"5", least(), most(), word(Unpreventable), yards()});
@@ -178,7 +178,8 @@ public:
         case 133: return summons(2697);
         case 140: return filled(2699, {with_decimals(rules_.scaled(effect_.seconds, effect_, caster_), 1)});
         case 142: return charge(2677);
-        case 143: return filled(2616, {one_decimal(statuses_.time_of_a_cast(under(Status::Flash), 60)), seconds()});
+        case 143:
+            return filled(2616, {one_decimal(statuses_.effective_cast_time(under(Status::Flash), 60)), seconds()});
         case 144: return filled(2649, {std::to_string(rules_.aura(effect_, caster_)), seconds()});
         case 145: return filled(2673, {});
         default: return {};
@@ -186,8 +187,8 @@ public:
     }
 
 private:
-    static constexpr float units_of_a_foot = 256;
-    static constexpr float units_of_a_yard = 768;
+    static constexpr float units_per_foot = 256;
+    static constexpr float units_per_yard = 768;
 
     static data::StatusEffects under(Status status) {
         data::StatusEffects on;
@@ -205,9 +206,9 @@ private:
     std::string most() const { return std::to_string(rules_.range(effect_, caster_).most); }
     std::string feet() const { return feet(effect_); }
     std::string feet(const SpellEffect& effect) const {
-        return cut_to_a_tenth(rules_.radius(effect, caster_) / units_of_a_foot);
+        return truncated_to_tenth(rules_.radius(effect, caster_) / units_per_foot);
     }
-    std::string yards() const { return cut_to_a_tenth(rules_.radius(effect_, caster_) / units_of_a_yard); }
+    std::string yards() const { return truncated_to_tenth(rules_.radius(effect_, caster_) / units_per_yard); }
     std::string seconds() const { return whole(effect_.seconds.base); }
 
     std::string lasts(std::uint32_t string) const { return filled(string, {seconds()}); }
@@ -225,7 +226,7 @@ private:
         effect.scales = true;
         return rules_.scaled(growth.value, effect, caster_);
     }
-    std::string burning() const { return one_decimal(std::trunc(touch(burn_of_a_touch)) / 10.0F); }
+    std::string burning() const { return one_decimal(std::trunc(touch(touch_burn)) / 10.0F); }
 
     std::string strike(std::uint32_t string, Word kind, const std::string& lasts = {}) const {
         const auto dice = statuses_.touch_weapon(under(*effect_.statuses[0]))->damage;
@@ -239,7 +240,7 @@ private:
     }
 
     // The most that the damage of so many seconds can come to. The text grows with the skill for every stream.
-    std::string most_in(float seconds) const {
+    std::string max_damage_text(float seconds) const {
         auto effect = effect_;
         effect.scales = true;
         effect.dice = rules_.stream_tick_dice(static_cast<int>(effect.stream_damage * seconds));
@@ -247,22 +248,22 @@ private:
     }
 
     std::string stream(std::uint32_t string, Word kind, float seconds) const {
-        return filled(string, {most_in(seconds), word(kind), one_decimal(seconds)});
+        return filled(string, {max_damage_text(seconds), word(kind), one_decimal(seconds)});
     }
 
     std::string armour() const { return std::to_string(statuses_.armour_percent(under(Status::RuneArmour))); }
     std::string speed() const { return whole(100.0F * (statuses_.pace(under(Status::Quickened), true) - 1.0F)); }
 
     std::string enchantment(std::uint32_t string) const {
-        const auto on_weapon = rules_.enchantment(effect_, caster_);
-        return filled(string, {std::to_string(on_weapon.strike), "%", std::to_string(on_weapon.damage_bonus_percent),
-                               "%", whole(on_weapon.seconds)});
+        const auto bonus = rules_.enchantment(effect_, caster_);
+        return filled(string, {std::to_string(bonus.strike), "%", std::to_string(bonus.damage_bonus_percent),
+                               "%", whole(bonus.seconds)});
     }
     // The text has the seconds of the spell 107, and not the 20 of its own.
     std::string weapons_of_all(std::uint32_t string) const {
-        const auto on_weapon = rules_.enchantment(rules_.effect(107), caster_);
-        return filled(string, {yards(), std::to_string(on_weapon.strike), "%",
-                               std::to_string(on_weapon.damage_bonus_percent), "%", whole(on_weapon.seconds)});
+        const auto bonus = rules_.enchantment(rules_.effect(107), caster_);
+        return filled(string, {yards(), std::to_string(bonus.strike), "%",
+                               std::to_string(bonus.damage_bonus_percent), "%", whole(bonus.seconds)});
     }
 
     std::string rune_warrior(std::uint32_t string) const {
@@ -271,10 +272,10 @@ private:
         Fighter target;
         std::minstd_rand unused;
         statuses_.weigh(attacker, on, target, on, false, unused);
-        const float speed = 1.0F - statuses_.wait_after_an_attack(on, 1.0F, true);
+        const float speed = 1.0F - statuses_.wait_after_attack(on, 1.0F, true);
         return filled(string, {std::to_string(attacker.damage_bonus_percent), "%", whole(100.0F * speed), "%",
                                std::to_string(attacker.skill), "%", std::to_string(target.armour_percent), "%",
-                               std::to_string(target.dodge), "%", std::to_string(resistance_of_rune_warrior), "%",
+                               std::to_string(target.dodge), "%", std::to_string(rune_warrior_resistance), "%",
                                seconds()});
     }
 
@@ -285,7 +286,7 @@ private:
         effect.level = effect_.level;
         const auto [least, most] = rules_.range(effect, caster_);
         return filled(string, {std::to_string(least), std::to_string(most), word(Rune),
-                               cut_to_a_tenth(rules_.radius(effect, caster_) / units_of_a_yard),
+                               truncated_to_tenth(rules_.radius(effect, caster_) / units_per_yard),
                                one_decimal(Spells::seconds_paralysed)});
     }
 
@@ -312,9 +313,9 @@ private:
 std::string SpellDescriptions::sentence(const Character& character, const Spell& spell) const {
     constexpr std::uint16_t charge = 142;
     const auto& effect = rules_.effect(spell.number);
-    auto scales_as = spell;
-    scales_as.school = spell.number == charge ? data::SpellSchool::Rune : spell.school;
-    SpellCaster caster{.power = book_.power(character, scales_as)};
+    auto scaled_spell = spell;
+    scaled_spell.school = spell.number == charge ? data::SpellSchool::Rune : spell.school;
+    SpellCaster caster{.power = book_.power(character, scaled_spell)};
     if (effect.skill != 0) {
         caster.power.skill = skill_of(character, effect.skill);
     }
@@ -332,8 +333,8 @@ std::vector<DescriptionLine> SpellDescriptions::lines(const Character& character
     }
     const auto text = [this](std::uint32_t string) { return text_of(*strings_, string); };
     std::vector<DescriptionLine> lines{item_descriptions_->title(carried)};
-    const bool on_the_bar = on == On::ActionBar;
-    if (on_the_bar && item->invoke == ItemRecord::by_charges && item->category != ItemRecord::Special &&
+    const bool is_on_bar = on == On::ActionBar;
+    if (is_on_bar && item->invoke == ItemRecord::by_charges && item->category != ItemRecord::Special &&
         !carried.worn) {
         lines.push_back({text(WornToInvoke), Kind::Warning});
     }
@@ -342,11 +343,11 @@ std::vector<DescriptionLine> SpellDescriptions::lines(const Character& character
     }
     constexpr std::uint32_t second = 1000;
     constexpr std::uint32_t minute = 60 * second;
-    constexpr std::uint32_t max_ms_of_an_instant = 500;
-    lines.push_back({item->use_time_ms <= max_ms_of_an_instant
+    constexpr std::uint32_t max_instant_ms = 500;
+    lines.push_back({item->use_time_ms <= max_instant_ms
                          ? text(Instant)
                          : text(CastTime) + ' ' + amount_of(item->use_time_ms, second) + ' ' + text(Seconds)});
-    if (on_the_bar && carried.cooldown > 0) {
+    if (is_on_bar && carried.cooldown > 0) {
         const bool in_minutes = carried.cooldown >= 60.0F;
         const int left = static_cast<int>(in_minutes ? carried.cooldown / 60.0F : carried.cooldown) + 1;
         lines.push_back(
@@ -356,9 +357,9 @@ std::vector<DescriptionLine> SpellDescriptions::lines(const Character& character
         lines.push_back({text(Cooldown) + ' ' + amount_of(item->cooldown_ms, in_minutes ? minute : second) + ' ' +
                          text(in_minutes ? Minutes : Seconds)});
     }
-    if (auto what_it_does = sentence(character, *spell); !what_it_does.empty()) {
+    if (auto effect_sentence = sentence(character, *spell); !effect_sentence.empty()) {
         lines.push_back({});
-        lines.push_back({std::move(what_it_does), Kind::Sentence});
+        lines.push_back({std::move(effect_sentence), Kind::Sentence});
     }
     return lines;
 }

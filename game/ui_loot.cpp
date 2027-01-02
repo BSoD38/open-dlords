@@ -57,21 +57,22 @@ void Ui::add_loot_window(const Play& play, float width, float height) {
     steam_loot_window_->add(sprites_, shown, lit, width, height);
     if (lit && lit->kind == SteamLootWindow::Spot::Kind::Item) {
         const auto number = play.searched()->holds[lit->row];
-        const auto place = SteamLootWindow::item_place(lit->row % SteamLootWindow::rows_on_a_page);
+        const auto place = SteamLootWindow::item_place(lit->row % SteamLootWindow::rows_per_page);
         add_description(play.character(), not_rolled_yet(number, item_table_->item(number)), place.x + place.width,
                         -place.y, width, height);
     }
 }
 
 // Steam `00453d80`.
-bool Ui::press_the_loot_window(const Pointer& pointer, Play& play) {
+bool Ui::press_loot_window(const Pointer& pointer, Play& play) {
     using Kind = ui::SteamLootWindow::Spot::Kind;
     if (pointer.pressed != Pointer::Button::Left) {
         return false;
     }
     const auto shown = shown_loot(play);
-    const auto press = ui::SteamLootWindow::pressed(shown, pointer.x, pointer.y, static_cast<float>(drawn_on_.width),
-                                                    static_cast<float>(drawn_on_.height));
+    const auto press =
+        ui::SteamLootWindow::pressed(shown, pointer.x, pointer.y, static_cast<float>(drawn_extent_.width),
+                                     static_cast<float>(drawn_extent_.height));
     if (!press) {
         return false;
     }
@@ -82,8 +83,8 @@ bool Ui::press_the_loot_window(const Pointer& pointer, Play& play) {
     case Kind::PageOn:
         loot_page_ += loot_page_ + 1 < ui::SteamLootWindow::page_count(shown.rows.size()) ? 1 : 0;
         break;
-    case Kind::TakeAll: play.take_all_from_the_body(); break;
-    case Kind::Item: play.take_from_the_body(press->row); break;
+    case Kind::TakeAll: play.take_all_from_corpse(); break;
+    case Kind::Item: play.take_from_corpse(press->row); break;
     }
     return true;
 }
@@ -91,6 +92,6 @@ bool Ui::press_the_loot_window(const Pointer& pointer, Play& play) {
 std::optional<ui::SteamBags::Press> Ui::pressed_bag(const Play& play, float x, float y, float width,
                                                     float height) const {
     const bool is_covered =
-        shows_loot_window(play) && ui::SteamLootWindow::pressed(shown_loot(play), x, y, width, height);
+        is_loot_window_open(play) && ui::SteamLootWindow::pressed(shown_loot(play), x, y, width, height);
     return !is_covered ? ui::SteamBags::pressed(windows_.bags(), x, y, width, height) : std::nullopt;
 }

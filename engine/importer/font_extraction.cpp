@@ -57,7 +57,7 @@ struct BitmapLoad {
     // The slot that the routine names when it loads the palette.
     std::optional<std::uint32_t> palette_slot;
     // Where the routine keeps what the loader returned.
-    std::optional<std::uint32_t> kept_at;
+    std::optional<std::uint32_t> storage;
     std::vector<std::uint16_t> colours;
 };
 
@@ -84,7 +84,7 @@ bool is_file(const std::optional<std::string>& text, std::string_view extension)
 }
 
 std::vector<FontTable::AtlasFont> atlas_fonts_of(std::vector<AtlasLoad> loads,
-                                                 const std::map<std::uint32_t, std::uint32_t>& kept_at) {
+                                                 const std::map<std::uint32_t, std::uint32_t>& storage) {
     std::ranges::sort(loads, {}, &AtlasLoad::number);
     std::vector<FontTable::AtlasFont> fonts;
     for (const auto& load : loads) {
@@ -92,9 +92,9 @@ std::vector<FontTable::AtlasFont> atlas_fonts_of(std::vector<AtlasLoad> loads,
             throw FormatError("fonts: the game loads two atlas fonts of one number");
         }
         // The text routines take the number of a font and look it up in a table of four-byte entries.
-        const auto kept = kept_at.find(load.number);
-        if (kept == kept_at.end() ||
-            kept->second - 4 * load.number != kept_at.begin()->second - 4 * kept_at.begin()->first) {
+        const auto kept = storage.find(load.number);
+        if (kept == storage.end() ||
+            kept->second - 4 * load.number != storage.begin()->second - 4 * storage.begin()->first) {
             throw FormatError("fonts: the game does not keep an atlas font under the number of its file");
         }
         if (load.spacing < std::numeric_limits<std::int8_t>::min() ||
@@ -116,11 +116,11 @@ std::vector<FontTable::BitmapFont> bitmap_fonts_of(const std::vector<BitmapLoad>
     const char* not_by_slot = "fonts: the game does not keep its bitmap fonts by their slots in one table";
     std::optional<std::uint32_t> table;
     for (const auto& load : loads) {
-        if (!load.kept_at) {
+        if (!load.storage) {
             throw FormatError(not_by_slot);
         }
         if (load.palette_slot) {
-            const auto start = *load.kept_at - 4 * *load.palette_slot;
+            const auto start = *load.storage - 4 * *load.palette_slot;
             if (table && *table != start) {
                 throw FormatError(not_by_slot);
             }
@@ -129,7 +129,7 @@ std::vector<FontTable::BitmapFont> bitmap_fonts_of(const std::vector<BitmapLoad>
     }
     std::vector<FontTable::BitmapFont> fonts;
     for (const auto& load : loads) {
-        const auto offset = table ? *load.kept_at - *table : std::numeric_limits<std::uint32_t>::max();
+        const auto offset = table ? *load.storage - *table : std::numeric_limits<std::uint32_t>::max();
         if (offset % 4 != 0 || offset / 4 >= FontTable::max_bitmap_fonts) {
             throw FormatError(not_by_slot);
         }
@@ -147,7 +147,7 @@ std::uint32_t stand_in_of(std::size_t bitmap_font) {
 }
 
 // The colours that the routine left in the drawn row of a stand-in palette. Empty if it left the row alone.
-std::vector<std::uint16_t> colours_made_in(const X86Machine& machine, std::uint32_t stand_in) {
+std::vector<std::uint16_t> find_made_colours(const X86Machine& machine, std::uint32_t stand_in) {
     using formats::FontPalette;
     const auto entry = FontPalette::drawn_row * FontPalette::colours_per_row + FontTable::first_made_colour;
     const auto bytes = machine.read(stand_in + palette_offset + 2 * static_cast<std::uint32_t>(entry),
@@ -168,7 +168,7 @@ std::vector<std::uint16_t> colours_made_in(const X86Machine& machine, std::uint3
 }
 
 // Nothing if the routine loads no bitmap font.
-std::optional<FontTable> fonts_loaded_by(Code& code, std::uint32_t entry) {
+std::optional<FontTable> find_loaded_fonts(Code& code, std::uint32_t entry) {
     X86Machine machine(code.image());
     std::vector<AtlasLoad> atlases;
     std::map<std::uint32_t, std::uint32_t> atlases_kept_at;
@@ -218,7 +218,7 @@ std::optional<FontTable> fonts_loaded_by(Code& code, std::uint32_t entry) {
         } else if (value >= first_bitmap_font && (value - first_bitmap_font) % stand_in_bytes == 0 &&
                    (value - first_bitmap_font) / stand_in_bytes < bitmaps.size()) {
             last_kept = (value - first_bitmap_font) / stand_in_bytes;
-            bitmaps[*last_kept].kept_at = address;
+            bitmaps[*last_kept].storage = address;
         }
     });
     try {
@@ -233,7 +233,7 @@ std::optional<FontTable> fonts_loaded_by(Code& code, std::uint32_t entry) {
         return std::nullopt;
     }
     for (std::size_t i = 0; i < bitmaps.size(); ++i) {
-        bitmaps[i].colours = colours_made_in(machine, stand_in_of(i));
+        bitmaps[i].colours = find_made_colours(machine, stand_in_of(i));
     }
     FontTable table;
     table.atlas_fonts = atlas_fonts_of(std::move(atlases), atlases_kept_at);
@@ -245,8 +245,8 @@ std::optional<FontTable> fonts_loaded_by(Code& code, std::uint32_t entry) {
 
 FontTable extract_fonts(const PeImage& image) {
     Code code(image);
-    for (const auto routine : code.routines_saying(one_bitmap_font)) {
-        if (auto table = fonts_loaded_by(code, routine)) {
+    for (const auto routine : code.find_text_routines(one_bitmap_font)) {
+        if (auto table = find_loaded_fonts(code, routine)) {
             return *table;
         }
     }

@@ -109,9 +109,9 @@ struct AttackResult {
     // What a divine aura left of `damage`, once the target has lost it.
     int lost = 0;
 
-    bool meets_shield() const { return outcome == Outcome::Blocked || on_shield > 0; }
-    bool throws_sparks() const { return meets_shield() || outcome == Outcome::Absorbed; }
-    bool shows_hit_effect() const { return throws_sparks() || outcome == Outcome::Hit; }
+    bool has_hit_shield() const { return outcome == Outcome::Blocked || on_shield > 0; }
+    bool has_sparks() const { return has_hit_shield() || outcome == Outcome::Absorbed; }
+    bool has_hit_effect() const { return has_sparks() || outcome == Outcome::Hit; }
 
     bool operator==(const AttackResult&) const = default;
 };
@@ -150,22 +150,22 @@ struct Sparks {
     // Effect kinds: the usual one, and the one shown when the target's guard blocks the attack. They differ only for
     // the three body types with a magic shield.
     std::uint8_t kind = 109;
-    std::uint8_t kind_at_its_guard = 109;
+    std::uint8_t guard_kind = 109;
 };
 Sparks sparks_of(std::size_t body_type);
 // Whether blocking wears the shield of a creature of this body type. A few body types block with magic or with their
 // own hide instead (1.5C `00426020`, Steam `00428f40`).
-bool wears_out_its_shield(std::size_t body_type);
+bool has_shield_wear(std::size_t body_type);
 // Whether attackers of this body type stagger their target even when a shield or armour absorbs the hit (1.5C
 // `00426d60`, Steam `0042b0d0`). The same body types stagger a target that was hurt a moment ago like any other, and do
 // not stagger from little damage themselves (1.5C `0041ba50`, Steam `00427eb0`).
-bool is_felt_though_stopped(std::size_t body_type);
+bool is_felt_when_stopped(std::size_t body_type);
 // The effect shown on the target of an attack with this item: the weapon's own, or that of the claws of a few body
 // types. Most have none (1.5C `00426d60` and `00426780`, Steam `0042b0d0` and `00429580`). `strike_effect_of` has that
 // of an enchantment too.
 std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fighter& attacker);
 // Knockback speed in world units per second, 0 for none (1.5C `00426890` and `00543ca0`, Steam `00425d20` and
-// `005755b0`). `less`: the hit is one of `Move::pushes_less`, which pushes by half its force, and not at all when
+// `005755b0`). `less`: the hit is one of `Move::has_reduced_push`, which pushes by half its force, and not at all when
 // it is blocked or stopped (1.5C `00426d60`).
 float push_of(const AttackResult& result, const Fighter& attacker, const Fighter& target, bool less = false);
 
@@ -200,7 +200,7 @@ struct Guard {
     // True: the guard stays up while the button is held. Swinging lowers it, and the player can jump.
     // False: a press raises the guard for `seconds` plus a random 0 to `more_seconds`. The player can neither swing nor
     // jump meanwhile. Staggering ends the guard early, and raising it again takes a new press.
-    bool while_held = false;
+    bool is_held_guard = false;
     float seconds = 0;
     float more_seconds = 0;
 };
@@ -225,9 +225,9 @@ public:
     bool is_steam_version() const { return steam_version_; }
     // Whether falls and breath go by the rules of Steam. Until this is called they go by the version of the
     // constructor, whose skill numbers the character has in any case.
-    void survive_as_in(bool steam_version) { steam_survival_ = steam_version; }
+    void set_survival_rules(bool steam_version) { steam_survival_ = steam_version; }
     // The same for natural healing.
-    void heal_as_in(bool steam_version) { steam_healing_ = steam_version; }
+    void set_healing_rules(bool steam_version) { steam_healing_ = steam_version; }
     // What the difficulty multiplies a creature by before anything is drawn or added.
     float difficulty() const { return difficulty_; }
     Skills skills() const { return steam_version_ ? Skills{46, 25, 17, 43, 32} : Skills{1, 34, 11, 22, 18}; }
@@ -236,7 +236,7 @@ public:
     // encounter adds for its creature, in tenths (1.5C `00603be4`, Steam `0047a790`). The Steam release draws part of
     // it. The functions below take the result as `strength` and leave a creature whose record is `Unscaled` as it is
     // (1.5C `00492b60`, Steam `004a8340`).
-    float strength_of_a_creature(std::minstd_rand& random, int tenths = 0) const;
+    float roll_creature_strength(std::minstd_rand& random, int tenths = 0) const;
     // The stats of a newly created creature. The Steam release rolls its attributes.
     Fighter creature(const formats::MonsterRecord& kind, float strength, std::minstd_rand& random) const;
     // Includes what worn items add, and in the Collector's Edition what an item costs a player that lacks the
@@ -307,7 +307,7 @@ public:
     // The damage a player takes from landing `height` below the highest point of its fall, and how it staggers from it
     // (1.5C `0048f860`, Steam `004a6c20`).
     std::int32_t fall_damage(const data::Character& character, float height, std::minstd_rand& random) const;
-    Stagger stagger_of_a_fall() const { return {Stagger::Severity::Heavy, steam_survival_ ? 1.4F : 1.5F}; }
+    Stagger fall_stagger() const { return {Stagger::Severity::Heavy, steam_survival_ ? 1.4F : 1.5F}; }
     Weapon weapon(const data::ItemRecord& item, const std::optional<data::ItemMake>& make = std::nullopt,
                   const std::optional<std::int32_t>& condition = std::nullopt) const;
     // A creature's hit points: `rolled` is from its record's dice.
@@ -358,7 +358,7 @@ public:
     void wear_weapon(data::Character& character, const data::ItemTable& items, const AttackResult& result,
                      const Fighter& target, std::minstd_rand& random, bool second = false) const;
     // Rolls whether a creature that avoided this attack lowers its guard and can strike back without waiting.
-    bool counters_at_once(const AttackResult& result, std::minstd_rand& random) const;
+    bool roll_instant_counter(const AttackResult& result, std::minstd_rand& random) const;
     // How a target of this body type staggers from damage, or nothing if it does not. `recently_hurt` is whether it was
     // already hurt in the last `seconds_recently_hurt` (1.5C `0041ba50` and `0041b760`, Steam `00427eb0` and
     // `00427b00`).
@@ -386,7 +386,7 @@ public:
 private:
     void set_condition(data::Character& character, std::size_t place, std::int32_t left) const;
     int delay_ms(const data::Character& character, const data::ItemTable& items) const;
-    float delay_after(double of_the_attack_ms, const formats::MonsterRecord& kind, float strength) const;
+    float delay_after(double attack_ms, const formats::MonsterRecord& kind, float strength) const;
 
     bool steam_version_;
     bool steam_survival_ = steam_version_;

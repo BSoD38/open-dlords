@@ -11,7 +11,7 @@
 namespace odl::level {
 
 // How far in front of a hit plane a moving object stops, in level units.
-inline constexpr float rest_before_a_plane = 1.0F / 32.0F;
+inline constexpr float plane_rest_distance = 1.0F / 32.0F;
 
 // The result of sweeping the collision hull of a person-sized object along a straight line.
 struct Sweep {
@@ -31,8 +31,8 @@ bool passes_through(const formats::LevelBsp& bsp, std::size_t model, const Model
                     const formats::Vec3& from, const formats::Vec3& to);
 
 // The nearest position outside the solid of that hull, in level units: see `resting_position`.
-std::optional<formats::Vec3> out_of_the_solid(const formats::LevelBsp& bsp, const formats::Vec3& position,
-                                              std::span<const ModelPlacement> placements = {});
+std::optional<formats::Vec3> nearest_free_position(const formats::LevelBsp& bsp, const formats::Vec3& position,
+                                                   std::span<const ModelPlacement> placements = {});
 
 // The position at which an object that the game sets down at `position` comes to rest, in level
 // units (1.5C `00416170`), in the collision hull of an object as wide as a person, with every

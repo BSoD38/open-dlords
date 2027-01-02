@@ -7,8 +7,8 @@
 // The encounter tables of the Collector's Edition are part of its rules, and are imported from it. Those of Steam stay
 // out of a game of the Collector's Edition, where their numbers are those of other monsters.
 // Only Steam has the tracks of its music, and both have the theme of the Collector's Edition.
-constexpr bool can_go_by(odl::data::RuleGroup group, odl::data::GameVersion wanted, odl::data::GameVersion in_play,
-                         bool has_both) {
+constexpr bool can_use_rules(odl::data::RuleGroup group, odl::data::GameVersion wanted, odl::data::GameVersion in_play,
+                             bool has_both) {
     using odl::data::GameVersion;
     if (wanted == in_play || has_both) {
         return true;
@@ -24,5 +24,5 @@ constexpr bool can_go_by(odl::data::RuleGroup group, odl::data::GameVersion want
 inline odl::data::GameVersion rules_of(odl::data::RuleGroup group, const odl::data::RuleChoice& asked,
                                        odl::data::GameVersion in_play, bool has_both) {
     const auto wanted = asked.find(group);
-    return wanted != asked.end() && can_go_by(group, wanted->second, in_play, has_both) ? wanted->second : in_play;
+    return wanted != asked.end() && can_use_rules(group, wanted->second, in_play, has_both) ? wanted->second : in_play;
 }

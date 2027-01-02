@@ -89,8 +89,8 @@ odl::data::SpellTable table() {
 }
 const odl::data::SpellTable spells = table();
 
-const ItemDescriptions of_items(true, items, spells, strings, item_names);
-const SpellDescriptions descriptions(items, spells, strings, of_items);
+const ItemDescriptions item_descriptions(true, items, spells, strings, item_names);
+const SpellDescriptions descriptions(items, spells, strings, item_descriptions);
 
 Character player(std::uint8_t skill, std::int32_t level_of_skill, std::uint64_t heraldries = 0) {
     Character character;

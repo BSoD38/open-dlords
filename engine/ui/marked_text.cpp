@@ -8,7 +8,7 @@ namespace odl::ui {
 namespace {
 
 // How many bytes of `text` go on one line, if no marker ends it (1.5C `004602d0`, Steam `00461750`).
-std::size_t size_of_a_line(const Font& font, std::string_view text, float width) {
+std::size_t line_length(const Font& font, std::string_view text, float width) {
     auto line = text.substr(0, count_fitting(font, text, width));
     if (line.empty()) {
         return text.size();
@@ -31,7 +31,7 @@ std::vector<MarkedLine> lines_of(const Font& font, std::string_view text, float 
         start += is_title ? 1 : 0;
         // The markers are measured with the text.
         const auto end =
-            std::max(start, std::min(size_of_a_line(font, text, width), text.find_first_of("%@]", start)));
+            std::max(start, std::min(line_length(font, text, width), text.find_first_of("%@]", start)));
         lines.push_back({text.substr(start, end - start), starts_paragraph, is_title});
         text.remove_prefix(end);
         if (is_title && text.starts_with('%')) {
@@ -46,7 +46,7 @@ std::vector<std::string_view> wrapped(const Font& font, std::string_view text, f
     for (auto start = text.find_first_not_of(' '); start != std::string_view::npos;
          start = text.find_first_not_of(' ')) {
         text.remove_prefix(start);
-        const auto size = size_of_a_line(font, text, width);
+        const auto size = line_length(font, text, width);
         lines.push_back(text.substr(0, size));
         text.remove_prefix(size);
     }

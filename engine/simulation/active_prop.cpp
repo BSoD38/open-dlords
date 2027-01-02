@@ -63,7 +63,7 @@ void ActiveProp::update(double now) {
     }
     const auto& animations = *shown().animations;
     playback_.update(now);
-    moves_ = !playback_.holds_still(animations);
+    moves_ = !playback_.is_pose_constant(animations);
     const auto* playing = playback_.find(model::Playback::Role::Base);
     // Back in the default pose of its model.
     if (!on_ && !moves_ && playing != nullptr && playing->number == animations.first) {
@@ -80,7 +80,7 @@ model::Pose ActiveProp::pose(double now) const {
 }
 
 std::optional<SolidProp> ActiveProp::solid(double now) const {
-    if (shows_second_model()) {
+    if (has_second_model()) {
         return std::nullopt;
     }
     return solid_prop(made_.kind, made_.prop.position, *made_.model.drawable, pose(now), made_.prop.transform);

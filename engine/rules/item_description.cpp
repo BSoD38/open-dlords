@@ -32,7 +32,7 @@ namespace {
 // Numbers in D6STRING.DAT. A plural is the first of a list.
 enum String : std::uint32_t {
     AttributeNames = 1100,
-    WordsOfAFind = 1200,
+    FindWords = 1200,
     CreatureTypes = 1600,
     SkillNames = 1800,
     StrikeEffects = 4650,
@@ -109,9 +109,9 @@ std::string text_of(const Names& names, std::uint32_t number) {
     return found != names.end() ? found->second : "#" + std::to_string(number);
 }
 
-std::string of_most(int left, int most) { return std::to_string(left) + '/' + std::to_string(most); }
+std::string fraction_text(int left, int most) { return std::to_string(left) + '/' + std::to_string(most); }
 
-// The words around the name of a find, as places in the list `WordsOfAFind`. 0 for none (Steam `004fbcc0`).
+// The words around the name of a find, as places in the list `FindWords`. 0 for none (Steam `004fbcc0`).
 int word_before(const ItemMake& make) {
     constexpr int superior = 16;
     if (make.grade < 6) {
@@ -121,9 +121,9 @@ int word_before(const ItemMake& make) {
 }
 
 int word_after(const ItemMake& make) {
-    constexpr int of_a_bonus = 26;
-    constexpr int of_a_pair = 41;
-    constexpr int of_a_resistance = 36;
+    constexpr int first_bonus_word = 26;
+    constexpr int first_pair_word = 41;
+    constexpr int first_resistance_word = 36;
     constexpr int last_resistance = 20;
     int resistance = 0;
     int other = 0;
@@ -140,19 +140,19 @@ int word_after(const ItemMake& make) {
         }
     }
     if (resistance > 0) {
-        return of_a_resistance + resistance;
+        return first_resistance_word + resistance;
     }
     if (attributes.size() > 1) {
         // The pairs of the first five are in the order 1 and 2, 1 and 3, to 4 and 5. The game finds none that starts
         // with the fifth.
         const auto [low, high] = std::minmax(attributes[0], attributes[1]);
-        const bool has_a_word = attributes[0] < 5 && high < 6 && low != high;
-        return has_a_word ? of_a_pair + (low - 1) * (10 - low) / 2 + high - low - 1 : 0;
+        const bool has_word = attributes[0] < 5 && high < 6 && low != high;
+        return has_word ? first_pair_word + (low - 1) * (10 - low) / 2 + high - low - 1 : 0;
     }
     if (other > 0 && (other_goes_first || attributes.empty())) {
-        return of_a_bonus + other;
+        return first_bonus_word + other;
     }
-    return attributes.empty() ? 0 : of_a_bonus + attributes.front();
+    return attributes.empty() ? 0 : first_bonus_word + attributes.front();
 }
 
 std::uint32_t string_of_kind(const ItemRecord& item) {
@@ -388,8 +388,8 @@ private:
 
     void skill() {
         if (item_.skill > 0) {
-            const bool lacks_it = steam_version_ && skill_of(character_, item_.skill) < 1;
-            add(Skill, {text(SkillNames + item_.skill)}, lacks_it ? Kind::Warning : Kind::Plain);
+            const bool lacks_skill = steam_version_ && skill_of(character_, item_.skill) < 1;
+            add(Skill, {text(SkillNames + item_.skill)}, lacks_skill ? Kind::Warning : Kind::Plain);
         }
     }
 
@@ -452,7 +452,7 @@ private:
         if (carried_.identified) {
             if (item_.kind == magic) {
                 add(text(ChargeNames + item_.charge_type) + ' ' +
-                    of_most(book_.charges_of(carried_), static_cast<int>(item_.quantity)));
+                    fraction_text(book_.charges_of(carried_), static_cast<int>(item_.quantity)));
             }
             effects(dealer);
             invoke();
@@ -475,8 +475,8 @@ private:
         }
         for (const auto& [effect, chance, strength] : dealer.hit_effects) {
             if (effect != 0) {
-                const auto of_poison = ' ' + text(PoisonStrength) + std::to_string(strength);
-                add(text(HitEffects + effect) + (effect == poison ? of_poison : "") + ' ' + std::to_string(chance) +
+                const auto poison_text = ' ' + text(PoisonStrength) + std::to_string(strength);
+                add(text(HitEffects + effect) + (effect == poison ? poison_text : "") + ' ' + std::to_string(chance) +
                     '%');
             }
         }
@@ -494,19 +494,19 @@ private:
     }
 
     void range(std::uint32_t units) {
-        constexpr std::uint32_t units_of_a_foot = 256;
+        constexpr std::uint32_t units_per_foot = 256;
         if (!carried_.identified) {
             add(UnknownRange);
             return;
         }
-        add(Range, {std::to_string(units / units_of_a_foot) + "' " +
-                    std::to_string(units % units_of_a_foot * 12 / units_of_a_foot) + '"'});
+        add(Range, {std::to_string(units / units_per_foot) + "' " +
+                    std::to_string(units % units_per_foot * 12 / units_per_foot) + '"'});
     }
 
-    // The kinds below `kinds_with_a_level` have one.
-    void tool(std::uint16_t kinds_with_a_level) {
+    // The kinds below `levelled_kinds` have one.
+    void tool(std::uint16_t levelled_kinds) {
         invoke();
-        item_.kind < kinds_with_a_level ? add_number(Level, item_.level) : add(SpecialTool);
+        item_.kind < levelled_kinds ? add_number(Level, item_.level) : add(SpecialTool);
         if (carried_.amount != 0) {
             add_number(ToolQuantity, carried_.amount);
         }
@@ -547,7 +547,7 @@ private:
         const int left = book_.charges_of(carried_);
         const int most = carried_.amount * static_cast<int>(item_.quantity);
         const auto shown = [](int charges, int all) {
-            return all > 0 ? of_most(charges, all) : std::to_string(charges);
+            return all > 0 ? fraction_text(charges, all) : std::to_string(charges);
         };
         const auto mana = [&] { add(ManaOf, {std::to_string(left), "/", std::to_string(most)}); };
         switch (item_.category) {
@@ -556,9 +556,9 @@ private:
             add_count(Charges, shown(left, most));
             break;
         case ItemRecord::Crystal: {
-            const int of_a_cast = std::max(static_cast<int>(item_.charges_per_use), 1);
+            const int charges_per_cast = std::max(static_cast<int>(item_.charges_per_use), 1);
             spell_title();
-            add_count(Charges, shown(left / of_a_cast, most / of_a_cast));
+            add_count(Charges, shown(left / charges_per_cast, most / charges_per_cast));
             mana();
             break;
         }
@@ -570,7 +570,7 @@ private:
         case ItemRecord::RuneSpell:
             spell_title();
             add_count(Charges, std::to_string(spell_ != nullptr
-                                                  ? book_.casts_left(character_, carried_, *spell_).value_or(0)
+                                                  ? book_.remaining_casts(character_, carried_, *spell_).value_or(0)
                                                   : 0));
             each_part(spells_.stones, [&](const auto& part) {
                 add(text(StoneNames + part.kind) + " : " + std::to_string(part.amount));
@@ -600,15 +600,15 @@ private:
         spell_title();
         bool can_be_learned = false;
         if (spell_ != nullptr && !carried_.learned) {
-            const bool has_the_skill = skill_of(character_, book_.skill_for(*spell_)) > 0;
-            const bool has_the_level = character_.level >= spell_->learned_at_level;
-            if (!has_the_skill) {
+            const bool has_required_skill = skill_of(character_, book_.skill_for(*spell_)) > 0;
+            const bool has_required_level = character_.level >= spell_->learned_at_level;
+            if (!has_required_skill) {
                 add(text(MagicRequired + static_cast<std::uint32_t>(*school_of(item_))), Kind::Warning);
             }
-            if (!has_the_level) {
+            if (!has_required_level) {
                 add(LevelRequired, {std::to_string(spell_->learned_at_level)}, Kind::Warning);
             }
-            can_be_learned = has_the_skill && has_the_level;
+            can_be_learned = has_required_skill && has_required_level;
         }
         add_cost();
         return can_be_learned;
@@ -619,7 +619,7 @@ private:
             item_.category == ItemRecord::NetherSpell ? recipe_of(spells_.reagents, item_.use_parameter) : nullptr;
         if (spell_ != nullptr && recipe != nullptr && !recipe->parts.empty()) {
             const auto name = text(ReagentNames + recipe->parts.front().kind);
-            const int count = book_.casts_left(character_, carried_, *spell_).value_or(0);
+            const int count = book_.remaining_casts(character_, carried_, *spell_).value_or(0);
             count > 0 ? add(name + " (" + std::to_string(count) + ')')
                       : add(name + ' ' + text(Required), Kind::Warning);
         }
@@ -660,7 +660,7 @@ std::string ItemDescriptions::name(const Carried& carried) const {
         make->grade == 0) {
         return name;
     }
-    const auto word = [&](int place) { return text_of(*strings_, WordsOfAFind + static_cast<std::uint32_t>(place)); };
+    const auto word = [&](int place) { return text_of(*strings_, FindWords + static_cast<std::uint32_t>(place)); };
     if (make->quality == 2) {
         const bool is_armour = item->category == ItemRecord::Armour || item->category == ItemRecord::Shield ||
                                item->category == ItemRecord::Jewellery;

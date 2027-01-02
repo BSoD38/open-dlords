@@ -20,7 +20,7 @@ using Kind = formats::LevelObjects::Kind;
 namespace {
 
 constexpr float units = formats::world_units_per_level_unit;
-constexpr float rest = level::rest_before_a_plane;
+constexpr float rest = level::plane_rest_distance;
 
 // A level whose clip hull for falling objects has its floor at a height, in level units.
 LevelBsp level_with_floor_at(float height) {
@@ -36,7 +36,7 @@ LevelBsp level_with_floor_at(float height) {
 }
 
 // At a height, and as far along x from the object's stored position.
-level::RestingPosition rests_at(float height, float along_x = 0.0F) {
+level::RestingPosition resting_position(float height, float along_x = 0.0F) {
     return [=](const formats::Vec3& place) { return std::optional(formats::Vec3{place.x + along_x, height, place.z}); };
 }
 
@@ -60,10 +60,10 @@ TEST_CASE("a monster is made as its record of the monster table has it") {
         CHECK(level::spawned({1, {}, {}, 0}, monsters, bodies, false, nowhere)->body_type == 2);
 
         const auto bodiless = monsters_of({{-1}});
-        const auto as_the_first = level::spawned({1, {}, {}, 0}, bodiless, bodies_of({4.0F, 7.5F}), false, nowhere);
-        REQUIRE(as_the_first);
-        CHECK(as_the_first->body_type == 0);
-        CHECK(as_the_first->transform == model::world_transform({}, {}, 4.0F));
+        const auto like_first = level::spawned({1, {}, {}, 0}, bodiless, bodies_of({4.0F, 7.5F}), false, nowhere);
+        REQUIRE(like_first);
+        CHECK(like_first->body_type == 0);
+        CHECK(like_first->transform == model::world_transform({}, {}, 4.0F));
     }
     SUBCASE("of the first body type when its kind names one that the body table lacks") {
         const auto creature = level::spawned({3, {}, {}, 0}, monsters, bodies, false, nowhere);
@@ -89,7 +89,8 @@ TEST_CASE("a monster is set down where an object comes to rest under it") {
     const auto monsters = monsters_of({{1}});
     const auto bodies = bodies_of({1.0F, 2.0F});
 
-    const auto set_down = level::spawned({1, {30.0F, 900.0F, 60.0F}, {}, 0}, monsters, bodies, false, rests_at(120.0F));
+    const auto set_down =
+        level::spawned({1, {30.0F, 900.0F, 60.0F}, {}, 0}, monsters, bodies, false, resting_position(120.0F));
     REQUIRE(set_down);
     CHECK(set_down->position == formats::Vec3{30.0F, 120.0F, 60.0F});
     CHECK(set_down->transform == model::world_transform({30.0F, 120.0F, 60.0F}, {}, 2.0F));
@@ -102,29 +103,30 @@ TEST_CASE("a monster is set down where an object comes to rest under it") {
         });
         CHECK(asked == formats::Vec3{30.0F, 900.0F, 60.0F});
         const auto aside =
-            level::spawned({1, {30.0F, 900.0F, 60.0F}, {}, 0}, monsters, bodies, false, rests_at(120.0F, 25.0F));
+            level::spawned({1, {30.0F, 900.0F, 60.0F}, {}, 0}, monsters, bodies, false,
+                           resting_position(120.0F, 25.0F));
         CHECK(aside->position == formats::Vec3{55.0F, 120.0F, 60.0F});
         CHECK(aside->transform == model::world_transform({55.0F, 120.0F, 60.0F}, {}, 2.0F));
     }
     SUBCASE("even higher than the record has it") {
         const auto raised =
-            level::spawned({1, {30.0F, 100.0F, 60.0F}, {}, 0}, monsters, bodies, false, rests_at(120.0F));
+            level::spawned({1, {30.0F, 100.0F, 60.0F}, {}, 0}, monsters, bodies, false, resting_position(120.0F));
         CHECK(raised->position.y == 120.0F);
     }
     SUBCASE("unless the record keeps its height, or nothing is under it") {
         const auto kept = level::spawned({1, {30.0F, 900.0F, 60.0F}, {}, level::KeepsPosition}, monsters, bodies,
-                                         false, rests_at(120.0F, 25.0F));
+                                         false, resting_position(120.0F, 25.0F));
         CHECK(kept->position == formats::Vec3{30.0F, 900.0F, 60.0F});
         const auto with_other_flags = level::spawned({1, {30.0F, 900.0F, 60.0F}, {}, 0x01 | 0x04 | 0x20}, monsters,
-                                                     bodies, false, rests_at(120.0F));
+                                                     bodies, false, resting_position(120.0F));
         CHECK(with_other_flags->position.y == 120.0F);
-        const auto over_nothing = level::spawned({1, {30.0F, 900.0F, 60.0F}, {}, 0}, monsters, bodies, false, nowhere);
-        CHECK(over_nothing->position.y == 900.0F);
+        const auto over_void = level::spawned({1, {30.0F, 900.0F, 60.0F}, {}, 0}, monsters, bodies, false, nowhere);
+        CHECK(over_void->position.y == 900.0F);
     }
 }
 
 TEST_CASE("a monster of a kind that is not seen, or one that hides, is made and not drawn") {
-    const auto monsters = monsters_of({{1}, {1, MonsterRecord::Hidden}, {1, MonsterRecord::HidesInTheGround},
+    const auto monsters = monsters_of({{1}, {1, MonsterRecord::Hidden}, {1, MonsterRecord::HidesUnderground},
                                        {1, 0x20 | 0x80 | 0x400000}});
     const auto bodies = bodies_of({1.0F, 2.0F});
     const auto unseen = [&](std::uint16_t monster, std::uint32_t flags, bool with_terrain) {
@@ -149,7 +151,7 @@ TEST_CASE("a monster of a kind that is not seen, or one that hides, is made and 
     }
     SUBCASE("and comes out by itself unless the record says that it does not") {
         const auto comes_out = [&](std::uint32_t flags) {
-            return level::spawned({3, {}, {}, flags}, monsters, bodies, true, nowhere)->comes_out_by_itself;
+            return level::spawned({3, {}, {}, flags}, monsters, bodies, true, nowhere)->wakes_on_approach;
         };
         CHECK(comes_out(level::Hides));
         CHECK(!comes_out(level::Hides | level::HidesUntilWoken));
@@ -166,7 +168,7 @@ TEST_CASE("a monster of a kind that is not seen, or one that hides, is made and 
 }
 
 TEST_CASE("a monster is dormant when its record says so, or while it hides") {
-    const auto monsters = monsters_of({{1}, {1, MonsterRecord::HidesInTheGround}});
+    const auto monsters = monsters_of({{1}, {1, MonsterRecord::HidesUnderground}});
     const auto bodies = bodies_of({1.0F, 2.0F});
     const auto dormant = [&](std::uint16_t monster, std::uint32_t flags, bool with_terrain) {
         return level::spawned({monster, {}, {}, flags}, monsters, bodies, with_terrain, nowhere)->dormant;
@@ -240,7 +242,7 @@ TEST_CASE("the monsters of a level stand on the floors of its hull") {
         CHECK(placed.creatures[3].position.y == doctest::Approx(floor));
     }
     SUBCASE("a level's first option is what hides a monster, by whether its segment has terrain") {
-        const auto hiding = monsters_of({{1, MonsterRecord::HidesInTheGround}});
+        const auto hiding = monsters_of({{1, MonsterRecord::HidesUnderground}});
         LevelObjects asked;
         asked.objects = {{Kind::Monster, 1, {}, {}, {level::Hides, 0, 0, 0}},
                          {Kind::Monster, 1, {}, {}, {0, level::Hides, level::Hides, level::Hides}}};
@@ -321,7 +323,7 @@ TEST_CASE("an item lies with the emitter that the game gives its model or its nu
     CHECK(!emitter_of(262, 12));
     CHECK(emitter_of(546, 11) == stars(107));
     CHECK(emitter_of(566, 11) == stars(107));
-    CHECK(emitter_of(1, 146) == std::optional(level::smoke_of_an_item));
+    CHECK(emitter_of(1, 146) == std::optional(level::item_smoke));
     CHECK(emitter_of(1, 348) == stars(120));
 
     items.items[0].world_model = 348;
@@ -333,26 +335,26 @@ TEST_CASE("an item lies with the emitter that the game gives its model or its nu
 
 TEST_CASE("an item stays where it is stored unless whatever makes it sets it down") {
     const formats::Vec3 stored{50.0F, 400.0F, 70.0F};
-    CHECK(level::set_down_in_a_level(stored, 0, rests_at(100.0F)) == stored);
-    CHECK(level::set_down_in_a_level(stored, level::MayRise, rests_at(100.0F)) == stored);
+    CHECK(level::level_item_position(stored, 0, resting_position(100.0F)) == stored);
+    CHECK(level::level_item_position(stored, level::MayRise, resting_position(100.0F)) == stored);
 
     SUBCASE("set down, it rests one world unit over where an object comes to rest there") {
-        CHECK(level::set_down_in_a_level(stored, level::SetDown, rests_at(100.0F)) ==
+        CHECK(level::level_item_position(stored, level::SetDown, resting_position(100.0F)) ==
               formats::Vec3{50.0F, 101.0F, 70.0F});
-        CHECK(level::set_down_in_a_level(stored, level::SetDown, rests_at(100.0F, 8.0F)) ==
+        CHECK(level::level_item_position(stored, level::SetDown, resting_position(100.0F, 8.0F)) ==
               formats::Vec3{58.0F, 101.0F, 70.0F});
-        CHECK(level::set_down_in_a_level(stored, level::SetDown, rests_at(399.0F)) ==
+        CHECK(level::level_item_position(stored, level::SetDown, resting_position(399.0F)) ==
               formats::Vec3{50.0F, 400.0F, 70.0F});
     }
     SUBCASE("and no higher than its record has it, unless the record lets it rise") {
-        CHECK(level::set_down_in_a_level(stored, level::SetDown, rests_at(399.5F, 8.0F)) == stored);
-        CHECK(level::set_down_in_a_level(stored, level::SetDown | level::MayRise, rests_at(399.5F)) ==
+        CHECK(level::level_item_position(stored, level::SetDown, resting_position(399.5F, 8.0F)) == stored);
+        CHECK(level::level_item_position(stored, level::SetDown | level::MayRise, resting_position(399.5F)) ==
               formats::Vec3{50.0F, 400.5F, 70.0F});
-        CHECK(level::set_down_in_a_level(stored, level::SetDown | level::MayRise, rests_at(900.0F)) ==
+        CHECK(level::level_item_position(stored, level::SetDown | level::MayRise, resting_position(900.0F)) ==
               formats::Vec3{50.0F, 901.0F, 70.0F});
     }
     SUBCASE("where nothing is under it, it stays") {
-        CHECK(level::set_down_in_a_level(stored, level::SetDown | level::MayRise, nowhere) == stored);
+        CHECK(level::level_item_position(stored, level::SetDown | level::MayRise, nowhere) == stored);
     }
 }
 
@@ -376,7 +378,7 @@ TEST_CASE("the items of a level lie where its object file has them, and smoke wh
     CHECK(placed.items[0].transform == model::world_transform({320.0F, 800.0F, -160.0F}, {0.0F, 256.0F, 32.0F}, 5.5F));
     CHECK(!placed.items[0].emitter);
     CHECK(placed.items[1].position.y == 800.0F);
-    CHECK(placed.items[1].emitter == std::optional(level::smoke_of_an_item));
+    CHECK(placed.items[1].emitter == std::optional(level::item_smoke));
     CHECK(!placed.items[2].emitter);
     CHECK(placed.items[0].object == 1);
     CHECK(placed.items[1].object == 3);

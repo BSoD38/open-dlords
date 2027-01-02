@@ -31,7 +31,7 @@ struct SteamConversation {
     void add(std::vector<Sprite>& sprites, const Conversation& shown, const std::optional<TalkSpot>& lit,
              float screen_width, float screen_height) const;
     // The panel is lower while the window of the equipment is open.
-    void add_said(std::vector<Sprite>& sprites, const Conversation& shown, bool with_the_equipment, float screen_width,
+    void add_said(std::vector<Sprite>& sprites, const Conversation& shown, bool has_equipment, float screen_width,
                   float screen_height) const;
     // What is at `x`, `y`, in pixels of that screen. The thumb of the scroll bar is none of it.
     static std::optional<TalkSpot> under(const Conversation& shown, float x, float y, float screen_width,

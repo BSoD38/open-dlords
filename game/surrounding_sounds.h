@@ -22,7 +22,7 @@ struct StatedLoop {
     odl::audio::Place place;
 };
 // Those of the props, of the effects, and of what glows on hands and weapons.
-std::vector<StatedLoop> loops_around_the_player(const Play& play);
+std::vector<StatedLoop> nearby_loops(const Play& play);
 
 // What is heard all the time around the player: the loops, the sounds of water and lava, and the ambience.
 class SurroundingSounds {

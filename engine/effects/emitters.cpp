@@ -15,7 +15,7 @@ namespace {
 using formats::Vec3;
 
 constexpr float gravity_scale = 100.0F;
-constexpr float speed_kept_by_a_bounce = 0.8F;
+constexpr float bounce_speed_share = 0.8F;
 constexpr float spread_scale = 0.01F;
 constexpr std::int32_t random_extent = 1024;
 constexpr float max_channel = 255.0F;
@@ -134,9 +134,9 @@ std::optional<Emitters::Id> Emitters::make(std::size_t number, const Vec3& posit
     emitter.id = ++last_id_;
     emitter.kind = static_cast<std::uint16_t>(number);
     emitter.position = position;
-    const Vec3 of_the_kind{kind.direction[0], kind.direction[1], kind.direction[2]};
-    const bool takes_a_direction = (kind.flags & emitter_flag::rings) != 0 && setup.direction;
-    emitter.direction = normalized_or(takes_a_direction ? *setup.direction : of_the_kind, {0.0F, 1.0F, 0.0F});
+    const Vec3 kind_direction{kind.direction[0], kind.direction[1], kind.direction[2]};
+    const bool uses_setup_direction = (kind.flags & emitter_flag::rings) != 0 && setup.direction;
+    emitter.direction = normalized_or(uses_setup_direction ? *setup.direction : kind_direction, {0.0F, 1.0F, 0.0F});
     emitter.seconds_left = setup.lasting ? 1.0F : setup.seconds.value_or(kind.seconds);
     emitter.lasting = setup.lasting;
     emitter.gravity = kind.gravity * setup.scale;
@@ -154,7 +154,7 @@ std::optional<Emitters::Id> Emitters::make(std::size_t number, const Vec3& posit
             break;
         }
     }
-    emitter.seconds_since_a_particle =
+    emitter.particle_age =
         static_cast<float>(random_.below(static_cast<std::int32_t>(kind.interval * 1000.0F))) * 0.001F;
     alive_.push_back(std::move(emitter));
     return last_id_;
@@ -250,7 +250,7 @@ Particle Emitters::emitted(Emitter& emitter, const data::EmitterKind& kind, floa
         particle.speed = around(emitter.speed, emitter.speed_range);
     }
     particle.size = around(emitter.size, emitter.size_range);
-    const float by_gravity = seconds_ago * seconds_ago * emitter.gravity * step_seconds * gravity_scale;
+    const float gravity_drop = seconds_ago * seconds_ago * emitter.gravity * step_seconds * gravity_scale;
     if ((kind.flags & circles) != 0) {
         particle.angle = static_cast<float>(random_.below(angle_units_per_turn));
         const float reach = static_cast<float>(kind.spread - random_.below(kind.spread * 2)) + emitter.direction.x;
@@ -261,13 +261,13 @@ Particle Emitters::emitted(Emitter& emitter, const data::EmitterKind& kind, floa
             if (random_.below(2) == 0) {
                 particle.height = -particle.height;
             }
-            particle.radius = std::max(reach * level, 1.0F) + by_gravity;
+            particle.radius = std::max(reach * level, 1.0F) + gravity_drop;
         } else {
             particle.height = share;
             if ((kind.flags & emitter_flag::funnel) == 0 && random_.below(2) != 0) {
                 particle.height = -particle.height;
             }
-            particle.radius = reach + by_gravity;
+            particle.radius = reach + gravity_drop;
         }
         particle.position = circling(emitter, kind.flags, particle, particle.angle);
     } else {
@@ -281,7 +281,7 @@ Particle Emitters::emitted(Emitter& emitter, const data::EmitterKind& kind, floa
             particle.direction = any_direction(random_, false);
         }
         particle.position = emitter.position + particle.direction * (particle.speed * seconds_ago);
-        particle.position.y -= by_gravity;
+        particle.position.y -= gravity_drop;
         if (const auto distance = rings ? 0 : random_.below(emitter.jitter); distance != 0) {
             const Vec3 direction = any_direction(random_, (kind.flags & emitter_flag::level_jitter) != 0);
             particle.position = particle.position + direction * static_cast<float>(distance);
@@ -306,7 +306,7 @@ Particle Emitters::emitted(Emitter& emitter, const data::EmitterKind& kind, floa
 
 bool Emitters::age(Emitter& emitter, const data::EmitterKind& kind, Particle& particle, const Obstacle& obstacle,
                    unsigned texture_frames, std::vector<Emitter>& made) {
-    const auto leave_the_next = [&](const std::optional<Vec3>& direction) {
+    const auto start_next_emitter = [&](const std::optional<Vec3>& direction) {
         if (emitter.lasting || !kind.next) {
             return;
         }
@@ -333,25 +333,25 @@ bool Emitters::age(Emitter& emitter, const data::EmitterKind& kind, Particle& pa
             ++particle.phase;
         }
         if (particle.phase >= 3) {
-            if ((kind.flags & emitter_flag::ends_on_a_hit) == 0) {
-                leave_the_next(std::nullopt);
+            if ((kind.flags & emitter_flag::ends_on_hit) == 0) {
+                start_next_emitter(std::nullopt);
             }
             return false;
         }
     }
     fade(emitter, kind, particle);
     particle.age += step_seconds;
-    const float by_gravity = particle.age * particle.age * emitter.gravity * step_seconds * gravity_scale;
+    const float gravity_drop = particle.age * particle.age * emitter.gravity * step_seconds * gravity_scale;
     const Vec3 from = particle.position;
-    constexpr std::uint32_t collides = emitter_flag::bounces | emitter_flag::ends_on_a_hit;
+    constexpr std::uint32_t collides = emitter_flag::bounces | emitter_flag::ends_on_hit;
     if ((kind.flags & circles) != 0) {
-        particle.radius += by_gravity;
+        particle.radius += gravity_drop;
         const float turned = particle.angle + particle.speed * step_seconds;
         particle.angle = turned - std::floor(turned / angle_units_per_turn) * angle_units_per_turn;
         particle.position = circling(emitter, kind.flags, particle, particle.angle);
     } else {
         particle.position = from + particle.direction * (particle.speed * step_seconds);
-        particle.position.y -= by_gravity;
+        particle.position.y -= gravity_drop;
     }
     if ((kind.flags & circles) == 0 && (kind.flags & collides) != 0 && obstacle) {
         if (const auto hit = obstacle(from, particle.position)) {
@@ -361,11 +361,11 @@ bool Emitters::age(Emitter& emitter, const data::EmitterKind& kind, Particle& pa
                 particle.direction = normalized_or(
                     particle.direction - normal * (2.0F * dot(particle.direction, normal)), normal);
                 particle.age = 0.0F;
-                particle.speed *= speed_kept_by_a_bounce;
+                particle.speed *= bounce_speed_share;
             } else {
                 particle.seconds_left = 0.0F;
                 particle.phase = 2;
-                leave_the_next(normal);
+                start_next_emitter(normal);
             }
         }
     }
@@ -391,14 +391,14 @@ void Emitters::step(const Obstacle& obstacle) {
         // Moved out by value: creating the next kind of emitter can reallocate `alive_`.
         Emitter emitter = std::move(alive_[i]);
         const auto& kind = kinds_[emitter.kind];
-        emitter.seconds_since_a_particle += step_seconds;
+        emitter.particle_age += step_seconds;
         std::erase_if(emitter.particles, [&](Particle& particle) {
             return !age(emitter, kind, particle, obstacle, texture_frames, made);
         });
-        if (emitter.seconds_left > 0.0F && kind.interval > 0.0F && emitter.seconds_since_a_particle >= kind.interval) {
-            const auto due = static_cast<std::uint32_t>(std::floor(emitter.seconds_since_a_particle / kind.interval));
+        if (emitter.seconds_left > 0.0F && kind.interval > 0.0F && emitter.particle_age >= kind.interval) {
+            const auto due = static_cast<std::uint32_t>(std::floor(emitter.particle_age / kind.interval));
             for (std::uint32_t n = 0; n < due && emitter.particles.size() < kind.max_particles; ++n) {
-                emitter.seconds_since_a_particle -= kind.interval;
+                emitter.particle_age -= kind.interval;
                 auto particle = emitted(emitter, kind, static_cast<float>(n) * kind.interval);
                 if (particle.phase < 3) {
                     emitter.particles.push_back(particle);

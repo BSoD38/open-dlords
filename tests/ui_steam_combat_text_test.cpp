@@ -39,7 +39,7 @@ std::vector<Sprite> sprites_of(const SteamCombatText& text, const SteamCombatTex
     return sprites;
 }
 
-std::optional<Place> in_the_middle(std::uint32_t) { return Place{640.0F, 512.0F}; }
+std::optional<Place> in_middle(std::uint32_t) { return Place{640.0F, 512.0F}; }
 
 } // namespace
 
@@ -48,7 +48,7 @@ TEST_CASE("the combat text of Steam says what a hit did, in the colour of its ki
         auto text = text_with_fonts();
         text.push(kind, rat, is_player, amount);
         std::pair<SteamCombatText::Look, std::string> found;
-        for (const auto& sprite : sprites_of(text, in_the_middle)) {
+        for (const auto& sprite : sprites_of(text, in_middle)) {
             found.first = static_cast<SteamCombatText::Look>(sprite.texture);
             found.second += static_cast<char>(sprite.source.x);
         }
@@ -71,7 +71,7 @@ TEST_CASE("a combat text rises faster and faster, and is gone once it is 200 pix
     auto text = text_with_fonts();
     text.push(Damage, rat, false, 123);
     const auto check_at = [&](float y) {
-        const auto sprites = sprites_of(text, in_the_middle);
+        const auto sprites = sprites_of(text, in_middle);
         CHECK(sprites.size() == 3);
         CHECK(shows(sprites, text.fonts[0], "123", 625, y));
     };
@@ -83,7 +83,7 @@ TEST_CASE("a combat text rises faster and faster, and is gone once it is 200 pix
     text.advance(0.375F);
     check_at(323);
     text.advance(0.0625F);
-    CHECK(sprites_of(text, in_the_middle).empty());
+    CHECK(sprites_of(text, in_middle).empty());
 }
 
 TEST_CASE("each combat text has an age of its own and follows whom it is over, and no more than 32 are held") {
@@ -101,7 +101,7 @@ TEST_CASE("each combat text has an age of its own and follows whom it is over, a
     for (int i = 0; i < 40; ++i) {
         text.push(Damage, me, true, 3);
     }
-    CHECK(sprites_of(text, in_the_middle).size() == 32);
+    CHECK(sprites_of(text, in_middle).size() == 32);
 }
 
 TEST_CASE("a combat text without a place on the screen is not drawn, and its age goes on") {
@@ -109,7 +109,7 @@ TEST_CASE("a combat text without a place on the screen is not drawn, and its age
     text.push(Damage, rat, false, 1);
     CHECK(sprites_of(text, [](std::uint32_t) { return std::nullopt; }).empty());
     text.advance(1.0F);
-    CHECK(shows(sprites_of(text, in_the_middle), text.fonts[0], "1", 635, 412));
+    CHECK(shows(sprites_of(text, in_middle), text.fonts[0], "1", 635, 412));
 }
 
 TEST_CASE("a combat text is over its place anywhere on a wide screen") {

@@ -63,8 +63,8 @@ void add_water(level::LevelMesh& mesh, float left, float bottom, float right, fl
     mesh.water_index_count += 6;
 }
 
-level::WaveBumpMap uniform_bump_map(std::int8_t to_the_right, std::int8_t downwards) {
-    return {1, 1, {to_the_right, downwards}};
+level::WaveBumpMap uniform_bump_map(std::int8_t to_right, std::int8_t downwards) {
+    return {1, 1, {to_right, downwards}};
 }
 
 // So far away that the direction to it is the same from every pixel of the frame.
@@ -148,11 +148,11 @@ TEST_CASE("a level's models are drawn with their world transforms, and one witho
     LevelScene scene(*graphics);
     const std::vector<LevelTexture> textures{{plain(1, 255, 0, 0)}, {plain(1, 0, 255, 0)}, {plain(1, 255, 255, 255)}};
 
-    const auto as_in_the_file = scene.draw(mesh, textures);
-    check_colour(as_in_the_file, -0.5F, -0.5F, red);
-    check_colour(as_in_the_file, 0.5F, -0.5F, green);
-    check_colour(as_in_the_file, -0.5F, 0.5F, {255, 255, 255});
-    check_colour(as_in_the_file, 0.5F, 0.5F, background);
+    const auto original_image = scene.draw(mesh, textures);
+    check_colour(original_image, -0.5F, -0.5F, red);
+    check_colour(original_image, 0.5F, -0.5F, green);
+    check_colour(original_image, -0.5F, 0.5F, {255, 255, 255});
+    check_colour(original_image, 0.5F, 0.5F, background);
 
     scene.model_transforms = {glm::mat4(1.0F), glm::translate(glm::mat4(1.0F), {0.0F, 1.0F, 0.0F})};
     const auto moved = scene.draw();
@@ -538,14 +538,14 @@ TEST_CASE("a level's water is double-sided, and occludes what is drawn after it"
     const level::WaterTextures water{image(1, 1, {0, 0, 0, 255}), flat_bump_map};
     const auto from_above = far_towards({0.0F, 1.0F, 0.0F});
     const Rgb over_red{159, 86, 67};
-    const Rgb over_the_background{96, 86, 131};
+    const Rgb over_background{96, 86, 131};
     LevelScene scene(*graphics);
     scene.renderer.load(mesh, textures, &water);
 
     auto drawn = scene.draw_with_water(from_above);
     check_colour(drawn, -0.5F, 0.5F, over_red);
     check_colour(drawn, -0.5F, -0.5F, over_red);
-    check_colour(drawn, 0.5F, -0.5F, over_the_background);
+    check_colour(drawn, 0.5F, -0.5F, over_background);
     // The wall in front of the water.
     check_colour(drawn, 0.5F, 0.5F, red);
 
@@ -557,8 +557,8 @@ TEST_CASE("a level's water is double-sided, and occludes what is drawn after it"
             scene.renderer.draw(commands, extent, to_clip);
         },
         blue);
-    check_colour(drawn, -0.5F, 0.5F, over_the_background);
-    check_colour(drawn, -0.5F, -0.5F, over_the_background);
+    check_colour(drawn, -0.5F, 0.5F, over_background);
+    check_colour(drawn, -0.5F, -0.5F, over_background);
     check_colour(drawn, 0.5F, 0.5F, red);
 }
 

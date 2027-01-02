@@ -21,7 +21,7 @@ struct Change {
     std::size_t other = 0;
 };
 
-constexpr std::size_t name_of_its_kind = 0;
+constexpr std::size_t kind_name = 0;
 constexpr std::size_t no_name = 99;
 
 constexpr std::size_t scout_of_steam = 33;
@@ -34,7 +34,7 @@ bool is_hidden(std::size_t kind) {
 
 constexpr std::array changes{
     Change{0, 421, 421, 33, While::NotSet, no_name},
-    Change{0, 121, 121, 1, While::NotSet, name_of_its_kind},
+    Change{0, 121, 121, 1, While::NotSet, kind_name},
     Change{0, 201, 201, 2, While::NotSet, 1},
     Change{0, 202, 202, 3, While::NotSet, 2},
     Change{0, 212, 212, 5, While::NotSet, 3},
@@ -46,9 +46,9 @@ constexpr std::array changes{
 
 } // namespace
 
-std::optional<std::uint16_t> string_of_a_prop(const data::SceneRules& rules, std::size_t segment,
-                                              formats::SceneObjectId prop,
-                                              const std::function<std::int32_t(std::int32_t flag)>& flag_of) {
+std::optional<std::uint16_t> prop_string(const data::SceneRules& rules, std::size_t segment,
+                                         formats::SceneObjectId prop,
+                                         const std::function<std::int32_t(std::int32_t flag)>& flag_of) {
     const auto passage = std::ranges::find_if(rules.passages, [&](const data::Passage& each) {
         return each.segment == segment && each.prop == prop;
     });
@@ -65,12 +65,12 @@ std::optional<std::uint16_t> string_of_a_prop(const data::SceneRules& rules, std
     if (change->other == no_name) {
         return std::nullopt;
     }
-    return change->other == name_of_its_kind ? std::uint16_t{0}
-                                             : rules.other_strings_of_passages.at(change->other - 1);
+    return change->other == kind_name ? std::uint16_t{0}
+                                      : rules.other_strings_of_passages.at(change->other - 1);
 }
 
-bool makes_out_a_prop(const data::Character& character, bool steam_version, std::size_t kind, float distance,
-                      std::size_t segment) {
+bool can_identify_prop(const data::Character& character, bool steam_version, std::size_t kind, float distance,
+                       std::size_t segment) {
     constexpr float farthest = 1024.0F;
     if (!is_hidden(kind)) {
         return true;
@@ -80,7 +80,7 @@ bool makes_out_a_prop(const data::Character& character, bool steam_version, std:
     return scout > 0 && distance <= std::min(reach, farthest);
 }
 
-bool makes_out_a_prop_in_the_tooltip(const data::Character& character, std::size_t kind, float distance) {
+bool can_identify_prop_in_tooltip(const data::Character& character, std::size_t kind, float distance) {
     const auto reach = static_cast<float>(1152 + 128 * skill_of(character, scout_of_steam));
     return !is_hidden(kind) || distance <= std::clamp(reach, 1024.0F, 2560.0F);
 }

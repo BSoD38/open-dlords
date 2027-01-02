@@ -150,7 +150,7 @@ private:
         std::vector<Comparison> comparisons;
     };
 
-    std::optional<Run> run_on(std::string_view name, bool nothing_equals) const {
+    std::optional<Run> run_on(std::string_view name, bool fails_comparisons) const {
         if (name.size() > max_text_length) {
             return std::nullopt;
         }
@@ -198,7 +198,7 @@ private:
                 const auto count = m.read_u32(stack + 8);
                 run.comparisons.push_back({target, *text, count});
                 const bool equal =
-                    !nothing_equals && (target == counting_
+                    !fails_comparisons && (target == counting_
                                             ? same_ignoring_case(current->substr(0, count), text->substr(0, count))
                                             : same_ignoring_case(*current, *text));
                 m.set_reg(X86Machine::EAX, equal ? 0 : 1);
@@ -238,7 +238,7 @@ private:
 
 // Names that show whether the routine handles tags, letter case, extensions and scroll amounts as
 // `TextureRules` does.
-std::vector<std::string> names_to_try(const TextureRules& rules) {
+std::vector<std::string> candidate_names(const TextureRules& rules) {
     constexpr std::string_view rest = "_wall.tga";
     std::vector<std::string> names{"", "~", "wall.tga", "SCRA", "SCRGN", "scrxp4"};
     for (const auto tag : TextureRules::tags()) {
@@ -267,7 +267,7 @@ std::vector<std::string> names_to_try(const TextureRules& rules) {
     return names;
 }
 
-TextureRules rules_read_by(const NameRoutine& routine) {
+TextureRules read_name_rules(const NameRoutine& routine) {
     const auto known = TextureRules::tags();
     if (!std::is_permutation(routine.tags().begin(), routine.tags().end(), known.begin(), known.end())) {
         throw FormatError("textures: the game looks for tags at the start of a name that are not the ones the importer knows");
@@ -285,7 +285,7 @@ TextureRules rules_read_by(const NameRoutine& routine) {
         }
         rules.names.push_back(named);
     }
-    for (const auto& name : names_to_try(rules)) {
+    for (const auto& name : candidate_names(rules)) {
         if (routine.read(name) != rules.traits_of(name)) {
             throw FormatError("textures: the game reads the name '" + name + "' in a way the importer does not know");
         }
@@ -296,10 +296,10 @@ TextureRules rules_read_by(const NameRoutine& routine) {
 } // namespace
 
 TextureRules extract_texture_rules(const PeImage& image) {
-    for (const auto& mention : routines_mentioning(image, find_text(image, sought_tag), max_tag_from_entry)) {
+    for (const auto& mention : find_mentions(image, find_text(image, sought_tag), max_tag_from_entry)) {
         NameRoutine routine(image, mention.entry);
         if (routine.learn()) {
-            return rules_read_by(routine);
+            return read_name_rules(routine);
         }
     }
     throw FormatError("textures: no routine in the executable reads a texture's traits from its name");

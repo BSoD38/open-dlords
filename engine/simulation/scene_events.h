@@ -87,7 +87,7 @@ public:
         std::int32_t level = formats::SceneBounds::terrain;
         // The feet, in world units from the origin of the level.
         formats::Vec3 position;
-        bool onto_the_ground = false;
+        bool snaps_to_ground = false;
 
         bool operator==(const Teleport&) const = default;
     };
@@ -105,7 +105,7 @@ public:
         // as many creatures as a random encounter would spawn.
         std::int32_t cells = 0;
         std::int32_t count = 0;
-        bool onto_the_ground = true;
+        bool snaps_to_ground = true;
 
         bool operator==(const SpawnRequest&) const = default;
     };
@@ -186,10 +186,10 @@ public:
         std::int32_t level = formats::SceneBounds::terrain;
         std::optional<formats::SceneObjectId> prop{};
         // From the bone `EmitBase` of the prop instead of the prop's position.
-        bool from_its_bone = false;
+        bool is_from_bone = false;
         // For an effect without a prop: in world units from the origin of the level.
         formats::Vec3 from{};
-        bool onto_the_ground = false;
+        bool snaps_to_ground = false;
         // From where it starts to its target.
         formats::Vec3 direction{};
 
@@ -211,7 +211,7 @@ public:
     };
     // The player character stands in a pool or in a fire.
     struct Exposure {
-        bool to_fire = false;
+        bool is_fire = false;
         // The row of `data::SceneRules::pools` or `fires`.
         std::int32_t row = 0;
         // In world units: full strength up to this distance from `centre`, and none from twice as far. 0 for full
@@ -298,7 +298,7 @@ public:
     // has been dealt with, which opens a container. For a prop that is made after the outcome that told of it.
     bool has_turned_on(formats::SceneObjectId prop, bool is_container) const;
     // A door has finished the move of its `SentDoor`: see `level::MovingDoors::Arrival`.
-    void door_arrived(formats::SceneObjectId door, bool open, bool at_the_end, data::Character* character = nullptr);
+    void door_arrived(formats::SceneObjectId door, bool open, bool is_at_end, data::Character* character = nullptr);
     // The door moves that events wait for in a level, with their original parameters. They are removed from the
     // outcome.
     std::vector<SentDoor> take_doors_under_way(std::uint32_t level);
@@ -314,7 +314,7 @@ public:
     // Null for a prop that does not go round in a circle.
     const data::SegmentState::Circle* circle_of(formats::SceneObjectId prop) const;
     // The ids of the objects that some event of the segment moves.
-    std::set<std::uint32_t> objects_that_move() const;
+    std::set<std::uint32_t> moving_objects() const;
     // Null for a prop that no event has given a light.
     const data::SegmentState::AddedLight* light_of(formats::SceneObjectId prop) const;
     std::span<const data::SegmentState::Beam> beams() const { return beams_; }
@@ -337,7 +337,7 @@ public:
     // An event has ended the game.
     bool game_is_over() const { return game_is_over_; }
     // Whether it ends with the film of the end and the credits.
-    bool ends_with_films() const { return ends_with_films_; }
+    bool has_ending_films() const { return has_ending_films_; }
     // Moves the player as an event does.
     void move_player(const Teleport& teleport) { player_teleport_ = teleport; }
     std::optional<Teleport> take_player_teleport() { return std::exchange(player_teleport_, std::nullopt); }
@@ -345,7 +345,7 @@ public:
     // setting of the segment holds.
     std::optional<bool> encounters_on() const { return encounters_on_; }
     // Picking up one of two items of the game turns them on (1.5C `0042a810`).
-    void turn_encounters_on() { encounters_on_ = true; }
+    void enable_encounters() { encounters_on_ = true; }
     // The tables that events have given the levels: see `data::EncounterTable::table_at`.
     std::span<const data::GivenEncounterTable> encounter_tables() const { return encounter_tables_; }
     // The spawners that events have started. The simulation of the level runs them and removes those that are done.
@@ -435,10 +435,10 @@ private:
     };
     void roll(std::size_t trap);
     // The record is done: its prop opens or is operated (1.5C `0053c130`, Steam `0056f390`).
-    void deal_with(formats::SceneTraps::Trap& trap);
+    void resolve_trap(formats::SceneTraps::Trap& trap);
     // The end of the switches for a prop that is none.
     std::vector<formats::SceneSwitches::Switch>::iterator switch_on(formats::SceneObjectId prop);
-    bool carries_key(const formats::SceneSwitches::Switch& one) const {
+    bool has_matching_key(const formats::SceneSwitches::Switch& one) const {
         return one.key > 0 && character_ != nullptr && character_->carries(one.key);
     }
     // False for a prop that is no switch. `forced` when the lock or trap of the prop has just been dealt with without
@@ -455,7 +455,7 @@ private:
     void set_flag(std::int32_t number, std::int32_t value) { flags_->set(segment_, number, value); }
 
     std::int32_t segment_ = 0;
-    SceneTables as_made_;
+    SceneTables initial_playback_;
     SceneTables tables_;
     const formats::EventScripts* scripts_;
     WorldFlags* flags_;
@@ -482,7 +482,7 @@ private:
     bool heals_player_ = false;
     bool stops_healing_ = false;
     bool game_is_over_ = false;
-    bool ends_with_films_ = false;
+    bool has_ending_films_ = false;
     std::vector<data::SegmentState::Beam> beams_;
     std::vector<data::SegmentState::PlacedItem> placed_items_;
     std::array<data::SegmentState::Chessman, data::ChessPuzzle::men> chessmen_{};

@@ -102,8 +102,8 @@ std::optional<std::size_t> gear_place_of(const ItemRecord& item, bool in_second_
                    : GearPlace::SecondWeapon;
     case ItemRecord::Shield: return GearPlace::Shield;
     case ItemRecord::Jewellery: {
-        constexpr std::array<std::size_t, 3> of_jewellery{GearPlace::Trinkets, GearPlace::Rings, GearPlace::Belt};
-        return item.kind < of_jewellery.size() ? of_jewellery[item.kind] : std::size_t{GearPlace::Trinkets};
+        constexpr std::array<std::size_t, 3> jewellery_places{GearPlace::Trinkets, GearPlace::Rings, GearPlace::Belt};
+        return item.kind < jewellery_places.size() ? jewellery_places[item.kind] : std::size_t{GearPlace::Trinkets};
     }
     case ItemRecord::Armour:
         switch (item.kind) {
@@ -133,10 +133,10 @@ std::vector<std::size_t> lockpicks_of(const data::Character& character, const da
     });
 }
 
-std::array<std::optional<std::size_t>, GearPlace::Count> worn_on_the_page(const data::Character& character,
-                                                                          const data::ItemTable& items) {
+std::array<std::optional<std::size_t>, GearPlace::Count> worn_page_items(const data::Character& character,
+                                                                         const data::ItemTable& items) {
     std::array<std::optional<std::size_t>, GearPlace::Count> at;
-    const auto* second = carried_in_second_hand(character, items);
+    const auto* second = second_hand_item(character, items);
     for (std::size_t i = 0; i < character.carried.size(); ++i) {
         const auto& carried = character.carried[i];
         const bool known = carried.item > 0 && static_cast<std::size_t>(carried.item) <= items.count();

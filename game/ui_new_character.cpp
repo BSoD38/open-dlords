@@ -21,7 +21,7 @@ using Step = NewCharacterPages::Step;
 
 namespace {
 
-constexpr std::size_t max_characters_of_a_name = 32;
+constexpr std::size_t max_name_length = 32;
 
 // A race without females has one figure, whatever the sex.
 template <typename Figures>
@@ -51,7 +51,7 @@ void Ui::load_new_character(const Game& game) {
     if (skin == data::UiSkin::Collectors) {
         making.collectors = read_new_character_pages(game);
         making.backdrop.set_texture(0, {1, 1, false, {std::byte{0}, std::byte{0}, std::byte{0}, std::byte{255}}});
-        show_the_last_hero();
+        show_last_hero();
         return;
     }
     making.steam = read_steam_new_character(game);
@@ -141,7 +141,7 @@ NewCharacter::Steam Ui::read_steam_new_character(const Game& game) {
     return steam;
 }
 
-void Ui::begin_a_new_hero() {
+void Ui::begin_new_hero() {
     choice_ = {};
     choice_.look = rules::first_look(choice_.race, choice_.is_female);
     if (new_character_->steam) {
@@ -150,7 +150,7 @@ void Ui::begin_a_new_hero() {
     new_character_->typed.reset();
 }
 
-void Ui::show_the_last_hero() {
+void Ui::show_last_hero() {
     if (!new_character_->collectors) {
         return;
     }
@@ -166,14 +166,14 @@ void Ui::show_the_last_hero() {
     go_to_step(Step::LastHero);
 }
 
-bool Ui::shows_a_finished_hero() const { return new_character_->step == Step::LastHero && finished_hero_; }
+bool Ui::is_hero_finished() const { return new_character_->step == Step::LastHero && finished_hero_; }
 
 data::Character Ui::new_hero() const {
     // Nothing is drawn by lot for a hero of the Collector's Edition.
     std::minstd_rand unused;
-    const auto make = shows_a_finished_hero() ? rules::new_character : rules::unfinished_character;
+    const auto make = is_hero_finished() ? rules::new_character : rules::unfinished_character;
     auto hero = make(*character_rules_, *item_table_, steam_version_, choice_, unused);
-    if (new_character_->step < Step::Name && !shows_a_finished_hero()) {
+    if (new_character_->step < Step::Name && !is_hero_finished()) {
         hero.heraldries = 0;
     }
     return hero;
@@ -218,9 +218,9 @@ void Ui::draw_new_character(VkCommandBuffer commands, VkExtent2D extent) {
     const auto height = static_cast<float>(extent.height);
     auto& [steam, collectors, step, figure, backdrop, typed] = *new_character_;
     const ui::CollectorsLayout layout(width, height);
-    const auto under_the_hero = steam ? steam->screen.backdrop(width, height)
-                                      : ui::Sprite{0, {0.0F, 0.0F, 1.0F, 1.0F}, {0.0F, 0.0F, width, height}};
-    backdrop.draw(commands, extent, {&under_the_hero, 1});
+    const auto hero_backdrop = steam ? steam->screen.backdrop(width, height)
+                                     : ui::Sprite{0, {0.0F, 0.0F, 1.0F, 1.0F}, {0.0F, 0.0F, width, height}};
+    backdrop.draw(commands, extent, {&hero_backdrop, 1});
     figure.draw(commands, extent,
                 steam ? scene::steam_hero(width, height)
                       : scene::collectors_hero(data::player_body_type(choice_.race, choice_.is_female), layout.width,
@@ -247,14 +247,14 @@ void Ui::draw_new_character(VkCommandBuffer commands, VkExtent2D extent) {
     }
 }
 
-void Ui::press_the_new_character(float x, float y, Play& play) {
+void Ui::press_new_character(float x, float y, Play& play) {
     auto& collectors = new_character_->collectors;
     if (!collectors) {
-        press_the_steam_new_character(x, y, play);
+        press_steam_new_character(x, y, play);
         return;
     }
-    const auto width = static_cast<float>(drawn_on_.width);
-    const auto height = static_cast<float>(drawn_on_.height);
+    const auto width = static_cast<float>(drawn_extent_.width);
+    const auto height = static_cast<float>(drawn_extent_.height);
     const auto hero = new_hero();
     const auto shown = shown_new_character(hero);
     const auto spot = collectors->pressed(shown, x, y, width, height);
@@ -263,7 +263,7 @@ void Ui::press_the_new_character(float x, float y, Play& play) {
     }
     using Kind = NewCharacterPages::Spot::Kind;
     switch (spot->kind) {
-    case Kind::Button: press_a_button_of_the_new_character(spot->number, play); break;
+    case Kind::Button: press_new_character_button(spot->number, play); break;
     case Kind::Heraldry:
         choice_.heraldry = static_cast<std::uint8_t>(spot->number);
         go_to_step(Step::Name);
@@ -274,13 +274,13 @@ void Ui::press_the_new_character(float x, float y, Play& play) {
         if (spot->number == NewCharacterPages::Race) {
             const auto& figures = NewCharacterPages::figures;
             const auto& [race, is_female] = figures[gone_round(figure_of(figures, choice_), step, figures.size())];
-            choose_the_figure(race, is_female);
+            choose_figure(race, is_female);
         } else if (spot->number == NewCharacterPages::Class) {
             constexpr std::size_t classes_offered = 4;
             choice_.first_class =
                 static_cast<std::uint8_t>(1 + gone_round(choice_.first_class - 1U, step, classes_offered));
         } else {
-            change_the_look(spot->number - NewCharacterPages::Hand, step);
+            change_look(spot->number - NewCharacterPages::Hand, step);
         }
         sounds_.chose(true);
         collectors->throw_sparks(*spot, shown, width, height);
@@ -290,33 +290,33 @@ void Ui::press_the_new_character(float x, float y, Play& play) {
         if (spot->on_page.kind == ui::CharacterPage::Spot::Kind::Cross) {
             windows_.go_back();
         } else {
-            raise_for_the_new_hero(spot->on_page);
+            raise_new_hero(spot->on_page);
             collectors->throw_sparks(*spot, shown, width, height);
         }
         break;
     }
 }
 
-void Ui::press_a_button_of_the_new_character(std::size_t button, Play& play) {
+void Ui::press_new_character_button(std::size_t button, Play& play) {
     const auto step = new_character_->step;
-    if (step == Step::Name && !take_the_typed_name()) {
+    if (step == Step::Name && !take_typed_name()) {
         return;
     }
     switch (static_cast<NewCharacterPages::Button>(button)) {
     case NewCharacterPages::GoBack:
         if (step == Step::Looks) {
-            show_the_last_hero();
+            show_last_hero();
             break;
         }
         if (step == Step::Points || step == Step::Heraldry) {
-            forget_what_was_bought();
+            clear_purchases();
         }
         go_to_step(static_cast<Step>(static_cast<int>(step) - 1));
         break;
     case NewCharacterPages::Continue: go_to_step(static_cast<Step>(static_cast<int>(step) + 1)); break;
-    case NewCharacterPages::Play: play_the_new_hero(play); break;
+    case NewCharacterPages::Play: play_new_hero(play); break;
     case NewCharacterPages::MakeNew:
-        begin_a_new_hero();
+        begin_new_hero();
         go_to_step(Step::Looks);
         break;
     case NewCharacterPages::Exit: windows_.go_back(); break;
@@ -326,13 +326,13 @@ void Ui::press_a_button_of_the_new_character(std::size_t button, Play& play) {
 void Ui::go_to_step(Step step) {
     new_character_->step = step;
     if (step == Step::Name) {
-        type_the_name();
+        open_name_entry();
     } else {
         new_character_->typed.reset();
     }
 }
 
-void Ui::raise_for_the_new_hero(const ui::CharacterPage::Spot& raised) {
+void Ui::raise_new_hero(const ui::CharacterPage::Spot& raised) {
     const rules::Growth growth(steam_version_, *character_rules_);
     auto hero = new_hero();
     if (raised.kind == ui::CharacterPage::Spot::Kind::Attribute) {
@@ -346,26 +346,26 @@ void Ui::raise_for_the_new_hero(const ui::CharacterPage::Spot& raised) {
     sounds_.raised(true);
 }
 
-void Ui::forget_what_was_bought() {
+void Ui::clear_purchases() {
     choice_.points.reset();
     choice_.put_in = {};
     choice_.skills.clear();
 }
 
-void Ui::press_the_steam_new_character(float x, float y, Play& play) {
+void Ui::press_steam_new_character(float x, float y, Play& play) {
     const auto spot =
-        SteamNewCharacter::pressed(shown_steam_new_character(), x, y, static_cast<float>(drawn_on_.width),
-                                   static_cast<float>(drawn_on_.height));
+        SteamNewCharacter::pressed(shown_steam_new_character(), x, y, static_cast<float>(drawn_extent_.width),
+                                   static_cast<float>(drawn_extent_.height));
     if (!spot) {
         return;
     }
     using Kind = SteamNewCharacter::Spot::Kind;
     const auto number = spot->number;
     switch (spot->kind) {
-    case Kind::NewHero: begin_a_new_hero(); break;
-    case Kind::Done: type_the_name(); break;
+    case Kind::NewHero: begin_new_hero(); break;
+    case Kind::Done: open_name_entry(); break;
     case Kind::Exit: windows_.go_back(); break;
-    case Kind::Play: play_the_new_hero(play); break;
+    case Kind::Play: play_new_hero(play); break;
     case Kind::Class: choice_.first_class = static_cast<std::uint8_t>(number); break;
     case Kind::ArrowDown:
         --choice_.put_in[number];
@@ -378,16 +378,16 @@ void Ui::press_the_steam_new_character(float x, float y, Play& play) {
     case Kind::Heraldry: choice_.heraldry = static_cast<std::uint8_t>(number); break;
     case Kind::Head: {
         const auto& [race, is_female] = SteamNewCharacter::figures[number];
-        choose_the_figure(race, is_female);
+        choose_figure(race, is_female);
         break;
     }
-    case Kind::Previous: change_the_look(number, -1); break;
-    case Kind::Next: change_the_look(number, 1); break;
+    case Kind::Previous: change_look(number, -1); break;
+    case Kind::Next: change_look(number, 1); break;
     }
 }
 
 // 1.5C `004d7f10`, steam `004f3db0`.
-void Ui::choose_the_figure(std::uint8_t race, bool is_female) {
+void Ui::choose_figure(std::uint8_t race, bool is_female) {
     if (race != choice_.race || is_female != choice_.is_female) {
         choice_.race = race;
         choice_.is_female = is_female;
@@ -396,7 +396,7 @@ void Ui::choose_the_figure(std::uint8_t race, bool is_female) {
     }
 }
 
-void Ui::change_the_look(std::size_t row, int step) {
+void Ui::change_look(std::size_t row, int step) {
     const auto go_round = [step](std::uint8_t& choice, std::size_t count) { choice = gone_round(choice, step, count); };
     auto& look = choice_.look;
     switch (static_cast<SteamNewCharacter::Look>(row)) {
@@ -409,9 +409,9 @@ void Ui::change_the_look(std::size_t row, int step) {
     }
 }
 
-void Ui::type_the_name() { new_character_->typed.emplace().name = choice_.name; }
+void Ui::open_name_entry() { new_character_->typed.emplace().name = choice_.name; }
 
-bool Ui::take_the_typed_name() {
+bool Ui::take_typed_name() {
     auto& typed = new_character_->typed;
     if (typed->name.empty()) {
         return false;
@@ -421,15 +421,15 @@ bool Ui::take_the_typed_name() {
     return true;
 }
 
-bool Ui::use_a_key_for_the_new_character(const SDL_Event& event) {
-    if (!shows_new_character()) {
+bool Ui::use_new_character_key(const SDL_Event& event) {
+    if (!is_new_character_open()) {
         return false;
     }
     auto& typed = new_character_->typed;
     if (typed && event.type == SDL_EVENT_TEXT_INPUT) {
         const auto& steam = new_character_->steam;
         typed->type(steam ? steam->box.name_font : new_character_->collectors->status_bar.name_font, event.text.text,
-                    max_characters_of_a_name,
+                    max_name_length,
                     steam ? ui::SteamNameBox::max_width : NewCharacterPages::max_name_width);
         return true;
     }
@@ -438,13 +438,13 @@ bool Ui::use_a_key_for_the_new_character(const SDL_Event& event) {
     }
     // Enter and Escape both end the typing, once there is a name.
     const auto key = name_key_of(event.key);
-    if (key && typed->press(*key) && take_the_typed_name() && new_character_->collectors) {
+    if (key && typed->press(*key) && take_typed_name() && new_character_->collectors) {
         go_to_step(Step::Result);
     }
     return true;
 }
 
-void Ui::play_the_new_hero(Play& play) {
+void Ui::play_new_hero(Play& play) {
     finished_hero_ = choice_;
-    begin_the_game(choice_, play);
+    begin_new_game(choice_, play);
 }

@@ -61,22 +61,22 @@ std::int32_t swing_of(std::uint16_t sound_class, std::int32_t last, std::minstd_
     if (count == 0) {
         return 0;
     }
-    const bool follows_one = last >= first && last < first + static_cast<std::int32_t>(count);
-    const auto number = first + static_cast<std::int32_t>(random_below(random, follows_one ? count - 1 : count));
-    return follows_one && number >= last ? number + 1 : number;
+    const bool has_previous = last >= first && last < first + static_cast<std::int32_t>(count);
+    const auto number = first + static_cast<std::int32_t>(random_below(random, has_previous ? count - 1 : count));
+    return has_previous && number >= last ? number + 1 : number;
 }
 
 } // namespace
 
 std::vector<AttackSound> sounds_of(const Move& move, std::size_t body_type, bool by_magic) {
-    constexpr float before_a_hit = 0.1F;
+    constexpr float hit_lead_seconds = 0.1F;
     constexpr std::uint8_t spits = 3;
-    constexpr std::uint8_t hits_the_ground = 0xF;
+    constexpr std::uint8_t ground_contact = 0xF;
     constexpr std::size_t fights_with_kicks = 77;
     std::optional<std::uint16_t> sound_class;
     if (by_magic || move.style == spits) {
         sound_class = Magic;
-    } else if (body_type == fights_with_kicks || (is_a_kick(move.style) && move.style != kick_of_a_jump)) {
+    } else if (body_type == fights_with_kicks || (is_kick(move.style) && move.style != jump_kick_style)) {
         sound_class = Kick;
     }
     std::vector<AttackSound> sounds;
@@ -85,10 +85,10 @@ std::vector<AttackSound> sounds_of(const Move& move, std::size_t body_type, bool
     }
     if (sounds.empty()) {
         for (const auto& hit : move.hits) {
-            sounds.push_back({AttackSound::Of::Swing, hit.after - before_a_hit, sound_class});
+            sounds.push_back({AttackSound::Of::Swing, hit.after - hit_lead_seconds, sound_class});
         }
     }
-    if (move.style == hits_the_ground && (body_type == 25 || body_type == 152)) {
+    if (move.style == ground_contact && (body_type == 25 || body_type == 152)) {
         for (const auto& hit : move.hits) {
             sounds.push_back({AttackSound::Of::Ground, hit.after});
         }
@@ -98,15 +98,15 @@ std::vector<AttackSound> sounds_of(const Move& move, std::size_t body_type, bool
 
 std::vector<AttackSound> sounds_of(const Shot& shot) {
     using Of = AttackSound::Of;
-    if (shot.heard_before <= 0.0F) {
+    if (shot.is_drawn_silently <= 0.0F) {
         return {{Of::BowDrawn, shot.appears}, {Of::BowShot, shot.leaves}};
     }
-    const float after = shot.leaves - shot.heard_before;
-    return {shot.heard_as_a_swing ? AttackSound{Of::Swing, after, Large} : AttackSound{Of::Throw, after}};
+    const float after = shot.leaves - shot.is_drawn_silently;
+    return {shot.sounds_like_swing ? AttackSound{Of::Swing, after, Large} : AttackSound{Of::Throw, after}};
 }
 
 // 1.5C `0041ba50`, Steam `00427eb0`.
-std::vector<AttackSound> sounds_of_a_fall(std::size_t body_type) {
+std::vector<AttackSound> fall_sounds(std::size_t body_type) {
     const auto at = [](std::initializer_list<float> times) {
         std::vector<AttackSound> sounds;
         for (const float after : times) {
@@ -163,7 +163,7 @@ std::optional<std::int32_t> ComingSounds::take_due(std::uint16_t weapon, std::mi
     case AttackSound::Of::BowDrawn: return 480;
     case AttackSound::Of::BowShot: return either({481, 482}, random);
     case AttackSound::Of::Throw: return 483;
-    case AttackSound::Of::Ground: return giant_on_the_ground;
+    case AttackSound::Of::Ground: return giant_ground_hit;
     }
     return std::nullopt;
 }
@@ -172,7 +172,7 @@ std::optional<std::int32_t> ComingSounds::take_due(std::uint16_t weapon, std::mi
 std::vector<std::int32_t> sounds_of(const AttackResult& result, const Impact& impact, bool steam_version,
                                     std::minstd_rand& random) {
     using Outcome = AttackResult::Outcome;
-    const auto type = impact.type_of_the_target;
+    const auto type = impact.target_type;
     const auto material = type == 9 || type == 10  ? std::size_t{OfType9Or10}
                           : type == 3 || type == 4 ? std::size_t{OfType3Or4}
                                                    : FirstArmour + random_below(random, 3);
@@ -183,9 +183,9 @@ std::vector<std::int32_t> sounds_of(const AttackResult& result, const Impact& im
     }
     const auto& row = impacts[impact.by_magic ? std::uint16_t{Magic} : by];
     std::vector<std::int32_t> heard;
-    if (result.meets_shield()) {
+    if (result.has_hit_shield()) {
         const auto shield = impact.shield ? std::min<std::size_t>(*impact.shield, 2) : 0;
-        heard.push_back(either(impact.behind_magic ? spell
+        heard.push_back(either(impact.has_magic_shield_up ? spell
                                : impact.shield     ? guards[by][shield]
                                                    : row[material],
                                random));
@@ -208,7 +208,7 @@ std::vector<std::int32_t> sounds_of(const AttackResult& result, const Impact& im
         [[fallthrough]];
     case Outcome::Missed:
     case Outcome::Dodged:
-        if (!impact.missile && !is_special && (impact.by_a_player || random_below(random, 2) == 0)) {
+        if (!impact.missile && !is_special && (impact.is_by_player || random_below(random, 2) == 0)) {
             heard.push_back(either(impact.by_magic ? spell : misses[by], random));
         }
         break;

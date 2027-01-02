@@ -16,7 +16,7 @@ constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::b
 // Raise whenever the layout or the meaning of a field changes.
 constexpr std::uint32_t format_version = 1;
 
-bool is_a_purpose(Spell::Purpose purpose) {
+bool is_valid_purpose(Spell::Purpose purpose) {
     return purpose == Spell::Attacks || purpose == Spell::Heals || purpose == Spell::Helps || purpose == Spell::Arms ||
            purpose == Spell::Summons;
 }
@@ -62,7 +62,7 @@ void SpellTable::require_sense() const {
     }
     std::set<std::uint16_t> numbers;
     for (const auto& spell : spells) {
-        if (spell.number == 0 || spell.school >= SpellSchool::count || !is_a_purpose(spell.purpose) ||
+        if (spell.number == 0 || spell.school >= SpellSchool::count || !is_valid_purpose(spell.purpose) ||
             spell.caster_action < -1) {
             throw FormatError("spells: a spell that makes no sense");
         }
@@ -91,7 +91,7 @@ SpellTable SpellTable::parse(std::span<const std::byte> file) {
         spell.level = reader.read<std::uint8_t>();
         spell.place = reader.read<std::uint8_t>();
         spell.purpose = static_cast<Spell::Purpose>(reader.read<std::uint8_t>());
-        spell.aims_at_an_enemy = reader.read<std::uint8_t>() != 0;
+        spell.targets_enemy = reader.read<std::uint8_t>() != 0;
         spell.needs_clear_line = reader.read<std::uint8_t>() != 0;
         spell.cast_time_ms = reader.read<std::uint16_t>();
         spell.learned_at_level = reader.read<std::uint8_t>();
@@ -116,7 +116,7 @@ std::vector<std::byte> SpellTable::serialize() const {
         append(file, spell.level, 1);
         append(file, spell.place, 1);
         append(file, spell.purpose, 1);
-        append(file, spell.aims_at_an_enemy ? 1 : 0, 1);
+        append(file, spell.targets_enemy ? 1 : 0, 1);
         append(file, spell.needs_clear_line ? 1 : 0, 1);
         append(file, spell.cast_time_ms, 2);
         append(file, spell.learned_at_level, 1);

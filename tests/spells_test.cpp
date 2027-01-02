@@ -33,9 +33,9 @@ rules::Spells spells_of(bool steam_version) {
     return {rules::CombatRules(steam_version), table};
 }
 
-SpellCaster player(int above_the_spell = 0, float heraldries = 0) {
+SpellCaster player(int above_spell = 0, float heraldries = 0) {
     SpellCaster caster;
-    caster.power = {.is_player = true, .level = 1, .skill = level_of_all + above_the_spell, .heraldries = heraldries};
+    caster.power = {.is_player = true, .level = 1, .skill = level_of_all + above_spell, .heraldries = heraldries};
     return caster;
 }
 
@@ -192,12 +192,12 @@ TEST_CASE("spells: resistance") {
     warded.statuses = bits({Status::Untouchable});
     CHECK(left(collectors, warded, nobody, {}) == Range{0, 0});
 
-    auto of_level_5 = target();
-    of_level_5.fighter.level = 5;
-    of_level_5.resistances[0] = 50;
-    CHECK(left(steam, of_level_5, creature(10), DamageType::Magic, true) == Range{770, 880});
-    CHECK(left(steam, of_level_5, creature(10), DamageType::Magic) == Range{510, 750});
-    CHECK(left(collectors, of_level_5, creature(10), DamageType::Magic, true).second == 800);
+    auto level_5_target = target();
+    level_5_target.fighter.level = 5;
+    level_5_target.resistances[0] = 50;
+    CHECK(left(steam, level_5_target, creature(10), DamageType::Magic, true) == Range{770, 880});
+    CHECK(left(steam, level_5_target, creature(10), DamageType::Magic) == Range{510, 750});
+    CHECK(left(collectors, level_5_target, creature(10), DamageType::Magic, true).second == 800);
 
     auto player_target = target(true);
     player_target.resistances[0] = 100;
@@ -236,7 +236,7 @@ TEST_CASE("spells: a raised shield") {
     int hits = 0;
     for (int i = 0; i < 1000; ++i) {
         const auto result = steam.damage(steam.effect(2), nobody, guarding, 0, random).attack;
-        CHECK(result.meets_shield());
+        CHECK(result.has_hit_shield());
         hits += result.outcome == AttackResult::Outcome::Hit ? 1 : 0;
         CHECK((result.outcome == AttackResult::Outcome::Blocked || result.force + 1 >= result.on_shield));
     }
@@ -293,7 +293,7 @@ TEST_CASE("spells: hit points that damage gives back") {
         return range_of([&] {
             auto met = target();
             met.type = 4;
-            return spells.damage(spells.effect(number), caster, met, 0, random).gives_back;
+            return spells.damage(spells.effect(number), caster, met, 0, random).leeched_hit_points;
         });
     };
     // At 9 x 12 or more every hit drains, up to a third of the damage and 1.
@@ -322,7 +322,7 @@ TEST_CASE("spells: whom a spell can meet") {
     CHECK_FALSE(collectors.meets(collectors.effect(2), creature(), monster, true));
 
     auto summoned = creature();
-    summoned.possessed = summoned.serves_a_player = true;
+    summoned.possessed = summoned.is_player_servant = true;
     CHECK_FALSE(meets(steam, 2, summoned, player_target));
     CHECK(meets(collectors, 2, summoned, player_target));
 
@@ -492,9 +492,10 @@ TEST_CASE("spells: healing") {
     healer.power.skill = level_of_all - 3;
     CHECK(points(collectors, 97, healer) == Range{0, 0});
 
-    CHECK(range_of([&] { return collectors.cure(collectors.effect(95), player(), 77, random).levels_off_poison; }) ==
-          Range{5, 10});
-    CHECK(collectors.cure(collectors.effect(85), player(), 77, random).seconds_off_holds >= 33.0F);
+    CHECK(range_of([&] {
+              return collectors.cure(collectors.effect(95), player(), 77, random).poison_level_reduction;
+          }) == Range{5, 10});
+    CHECK(collectors.cure(collectors.effect(85), player(), 77, random).hold_seconds_reduction >= 33.0F);
     CHECK(steam.cure(steam.effect(85), player(), 77, random).ends ==
           bits({Condition::Asleep, Condition::Paralysed, Condition::Frozen, Condition::InVines}));
 }
@@ -597,7 +598,7 @@ TEST_CASE("spells: the damage and the status effects of a stream") {
     CHECK(after_ice.seconds_frozen > 0.0F);
 
     const auto statuses = [&](std::size_t number, const SpellCaster& caster) {
-        return collectors.statuses_of_a_stream(collectors.effect(number), caster, one, random);
+        return collectors.stream_statuses(collectors.effect(number), caster, one, random);
     };
     CHECK(statuses(20, creature(1)).poison == 1);
     CHECK(statuses(20, creature(30)).poison == 2);

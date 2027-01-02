@@ -43,7 +43,7 @@ struct GlyphBitmap {
 
     const Pixel& at(int x, int y) const { return pixels[static_cast<std::size_t>(y * width + x)]; }
     bool shows(int x, int y) const { return x >= 0 && y >= 0 && x < width && y < height && at(x, y)[3] >= 128; }
-    bool shows_anything() const {
+    bool has_content() const {
         return std::ranges::any_of(pixels, [](const Pixel& pixel) { return pixel[3] >= 128; });
     }
 };
@@ -75,7 +75,7 @@ std::optional<Style> style_of(const GlyphBitmaps& bitmaps, const Font& made, boo
     struct Seen {
         float brightness = 0;
         Pixel pixel{};
-        bool at_the_edge = false;
+        bool is_at_edge = false;
     };
     std::vector<Seen> seen;
     for (const char letter : letters) {
@@ -83,9 +83,9 @@ std::optional<Style> style_of(const GlyphBitmaps& bitmaps, const Font& made, boo
         for (int y = 0; y < bitmap.height; ++y) {
             for (int x = 0; x < bitmap.width; ++x) {
                 if (bitmap.shows(x, y)) {
-                    const bool at_the_edge = !bitmap.shows(x - 1, y) || !bitmap.shows(x + 1, y) ||
-                                             !bitmap.shows(x, y - 1) || !bitmap.shows(x, y + 1);
-                    seen.push_back({brightness(bitmap.at(x, y)), bitmap.at(x, y), at_the_edge});
+                    const bool is_at_edge = !bitmap.shows(x - 1, y) || !bitmap.shows(x + 1, y) ||
+                                            !bitmap.shows(x, y - 1) || !bitmap.shows(x, y + 1);
+                    seen.push_back({brightness(bitmap.at(x, y)), bitmap.at(x, y), is_at_edge});
                 }
             }
         }
@@ -112,11 +112,11 @@ std::optional<Style> style_of(const GlyphBitmaps& bitmaps, const Font& made, boo
         }
         return sum;
     };
-    const auto dark_at_the_edge = [&](const Seen& one) { return one.at_the_edge && one.brightness < middle; };
+    const auto is_dark_edge = [&](const Seen& one) { return one.is_at_edge && one.brightness < middle; };
     // The letters have a dark edge when nearly every pixel at their edge is a dark one.
     const bool rimmed = hard && brightest.brightness - darkest.brightness >= 64.0F &&
-                        std::ranges::count_if(seen, dark_at_the_edge) * 10 >=
-                            std::ranges::count_if(seen, &Seen::at_the_edge) * 9;
+                        std::ranges::count_if(seen, is_dark_edge) * 10 >=
+                            std::ranges::count_if(seen, &Seen::is_at_edge) * 9;
 
     // The first and the last row, or column, of a glyph that has a pixel of the letter itself.
     struct Span {
@@ -179,7 +179,7 @@ std::optional<Style> style_of(const GlyphBitmaps& bitmaps, const Font& made, boo
     style.hard = hard;
     if (rimmed) {
         style.fill = mean_of([&](const Seen& one) { return one.brightness >= middle; });
-        style.rim = mean_of(dark_at_the_edge);
+        style.rim = mean_of(is_dark_edge);
     } else {
         style.fill = mean_of([](const Seen&) { return true; });
     }
@@ -277,13 +277,13 @@ Baked bake(const Style& style) {
                 Rgb colour = style.fill;
                 int shown = own;
                 if (style.rim) {
-                    bool by_the_letter = false;
+                    bool breaks_by_letter = false;
                     for (int dy = -1; dy <= 1; ++dy) {
                         for (int dx = -1; dx <= 1; ++dx) {
-                            by_the_letter = by_the_letter || alpha(in_x + dx, in_y + dy) > strong;
+                            breaks_by_letter = breaks_by_letter || alpha(in_x + dx, in_y + dy) > strong;
                         }
                     }
-                    shown = by_the_letter ? 255 : 0;
+                    shown = breaks_by_letter ? 255 : 0;
                     for (std::size_t channel = 0; channel < colour.size(); ++channel) {
                         const float dark = (*style.rim)[channel];
                         colour[channel] = dark + (style.fill[channel] - dark) * static_cast<float>(own) / 255.0F;
@@ -321,7 +321,7 @@ formats::Image add_fallback(Font& made, const GlyphBitmaps& bitmaps, bool hard, 
     made.fallback = std::move(baked.glyphs);
     made.fallback_texture = texture;
     for (std::size_t code = U' ' + 1; code < bitmaps.size(); ++code) {
-        made.lacking[code] = baked.inked[code] && !bitmaps[code].shows_anything();
+        made.lacking[code] = baked.inked[code] && !bitmaps[code].has_content();
     }
     // No font of the game has the y with two dots: what one shows for 0xFF is the sharp s, 0xDF.
     made.lacking[0xFF] = baked.inked[0xFF];

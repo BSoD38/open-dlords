@@ -8,7 +8,7 @@ layout(set = 0, binding = 1) uniform sampler2D image;
 layout(location = 0) in vec2 coordinates;
 layout(location = 1) flat in vec3 light;
 layout(location = 2) flat in float opacity;
-layout(location = 3) in float left_by_the_fog;
+layout(location = 3) in float fog_factor;
 
 layout(location = 0) out vec4 colour;
 
@@ -23,5 +23,5 @@ void main() {
         discard;
     }
     // Only a sprite that fades is alpha-blended.
-    colour = vec4(mix(frame.fog_colour.rgb, texel.rgb * light, left_by_the_fog), opacity < 1.0 ? alpha : 1.0);
+    colour = vec4(mix(frame.fog_colour.rgb, texel.rgb * light, fog_factor), opacity < 1.0 ? alpha : 1.0);
 }

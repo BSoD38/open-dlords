@@ -122,10 +122,10 @@ private:
         bool on = false;
     };
 
-    void light_the_frame(bool flicker_anew);
+    void light_frame(bool flicker_anew);
     void act(const effects::EffectModel& shown, std::size_t index);
     void pose(const effects::EffectModel& shown);
-    void show_the_frame(const formats::Vec3& camera);
+    void show_frame(const formats::Vec3& camera);
     void gather_billboards(const render::BillboardRenderer::View& view, const effects::LightingAt& lighting_at);
     void load_texture(std::uint16_t number);
     // The renderer's index of a model of the effect table.
@@ -174,8 +174,8 @@ public:
 
 private:
     // Keyed by item id, and by creature number.
-    std::map<std::uint32_t, std::optional<effects::Emitters::Id>> of_items_;
-    std::map<std::uint32_t, std::optional<effects::Emitters::Id>> of_bodies_;
+    std::map<std::uint32_t, std::optional<effects::Emitters::Id>> item_effects_;
+    std::map<std::uint32_t, std::optional<effects::Emitters::Id>> body_effects_;
 };
 
 // The emitters on the hands of creatures, as long as the simulation lists them.

@@ -67,11 +67,11 @@ TEST_CASE("the quest log of the Collector's Edition has who gave a quest in anot
     CHECK(with_texture(sprites, cross) == std::vector{whole(page.cross, 625, 125)});
     CHECK(with_texture(sprites, lit_cross).empty());
     CHECK(with_texture(sprites_of(log, 625, 125), lit_cross) == std::vector{whole(page.lit_cross, 625, 125)});
-    CHECK(page.is_on_the_cross(log, 655, 151, 800, 600));
-    CHECK(!page.is_on_the_cross(log, 656, 151, 800, 600));
-    CHECK(!page.is_on_the_cross(log, 655, 124, 800, 600));
+    CHECK(page.is_on_cross(log, 655, 151, 800, 600));
+    CHECK(!page.is_on_cross(log, 656, 151, 800, 600));
+    CHECK(!page.is_on_cross(log, 655, 124, 800, 600));
     // On a screen twice as large, which is wider than 4:3.
-    CHECK(page.is_on_the_cross(log, 2 * (625 + 100), 2 * 125, 2000, 1200));
+    CHECK(page.is_on_cross(log, 2 * (625 + 100), 2 * 125, 2000, 1200));
 }
 
 TEST_CASE("the text of an item has its paragraphs a whole line apart, on opaque black") {

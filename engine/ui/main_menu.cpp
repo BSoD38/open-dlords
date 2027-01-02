@@ -41,14 +41,14 @@ constexpr std::array<float, MainMenu::bar_count> click_tops{254.0F, 301.0F, 349.
 constexpr float click_width = 104.0F;
 constexpr float click_height = 26.0F;
 constexpr float word_drop = 7.0F;
-// The middle of a word from the left edge of its bar, by frame from `first_frame_with_a_word` on. Bars 1 and 3 come
+// The middle of a word from the left edge of its bar, by frame from `first_word_frame` on. Bars 1 and 3 come
 // from the left post, bars 2 and 4 from the right one.
-constexpr std::size_t first_frame_with_a_word = 2;
-using WordPath = std::array<float, bar_frames - first_frame_with_a_word>;
-constexpr WordPath from_the_left{-20.0F, 6.0F,  33.0F, 59.0F, 81.0F,  96.0F, 101.0F,
-                                 100.0F, 99.0F, 98.0F, 99.0F, 100.0F, 101.0F};
-constexpr WordPath from_the_right{224.0F, 198.0F, 170.0F, 144.0F, 122.0F, 107.0F, 101.0F,
-                                  102.0F, 103.0F, 104.0F, 103.0F, 102.0F, 101.0F};
+constexpr std::size_t first_word_frame = 2;
+using WordPath = std::array<float, bar_frames - first_word_frame>;
+constexpr WordPath left_word_path{-20.0F, 6.0F,  33.0F, 59.0F, 81.0F,  96.0F, 101.0F,
+                                  100.0F, 99.0F, 98.0F, 99.0F, 100.0F, 101.0F};
+constexpr WordPath right_word_path{224.0F, 198.0F, 170.0F, 144.0F, 122.0F, 107.0F, 101.0F,
+                                   102.0F, 103.0F, 104.0F, 103.0F, 102.0F, 101.0F};
 // The edge of the post that a bar comes from. It hides the part of a word that is behind it.
 constexpr std::array<float, MainMenu::bar_count> post_edges{324.0F, 484.0F, 321.0F, 488.0F};
 
@@ -71,10 +71,10 @@ float length_of(Stage stage) {
     switch (stage) {
     case Stage::PortcullisFalls:
     case Stage::PortcullisRises: return static_cast<float>(portcullis_frames) * seconds_per_portcullis_frame;
-    case Stage::BarsComeOut:
-    case Stage::BarsGoIn: return static_cast<float>(bar_frames) * seconds_per_bar_frame;
+    case Stage::BarsOut:
+    case Stage::BarsIn: return static_cast<float>(bar_frames) * seconds_per_bar_frame;
     case Stage::Exits: return seconds_to_exit;
-    case Stage::WaitsForAClick:
+    case Stage::NeedsClick:
     case Stage::Closed: break;
     }
     return std::numeric_limits<float>::infinity();
@@ -97,9 +97,9 @@ std::optional<std::size_t> portcullis_frame(const State& state) {
 std::optional<std::size_t> bar_frame(const State& state) {
     const auto moved = frame_at(state.seconds_in_stage, seconds_per_bar_frame, bar_frames);
     switch (state.stage) {
-    case Stage::BarsComeOut: return moved;
-    case Stage::BarsGoIn: return bar_frames - 1 - moved;
-    case Stage::WaitsForAClick:
+    case Stage::BarsOut: return moved;
+    case Stage::BarsIn: return bar_frames - 1 - moved;
+    case Stage::NeedsClick:
     case Stage::Exits: return bar_frames - 1;
     default: return std::nullopt;
     }
@@ -140,11 +140,11 @@ std::string MainMenu::frame_file(std::size_t animation, std::size_t frame) {
 }
 
 void MainMenu::State::choose(MainMenuEntry entry) {
-    if (stage == Stage::WaitsForAClick) {
+    if (stage == Stage::NeedsClick) {
         clicked = entry;
-        stage = entry == Exit ? Stage::Exits : Stage::BarsGoIn;
+        stage = entry == Exit ? Stage::Exits : Stage::BarsIn;
         seconds_in_stage = 0;
-        sounds.push_back(entry == Exit ? portcullis_stops : bars_go_in);
+        sounds.push_back(entry == Exit ? portcullis_stop_sound : bars_in_sound);
     }
 }
 
@@ -160,33 +160,33 @@ void MainMenu::State::advance(float seconds) {
 void MainMenu::State::end_stage() {
     switch (stage) {
     case Stage::PortcullisFalls:
-        stage = Stage::BarsComeOut;
-        sounds.insert(sounds.end(), {portcullis_stops, bars_come_out});
+        stage = Stage::BarsOut;
+        sounds.insert(sounds.end(), {portcullis_stop_sound, bars_out_sound});
         break;
-    case Stage::BarsComeOut: stage = Stage::WaitsForAClick; break;
-    case Stage::BarsGoIn:
+    case Stage::BarsOut: stage = Stage::NeedsClick; break;
+    case Stage::BarsIn:
         if (entries_of(*clicked).empty()) {
             stage = Stage::PortcullisRises;
-            sounds.push_back(portcullis_moves);
+            sounds.push_back(portcullis_move_sound);
         } else {
             list = *std::exchange(clicked, std::nullopt);
-            stage = Stage::BarsComeOut;
-            sounds.push_back(bars_come_out);
+            stage = Stage::BarsOut;
+            sounds.push_back(bars_out_sound);
         }
         break;
-    case Stage::PortcullisRises: sounds.push_back(portcullis_stops); [[fallthrough]];
+    case Stage::PortcullisRises: sounds.push_back(portcullis_stop_sound); [[fallthrough]];
     case Stage::Exits:
         stage = Stage::Closed;
         chosen = clicked;
         break;
-    case Stage::WaitsForAClick:
+    case Stage::NeedsClick:
     case Stage::Closed: break;
     }
 }
 
 std::optional<MainMenuEntry> MainMenu::pressed(const State& state, float x, float y, float screen_width,
                                                float screen_height) {
-    if (state.stage != Stage::WaitsForAClick) {
+    if (state.stage != Stage::NeedsClick) {
         return std::nullopt;
     }
     const CollectorsScreen screen(screen_width, screen_height);
@@ -225,18 +225,18 @@ void MainMenu::add(std::vector<Sprite>& sprites, const State& state, float scree
         // A bar without an entry stays in.
         const std::size_t shown = bar < entries.size() ? *frame : 0;
         put(FirstBar + bar, shown);
-        if (shown < first_frame_with_a_word) {
+        if (shown < first_word_frame) {
             continue;
         }
-        const bool comes_from_the_left = bar % 2 == 0;
-        const auto& path = comes_from_the_left ? from_the_left : from_the_right;
-        const float middle = first_bar_x + path[shown - first_frame_with_a_word];
+        const bool is_from_left = bar % 2 == 0;
+        const auto& path = is_from_left ? left_word_path : right_word_path;
+        const float middle = first_bar_x + path[shown - first_word_frame];
         const auto first = sprites.size();
         canvas.write_centred(word_font, words.at(entries[bar]), middle, click_tops[bar] + word_drop,
                              state.unavailable.contains(entries[bar]) ? grey_text : white_text);
         const float post = screen.left + post_edges[bar] * screen.scale;
-        cut_off(std::span(sprites).subspan(first), comes_from_the_left ? post : 0.0F,
-                comes_from_the_left ? screen_width : post);
+        cut_off(std::span(sprites).subspan(first), is_from_left ? post : 0.0F,
+                is_from_left ? screen_width : post);
     }
 }
 

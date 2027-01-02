@@ -184,7 +184,7 @@ tests who stands near a bone of the model, with a time between two hits. It does
   bones of its lights are those of a new prop.
 - `odl::model::Playback` is what a model plays ([creature-animation.md](creature-animation.md#what-this-engine-does)):
   an animation, the one queued behind it, and the previous one while the game eases from it. `pose_at` gives the pose at
-  a time. `holds_still` tells when the pose no longer changes, so that it is not computed again.
+  a time. `is_pose_constant` tells when the pose no longer changes, so that it is not computed again.
 - `odl::simulation::play_of` is the table of actions with the four eased kinds, and `act` makes a `Playback` do an
   action. `PlacedProp::second_model` is the second model of a prop's kind.
 - `odl::simulation::ActiveProp` is a prop of a level or of the overworld that turns on and off or moves by itself. It

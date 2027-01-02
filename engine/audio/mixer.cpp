@@ -147,14 +147,14 @@ Levels levels_at(const Place& place, const Listener& listener) {
     float gain = distance > place.full_within ? place.full_within / distance : 1.0F;
     const auto right = cross({0, 1, 0}, listener.ahead);
     const float reach = distance * length(right);
-    float to_the_left = 0.5F;
+    float left_offset = 0.5F;
     if (reach > 0) {
-        to_the_left = std::acos(std::clamp(dot(right, offset) / reach, -1.0F, 1.0F)) / std::numbers::pi_v<float>;
+        left_offset = std::acos(std::clamp(dot(right, offset) / reach, -1.0F, 1.0F)) / std::numbers::pi_v<float>;
     }
     if (dot(listener.ahead, offset) < 0) {
         gain *= behind;
     }
-    return {gain * to_the_left, gain * (1 - to_the_left)};
+    return {gain * left_offset, gain * (1 - left_offset)};
 }
 
 struct Mixer::State {
@@ -218,7 +218,7 @@ void Mixer::set_listener(const Listener& listener) {
 std::optional<Mixer::VoiceId> Mixer::play(const Sound& sound, Bus bus, const std::optional<Place>& place) {
     auto& voices = state_->voices;
     const auto is_same = [&](const Voice& voice) { return voice.sound == &sound && voice.is_playing(); };
-    if (sound.samples.empty() || std::ranges::count_if(voices, is_same) >= std::ptrdiff_t{max_voices_of_a_sound}) {
+    if (sound.samples.empty() || std::ranges::count_if(voices, is_same) >= std::ptrdiff_t{max_voices_per_sound}) {
         return std::nullopt;
     }
     const auto levels = state_->levels_of(place);
@@ -271,8 +271,8 @@ void Mixer::pause(VoiceId id, float fade_seconds) {
 void Mixer::resume(VoiceId id, float fade_seconds) {
     if (auto* voice = state_->find(id); voice != nullptr && std::exchange(voice->paused, false)) {
         ma_sound_reset_stop_time(&voice->handle);
-        constexpr float from_the_level_now = -1;
-        ma_sound_set_fade_in_milliseconds(&voice->handle, from_the_level_now, 1, milliseconds_of(fade_seconds));
+        constexpr float from_current_level = -1;
+        ma_sound_set_fade_in_milliseconds(&voice->handle, from_current_level, 1, milliseconds_of(fade_seconds));
         ma_sound_start(&voice->handle);
     }
 }
@@ -288,7 +288,7 @@ void Mixer::set_loops(std::vector<Loop> loops) {
         return std::max(levels.left, levels.right);
     });
     std::map<const Sound*, std::size_t> loops_of;
-    std::erase_if(loops, [&](const Loop& loop) { return ++loops_of[loop.sound] > max_voices_of_a_sound; });
+    std::erase_if(loops, [&](const Loop& loop) { return ++loops_of[loop.sound] > max_voices_per_sound; });
     std::erase_if(state_->loops, [&](const auto& playing) {
         const auto& [key, voice] = playing;
         const auto wanted = std::ranges::find(loops, key, &Loop::key);

@@ -62,9 +62,9 @@ TEST_CASE("an atlas has each image at the top left of a cell of a grid, the cell
         CHECK(empty.places.empty());
     }
     SUBCASE("it takes no image without all of its pixels, and no images that do not fit in one") {
-        auto short_of_a_pixel = images;
-        short_of_a_pixel[1].rgba.resize(4 * 2 * 5 - 4);
-        CHECK_THROWS_WITH_AS(ui::pack(short_of_a_pixel), "atlas: an image without all of its pixels", FormatError);
+        auto missing_pixel = images;
+        missing_pixel[1].rgba.resize(4 * 2 * 5 - 4);
+        CHECK_THROWS_WITH_AS(ui::pack(missing_pixel), "atlas: an image without all of its pixels", FormatError);
         const std::vector<Image> wide(5, filled(Image::max_dimension / 2, 1, 0));
         CHECK_THROWS_WITH_AS(ui::pack(wide), "atlas: images that do not fit in one", FormatError);
     }
@@ -133,13 +133,13 @@ TEST_CASE("an icon in grey is three quarters as bright, and its edge of 4 texels
         return std::array{std::to_integer<int>(grey.rgba[at]), std::to_integer<int>(grey.rgba[at + 1]),
                           std::to_integer<int>(grey.rgba[at + 2]), std::to_integer<int>(grey.rgba[at + 3])};
     };
-    constexpr std::array as_it_was{200, 100, 0, 255};
+    constexpr std::array original_pixel{200, 100, 0, 255};
     constexpr std::array in_grey{75, 75, 75, 255};
-    CHECK(colour(5, 20) == as_it_was);
-    CHECK(colour(6, 5) == as_it_was);
+    CHECK(colour(5, 20) == original_pixel);
+    CHECK(colour(6, 5) == original_pixel);
     CHECK(colour(6, 6) == in_grey);
     CHECK(colour(49, 49) == in_grey);
-    CHECK(colour(50, 49) == as_it_was);
-    CHECK(colour(59, 20) == as_it_was);
+    CHECK(colour(50, 49) == original_pixel);
+    CHECK(colour(59, 20) == original_pixel);
     CHECK(colour(60, 20) == in_grey);
 }

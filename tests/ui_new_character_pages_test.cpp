@@ -201,18 +201,18 @@ TEST_CASE("the help of a new character of the Collector's Edition has a golden e
           "about a class or a skill") {
     const auto made = pages();
     const auto& font = made.page.value_font;
-    const auto shows_the_help = [&](const State& state, std::optional<Spot> lit, std::string_view line) {
+    const auto shows_help = [&](const State& state, std::optional<Spot> lit, std::string_view line) {
         const auto sprites = sprites_of(made, state, lit);
-        const bool is_there = shows(sprites, font, line, 800 - 205 - 4.0F * static_cast<float>(line.size()), 514);
-        CHECK(with_texture(sprites, white).size() == (is_there ? 4 : 0));
-        return is_there;
+        const bool is_shown = shows(sprites, font, line, 800 - 205 - 4.0F * static_cast<float>(line.size()), 514);
+        CHECK(with_texture(sprites, white).size() == (is_shown ? 4 : 0));
+        return is_shown;
     };
-    CHECK(shows_the_help(at(Step::Looks), {}, "PICK"));
+    CHECK(shows_help(at(Step::Looks), {}, "PICK"));
     CHECK(shows(sprites_of(made, at(Step::Looks)), font, "A LOOK", 800 - 205 - 24, 526));
-    CHECK(!shows_the_help(at(Step::Looks), Spot{Kind::Next, Pages::Class}, "PICK"));
-    CHECK(shows_the_help(at(Step::Looks), Spot{Kind::Next, Pages::Race}, "PICK"));
-    CHECK(shows_the_help(at(Step::Points), Spot{Kind::Page, 0, {OnPage::Attribute, 0}}, "BUY"));
-    CHECK(!shows_the_help(at(Step::Points), Spot{Kind::Page, 0, {OnPage::Skill, 1}}, "BUY"));
+    CHECK(!shows_help(at(Step::Looks), Spot{Kind::Next, Pages::Class}, "PICK"));
+    CHECK(shows_help(at(Step::Looks), Spot{Kind::Next, Pages::Race}, "PICK"));
+    CHECK(shows_help(at(Step::Points), Spot{Kind::Page, 0, {OnPage::Attribute, 0}}, "BUY"));
+    CHECK(!shows_help(at(Step::Points), Spot{Kind::Page, 0, {OnPage::Skill, 1}}, "BUY"));
     CHECK(with_texture(sprites_of(made, at(Step::LastHero)), white).empty());
     const auto edge = with_texture(sprites_of(made, at(Step::Result)), white);
     REQUIRE(edge.size() == 4);

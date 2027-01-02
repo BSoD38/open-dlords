@@ -45,8 +45,8 @@ void main() {
     // A sprite that has faded out is a degenerate quad, and so rasterises no fragments.
     gl_Position = faded < max_channel ? frame.view_projection * vec4(position, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);
 
-    bool from_the_start = first_edge != (shape.w != 0.0);
-    out_coordinates = vec2(from_the_start ? 0.0 : batch.uv_extent.x, top ? 0.0 : batch.uv_extent.y);
+    bool is_start_edge = first_edge != (shape.w != 0.0);
+    out_coordinates = vec2(is_start_edge ? 0.0 : batch.uv_extent.x, top ? 0.0 : batch.uv_extent.y);
     // The ground lights affect the sprite as they affect the ground under it.
     vec3 cell_corner = vec3(floor(place_and_lead.x / cell_size) * cell_size, place_and_lead.y - shape.y,
                             floor(place_and_lead.z / cell_size) * cell_size);

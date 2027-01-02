@@ -25,7 +25,7 @@ layout(location = 2) out vec4 out_glow;
 
 const int points = 24;
 const float tip_share = 0.0025;
-const float glow_opacity_at_the_end = 128.0 / 255.0;
+const float end_glow_opacity = 128.0 / 255.0;
 // x: a fraction of the curve's length; y: half the bolt's width there, in world units.
 const int width_count = 5;
 const vec2 half_widths[width_count] =
@@ -78,5 +78,5 @@ void main() {
     gl_Position = frame.view_projection * vec4(position, 1.0);
     out_coordinates = vec2(bolt.texture_start + along / bolt.texture_length, 0.5 + 0.5 * side);
     out_core = vec4(bolt.colour, opacity);
-    out_glow = vec4(mix(bolt.colour, bolt.end_colour, share), opacity * mix(1.0, glow_opacity_at_the_end, share));
+    out_glow = vec4(mix(bolt.colour, bolt.end_colour, share), opacity * mix(1.0, end_glow_opacity, share));
 }
