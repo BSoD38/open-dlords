@@ -122,6 +122,9 @@ Steam and 2.75 seconds in the Collector's Edition.
   class. [What a spell takes](spells.md#what-a-cast-takes) is another matter.
 - In Steam, the item has a cooldown before it can be used again: 15 seconds for healing, 30 for mana and 600 for the
   crystal. The cooldown belongs to that place in the pack. The Collector's Edition has no cooldown.
+- In Steam, a player who uses any item stops sneaking and is seen again: the use ends [statuses 2 and
+  18](statuses.md#the-statuses) (`00435460`). The game ends them before it looks at the cooldown and the charges of the
+  item. The Collector's Edition ends no status.
 
 ### Galdryn's Horn
 
@@ -322,7 +325,8 @@ for the bags and the equipment window.
 `Play::take_notices` adds new levels and spells. `text_of` in `game/ui.cpp` gives the line for each notice from the
 texts of the game, and [the part for the notices](ui/notices.md#what-this-engine-does) shows it.
 
-`Simulation::use_item` makes the player use an item. For the horn it calls `Simulation::blow_horn`
+`Simulation::use_item` makes the player use an item. In a game of Steam it first ends statuses 2 and 18
+(`Simulation::stop_hiding`). For the horn it calls `Simulation::blow_horn`
 (`engine/simulation/horn.cpp`), which has the two places of the rule. `LevelScene::dress_player` and `OverworldScene::dress_player` show
 what the player now wears and holds, and make the player [stand anew](creature-animation.md#when-a-players-equipment-changes).
 They keep the models that they have loaded. The game program asks for this every frame, so that a piece of gear that
@@ -341,8 +345,8 @@ Differences from the game:
   [`SpellBook`](spells.md#what-this-engine-does) handles the items that cast a spell. Nothing brings the dead back.
 - The horn looks for its creature among those of the level that the player is in, and passes over one that is gone.
   The game takes the first creature of the segment that has the script, and asks only that its slot is in use.
-- In Steam, a player who uses any item stops sneaking and is seen again: the use ends statuses 2 and 18 (`00435460`).
-  Here only an attack and a cast end them.
+- In Steam, a use that the game refuses for the cooldown or for a missing charge ends statuses 2 and 18 too. Here only a
+  use that takes place ends them. Whether the UI of the game asks for a use that is to be refused was not read.
 - When a player comes from a saved game of the original, the ranged weapon is not in the hand until the key is pressed.
 
 ## Oddities of the original

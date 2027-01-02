@@ -68,8 +68,9 @@ spells](spells.md#statuses).
 | 31 | Nobody | Nothing | Flash, 10 seconds: a cast takes 500 ms |
 
 Being hurt ends none of the statuses. Death ends them all, and so does Divine Cure. When a creature gets a status that
-it already has, the status takes the new time, even if that time is shorter. In Steam a cast or an attack ends statuses
-2 and 18 (`00433a50`, `004389d0`), and the time of status 2 is not counted down.
+it already has, the status takes the new time, even if that time is shorter. In Steam a cast, an attack or [the use of
+an item](inventory.md#using-an-item) ends statuses 2 and 18 (`00433a50`, `004389d0`, `00435460`), and the time of status
+2 is not counted down.
 
 ### Statuses that change a hit
 

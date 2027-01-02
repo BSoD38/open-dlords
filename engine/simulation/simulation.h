@@ -481,7 +481,7 @@ private:
     void heal(Combatant who, std::int32_t hit_points, bool reported = false);
     void push(Combatant who, const formats::Vec3& velocity);
     void provoke(Combatant who, std::optional<Combatant> by);
-    // In the Steam version an attack and a cast end that.
+    // In the Steam version an attack, a cast and the use of an item end that.
     void stop_hiding(Combatant who);
     void update_statuses(Combatant who, float seconds);
     void update_all_statuses(float seconds);

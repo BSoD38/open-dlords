@@ -1141,6 +1141,33 @@ TEST_CASE("the player drinks one potion at a time, and makes no melee attack wit
     CHECK(!player.can_use_items());
 }
 
+TEST_CASE("the use of an item ends sneaking and being unseen in the Steam version alone") {
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        World world;
+        world.start();
+        data::ItemTable items;
+        auto& potion = items.items.emplace_back();
+        potion.category = data::ItemRecord::Potion;
+        potion.use_effect = data::ItemRecord::RestoreHealth;
+        potion.use_parameter = 1;
+        world.simulation->set_combat_rules(rules::CombatRules(steam), items);
+        const data::SpellTable spells;
+        const data::CharacterRules characters;
+        world.simulation->set_spell_rules(spells, characters);
+        const auto animations = lasting_second({0, 1, 9, 11, 62});
+        world.simulation->set_player({30, creature_at(-2000, 0, 0).position, 512.0F, world.actions});
+        world.simulation->player()->start(animations, world.now);
+        data::Character character;
+        character.hit_points = 1;
+        character.carried = {{1, 1, false}};
+        character.status_effects.statuses = {{data::Status::Sneaking, 60.0F}, {data::Status::Unseen, 60.0F}};
+        world.simulation->player()->character = &character;
+        REQUIRE(world.simulation->use_item(0));
+        CHECK(character.status_effects.statuses.empty() == steam);
+    }
+}
+
 TEST_CASE("the horn calls one creature in two segments, once and while a flag is set, and only sounds otherwise") {
     constexpr std::uint8_t glow = 128;
     constexpr std::uint32_t npc = 1;
