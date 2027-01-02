@@ -1092,6 +1092,20 @@ TEST_CASE("an NPC's script heals its NPC, changes an attribute of the player by 
     CHECK(std::get<NpcScript::Heal>(commands[1]).hit_points == 5);
 }
 
+TEST_CASE("an NPC's script has a prop do an action, and names the prop by its record and its level") {
+    constexpr std::uint8_t animate_prop = 0x4C;
+    Running running(ScriptBuilder().then(animate_prop, {82, 1, 23}).then(animate_prop, {267, 0, 18}));
+    running.after(0.0F);
+    const auto commands = running.script.take_commands();
+    REQUIRE(commands.size() == 2);
+    const auto& in_level = std::get<NpcScript::AnimatedProp>(commands[0]);
+    CHECK(in_level.object == 100082);
+    CHECK(in_level.action == 23);
+    const auto& without_level = std::get<NpcScript::AnimatedProp>(commands[1]);
+    CHECK(without_level.object == 267);
+    CHECK(without_level.action == 18);
+}
+
 TEST_CASE("an NPC's script has it fade until it is unseen, and come back") {
     Running running(ScriptBuilder().then(Fade, {0}).then(Delay, {1000}).then(Fade, {1}));
     CHECK(!running.script.orders().unseen);
@@ -1566,7 +1580,7 @@ RELEASE_TEST_CASE("game data: the scripts of the NPCs use these instructions and
         std::map<std::string, std::size_t> expected{
             {"actitem", 17},    {"checkclass", 13}, {"collide", 18},   {"equipitem", 14},
             {"incombat", 17},  {"inventory", 17},
-            {"pcinbsp", 1},     {"propanimate", 7}, {"qclass", 13},    {"questclass", 13}, {"setclass", 13},
+            {"pcinbsp", 1},     {"qclass", 13},    {"questclass", 13}, {"setclass", 13},
             {"setdir", 3},      {"suicide", 1},     {"tradepc", 17},
         };
         if (std::string_view(Release::variable) == SteamEdition::variable) {

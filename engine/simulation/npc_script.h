@@ -77,7 +77,13 @@ public:
     struct Heal {
         std::int32_t hit_points = 0;
     };
-    using Command = std::variant<Place, ShownEffect, Sound, Heal>;
+    // A prop that the script has do an action, by its number as a `simulation::PropAction`. `object` names the prop
+    // as an event does: see `formats::SceneObjectId::in_segment`.
+    struct AnimatedProp {
+        std::uint32_t object = 0;
+        std::int32_t action = 0;
+    };
+    using Command = std::variant<Place, ShownEffect, Sound, Heal, AnimatedProp>;
 
     struct Topic {
         // `Offered`: by the script itself, whatever the player has heard or asked.

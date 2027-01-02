@@ -2475,6 +2475,41 @@ TEST_CASE("creatures collide with a prop that moves where it is now, and with no
     }
 }
 
+TEST_CASE("the script of an NPC has a prop of its level talk and then be off again") {
+    constexpr std::uint8_t animates_prop = 0x4C;
+    constexpr std::uint8_t waits = 0x21;
+    constexpr std::int32_t talks_long = 23;
+    constexpr std::int32_t stays_off = 18;
+    World world;
+    world.animations = sliding({animation::off, animation::on, animation::talk_long});
+    world.start();
+    auto& simulation = *world.simulation;
+    simulation.add_props(std::vector{world.prop(1), world.prop(3)});
+    world.add(creature_at(-2000, 0, 2),
+              ScriptBuilder()
+                  .then(animates_prop, {1, this_level, talks_long})
+                  // A prop of another level, a prop that is not there, and a number that is no action.
+                  .then(animates_prop, {3, this_level + 1, talks_long})
+                  .then(animates_prop, {4, this_level, talks_long})
+                  .then(animates_prop, {3, this_level, 17})
+                  .then(waits, {2000})
+                  .then(animates_prop, {1, this_level, stays_off})
+                  .then(waits, {30000}),
+              0);
+    world.live(0.5F);
+    const auto props = simulation.props();
+    CHECK(props[0].on());
+    CHECK(played_by(props[0].playing()) == animation::talk_long);
+    CHECK(!props[1].on());
+    CHECK(props[1].playing() == nullptr);
+    // The talk lasts a second, and the prop stays on after it.
+    world.live(1.0F);
+    CHECK(props[0].on());
+    CHECK(played_by(props[0].playing()) == animation::on);
+    world.live(1.0F);
+    CHECK(!props[0].on());
+}
+
 TEST_CASE("the player breaks a prop with one swing, whose hit may be broken off, and it stays in pieces") {
     constexpr std::uint32_t crate = 1;
     constexpr std::uint32_t chest = 2;

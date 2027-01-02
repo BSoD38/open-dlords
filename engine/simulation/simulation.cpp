@@ -684,6 +684,15 @@ void Simulation::run_script_commands(Actor& actor, const std::vector<NpcScript::
             start_sound(effect->sound, to);
         } else if (const auto* heal = std::get_if<NpcScript::Heal>(&command)) {
             actor.heal(heal->hit_points > 0 ? heal->hit_points : actor.max_hit_points());
+        } else if (const auto* animated = std::get_if<NpcScript::AnimatedProp>(&command)) {
+            // shortcut: a prop that cannot turn on is left as it is, where the game stops what it plays; stop it once
+            // a script names such a prop.
+            const auto id = formats::SceneObjectId::in_segment(static_cast<std::int32_t>(segment_), animated->object);
+            const bool is_action = animated->action >= static_cast<std::int32_t>(PropAction::StayOff) &&
+                                   animated->action <= static_cast<std::int32_t>(PropAction::Twitch);
+            if (auto* prop = find_turning_prop(id); prop != nullptr && is_action) {
+                prop->act(static_cast<PropAction>(animated->action), now_);
+            }
         } else {
             start_sound(std::get<NpcScript::Sound>(command).number, actor.life.position(), actor.creature.number);
         }

@@ -1,5 +1,6 @@
 #include "engine/simulation/npc_script.h"
 
+#include "engine/formats/scene_tables.h"
 #include "engine/formats/text.h"
 #include "engine/level/creatures.h"
 #include "engine/rules/making.h"
@@ -58,6 +59,7 @@ enum Opcode : std::uint8_t {
     BeVulnerable = 0x45,
     SetNpcBit = 0x47,
     Talk = 0x48,
+    AnimateProp = 0x4C,
     Blurb = 0x4D,
     StartMessage = 0x4E,
     AddToMessage = 0x4F,
@@ -864,6 +866,13 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
         }
         break;
     case PlaySound: commands_.emplace_back(Sound{operand(0)}); break;
+    // 1.5C `004caed0`, `0053c930`; Steam `004e8950`, `0056fb50`. The operands are the record of the prop, its level
+    // and the action.
+    case AnimateProp: {
+        const auto object = std::int64_t{operand(1)} * formats::SceneObjectId::ids_per_level + operand(0);
+        commands_.emplace_back(AnimatedProp{static_cast<std::uint32_t>(object), operand(2)});
+        break;
+    }
     // Nothing in the game comes of these: docs/systems/npc-scripts.md, "Instructions that do nothing".
     case AddTrainingOption:
     case ClearTrainingOptions:

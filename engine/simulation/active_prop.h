@@ -5,6 +5,7 @@
 #include "engine/model/drawable.h"
 #include "engine/model/playback.h"
 #include "engine/simulation/obstacles.h"
+#include "engine/simulation/prop_animation.h"
 
 #include <optional>
 
@@ -47,6 +48,8 @@ public:
     const model::Playback* playing() const { return turned_ ? &playback_ : nullptr; }
 
     void turn(bool on, double now);
+    // Has it do an action. Every action but `StayOff` and `TurnOff` leaves it on.
+    void act(PropAction action, double now);
     // Moves it, and turns it by `angles` if they are given.
     void put(const formats::Vec3& position, const std::optional<formats::Vec3>& angles);
     // A passable prop has no `solid`.

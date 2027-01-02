@@ -101,6 +101,7 @@ These ask for an action:
 | A prop that breaks when the player strikes it | `0053b420` | The second model, then 19 |
 | An opened or broken prop of a saved game | `0053b3e0` | The second model, then 20 |
 | An event | `004575d0` | The action that the trigger names, or the second model and 19 |
+| [The script of an NPC](npc-scripts.md#the-npc-itself), for the talking heads | `0053c930`, Steam `0056fb50` | The action that `propanimate` names |
 | [A prop that spins](effects/carried-emitters.md#a-prop-that-spins), three props of segment 46 | `0045f560`, Steam `0046e790` | 19 as it stops before a quarter turn, 21 three seconds later |
 
 [Switches](scene-logic.md#switches) and their rings are explained on the scene logic page.
@@ -191,6 +192,8 @@ tests who stands near a bone of the model, with a time between two hits. It does
   turns on with action 19 where the model has 101, and with 20 where it has 102 alone. It turns off with 21 or 18
   likewise. A prop with a second model shows that model while it is on, and creatures then no longer collide with the
   prop.
+- `ActiveProp::act` has such a prop do any of the eight actions. The [script of an NPC](npc-scripts.md#the-npc-itself)
+  asks for it with `propanimate`: the simulation finds the prop by its object number.
 - `odl::simulation::Simulation` turns the props that the [scene logic](scene-logic.md#what-this-engine-does) says:
   switches with their rings, and containers once they are opened. A switch that an event sets leaves its prop at rest in
   the new position at once. `use` makes the player swing at [a prop that breaks](#a-prop-that-breaks), and
@@ -215,6 +218,8 @@ The code here does not do these things:
 - The rest pose of the records with flag `0x200000`.
 - A prop of the overworld that both walks and turns: creatures would collide with it where it was placed. No prop there
   does both.
+- `propanimate` for a prop that cannot be turned on: the game stops what that prop plays, and here it is left as it
+  is. No script names such a prop.
 - The rest of what asks for an action: events, the device that turns a prop, and the hits of traps. The viewer's keys
   stand in for them. The viewer also makes whole again what it broke, which the game never does.
 

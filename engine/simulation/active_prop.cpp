@@ -26,21 +26,25 @@ bool ActiveProp::can_turn() const {
 }
 
 // Plays the turn-on or turn-off action, or jumps to the end state when the model has no animation for the transition.
-// The game never repairs a prop that shows its second model.
 void ActiveProp::turn(bool on, double now) {
-    on_ = on;
+    const auto& model = on && made_.second_model ? *made_.second_model : made_.model;
+    const auto animation = on ? prop_animation::turning_on : prop_animation::turning_off;
+    const auto action = on ? PropAction::TurnOn : PropAction::TurnOff;
+    const auto without = on ? PropAction::StayOn : PropAction::StayOff;
+    act(has(model, animation) ? action : without, now);
+}
+
+// The game never repairs a prop that shows its second model.
+void ActiveProp::act(PropAction action, double now) {
+    on_ = action != PropAction::StayOff && action != PropAction::TurnOff;
     changed_ = true;
-    turned_ = on || !made_.second_model;
+    turned_ = on_ || !made_.second_model;
     if (!turned_) {
         playback_ = {};
         moves_ = made_.model.loops();
         return;
     }
-    const auto& model = shown();
-    const auto animation = on ? prop_animation::turning_on : prop_animation::turning_off;
-    const auto action = on ? PropAction::TurnOn : PropAction::TurnOff;
-    const auto without = on ? PropAction::StayOn : PropAction::StayOff;
-    act(playback_, *model.animations, has(model, animation) ? action : without, made_.prop.kind, now);
+    simulation::act(playback_, *shown().animations, action, made_.prop.kind, now);
     update(now);
 }
 

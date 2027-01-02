@@ -258,7 +258,7 @@ conversation, and is expected for messages and trade.
 | `vanish(n)` | Removes the NPC; suspends |
 | `suicide` | Kills the NPC |
 | `playanim(n)` | Plays an animation on the NPC |
-| `propanimate(tag)(bsp)(anim)` | Has the prop with that tag in that level, 0 for the overworld, play one of the [eight actions](prop-animation.md#actions) (`0053c930`, Steam `0056fb50`). Scripts ask for 18, 20, 22, 23 and 24, for the talking heads |
+| `propanimate(tag)(bsp)(anim)` | Has a prop play one of the [eight actions](prop-animation.md#actions) (`0053c930`, Steam `0056fb50`). The prop is the object `bsp × 100000 + tag`, [as an event names it](../formats/tables/scene-tables.md#values-the-tables-share): `tag` is the number of the prop's record among the objects of its level and `bsp` the slot of that level. A `bsp` of 0 means the terrain's placement with that number in segment 0, and the first level elsewhere. Nothing happens when there is no such prop or it has no model. Scripts ask for 18, 20, 22, 23 and 24, for the talking heads |
 | `playefx(effect)(sound)(spell)`, `playsfx(sound)` | Play an effect or a sound at the NPC. The effect goes from the NPC's feet to three quarters of its height; no script names a spell |
 | `equipitem(item)(n)` | A non-zero `n` equips the item on the NPC, 0 removes it |
 | `dropitem(item)` | Drops an item on the ground |
@@ -451,6 +451,9 @@ player without a `Character` has none of these, and nothing is kept of them.
   - The nearest foe is the nearest provoked creature in sight that is no ally: level and facing are not weighed.
   - An NPC that `pcally` makes stay with a creature [follows
     it](creature-behaviour.md#staying-with-another-creature).
+- `propanimate` has a prop of the NPC's segment that can be turned on do the action: a talking head turns on, talks
+  and turns off. The simulation carries it out (`ActiveProp::act`). A saved game does not keep what the head plays: after
+  a load the head is off until the script names it again. The game does not save it either.
 - `hellorder`, `hellguess`, `hellcompare` and `hellvalue` give what they give in the game, so [the riddle of script
   84](#the-riddle-of-script-84) has one right answer. The order is drawn with the engine's own random numbers. The
   `cflag` values that hold the riddle are part of the script's state, which a saved game keeps.
@@ -475,7 +478,7 @@ These are left, each with the number of scripts that use it:
 | | Instructions | Functions |
 |---|---|---|
 | The player's classes | `setclass` (13), `questclass` (13) | `qclass` (13), `checkclass` (13), `pclevel` (12, Steam only) |
-| The NPC itself | `collide` (18), `equipitem` (14), `propanimate` (7), `setdir` (3), `suicide` (1) | `incombat` (17), `pcinbsp` (1) |
+| The NPC itself | `collide` (18), `equipitem` (14), `setdir` (3), `suicide` (1) | `incombat` (17), `pcinbsp` (1) |
 | Trade | `tradepc` (17) | `actitem` (17), `inventory` (17) |
 
 A test runs every instruction of every script of both versions and holds this list
