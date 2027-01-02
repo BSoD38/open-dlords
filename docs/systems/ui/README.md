@@ -17,6 +17,7 @@ does not matter here.
 | [Quick slots, action bar and cast bar](quick-slots.md) | Items and spells on keys |
 | [Pack, worn gear and character](pages.md) | What the pages of both versions share, with a link to each |
 | [Lock and trap screen](lock-screen.md) | Picking a lock and disarming a trap |
+| [Moon Bridge](moon-bridge.md) | Choosing three runes to travel from one bridge to another |
 | [Message box](message-box.md) | Questions and errors, and what stands still while one is open |
 | [Menus and saved games](menus.md) | The menu in play, saving and loading |
 | [Quest log and letters](quests.md) | The quest log and the text of an item |
