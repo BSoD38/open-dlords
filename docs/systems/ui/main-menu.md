@@ -64,6 +64,9 @@ The films are Bink videos in the folder `bink_video`. Those of the Collector's E
 720 × 540, and those of Steam are all 1,280 × 1,024. Steam ships the story, the end and the tutorial in three languages,
 with the letter E, F or G before the name, and always plays E.
 
+**Steam ships no real tutorial.** In each of the three languages the file of the tutorial is a copy of the story, byte for
+byte. So TUTORIAL shows the story, in the game and here.
+
 ## The main menu of the Collector's Edition
 
 ### What is drawn there
